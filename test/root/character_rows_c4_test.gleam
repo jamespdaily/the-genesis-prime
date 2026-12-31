@@ -61,9 +61,7 @@ import genesis_prime/data/message/quest_periodic_reset.{
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_property.{type UnitProperty}
-import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, Item2Id, Spell4BaseId,
-}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
@@ -444,16 +442,13 @@ fn killed_by(from from: unit_address.UnitAddress) -> character_message.Message {
   character_message.Event(
     from:,
     facts: facts_support.none(),
-    event: character_message.Killed(credit: Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )),
+    event: character_message.Killed(
+      credit: Credit(
+        ..kill_credit_support.credit(),
+        creature_id: Creature2Id(73_464),
+        level: 1,
+      ),
+    ),
   )
 }
 

@@ -469,7 +469,6 @@ pub fn item_use_message(
       cast: entered.cast,
       press:,
       caster:,
-      tables:,
       // An item in a bank is not held for a use: the client uses none from there.
       held_at: fn(place) {
         use <- bool.guard(
@@ -1035,6 +1034,7 @@ fn activate_target(
       Ok(shown.ShownCreature(
         spawn_id:,
         creature_id:,
+        faction_id:,
         checklist_index:,
         path:,
         alive:,
@@ -1049,6 +1049,7 @@ fn activate_target(
           tables:,
           creature_id:,
           spawn_id:,
+          faction_id:,
           unit_id:,
           checklist_index:,
           link_of:,
@@ -1073,6 +1074,7 @@ fn activate_target(
       Ok(shown.ShownObject(
         spawn_id:,
         creature_id:,
+        faction_id:,
         checklist_index:,
         place:,
         hit_radius:,
@@ -1082,6 +1084,7 @@ fn activate_target(
           tables:,
           creature_id:,
           spawn_id:,
+          faction_id:,
           unit_id:,
           checklist_index:,
           link_of:,
@@ -1103,6 +1106,7 @@ fn usable(
   tables tables: table_store.Tables,
   creature_id creature_id: Creature2Id,
   spawn_id spawn_id: SpawnId,
+  faction_id faction_id: Int,
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
   link_of link_of: fn(Int, creature2.Creature2, Int) -> activate.Link,
@@ -1126,6 +1130,7 @@ fn usable(
       activate.Usable(
         creature_id: creature_id.value,
         spawn_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         link:,

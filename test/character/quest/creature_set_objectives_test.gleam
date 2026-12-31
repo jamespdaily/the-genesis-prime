@@ -14,10 +14,14 @@
 ////   here by hand as the first list and computed from the schemas as the second; a
 ////   QuestObjective's data of a group kind and a Prerequisite's value of type 44
 ////   (`Prerequisite.prerequisiteTypeId.44`) are the two untyped ones.
-//// - QuestObjective 7911 (quest 5348, type 32) holds the pane group 6209, which holds the
-////   set 22680 of the two Toxic creatures; type 32 counts no kill, so a kill of either does
-////   not advance it.
+//// - QuestObjectives 7911 (quest 5348), 14171 (quest 7896) and 14538 (quest 8040) are type
+////   32 (a virtual item) that no creature links, with the pane groups 6209 and 7090, both type
+////   9. A kill feeds such a goal only where the server counts it (`virtual_pane`, its marked
+////   guess). The two Toxic creatures of 5347 carry 22680, a word of 6209; the five of
+////   Jabbithole's "Xenophobia" pages carry 50243, a word of 7090.
 
+import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/loader/tbl_file
@@ -28,6 +32,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/bool
 import gleam/dict
 import gleam/list
+import gleam/option
 import gleam/order
 import gleam/result
 import gleam/set
@@ -70,6 +75,18 @@ const seeded = [
   Seeded(quest: 9426, objective: 17_983, creature: 23_427),
   Seeded(quest: 9475, objective: 18_095, creature: 59_015),
   Seeded(quest: 9475, objective: 18_095, creature: 59_017),
+  Seeded(quest: 5348, objective: 7911, creature: 23_301),
+  Seeded(quest: 5348, objective: 7911, creature: 23_302),
+  Seeded(quest: 7896, objective: 14_171, creature: 56_489),
+  Seeded(quest: 7896, objective: 14_171, creature: 56_490),
+  Seeded(quest: 7896, objective: 14_171, creature: 38_079),
+  Seeded(quest: 7896, objective: 14_171, creature: 38_082),
+  Seeded(quest: 7896, objective: 14_171, creature: 38_083),
+  Seeded(quest: 8040, objective: 14_538, creature: 56_489),
+  Seeded(quest: 8040, objective: 14_538, creature: 56_490),
+  Seeded(quest: 8040, objective: 14_538, creature: 38_079),
+  Seeded(quest: 8040, objective: 14_538, creature: 38_082),
+  Seeded(quest: 8040, objective: 14_538, creature: 38_083),
 ]
 
 /// The columns the brief names as the places a TargetGroup is read from: file, table and
@@ -90,10 +107,22 @@ const named_consumers = [
   #("Spell4Base", "Spell4Base", "targetGroupIdCastGroup"),
 ]
 
-/// The objective whose pane holds the Toxic creatures' set and which counts no kill.
-const toxic_pane_objective = 7911
-
-const toxic_pane_quest = 5348
+/// The rows of the objectives a kill counts for: the counted virtual-item goals over these
+/// standing creatures, and no other script row.
+fn counted_panes(
+  tables tables: table_store.Tables,
+  standing standing: set.Set(Int),
+  sets sets: creature_set.Sets,
+) -> objective.ScriptRows {
+  objective.ScriptRows(
+    ..objective.no_rows(),
+    virtual_panes: virtual_pane.objectives(slots: virtual_pane.counted(
+      tables:,
+      standing:,
+      sets:,
+    )),
+  )
+}
 
 /// The TargetGroup ids an objective's data names, by the kind's own readers.
 fn data_groups(kind: objective_kind.Kind) -> List(Int) {
@@ -142,6 +171,7 @@ pub fn every_seeded_creature_counts_for_its_objective_and_for_no_other_of_its_qu
       route_world_data.whole(creature_id)
     })
     |> set.from_list
+  let scripts = counted_panes(tables:, standing: stored, sets:)
   list.each(seeded, fn(entry) {
     let Seeded(quest:, objective: own, creature:) = entry
     let value = creature_set.value_of(sets:, creature2_id: creature)
@@ -158,6 +188,7 @@ pub fn every_seeded_creature_counts_for_its_objective_and_for_no_other_of_its_qu
           quest:,
           index: pair.0,
           objective: pair.1,
+          scripts:,
         )
       })
       |> list.map(fn(pair) { { pair.1 }.objective_id })
@@ -288,17 +319,16 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
   assert list.sort(schema_consumers(), by: compare_consumers)
     == list.sort(named_consumers, by: compare_consumers)
     as "the columns the client's schemas name a TargetGroup in are the ones the test reads"
-  let owner_of =
-    list.map(seeded, fn(entry) {
-      #(
-        creature_set.value_of(sets:, creature2_id: entry.creature),
-        entry.objective,
-      )
+  let owners_of =
+    list.fold(seeded, dict.new(), fn(owners, entry) {
+      let value = creature_set.value_of(sets:, creature2_id: entry.creature)
+      dict.upsert(owners, value, fn(held) {
+        list.unique([entry.objective, ..option.unwrap(held, or: [])])
+      })
     })
-    |> dict.from_list
-  let seeded_values = set.from_list(dict.keys(owner_of))
-  assert dict.size(owner_of) == 6
-    as "the six objectives each have one set value"
+  let seeded_values = set.from_list(dict.keys(owners_of))
+  assert dict.size(owners_of) == 7
+    as "the nine objectives share seven set values: 7911 that of 7898, and 14538 that of 14171"
   let words_of = fn(group) {
     set.from_list(target_group.set_words_of(tables:, group:))
   }
@@ -309,9 +339,9 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
         values -> Ok(#(reach, values))
       }
     })
-  list.each(dict.values(owner_of) |> list.unique, fn(objective) {
+  list.each(seeded, fn(entry) {
     assert list.any(reached, fn(found) {
-      { found.0 }.table == "QuestObjective" && { found.0 }.id == objective
+      { found.0 }.table == "QuestObjective" && { found.0 }.id == entry.objective
     })
       as "the scan finds each seeded objective's own group"
   })
@@ -321,7 +351,9 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
       !{
         reach.table == "QuestObjective"
         && list.all(values, fn(value) {
-          dict.get(owner_of, value) == Ok(reach.id)
+          dict.get(owners_of, value)
+          |> result.unwrap(or: [])
+          |> list.contains(reach.id)
         })
       }
     })
@@ -329,11 +361,11 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
       let #(reach, _) = found
       #(reach.table, reach.id, reach.column)
     })
-    == [#("QuestObjective", toxic_pane_objective, "targetGroupIdRewardPane")]
-    as "no group a client row reads holds a seeded creature's set but the objective's own, save the pane of QuestObjective 7911"
+    == []
+    as "no group a client row reads holds a seeded creature's set but the objectives' own"
   let assert Ok(pane) =
-    list.find(objectives_of(tables:, quest: toxic_pane_quest), fn(pair) {
-      { pair.1 }.objective_id == toxic_pane_objective
+    list.find(objectives_of(tables:, quest: 5348), fn(pair) {
+      { pair.1 }.objective_id == 7911
     })
     as "quest 5348 holds QuestObjective 7911"
   list.each([23_301, 23_302], fn(creature) {
@@ -343,14 +375,24 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
         creature:,
         set_id: creature_set.value_of(sets:, creature2_id: creature),
       )
-    assert !creature_set_support.counted(
+    let counts = fn(scripts) {
+      creature_set_support.counted(
+        tables:,
+        unit:,
+        quest: 5348,
+        index: pane.0,
+        objective: pane.1,
+        scripts:,
+      )
+    }
+    assert !counts(objective.no_rows())
+      as "the type of 7911 counts no kill of itself"
+    assert counts(counted_panes(
       tables:,
-      unit:,
-      quest: toxic_pane_quest,
-      index: pane.0,
-      objective: pane.1,
-    )
-      as "a kill of a Toxic creature does not advance 7911, whose type counts no kill"
+      standing: set.from_list([creature]),
+      sets:,
+    ))
+      as "a kill of a Toxic creature counts for 7911 when its goal is a counted one"
   })
 }
 

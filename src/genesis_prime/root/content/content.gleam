@@ -157,6 +157,7 @@
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tutorial
@@ -174,6 +175,7 @@ import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
+import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
 import genesis_prime/platform/step/runtime
@@ -808,7 +810,7 @@ fn read(
   case
     list.flatten([
       refusals_before,
-      objective_spawn.labelled(refusals: judged.refusals, placed:),
+      objective_spawn_report.labelled(refusals: judged.refusals, placed:),
       refusals_after,
     ])
   {
@@ -820,7 +822,7 @@ fn read(
           step.no_one,
         )
       })
-      list.each(objective_spawn.report(placed:), fn(line) {
+      list.each(objective_spawn_report.report(placed:), fn(line) {
         runtime.log(step.LogInfo, line, step.no_one)
       })
       list.each(
@@ -891,7 +893,16 @@ fn read(
         objectives: virtual_pane.objectives(slots: virtual_pane.counted(
           tables:,
           standing: content_spawn.standing(rows),
+          sets: sets_for_spawns,
         )),
+      )
+      objective_set.put(
+        key:,
+        table: objective.uncountable_hidden_table,
+        objectives: objective.uncountable_hidden(
+          tables:,
+          standing: content_spawn.standing(spawn_rows),
+        ),
       )
       let assert Ok(kinds_of_summons) = kinds_for_spawns
         as "no kinds were taken, which refuses the kind rows, so the load has refusals and does not reach here"

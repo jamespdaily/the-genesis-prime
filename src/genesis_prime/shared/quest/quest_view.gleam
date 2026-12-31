@@ -31,6 +31,9 @@ import gleam/option.{type Option, Some}
 import gleam/result
 import gleam/set.{type Set}
 
+/// The number `state` gives an achieved quest.
+pub const achieved_state = 2
+
 /// The entries of a quest log by Quest2 id, as a snapshot. Built from a log's
 /// entries by `of`, which only the log's module calls.
 pub opaque type QuestView {
@@ -149,14 +152,14 @@ pub fn state(view view: QuestView, quest quest: Quest) -> Int {
     Error(Nil) -> 0
     Ok(Completed(..)) -> 3
     Ok(Known(state:)) -> store.known_state_number(state:)
-    Ok(Active(state: Achieved, ..)) -> 2
+    Ok(Active(state: Achieved, ..)) -> achieved_state
     Ok(Active(state: Accepted, done_mask:, ..)) ->
       case
         quest_row.every_objective_is_done(quest:, done: fn(index) {
           quest_row.done_in(mask: done_mask, index:)
         })
       {
-        True -> 2
+        True -> achieved_state
         False -> 1
       }
   }

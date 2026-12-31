@@ -1339,6 +1339,7 @@ pub fn a_creature_as(
 ) -> activate.Target {
   activate.Usable(
     spawn_id: SpawnId(1),
+    faction_id: 0,
     creature_id: 26_462,
     creature: activate.Creature(
       columns: [],
@@ -3792,6 +3793,7 @@ pub fn usable_spawn_at(
 ) -> activate.Target {
   activate.Usable(
     spawn_id:,
+    faction_id: 0,
     creature_id:,
     creature: creature_of(creature_id:),
     checklist_index:,

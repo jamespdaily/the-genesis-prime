@@ -173,7 +173,7 @@ pub fn the_targeted_objective_spells_plan_test() -> Nil {
 }
 
 /// The rows whose Aimed spell has a CasterCast the server reads none of, or a TargetCast
-/// the connection cannot judge on a creature it holds no life, vital or faction of.
+/// the connection cannot judge on a creature it holds no life or vital of.
 fn unjudgeable_rows(tables tables: Tables) -> List(Int) {
   let shortcuts = shortcut_spell.shortcuts(tables:)
   let assert Ok(log) = quest_log.from_rows(rows: [], tables:)
@@ -188,6 +188,7 @@ fn unjudgeable_rows(tables tables: Tables) -> List(Int) {
       caster: pose,
       quests: quest_log.view(log: log),
       creature_id: 0,
+      factions: prerequisite.Factions(current: 0, base: 0),
       dead: False,
       cc_states: [],
       checker: prerequisite_support.empty_checker(),
@@ -228,14 +229,14 @@ fn target_cast_unread(
   }
 }
 
-pub fn every_targeted_rows_cast_conditions_are_read_but_the_known_six_test() -> Nil {
+pub fn every_targeted_rows_cast_conditions_are_read_but_the_known_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("registry")
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   assert unjudgeable_rows(tables:)
-    == [8389, 13_649, 13_680, 14_966, 15_332, 15_363, 17_880, 17_933]
-    as "the targeted type 11, 35 and 36 rows (13649 and 13680, of types 35, name Spell4 39797, whose CasterCast is Prerequisite 31553 of type 84) whose spell has a CasterCast of a PrerequisiteType the server does not read (102) or a TargetCast of type 4, 71 or 102, which the connection cannot judge on a creature (measured over the client's table); rows 14966 and 15332 name Spell4 42891, whose TargetCast is Prerequisite 16955, of type 102"
+    == [13_649, 13_680, 14_966, 15_332, 15_363, 17_880, 17_933]
+    as "the targeted type 11, 35 and 36 rows (13649 and 13680, of types 35, name Spell4 39797, whose CasterCast is Prerequisite 31553 of type 84) whose spell has a CasterCast of a PrerequisiteType the server does not read (102) or a TargetCast of type 71 or 102, which the connection cannot judge on a creature (measured over the client's table); rows 14966 and 15332 name Spell4 42891, whose TargetCast is Prerequisite 16955, of type 102"
 }
 
 /// The QuestObjective rows of types 35 and 36 of the client's table.

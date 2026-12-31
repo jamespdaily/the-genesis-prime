@@ -119,6 +119,7 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
       clicks: set.from_list([2]),
       tools: set.from_list([3]),
       virtual_panes: set.from_list([4]),
+      uncountable_hidden: set.from_list([5]),
     )
   let served =
     login_support.settings(
@@ -135,6 +136,7 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
           arrival_objectives: set.from_list([21_325]),
           held_objectives: set.from_list([21_356]),
           script_rows: scripts,
+          reused_unit_objectives: set.from_list([4470]),
         )
       }),
     )
@@ -156,6 +158,8 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
     as "the sources' held scripts are the settings' held objectives"
   assert sources.scripts.rows == scripts
     as "the sources' script rows are the settings' script rows"
+  assert sources.reused == set.from_list([4470])
+    as "the sources' reused objectives are the settings' reused unit objectives"
 }
 
 /// The faction a CharacterCustomizationLabel row belongs to (faction2Id; 0 for a label of no

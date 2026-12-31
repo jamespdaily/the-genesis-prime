@@ -26,7 +26,7 @@ import genesis_prime/data/message/experience_gained
 import genesis_prime/data/message/interaction_request.{InteractionRequest}
 import genesis_prime/data/message/vendor_items
 import genesis_prime/data/message/vendor_purchase.{VendorPurchase}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/game_settings.{GameSettings}
@@ -65,7 +65,6 @@ import support/gate_rule
 import support/kill_credit_support
 import support/login_support
 import support/mailbox_support
-import support/place_support
 import support/planted_table
 import support/recording_support
 import support/vendor_support
@@ -985,18 +984,13 @@ fn reporting_unit_sends(
 /// objective names.
 fn kill_told(unit_id unit_id: Int) -> map_message.Outgoing {
   map_message.Relayed(
-    delivered: map_message.Tell(
-      payload: map_message.KillCredit(credit: Credit(
+    delivered: map_message.Tell(payload: map_message.KillCredit(
+      credit: Credit(
+        ..kill_credit_support.credit(),
         unit_id:,
         creature_id: Creature2Id(quest_1857_creature),
-        faction_id: Faction2Id(0),
-        level: 1,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
-      )),
-    ),
+      ),
+    )),
   )
 }
 

@@ -13,7 +13,6 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/harvest_node
@@ -28,7 +27,7 @@ import genesis_prime/unit/cast/tick as cast_tick
 import gleam/bool
 import gleam/dict
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/result
 
 /// The client uses the tool equipped in slot 6 and no other (`0x14039d8c0`).
@@ -90,7 +89,6 @@ pub fn judged(
   place place: ItemPlace,
   unit_id unit_id: Int,
   target target: activate.Target,
-  tables tables: table_store.Tables,
 ) -> Result(prerequisite.Subject, Refused) {
   use <- bool.guard(when: place != tool_slot, return: Error(NotInToolSlot))
   case
@@ -104,7 +102,13 @@ pub fn judged(
   {
     Error(refused), _ -> Error(Answered(result: refused.result))
     Ok(OnNamedCreature(seen:, ..)),
-      activate.Usable(creature_id:, checklist_index:, in_combat:, ..)
+      activate.Usable(
+        creature_id:,
+        faction_id:,
+        checklist_index:,
+        in_combat:,
+        ..,
+      )
     ->
       case
         case seen.barred {
@@ -114,40 +118,22 @@ pub fn judged(
       {
         Some(result) -> Error(Answered(result:))
         None ->
-          Ok(
-            prerequisite.Subject(
-              ..cast_tick.target_subject_of(
-                cast:,
-                caster:,
-                unit_id:,
-                creature_id:,
-                checklist_index:,
-                in_combat:,
-                dead: !seen.alive,
-                cc_states: list.map(seen.held, crowd_control_state.to_value),
-                place: seen.body.place,
-              ),
-              factions: row_factions(tables:, creature_id:),
-            ),
-          )
+          Ok(cast_tick.target_subject_of(
+            cast:,
+            caster:,
+            unit_id:,
+            creature_id:,
+            faction_id:,
+            checklist_index:,
+            in_combat:,
+            dead: !seen.alive,
+            cc_states: list.map(seen.held, crowd_control_state.to_value),
+            place: seen.body.place,
+          ))
       }
     // A tool's spell takes a creature: the caster and another player fail its
     // TargetCast, which names the node's faction.
     Ok(OnCaster), _ | Ok(OnPlayer(..)), _ | Ok(OnNamedCreature(..)), _ ->
       Error(Answered(result: cast_result.PrereqTargetCast))
   }
-}
-
-/// The factions of the named creature, which a tool spell's TargetCast reads to admit its
-/// tradeskill's nodes (a TargetGroup by faction). Current and base are both its
-/// Creature2.factionId: `creature_faction` chooses no other for a node.
-fn row_factions(
-  tables tables: table_store.Tables,
-  creature_id creature_id: Int,
-) -> Option(prerequisite.Factions) {
-  creature2.get(tables:, id: Creature2Id(creature_id))
-  |> result.map(fn(row) {
-    prerequisite.Factions(current: row.faction_id, base: row.faction_id)
-  })
-  |> option.from_result
 }

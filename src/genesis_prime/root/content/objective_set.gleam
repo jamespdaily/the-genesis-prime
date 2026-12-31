@@ -18,6 +18,8 @@
 ////   a field to the connection's settings that its rule reads (genesis_prime/connection/state
 ////   and genesis_prime); `content.gleam`, this module's other functions and the test support
 ////   (`tables` names each table to the sets it puts empty) do not change.
+//// - **A set the load derives** (`objective.uncountable_hidden`) is kept the same way, by `put`
+////   and `read` under its own name; the query and `checks` do not hold it.
 
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective

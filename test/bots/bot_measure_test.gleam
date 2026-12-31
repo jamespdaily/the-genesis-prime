@@ -1373,25 +1373,27 @@ pub fn a_row_counts_once_for_a_kind_however_many_quests_it_sets_aside_for_it_tes
 
 pub fn every_entry_of_the_committed_baseline_lands_under_exactly_one_kind_test() -> Nil {
   use <- owned_test.run(10_000)
-  // The baseline's 30 entries: each of the 6 Exile rows sets aside 4 quests and each of the 6
+  // The baseline's 24 entries: each of the 6 Exile rows sets aside 3 quests and each of the 6
   // Dominion rows 1. The kind of each quest is its symptom, as the issue's table names them:
   // 3781 and 5856 have no unit standing within sight of their spawn rows (the kind lumps two
-  // causes: 3781's receivers and 3487's giver have no fixture spawn rows, 5856's receiver is
-  // hidden by prerequisite 9208), 3668's creature (Creature2 12484) has no spawn row, and
-  // 3673's checklist group lists no creature.
+  // causes: 3781's receivers have no fixture spawn rows, 5856's receiver is hidden by
+  // prerequisite 9208), 3668's creature (Creature2 12484) has no spawn row, and 3673's
+  // checklist group lists no creature.
+  // Quest 3487 is not among them: its one giver, Creature2 12959, is hidden until quest 3673
+  // is done (its prerequisiteIdVisibility), and this script sets 3673 aside, so the plan is
+  // never offered 3487.
   let baseline = committed_baseline()
   let entries =
     list.flat_map(baseline, fn(run) {
       list.map(run.set_aside, fn(entry) { #(run.key, entry) })
     })
-  assert list.length(entries) == 30
-    as "6 Exile rows x 4 and 6 Dominion rows x 1"
+  assert list.length(entries) == 24
+    as "6 Exile rows x 3 and 6 Dominion rows x 1"
   let expected = [
     #(3781, aside_kind.NoUnitStands),
     #(5856, aside_kind.NoUnitStands),
     #(3668, aside_kind.NoSpawnRow),
     #(3673, aside_kind.NoChecklistWay),
-    #(3487, aside_kind.NoUnitStands),
   ]
   list.each(entries, fn(entry) {
     let #(key, aside) = entry
@@ -1490,7 +1492,7 @@ pub fn rows_that_ended_in_a_stop_are_counted_apart_with_their_words_and_an_empty
     as "the Warrior Exile's quests are not counted under a kind"
   assert list.any(lines, string.starts_with(
     _,
-    "no_unit_stands\trows 11 of 12\tquests 3: 3487, 3781, 5856\t",
+    "no_unit_stands\trows 11 of 12\tquests 2: 3781, 5856\t",
   ))
     as "the eleven rows that finished are counted of the twelve"
   assert bot_measure.blocked_table(bot_measure.blocked_by([])) == []

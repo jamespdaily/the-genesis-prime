@@ -24,6 +24,7 @@
 ////   (0x8bd, to the two alone: `opcode.0x8bd`, `0x1403b4560.in_duel`).
 
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/duel_asked.{type DuelAsked}
 import genesis_prime/data/message/duel_challenged.{DuelChallenged}
 import genesis_prime/data/message/duel_countdown.{DuelCountdown}
 import genesis_prime/data/message/duel_ended.{DuelEnded}
@@ -51,8 +52,22 @@ import gleam/option.{None, Some}
 /// How long after a question's end a yes is still taken for that question: a marked guess.
 const late_yes_ms = 1000
 
+/// What the client asks of a duel, taken at `now`.
+pub fn asked(
+  entered entered: unit_state.State,
+  now now: Now,
+  asked asked: DuelAsked,
+) -> #(unit_state.State, List(Out)) {
+  case asked {
+    duel_asked.DuelRequest(..) -> requested(entered:)
+    duel_asked.DuelDecline(..) -> declined(entered:)
+    duel_asked.DuelAccept(..) -> accepted(entered:, now_ms: now.monotonic_ms)
+    duel_asked.DuelForfeit(..) -> forfeited(entered:)
+  }
+}
+
 /// The player asked its target to a duel (0xEC).
-pub fn requested(
+fn requested(
   entered entered: unit_state.State,
 ) -> #(unit_state.State, List(Out)) {
   let target_in_combat = case entered.held_target {
@@ -78,7 +93,7 @@ pub fn requested(
 
 /// The player declined the challenge made to it (0xE9). The client sends it only while it
 /// holds one (`opcode.0xe9`), so with none sent to it nothing is told.
-pub fn declined(
+fn declined(
   entered entered: unit_state.State,
 ) -> #(unit_state.State, List(Out)) {
   case entered.duel_challenger {
@@ -97,7 +112,7 @@ pub fn declined(
 }
 
 /// The player accepted the challenge made to it (0xE8), taken at `now_ms`.
-pub fn accepted(
+fn accepted(
   entered entered: unit_state.State,
   now_ms now_ms: Int,
 ) -> #(unit_state.State, List(Out)) {
@@ -123,7 +138,7 @@ pub fn accepted(
 
 /// The player gave up its duel (0xEA). The client sends it only after the start
 /// (`opcode.0xea`), so with no duel nothing is told.
-pub fn forfeited(
+fn forfeited(
   entered entered: unit_state.State,
 ) -> #(unit_state.State, List(Out)) {
   case entered.duel_opponent {

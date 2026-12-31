@@ -32,6 +32,7 @@
 ////   before its revision is read.
 
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -602,17 +603,8 @@ fn intended(
         now:,
         input: ride.LeaveAsked,
       )
-    intent_unit.DuelRequested -> duel.requested(entered: state)
-    intent_unit.DuelDeclined -> duel.declined(entered: state)
-    intent_unit.DuelAccepted ->
-      duel.accepted(entered: state, now_ms: now.monotonic_ms)
-    intent_unit.DuelForfeited -> duel.forfeited(entered: state)
-    intent_unit.PetStancePicked(choice:) ->
-      drive.stance_chosen(entered: state, now:, choice:)
-    intent_unit.PetCommanded(press:) ->
-      drive.commanded(entered: state, unit_settings:, now:, press:)
-    intent_unit.PetButtonUsed(press:) ->
-      drive.button_used(entered: state, unit_settings:, now:, press:)
+    intent_unit.Asked(request:) ->
+      asked(entered: state, unit_settings:, now:, request:)
     intent_unit.UnitActivated(activation:) ->
       connection_casting.activate_unit_message(
         entered: state,
@@ -700,6 +692,20 @@ fn intended(
         now:,
         press:,
       )
+  }
+}
+
+/// A message of a feature of the unit, handed to its feature.
+fn asked(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  request request: client_request.ForUnit,
+) -> #(unit_state.State, List(Out)) {
+  case request {
+    client_request.Duel(asked:) -> duel.asked(entered:, now:, asked:)
+    client_request.PetBar(asked:) ->
+      drive.asked(entered:, unit_settings:, now:, asked:)
   }
 }
 
