@@ -66,6 +66,11 @@ pub type QuestRowError {
   NoObjectiveRow(objective_id: Int)
 }
 
+/// The Faction2 ids of the player factions.
+const exile = 167
+
+const dominion = 166
+
 /// The QuestObjective flag of an optional objective, which the client's quest state and
 /// reachability skip (`0x1405fbc40`, `0x140553790`).
 pub const optional_flag = 0x20
@@ -166,6 +171,17 @@ pub fn has_flag(flags flags: Int, flag flag: Int) -> Bool {
 
 /// The Quest2 flag of a contract.
 pub const contract_flag = 0x80000
+
+/// The player factions the quest lets take it by its questPlayerFactionEnum: 0 Exile,
+/// 1 Dominion, 2 either; any other value lets none.
+pub fn allowed_factions(quest quest: Quest2) -> List(Int) {
+  case quest.quest_player_faction_enum {
+    0 -> [exile]
+    1 -> [dominion]
+    2 -> [exile, dominion]
+    _ -> []
+  }
+}
 
 /// Whether the quest is a contract (Quest2 flag 0x80000).
 pub fn is_contract(quest quest: Quest2) -> Bool {

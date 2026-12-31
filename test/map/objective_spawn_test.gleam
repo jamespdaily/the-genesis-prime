@@ -1401,8 +1401,14 @@ fn ranks_of(
   |> list.sort(fn(a, b) { int.compare(a.0 * 1000 + a.1, b.0 * 1000 + b.1) })
 }
 
+/// A case of stored rows in the WorldZone `area_id`, and the placed rows of the three creatures.
 type Kept {
-  Kept(why: String, stored: List(#(Int, Int, Int)), placed: List(#(Int, Int)))
+  Kept(
+    why: String,
+    stored: List(#(Int, Int, Int)),
+    area_id: Int,
+    placed: List(#(Int, Int)),
+  )
 }
 
 pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_test() -> Nil {
@@ -1435,26 +1441,31 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
     Kept(
       why: "the world's one row, and an unrelated row in another world",
       stored: [one_row, #(2, filler, 1387)],
+      area_id: 5968,
       placed: whole,
     ),
     Kept(
       why: "a row with a higher id than every other",
       stored: [one_row, #(2, filler, 1387), #(70_880, filler, 1387)],
+      area_id: 5968,
       placed: whole,
     ),
     Kept(
       why: "the world's row deleted and another with id 9 added in the world",
       stored: [#(9, filler, world)],
+      area_id: 5968,
       placed: whole,
     ),
     Kept(
       why: "a stored row of the boss: its five placed rows go, the group's stay",
       stored: [one_row, #(5, 73_464, world)],
+      area_id: 5968,
       placed: [#(73_492, 5), #(73_492, 6), #(73_567, 8)],
     ),
     Kept(
-      why: "a stored row of 73567: the group stands 73492 three times, its first two ids unchanged and the third the next of its triple, and 73567's id goes",
+      why: "a stored row of 73567 in another top zone: the group stands 73492 three times, its first two ids unchanged and the third the next of its triple, and 73567's id goes",
       stored: [one_row, #(5, 73_567, world)],
+      area_id: 12,
       placed: [
         #(73_464, 0),
         #(73_464, 1),
@@ -1466,11 +1477,20 @@ pub fn adding_or_deleting_stored_rows_leaves_each_surviving_placed_id_unchanged_
         #(73_492, 7),
       ],
     ),
+    Kept(
+      why: "a stored row of 73567 in the marker's top zone: the group's rows go, the boss's stay",
+      stored: [one_row, #(5, 73_567, world)],
+      area_id: 5968,
+      placed: list.take(whole, 5),
+    ),
   ]
   list.each(cases, fn(row) {
     let held =
       list.map(row.stored, fn(one) {
-        stored(tables:, id: one.0, creature_id: one.1, world_id: one.2)
+        spawn.Row(
+          ..stored(tables:, id: one.0, creature_id: one.1, world_id: one.2),
+          area_id: row.area_id,
+        )
       })
     let placed =
       placed_by_the_load(

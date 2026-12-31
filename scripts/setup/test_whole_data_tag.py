@@ -19,7 +19,7 @@ REPOSITORY = Path(__file__).resolve().parent.parent.parent
 # a test that runs on a pull request, or taken off a sweep, is a deliberate edit of this table.
 WHOLE_DATA_TESTS = {
     "test/root/terrain_real_test.gleam": 8,
-    "test/map/objective_spawn_test.gleam": 10,
+    "test/map/objective_spawn_test.gleam": 11,
     "test/root/content/content_load_test.gleam": 2,
     "test/shared/creature/creature_route_data_test.gleam": 4,
     "test/root/creature_ground_path_real_test.gleam": 4,

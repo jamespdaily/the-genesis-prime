@@ -10,6 +10,10 @@
 //// - Kill objectives: QuestObjective types 2, 8 and 16, and the kill table's type 5 rows.
 //// - A kill table row's pane creature that is no NonPlayer and that a stored spawn stands, as
 ////   an object too, is not stood again (`stored_objects`).
+//// - A kill objective stands no creature at a marker whose top zone holds a stored creature of
+////   its own group that stands as a creature and that the quest's side may attack
+////   (`stored_member`): the group's stored creatures are what the player hunts there, so the
+////   count is not dealt to the ones with no stored row. A server choice, the dungeon rule's.
 //// - Type 2's data is a Creature2 id; types 8 and 16's a TargetGroup (`target_group`).
 //// - An objective's markers are its worldLocationsIdIndicator00 to 03, WorldLocation2 circles.
 //// - A circle: `WorldLocation2.position0` to 2, `radius`, facing0 to 3 as `start_place` reads.
@@ -97,7 +101,7 @@ import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{
-  Creature2Id, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
+  Creature2Id, Quest2Id, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -113,6 +117,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/marker_ring
 import genesis_prime/map/quest_receiver
+import genesis_prime/shared/creature/creature_combat.{type Attackable}
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
 import genesis_prime/shared/creature/creature_unit_type.{
@@ -120,10 +125,12 @@ import genesis_prime/shared/creature/creature_unit_type.{
 }
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -611,7 +618,7 @@ pub type Why {
   /// world, `stored_id`, counts for already (`goal_doubles`).
   GoalCreatureStored(creature_id: Int, stored_id: Int, world_id: Int)
   /// A creature of the objective's group, `stored_id`, is stored in the top zone of its marker
-  /// in the world, so the creature is not stood there.
+  /// in the world, so the creature is not stood there (`stored_member`).
   GroupCreatureStored(creature_id: Int, stored_id: Int, world_id: Int)
   /// A checklist objective counts more units than a mask has bits.
   CountOverIndexes(count: Int)
@@ -645,7 +652,8 @@ type Job {
 /// table holds: only a marker in a world one of them is in gets creatures, and a
 /// creature a stored spawn of that world already stands as a creature (`held_by`)
 /// is left to it, as is one that counts for a dungeon goal a stored creature counts for
-/// (`goal_doubles`). A creature stands with its chosen faction when it has one
+/// (`goal_doubles`). A marker whose top zone holds a stored creature of the objective's group
+/// that the quest's side may attack gets none (`stored_member`). A creature stands with its chosen faction when it has one
 /// (`factions`), and as the unit type its Creature2 row gives it; a turret creature
 /// with no kind of its own is left out (`TurretHasNoKind`), since no server fight
 /// would run it.
@@ -683,19 +691,32 @@ pub fn place(
   let served = set.union(held, set.from_list(dict.keys(doubles)))
   let looks = spawn.looks(tables:)
   let held_anywhere = stored_creatures(stored:)
-  let job_stands =
+  let quests = quests_of_objectives(tables:)
+  let members =
+    stored_members(tables:, stored:, kinds:, factions:, kills:, jobs:)
+  let checked =
     list.map(jobs, fn(job) {
       let held = case set.contains(kills, job.objective_id) {
         True -> set.union(served, stored_objects(job:, stored: held_anywhere))
         False -> served
       }
-      #(job, stands_of(job:, held:))
+      let side = side_of(tables:, quests:, objective_id: job.objective_id)
+      let #(stands, left_out) =
+        without_served(
+          stands: stands_of(job:, held:),
+          job:,
+          side:,
+          members:,
+          tables:,
+        )
+      #(#(job, stands), members_left_out(job:, held:, left_out:))
     })
+  let #(job_stands, group_skips) = list.unzip(checked)
+  let skipped = list.append(skipped, list.unique(list.flatten(group_skips)))
   let stands =
     job_stands
     |> list.flat_map(fn(pair) { pair.1 })
     |> combined
-  let quests = quests_of_objectives(tables:)
   let kill_units = kill_units(quests:, job_stands:)
   let #(click_stands, click_skipped, unread_links) =
     click_stands(tables:, clicks:, worlds:, stored:, quests:, kill_units:)
@@ -844,6 +865,160 @@ pub fn place(
     checklist_rows:,
     checklist_skipped: checklists.skipped,
   )
+}
+
+/// A stored spawn that stands as a creature of a creature a kill objective asks for: the top
+/// zone it is in, and who may attack it.
+type Member {
+  Member(zone: Int, attackable: Attackable)
+}
+
+/// The members of each (world, creature) pair the jobs' creatures have a stored spawn that
+/// stands as a creature (`spawn.creature_unit_type_of`), each zone and reach once
+/// (`spawn.reach_of`). A creature the client refuses as a target is no member.
+fn stored_members(
+  tables tables: table_store.Tables,
+  stored stored: List(Row),
+  kinds kinds: Kinds,
+  factions factions: Factions,
+  kills kills: Set(Int),
+  jobs jobs: List(Job),
+) -> Dict(#(Int, Int), List(Member)) {
+  let creatures =
+    list.flat_map(jobs, fn(job) { job.creatures })
+    |> list.filter(fn(creature) {
+      !combatant.refused_as_target(creature:)
+      && !combatant.untargetable(creature:)
+    })
+    |> list.map(fn(creature) { #(creature.id, creature) })
+    |> dict.from_list
+  let levels = faction_level.build(tables:)
+  let kill_named = combatant.kill_named(tables:, kills:)
+  list.filter_map(stored, fn(row) {
+    use creature <- result.try(dict.get(creatures, row.creature_id))
+    use _ <- result.map(
+      spawn.creature_unit_type_of(kinds:, row:) |> result.replace_error(Nil),
+    )
+    let chosen =
+      creature_faction.chosen_of(factions:, creature2_id: creature.id)
+    let #(attackable, _hostile) =
+      spawn.reach_of(
+        levels:,
+        kill_named:,
+        has_override: result.is_ok(chosen),
+        creature:,
+        faction_id: result.unwrap(chosen, row.faction_id),
+      )
+    let zone = top_zone_of(tables:, world_zone_id: row.area_id)
+    #(#(row.world_id, creature.id), Member(zone:, attackable:))
+  })
+  |> list.group(fn(pair) { pair.0 })
+  |> dict.map_values(fn(_, pairs) {
+    list.map(pairs, fn(pair) { pair.1 }) |> list.unique
+  })
+}
+
+/// The zone at the top of the zone's parents (`top_zone.chain_or_zone`).
+fn top_zone_of(
+  tables tables: table_store.Tables,
+  world_zone_id world_zone_id: Int,
+) -> Int {
+  top_zone.chain_or_zone(tables:, world_zone_id:)
+  |> list.last
+  |> result.unwrap(world_zone_id)
+}
+
+/// The player factions that may take a quest the objective is one of
+/// (`quest_row.allowed_factions`), and both for an objective of no such quest.
+fn side_of(
+  tables tables: table_store.Tables,
+  quests quests: Dict(Int, List(Int)),
+  objective_id objective_id: Int,
+) -> List(Int) {
+  let side =
+    result.unwrap(dict.get(quests, objective_id), [])
+    |> list.filter_map(fn(quest_id) {
+      quest2.get(tables:, id: Quest2Id(quest_id))
+    })
+    |> list.flat_map(fn(quest) { quest_row.allowed_factions(quest:) })
+    |> list.unique
+  case side {
+    [] -> [faction_level.exile_faction, faction_level.dominion_faction]
+    _ -> side
+  }
+}
+
+/// Whether a player of the faction, one of the two player factions, may attack it.
+fn may_attack(attackable attackable: Attackable, faction faction: Int) -> Bool {
+  case faction == faction_level.exile_faction {
+    True -> attackable.exile
+    False -> attackable.dominion
+  }
+}
+
+/// The creature of the job that is stored in the top zone of the marker and serves it, or
+/// `Error(Nil)` when a faction of the quest's side may attack none of the job's creatures
+/// stored there.
+fn stored_member(
+  job job: Job,
+  marker marker: Marker,
+  side side: List(Int),
+  members members: Dict(#(Int, Int), List(Member)),
+  tables tables: table_store.Tables,
+) -> Result(Int, Nil) {
+  let zone = top_zone_of(tables:, world_zone_id: marker.row.world_zone_id)
+  let here =
+    list.flat_map(job.creatures, fn(creature) {
+      dict.get(members, #(marker.row.world_id, creature.id))
+      |> result.unwrap([])
+      |> list.filter(fn(member) { member.zone == zone })
+      |> list.map(fn(member) { #(creature.id, member.attackable) })
+    })
+  let attacks = fn(faction) {
+    list.find(here, fn(member) { may_attack(attackable: member.1, faction:) })
+  }
+  use found <- result.try(list.try_map(side, attacks))
+  list.first(found) |> result.map(fn(member) { member.0 })
+}
+
+/// The stands but those at a marker a stored member serves (`stored_member`), and the worlds
+/// of those left out, each with the creature that serves. The count is dealt before, so what
+/// stands at the other markers does not move.
+fn without_served(
+  stands stands: List(Stand),
+  job job: Job,
+  side side: List(Int),
+  members members: Dict(#(Int, Int), List(Member)),
+  tables tables: table_store.Tables,
+) -> #(List(Stand), List(#(Int, Int))) {
+  let #(kept, left_out) =
+    list.map(stands, fn(stand) {
+      case stored_member(job:, marker: stand.marker, side:, members:, tables:) {
+        Ok(stored_id) -> Error(#(stand.marker.row.world_id, stored_id))
+        Error(Nil) -> Ok(stand)
+      }
+    })
+    |> partitioned
+  #(kept, list.unique(left_out))
+}
+
+/// The job's creatures left out of each world where a stored member serves a marker: those no
+/// stored spawn there holds already.
+fn members_left_out(
+  job job: Job,
+  held held: Set(#(Int, Int)),
+  left_out left_out: List(#(Int, Int)),
+) -> List(Skipped) {
+  use #(world_id, stored_id) <- list.flat_map(left_out)
+  use creature <- list.filter_map(job.creatures)
+  case set.contains(held, #(world_id, creature.id)) {
+    True -> Error(Nil)
+    False ->
+      Ok(Skipped(
+        job.objective_id,
+        GroupCreatureStored(creature_id: creature.id, stored_id:, world_id:),
+      ))
+  }
 }
 
 /// The (quest, marker, creature) triples the kill stands of these jobs place: each creature

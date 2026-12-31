@@ -271,6 +271,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
+      missing: "the place of a kill objective's creature that has no stored spawn where another creature of its group is stored in the marker's top zone: the server stands none, so it is nowhere until its own place is known (452 creatures, 50 of them of Creature2 difficulty 12, counted over the place files, the migrations, the world database and the imported record)",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
       missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 724 units of 165 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: one unit at the centre of each of the seven places (WorldLocation2 52820 to 52826) for a count of five (a guess: which places stood a unit in retail is unknown)",
     ),
     gap.Entry(

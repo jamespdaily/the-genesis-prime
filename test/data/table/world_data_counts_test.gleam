@@ -108,7 +108,6 @@ import genesis_prime
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/place_objective
-import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/table/creature2
@@ -141,6 +140,7 @@ import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/faction_level
 import gleam/dict
@@ -530,7 +530,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   let player_factions = fn(quest_id) {
     let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(quest_id))
       as "the listing quest is in the client's table"
-    quest_rules.allowed_factions(quest:)
+    quest_row.allowed_factions(quest:)
   }
   let fought_by = fn(player: Int, started: List(#(Int, Int)), pane: List(Int)) {
     list.any(started, fn(one) {
