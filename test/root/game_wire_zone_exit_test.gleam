@@ -272,7 +272,7 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
     |> list.filter(fn(object) { object.creature_id == northern_wilds_exit })
     as "the exit is in sight"
 
-  let frames =
+  let #(frames, _) =
     says_yes(time:, game:, have:, unit_id: exit.unit_id, spell4_base_id: 18_613)
   assert_entered(frames:, world_id: 51, location_id: 12_354)
   await_achieved(time:, pool:, character:, quest_id: 3963)
@@ -329,7 +329,7 @@ pub fn a_player_takes_a_ship_inside_one_world_and_its_quest_counts_whole_server_
     |> list.filter(fn(object) { object.creature_id == illium_to_wilderrun })
     as "the ship is in sight"
 
-  let frames =
+  let #(frames, have) =
     says_yes(time:, game:, have:, unit_id: ship.unit_id, spell4_base_id: 52_324)
   assert_entered(frames:, world_id: 22, location_id: 21_660)
   // The client reports the zone its terrain names when it is not the one it last sent.
@@ -344,6 +344,8 @@ pub fn a_player_takes_a_ship_inside_one_world_and_its_quest_counts_whole_server_
     message_id: world_zone_changed.message_id,
     body:,
   )
+  // The count is in before the clock moves to the save.
+  let _ = read_settled(time:, game:, have:)
   await_achieved(time:, pool:, character:, quest_id: 8852)
   game_client.close(game:)
   login_support.stop(started)
@@ -366,15 +368,16 @@ fn hold_quest(
   Nil
 }
 
-/// The player presses the unit and answers yes to the question its spell's base opens, and
-/// every frame from the answer on, once the departure's timer has fired.
+/// The player presses the unit and answers yes to the question its spell's base opens. Gives
+/// every frame from the answer on, once the departure's timer has fired, and the bytes of the
+/// connection not yet read as frames.
 fn says_yes(
   time time: driven_time.Time,
   game game: game_client.Game,
   have have: BitArray,
   unit_id unit_id: Int,
   spell4_base_id spell4_base_id: Int,
-) -> List(Frame) {
+) -> #(List(Frame), BitArray) {
   let read = fn(game, have) { read_settled(time:, game:, have:) }
   let #(pressed, have) =
     quest_bot.activate(game:, have:, read:, client_cast_id: 1, unit_id:)
@@ -389,8 +392,8 @@ fn says_yes(
       result: interaction_result.Succeeded,
     )
   driven_time.advance(time:, ms: 1)
-  let #(after, _) = read_settled(time:, game:, have:)
-  list.append(answered.frames, after)
+  let #(after, have) = read_settled(time:, game:, have:)
+  #(list.append(answered.frames, after), have)
 }
 
 /// The player changed world once, into `world_id`, and stands at the WorldLocation2 row.
