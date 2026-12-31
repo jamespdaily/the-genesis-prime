@@ -45,11 +45,11 @@ pub type Message {
 
 /// Who takes a message of the client: the feature it joins (`feature`, in snake
 /// case), the path of the feature's module under `src/genesis_prime/` (`module`,
-/// which the feature's `[[feature]]` entry gives) and the facts of the unit the
+/// which the feature's `[[feature]]` entry gives), the process that module's
+/// first folder names (`process`) and the facts of the unit the
 /// feature reads for it (`reads`, none when the key is absent), and whether the
 /// unit leaves its picture out of the message (`own_facts_alone`, no when the key
-/// is absent). The entry's `process` is not held, since it takes one word,
-/// `character_after_unit`.
+/// is absent).
 pub type Route {
   Route(
     feature: String,
@@ -450,14 +450,20 @@ fn parse_union(
   ))
 }
 
-/// A `[[feature]]` entry: the feature's name and the path of its module under
-/// `src/genesis_prime/`.
+/// A `[[feature]]` entry: the feature's name, and the path of its module under
+/// `src/genesis_prime/` with the process the module's first folder names.
 fn parse_feature(
   table: Dict(String, Toml),
-) -> Result(#(String, String), SchemaError) {
+) -> Result(#(String, #(Process, String)), SchemaError) {
   use name <- result.try(string_of(table:, owner: "feature", key: "name"))
-  use module <- result.map(string_of(table:, owner: name, key: "module"))
-  #(name, module)
+  use module <- result.try(string_of(table:, owner: name, key: "module"))
+  use process <- result.map(case string.split_once(module, "/") {
+    Ok(#("unit", _)) -> Ok(UnitProcess)
+    Ok(#("character", _)) -> Ok(CharacterProcess)
+    Ok(_) | Error(Nil) ->
+      Error(FeatureOutsideProcessFolders(feature: name, module:))
+  })
+  #(name, #(process, module))
 }
 
 /// The tables of an array key, none when the key is absent.
@@ -658,14 +664,14 @@ fn check_values_types(
 
 /// The keys a message's entry may hold.
 const message_keys = [
-  "id", "name", "direction", "feature", "process", "reads", "own_facts_alone",
-  "evidence", "summary", "gaps", "fields",
+  "id", "name", "direction", "feature", "reads", "own_facts_alone", "evidence",
+  "summary", "gaps", "fields",
 ]
 
 fn parse_message(
   table: Dict(String, Toml),
   record_names: List(String),
-  modules: Dict(String, String),
+  modules: Dict(String, #(Process, String)),
 ) -> Result(Message, SchemaError) {
   use name <- result.try(string_of(table:, owner: "message", key: "name"))
   use Nil <- result.try(
@@ -718,41 +724,39 @@ fn parse_message(
   ))
 }
 
-/// The route of a message, none when its entry holds no key of one. An entry
-/// that names a `feature` names its `process` too.
+/// The route of a message, none when its entry holds no key of one. The
+/// process is that of the feature's module, and a feature of the unit takes no
+/// key of the facts the unit hands the character.
 fn parse_route(
   table table: Dict(String, Toml),
   message message: String,
   direction direction: Direction,
-  modules modules: Dict(String, String),
+  modules modules: Dict(String, #(Process, String)),
 ) -> Result(Option(Route), SchemaError) {
+  let fact_keys = ["reads", "own_facts_alone"]
   use feature <- result.try(optional_text(
     table:,
     owner: message,
     key: "feature",
   ))
-  case
-    feature,
-    list.any(["process", "reads", "own_facts_alone"], dict.has_key(table, _))
-  {
-    None, False -> Ok(None)
-    None, True -> Error(MissingKey(table: message, key: "feature"))
-    Some(feature), _ -> {
+  case feature, list.find(fact_keys, dict.has_key(table, _)) {
+    None, Error(Nil) -> Ok(None)
+    None, Ok(_) -> Error(MissingKey(table: message, key: "feature"))
+    Some(feature), fact_key -> {
       use Nil <- result.try(case direction {
         ClientToServer | Both -> Ok(Nil)
         ServerToClient -> Error(RouteOfServerMessage(message:))
       })
-      use process <- result.try(string_of(
-        table:,
-        owner: message,
-        key: "process",
-      ))
-      use Nil <- result.try(case process {
-        "character_after_unit" -> Ok(Nil)
-        word -> Error(UnknownRouteWord(message:, key: "process", word:))
+      use #(process, module) <- result.try(
+        dict.get(modules, feature)
+        |> result.replace_error(FeatureWithoutModule(message:, feature:)),
+      )
+      use Nil <- result.try(case process, fact_key {
+        UnitProcess, Ok(key) -> Error(UnitReadsItsOwnState(message:, key:))
+        UnitProcess, Error(Nil) | CharacterProcess, _ -> Ok(Nil)
       })
       use reads <- result.try(parse_reads(table:, message:))
-      use own_facts_alone <- result.try(
+      use own_facts_alone <- result.map(
         case tom.get_bool(table, ["own_facts_alone"]) {
           Error(tom.NotFound(_)) -> Ok(False)
           Error(tom.WrongType(..)) ->
@@ -765,17 +769,7 @@ fn parse_route(
           Ok(False) -> Ok(False)
         },
       )
-      use module <- result.map(
-        dict.get(modules, feature)
-        |> result.replace_error(FeatureWithoutModule(message:, feature:)),
-      )
-      Some(Route(
-        feature:,
-        process: CharacterProcess,
-        module:,
-        reads:,
-        own_facts_alone:,
-      ))
+      Some(Route(feature:, process:, module:, reads:, own_facts_alone:))
     }
   }
 }
@@ -1443,8 +1437,16 @@ pub fn describe(error: SchemaError) -> String {
       <> " names the feature "
       <> feature
       <> ", which no [[feature]] entry gives a module"
-    FeatureOutsideProcessFolders(..) -> "a feature is in no process folder"
-    UnitReadsItsOwnState(..) -> "a unit feature names a fact"
+    FeatureOutsideProcessFolders(feature:, module:) ->
+      "the feature "
+      <> feature
+      <> " has the module "
+      <> module
+      <> ", which is under neither unit/ nor character/, so no process takes its messages"
+    UnitReadsItsOwnState(message:, key:) ->
+      message
+      <> " is taken by the unit, which reads its own state, so it takes no "
+      <> key
     FeatureNamedTwice(feature:) -> "two [[feature]] entries name " <> feature
     OwnFactsWithPicture(message:) ->
       message <> " says own_facts_alone, and its reads name the picture"

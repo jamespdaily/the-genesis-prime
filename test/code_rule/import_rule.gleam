@@ -710,7 +710,7 @@ pub const unit_fact_features = [
 /// its messages.
 pub fn feature_messages() -> List(#(String, List(Int))) {
   let listed = list.flat_map(unit_fact_features, fn(feature) { feature.1 })
-  client_request.after_unit
+  client_request.routes
   |> list.filter(fn(route) { !list.contains(listed, route.message_id) })
   |> list.fold(unit_fact_features, fn(features, route) {
     let taken = list.key_find(features, route.module) |> result.unwrap([])

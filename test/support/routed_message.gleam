@@ -20,8 +20,7 @@ pub fn needing_an_entry(
   written written: List(entry),
   message_id message_id: fn(entry) -> Int,
 ) -> List(entry) {
-  let routed =
-    list.map(client_request.after_unit, fn(route) { route.message_id })
+  let routed = list.map(client_request.routes, fn(route) { route.message_id })
   list.filter(required, fn(entry) {
     list.contains(written, entry) || !list.contains(routed, message_id(entry))
   })

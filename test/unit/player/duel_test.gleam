@@ -10,7 +10,12 @@
 //// - `opcode.0xe8` and `opcode.0xea`: the yes and the give-up have no body. A yes less than
 ////   1,000 ms after another player's question is dropped, this server's marked guess.
 
+import genesis_prime/data/message/client_request
+import genesis_prime/data/message/duel_accept.{DuelAccept}
+import genesis_prime/data/message/duel_asked
 import genesis_prime/data/message/duel_end_reason
+import genesis_prime/data/message/duel_forfeit.{DuelForfeit}
+import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation
 import genesis_prime/platform/socket/exchange as connection_exchange
@@ -87,7 +92,9 @@ pub fn a_challenge_tells_the_map_who_is_in_combat_test() -> Nil {
       let #(_, outs) =
         unit_take_support.take(
           state:,
-          input: unit_input.Intended(intent: intent_unit.DuelRequested),
+          input: unit_input.Intended(
+            intent: of_duel(duel_asked.DuelRequest(message: DuelRequest)),
+          ),
         )
       assert outs
         == told_to_the_map(map_message.DuelAsked(
@@ -115,6 +122,11 @@ fn heard(
     ),
     monotonic_ms: at_ms,
   ).0
+}
+
+/// The unit's intent for what the client asks of a duel.
+fn of_duel(asked: duel_asked.DuelAsked) -> intent_unit.Intent {
+  intent_unit.Asked(request: client_request.Duel(asked:))
 }
 
 /// What the unit does with the client's intent at `at_ms`.
@@ -178,11 +190,19 @@ pub fn a_player_in_a_duel_passes_a_type_204_condition_test() -> Nil {
       -4000,
     )
   assert asked.duel_opponent == Some(them) as "asked by this player"
-  assert intends(started, intent_unit.DuelForfeited, -3000)
+  assert intends(
+      started,
+      of_duel(duel_asked.DuelForfeit(message: DuelForfeit)),
+      -3000,
+    )
     == told_to_the_map(map_message.DuelForfeited(from: started.address))
 
   let assert [out.Log(level: LogDebug, ..)] =
-    intends(entered, intent_unit.DuelForfeited, -9000)
+    intends(
+      entered,
+      of_duel(duel_asked.DuelForfeit(message: DuelForfeit)),
+      -9000,
+    )
     as "a give-up with no duel"
 
   // An onlooker's result names two others.
@@ -212,7 +232,7 @@ pub fn a_player_in_a_duel_passes_a_type_204_condition_test() -> Nil {
       )
     assert verdict(over) == prerequisite.Fails
     let assert [out.Log(level: LogDebug, ..)] =
-      intends(over, intent_unit.DuelForfeited, -900)
+      intends(over, of_duel(duel_asked.DuelForfeit(message: DuelForfeit)), -900)
   })
 }
 
@@ -224,7 +244,7 @@ pub fn a_yes_right_after_another_players_question_starts_no_duel_test() -> Nil {
     map_message.DuelChallenged(challenger_unit_id:, opponent_unit_id: own)
   }
   let yes = fn(state: unit_state.State, at_ms) {
-    intends(state, intent_unit.DuelAccepted, at_ms)
+    intends(state, of_duel(duel_asked.DuelAccept(message: DuelAccept)), at_ms)
   }
   let told = fn(challenger_unit_id) {
     told_to_the_map(map_message.DuelAccepted(
