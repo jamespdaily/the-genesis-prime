@@ -22,7 +22,9 @@ import gleam/erlang/process
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
+import support/already_there
 import support/fixture_tables
 import support/message_support
 import support/quest_plan_support
@@ -216,6 +218,26 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
     #(rule(route_bot.MinuteBound(30)), Some(Bot)),
     #(rule(route_bot.FareShort(7810, 100, 12)), Some(Bot)),
     #(rule(route_bot.LevelShort(route_bot.NoPrey)), Some(NotSettled)),
+    #(
+      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.NoPreyStands))),
+      Some(NotSettled),
+    ),
+    #(
+      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.DiedTooOften))),
+      Some(Bot),
+    ),
+    #(
+      rule(
+        route_bot.LevelShort(
+          route_bot.HuntOver(tutorial_bot.CouldNotFight("no reach")),
+        ),
+      ),
+      Some(Bot),
+    ),
+    #(
+      rule(route_bot.LevelShort(route_bot.KillBound(bound: 200, kills: 205))),
+      Some(Bot),
+    ),
     #(bot(tutorial_bot.NoFightingAbility(fight_plan.NoKiller([]))), Some(Bot)),
     #(bot(tutorial_bot.PressRefused(1, [5])), Some(Bot)),
     #(bot(tutorial_bot.PressRefusedDead(1, [5], None)), Some(Bot)),
@@ -260,6 +282,8 @@ pub fn a_kill_bound_stop_names_the_bound_and_the_kills_and_no_quest_marked_is_no
     )
   assert string.contains(text, "the bound of 200 kills, with 205 made") as text
   assert string.contains(text, "quests marked done: none") as text
+  assert string.contains(text, "Inside a zone the bot moves in one frame")
+    as text
 }
 
 pub fn a_prepared_leg_marks_done_only_the_prerequisites_outside_its_zones_test() -> Nil {
@@ -274,32 +298,62 @@ pub fn a_prepared_leg_marks_done_only_the_prerequisites_outside_its_zones_test()
     == [6760, 8913, 10_518, 10_519, 10_520, 10_525, 10_528, 10_540]
 }
 
+/// A clock that stands still and a wait that takes `told` events and then says the limit has
+/// passed.
+fn limit_after(told told: Int) -> report.Hooks {
+  let quota = process.new_subject()
+  list.each(list.repeat(Nil, told), fn(_) { process.send(quota, Nil) })
+  report.Hooks(now_ms: fn() { 0 }, receive: fn(selector, wait) {
+    let left = case wait {
+      None -> Ok(Nil)
+      Some(_) ->
+        already_there.look(
+          from: quota,
+          because: "this process sent the quota to itself",
+        )
+    }
+    result.map(left, fn(_) { process.selector_receive_forever(selector) })
+  })
+}
+
 pub fn a_crashed_or_overdue_bot_still_gives_a_report_test() -> Nil {
   use <- owned_test.run(20_000)
   let told = [heard(entry()), heard([level(3)])]
   let tell_all = fn(tell: fn(report.Note) -> Nil) { list.each(told, tell) }
   let #(kept, ending) =
-    report.collected(limit_ms: 10_000, work: fn(tell) {
-      tell_all(tell)
-      report.RuleStopped(route_bot.Reached)
-    })
+    report.collected(
+      hooks: report.real_hooks(),
+      limit_ms: 10_000,
+      work: fn(tell) {
+        tell_all(tell)
+        report.RuleStopped(route_bot.Reached)
+      },
+    )
   assert ending == report.RuleStopped(route_bot.Reached)
   assert report.reached(kept) == 3
   let #(kept, ending) =
-    report.collected(limit_ms: 10_000, work: fn(tell) {
-      tell_all(tell)
-      panic as "the bot's own bug"
-    })
+    report.collected(
+      hooks: report.real_hooks(),
+      limit_ms: 10_000,
+      work: fn(tell) {
+        tell_all(tell)
+        panic as "the bot's own bug"
+      },
+    )
   let assert report.BotCrashed(words:) = ending as string.inspect(ending)
   assert string.contains(words, "the bot's own bug")
   assert report.reached(kept) == 3 as "what was heard before the crash"
   let #(kept, ending) =
-    report.collected(limit_ms: 500, work: fn(tell) {
-      tell_all(tell)
-      process.sleep_forever()
-      report.RuleStopped(route_bot.Reached)
-    })
-  assert ending == report.Overdue(500) as string.inspect(ending)
+    report.collected(
+      hooks: limit_after(told: 2),
+      limit_ms: 600_000,
+      work: fn(tell) {
+        tell_all(tell)
+        process.sleep_forever()
+        report.RuleStopped(route_bot.Reached)
+      },
+    )
+  assert ending == report.Overdue(600_000) as string.inspect(ending)
   assert report.reached(kept) == 3 as "what was heard before the limit"
 }
 

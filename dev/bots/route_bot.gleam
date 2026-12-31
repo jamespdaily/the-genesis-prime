@@ -127,14 +127,6 @@ pub fn side_of(faction_id faction_id: Int) -> Side {
   }
 }
 
-/// The faction of a side.
-pub fn faction_of(side side: Side) -> Int {
-  case side {
-    Exile -> bot_measure.exile_faction
-    Dominion -> bot_measure.dominion_faction
-  }
-}
-
 /// The legs a side's route goes through, in order, after its start zone.
 pub fn legs(side side: Side) -> List(Leg) {
   let leg = fn(zone, name, world, level, node, fare) {

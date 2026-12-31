@@ -453,12 +453,22 @@ pub fn tag(ending ending: Ending) -> Option(Tag) {
         route_bot.QuestBound(..)
         | route_bot.MinuteBound(..)
         | route_bot.FareShort(..) -> Some(Bot)
-        route_bot.LevelShort(..) -> Some(NotSettled)
+        route_bot.LevelShort(why:) -> Some(hunt_tag(why))
       }
     BotStopped(stop:) -> Some(stop_tag(stop))
     Stuck(..) -> Some(NotSettled)
     Overdue(..) | BotCrashed(..) -> Some(Bot)
     ServerFailed(..) -> Some(Server)
+  }
+}
+
+fn hunt_tag(why: route_bot.NoHunt) -> Tag {
+  case why {
+    route_bot.KillBound(..)
+    | route_bot.HuntOver(end: tutorial_bot.DiedTooOften)
+    | route_bot.HuntOver(end: tutorial_bot.CouldNotFight(..)) -> Bot
+    route_bot.NoPrey | route_bot.HuntOver(end: tutorial_bot.NoPreyStands) ->
+      NotSettled
   }
 }
 
@@ -484,10 +494,24 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
   }
 }
 
-type Event {
+/// What the worker of a run sends its collector.
+pub opaque type Event {
   Told(note: Note)
   Ended(ending: Ending)
   Gone(reason: String)
+}
+
+/// The clock the wall limit is read by, and how the next event is waited for.
+pub type Hooks {
+  Hooks(
+    now_ms: fn() -> Int,
+    receive: fn(process.Selector(Event), Option(Int)) -> Result(Event, Nil),
+  )
+}
+
+/// The BEAM's own clock and mailbox.
+pub fn real_hooks() -> Hooks {
+  Hooks(now_ms: runtime.monotonic_ms, receive: bot_worker.received)
 }
 
 type Collecting {
@@ -497,11 +521,12 @@ type Collecting {
 /// Runs `work` in a worker of its own, which tells what it does, and gives what was told and
 /// how the run ended: the work's own ending, or that of a crash or of the wall limit.
 pub fn collected(
+  hooks hooks: Hooks,
   limit_ms limit_ms: Int,
   work work: fn(fn(Note) -> Nil) -> Ending,
 ) -> #(Gathered, Ending) {
   let events = process.new_subject()
-  let started = runtime.monotonic_ms()
+  let started = hooks.now_ms()
   let #(worker, monitor) =
     bot_worker.spawn_monitored(fn() { played(events, work) })
   let selector =
@@ -514,8 +539,8 @@ pub fn collected(
     collector: bot_worker.Collector(
       worker:,
       deadline: started + limit_ms,
-      now_ms: runtime.monotonic_ms,
-      receive: bot_worker.received(selector, _),
+      now_ms: hooks.now_ms,
+      receive: hooks.receive(selector, _),
     ),
     state: Collecting(gathered: new(), ending: None),
     step: fn(state, event) { collecting(state, event, limit_ms) },
@@ -591,6 +616,7 @@ pub fn render(
       "Peak memory: "
         <> int.to_string(gathered.peak_bytes / 1_048_576)
         <> " MiB",
+      "Inside a zone the bot moves in one frame: it walks no way and meets no creature on it.",
     ],
     section("Stand-ins", stand_in_lines(gathered)),
     section("Experience by level and source", experience_lines(gathered)),

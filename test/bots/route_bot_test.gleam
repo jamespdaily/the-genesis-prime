@@ -12,13 +12,17 @@ import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/world_location2
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/player_faction
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/string
 import qcheck
 import support/client_tables
+import support/place_support
 import tools/owned_test
 import unitest
 
@@ -266,7 +270,27 @@ fn faction_of(side: route_bot.Side) -> player_faction.PlayerFaction {
   }
 }
 
-/// A leg's node is in its world and zone, open to its side, and recommends its entry level.
+/// A world that holds no leg's node, so the fare is the one from another world.
+const no_legs_world = 3460
+
+fn rider(level level: Int) -> prerequisite.Player {
+  prerequisite.Player(
+    open_sets: [],
+    race_id: 1,
+    class_id: 1,
+    level:,
+    true_level: level,
+    path: 0,
+    gender: 0,
+    world_id: no_legs_world,
+    zones: [],
+    planes: prerequisite.starting_planes,
+    zone_flags: [],
+  )
+}
+
+/// A leg's node is in its world and zone, open to its side, recommends its entry
+/// level, and costs the leg's fare from another world.
 /// The Ellevar and Celestion legs are entered below the level that would open them, so the
 /// open test is made at the leg's level.
 pub fn each_legs_zone_world_node_and_entry_level_agree_with_the_tables_test() -> Nil {
@@ -304,6 +328,31 @@ pub fn each_legs_zone_world_node_and_entry_level_agree_with_the_tables_test() ->
             level: leg.level,
           )
             as name
+          case leg.fare {
+            // No ride: the leg is in the world of the one before it, or is played alone.
+            0 -> Nil
+            fare -> {
+              assert result.map(
+                  rapid_transport.decide(
+                    tables:,
+                    node_id:,
+                    place: place_support.at(
+                      world_id: no_legs_world,
+                      world_zone_id: 1,
+                      x: 0.0,
+                      y: 0.0,
+                      z: 0.0,
+                    ),
+                    faction: faction_of(side),
+                    player: rider(level: leg.level),
+                    in_combat: False,
+                  ),
+                  fn(ride) { ride.fare },
+                )
+                == Ok(fare)
+                as name
+            }
+          }
         }
       }
     })

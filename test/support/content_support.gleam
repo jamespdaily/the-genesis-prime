@@ -407,6 +407,14 @@ pub fn refused(
 /// read from a database of the test's own.
 pub fn objective_ids(table table: String) -> Set(Int) {
   let database = database_support.new_database(on: database_support.shared())
+  objective_ids_in(database:, table:)
+}
+
+/// The QuestObjective ids the database holds in the table, as `objective_ids` reads them.
+pub fn objective_ids_in(
+  database database: String,
+  table table: String,
+) -> Set(Int) {
   let assert Ok(rows) = objective_set.rows(db: connect(database:))
     as "the query ran"
   set.from_list(objective_set.ids(rows:, table:))
