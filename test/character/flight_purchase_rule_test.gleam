@@ -134,8 +134,7 @@ fn with_paths(
 ) -> table_store.Tables {
   let key =
     database_support.once(
-      "flight_paths_without_"
-        <> string.join(list.map(without, int.to_string), "_"),
+      "flight_paths_without_" <> string.inspect(without),
       fn() {
         let key = owned_key.new_shared_key()
         dungeon_content.put(key:)
