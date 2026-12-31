@@ -13,10 +13,11 @@
 //// - `--quests <n>` and `--minutes <n>` (30 when not given) bound the run.
 //// - `--grant-fare` grants a fare the character is short of, as a stand-in.
 ////
-//// The server is the in-process one with a driven clock, over the folder's spawn rows (the
-//// world database's own TSV files) and, where `GENESIS_JABBITHOLE_DIR` names the retail
-//// record, the rows the retail giver import writes over them, the client's tables and the real
-//// ground. One run at a time: the server holds every creature of every world in memory.
+//// The server is the in-process one with a driven clock, over the world a play server holds
+//// (`route_bot_support.fill_world`: the migrations, the place files, the folder's spawn rows,
+//// which are the world database's own TSV files, and, where `GENESIS_JABBITHOLE_DIR` names the
+//// retail record, its quest givers, attacks, drop lists and vendors), the client's tables and
+//// the real ground. One run at a time: the server holds every creature of every world in memory.
 
 import argv
 import bots/route_bot.{type Leg}
@@ -25,6 +26,7 @@ import data/world/terrain_support
 import envoy
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{CharacterCreationId}
+import genesis_prime/platform/step/runtime
 import gleam/int
 import gleam/io
 import gleam/list
@@ -32,8 +34,6 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import support/client_tables
 import support/fixed_seed
-import support/quest_walk_support
-import support/retail_giver_support
 import support/route_bot_support
 import tools/dev_exit
 
@@ -110,15 +110,13 @@ pub fn main() -> Nil {
       None -> ""
     }
   envoy.set(fixed_seed.test_variable, name)
-  let retail_stands = retail_giver_support.jabbithole_present()
-  let world = case retail_stands {
-    True ->
-      quest_walk_support.start_whole_with(
-        folder:,
-        add: retail_giver_support.write_the_real_record_on,
-      )
-    False -> quest_walk_support.start_whole(folder:)
-  }
+  let started_ms = runtime.monotonic_ms()
+  let #(world, held) =
+    route_bot_support.start_world(
+      folder:,
+      record: envoy.get("GENESIS_JABBITHOLE_DIR"),
+    )
+  let built_ms = runtime.monotonic_ms() - started_ms
   let #(gathered, ending) =
     report.collected(
       hooks: report.real_hooks(),
@@ -144,10 +142,10 @@ pub fn main() -> Nil {
       },
     )
   io.println("route_world: seed name " <> name)
-  io.println(case retail_stands {
-    True -> "route_world: the retail record's quest givers stand"
-    False -> "route_world: no retail record, so no quest giver of it stands"
-  })
+  list.each(held, fn(line) { io.println("route_world: " <> line) })
+  io.println(
+    "route_world: the server started in " <> int.to_string(built_ms) <> " ms",
+  )
   io.println(report.render(tables: world.tables, gathered:, ending:))
   dev_exit.halt(0)
 }

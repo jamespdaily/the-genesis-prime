@@ -179,3 +179,34 @@ pub fn after_an_exit_the_route_bot_plays_on_in_the_next_zone_whole_server_test()
       <> string.inspect(turns)
     }
 }
+
+// Whole server: the create request's answer is the server's
+/// CharacterCreation rows 477 (race 1), 509 and 507: the look's labels and values that race 1
+/// holds are no other race's, so the bot sends none.
+pub fn the_route_bot_creates_a_character_of_any_race_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  list.each([477, 509, 507], fn(creation_id) {
+    // A server each: every character is made on the same new account.
+    let world =
+      quest_walk_support.start(folder: quest_walk_support.fixture_folder)
+    route_bot_support.play(
+      world:,
+      play: route_bot_support.Play(
+        creation_id:,
+        name: "Zed Qu",
+        prepared: None,
+        onward: route_bot.onward,
+        limits: route_bot.Limits(
+          quests: Some(0),
+          minutes: 1,
+          one_leg: False,
+          grant_fare: False,
+        ),
+      ),
+      tell: fn(_) { Nil },
+      stood: fn(_) { Nil },
+    )
+    quest_walk_support.stop(world:)
+  })
+}
