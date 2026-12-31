@@ -400,8 +400,8 @@ fn stored_by_name(zone: Zone) -> Dict(String, List(#(Known, Point))) {
   |> list.group(fn(one) { grade.key({ one.0 }.creature.name) })
 }
 
-/// Whether a step, a path mission or a quest's person names the first creature and
-/// not the second.
+/// Whether a step or a path mission names the first creature and not the second, or the
+/// first is a person of a quest, whatever the second is.
 fn names_only(zone: Zone, named: Int, other: Int) -> Bool {
   named != other
   && {
