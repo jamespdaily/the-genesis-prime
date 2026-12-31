@@ -682,6 +682,17 @@ pub fn a_held_marked_script_stays_open_at_its_marker_and_at_accept_test() -> Nil
     )
     == Advanced(log: place, effects: [])
     as "a held place script stays open at its marker, and so does its held neighbour"
+  // Infestation's goal (quest 10127, objective 19346, marker 16586, outside its dungeon).
+  let outside = accepted(tables:, quest_id: 10_127)
+  assert settle(
+      log: outside,
+      tables:,
+      at: centre_of(tables:, marker: 16_586),
+      arrivals: [19_346],
+      held: [19_346],
+    )
+    == Advanced(log: outside, effects: [])
+    as "a held place script whose marker is outside its run stays open there"
   let asteroid = logged(tables:, quest_id: 6433, done: [0])
   assert settle(log: asteroid, tables:, at: away(), arrivals: [], held: [9884])
     == Advanced(log: asteroid, effects: [])

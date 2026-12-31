@@ -22,7 +22,7 @@
 import genesis_prime/data/gap
 import genesis_prime/data/table/id.{
   type Creature2Id, type PublicEventId, type PublicEventObjectiveId,
-  type Spell4Id, type WorldLocation2Id, WorldLocation2Id,
+  type Quest2Id, type Spell4Id, type WorldLocation2Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -206,6 +206,26 @@ pub type Opening {
   AfterUse(used: Creature2Id)
 }
 
+/// A quest goal that a moment of the event does, one that is held open until then
+/// (`held_objective`): the objective at `objective_index` of the quest `quest_id` takes
+/// `amount`, its QuestObjective row's count.
+pub type QuestGoal {
+  QuestGoal(
+    quest_id: Quest2Id,
+    objective_index: Int,
+    amount: Int,
+    moment: Moment,
+  )
+}
+
+/// The moment of an event that a quest goal counts at.
+pub type Moment {
+  /// The event is won.
+  AtWin
+  /// The event's goal `goal` has opened.
+  AtOpening(goal: PublicEventObjectiveId)
+}
+
 /// One dungeon's event.
 pub type DungeonEvent {
   DungeonEvent(
@@ -226,6 +246,8 @@ pub type DungeonEvent {
     walks: List(Walk),
     windows: List(Window),
     waits: List(Wait),
+    /// In the order of their quest and of the objective's place in it.
+    quest_goals: List(QuestGoal),
   )
 }
 

@@ -249,6 +249,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "dungeon_window",
       "insert into dungeon_window (event_id, creature_id, from_goal_id, source) values (1, 5, 1, 'server_choice')",
     ),
+    Row(
+      "dungeon_quest_goal",
+      "insert into dungeon_quest_goal (quest2_id, objective_id, event_id, source) values (1, 1, 1, 'server_choice')",
+    ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
     == string.split(content_support.psql(database:, sql: content_tables), "\n")
@@ -500,6 +504,7 @@ pub fn every_source_column_of_the_dungeon_tables_refuses_an_unknown_source_test(
     #("dungeon_walk_ambush", "source", "source = 'nobody'", ""),
     #("dungeon_walk_ambush", "at_most_source", "at_most_source = 'nobody'", ""),
     #("dungeon_window", "source", "source = 'nobody'", ""),
+    #("dungeon_quest_goal", "source", "source = 'nobody'", ""),
   ]
   |> list.each(fn(row) {
     let #(table, column, set, where) = row

@@ -190,6 +190,17 @@ pub type WindowRow {
   )
 }
 
+/// A row of `dungeon_quest_goal`.
+pub type QuestGoalRow {
+  QuestGoalRow(
+    quest_id: Int,
+    objective_id: Int,
+    event_id: Int,
+    /// The goal of the event whose opening counts; `None` for the event's win.
+    opens_goal_id: Option(Int),
+  )
+}
+
 /// Every row of the dungeon tables.
 pub type Rows {
   Rows(
@@ -204,6 +215,7 @@ pub type Rows {
     parts: List(PartRow),
     ambushes: List(AmbushRow),
     windows: List(WindowRow),
+    quest_goals: List(QuestGoalRow),
   )
 }
 
@@ -930,6 +942,7 @@ fn event_of(rows: Rows, row: EventRow) -> DungeonEvent {
         _, _, _ -> Error(Nil)
       }
     }),
+    quest_goals: [],
   )
 }
 

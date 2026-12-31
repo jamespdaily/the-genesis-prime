@@ -224,6 +224,7 @@ pub fn plan(
       parts: [],
       ambushes: [],
       windows: found.windows,
+      quest_goals: [],
     ),
     goals: found,
     dungeon_source:,

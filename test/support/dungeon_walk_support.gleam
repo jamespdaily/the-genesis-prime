@@ -47,6 +47,7 @@ pub fn over_units(
         walks: [],
         windows: [],
         waits: [],
+        quest_goals: [],
       ),
     ]),
   )

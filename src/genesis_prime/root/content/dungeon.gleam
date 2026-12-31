@@ -189,6 +189,7 @@ pub fn rows(
         until_goal_id: row.until_goal_id,
       )
     }),
+    quest_goals: [],
   )
 }
 
