@@ -7741,17 +7741,25 @@ pub fn the_bot_faces_where_a_unit_that_runs_has_got_to_test() -> Nil {
 
 /// The yaws of the turns the bot sent before its first press (0x97), in order.
 fn turns_before_the_press(run run: PeerRun) {
+  commands_before(run:, press: 0x0097)
+  |> list.filter_map(fn(command) {
+    case command {
+      movement_command.Rotation(rotation) -> Ok(rotation.yaw)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The movement commands the bot sent before its first frame of the press, in order.
+fn commands_before(
+  run run: PeerRun,
+  press press: Int,
+) -> List(movement_command.MovementCommand) {
   let #(before_the_press, _) =
-    list.split_while(run.sent, fn(frame) { frame.message_id != 0x0097 })
+    list.split_while(run.sent, fn(frame) { frame.message_id != press })
   list.flat_map(before_the_press, fn(frame) {
     case player_movement.decode(frame.body) {
-      Ok(report) if frame.message_id == 0x0637 ->
-        list.filter_map(report.commands, fn(command) {
-          case command {
-            movement_command.Rotation(rotation) -> Ok(rotation.yaw)
-            _ -> Error(Nil)
-          }
-        })
+      Ok(report) if frame.message_id == 0x0637 -> report.commands
       _ -> []
     }
   })
@@ -10061,26 +10069,17 @@ fn squared_metres(
 fn positions_before_the_press(
   run run: PeerRun,
 ) -> List(#(Float, Float, Float)) {
-  let #(before, _) =
-    list.split_while(run.sent, fn(frame) {
-      frame.message_id != cast_objective_ability.message_id
-    })
   let metres = fn(bits) {
     let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
       as "a position is a finite float"
     value
   }
-  list.flat_map(before, fn(frame) {
-    case player_movement.decode(frame.body) {
-      Ok(report) if frame.message_id == 0x0637 ->
-        list.filter_map(report.commands, fn(command) {
-          case command {
-            movement_command.Position(UnitPositionCommand(x:, y:, z:, ..)) ->
-              Ok(#(metres(x), metres(y), metres(z)))
-            _ -> Error(Nil)
-          }
-        })
-      _ -> []
+  commands_before(run:, press: cast_objective_ability.message_id)
+  |> list.filter_map(fn(command) {
+    case command {
+      movement_command.Position(UnitPositionCommand(x:, y:, z:, ..)) ->
+        Ok(#(metres(x), metres(y), metres(z)))
+      _ -> Error(Nil)
     }
   })
 }
