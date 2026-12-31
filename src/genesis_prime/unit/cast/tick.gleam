@@ -1923,6 +1923,7 @@ pub fn subject_of(
     checker: Some(caster.checker),
     first_unit: prerequisite.TheChecker,
     goals: caster.goals,
+    open_interactions: None,
   )
 }
 

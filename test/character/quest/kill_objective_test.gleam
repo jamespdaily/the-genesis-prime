@@ -55,7 +55,9 @@ import unitest
 const blood_for_blood = 15_996
 
 /// The objectives the migration lists.
-const kill_ids = [8010, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996]
+const kill_ids = [
+  8010, 8249, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996,
+]
 
 /// What a row of the table does to the load.
 type Outcome {
@@ -233,7 +235,9 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
             && pane != []
             && fights
             && worlds != []
-            && list.all(worlds, fn(world) { world == 22 || world == 51 })
+            && list.all(worlds, fn(world) {
+              world == 22 || world == 51 || world == 870
+            })
           {
             True -> Error(Nil)
             False -> Ok(listed.objective_id)
@@ -243,7 +247,7 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
     })
     |> list.flatten
   assert wrong == []
-    as "each row is the kill script, its pane lists a creature of CreationTypeEnum 0, and its markers are in World 22 or 51, the worlds with stored spawns"
+    as "each row is the kill script, its pane lists a creature of CreationTypeEnum 0, and its markers are in World 22, 51 or 870 (Crimson Isle, objective 8249), worlds with stored spawns"
   assert kill_objective.select(ids: kill_ids, tables:) == Ok(rows)
     as "the load takes every row over the client's own tables"
 }

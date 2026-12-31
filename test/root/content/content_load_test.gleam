@@ -368,8 +368,8 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
     ),
     ObjectiveTable(
       table: kill_objective.table,
-      size: 9,
-      members: [8010, 8866, 15_996],
+      size: 10,
+      members: [8010, 8249, 8866, 15_996],
       not_a_member: 7515,
       carried: fn(settings) { settings.script_rows.kills },
       // QuestObjective 4000000 is no row of the client's table.
@@ -378,8 +378,8 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
     ),
     ObjectiveTable(
       table: click_objective.table,
-      size: 4,
-      members: [7652, 7653, 7654, 16_170],
+      size: 6,
+      members: [5201, 7652, 7653, 7654, 8366, 16_170],
       not_a_member: 7515,
       carried: fn(settings) { settings.script_rows.clicks },
       refused: 4_000_000,

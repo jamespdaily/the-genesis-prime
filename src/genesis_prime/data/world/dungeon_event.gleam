@@ -3,8 +3,9 @@
 //// goal, the time of its timer bonus, the points of its medals and what opens each door. The
 //// map's event rule (genesis_prime/map/public_event) runs a record with the event's own rows.
 ////
-//// The records are the rows of the dungeon tables (migrations 0158 and 0161), which hold each value's
-//// evidence; the content load puts them (genesis_prime/root/content/dungeon).
+//// The records are the rows of the dungeon tables, which migrations and the place files of
+//// `priv/places` hold with each value's evidence; the content load puts them
+//// (genesis_prime/root/content/dungeon).
 ////
 //// ```
 //// DungeonEvent ─▶ steps: [goals open at once] ─▶ next step when all are done
@@ -456,26 +457,6 @@ pub fn gaps() -> List(gap.Entry) {
     "the creatures of Fragment Zero's wings chase in straight lines",
     "that a player can walk Fragment Zero from its start to its exit is checked by this project's own fill of the client's triangles, not by the client's movement",
     "a player of Fragment Zero whose kept return place a house recall replaced is returned to its faction's first transport",
-    "Outpost M-13's marauders steal nothing, and its goal to stop the theft (252) is not run",
-    "no asteroid falls in Outpost M-13, no embryo wakes at a dead miner or stands in the hall, and a broken Hive Pod frees nobody",
-    "Outpost M-13 has no space helmet, low gravity or cinematic, and its two parked ships are claimed by no unit",
-    "Outpost M-13's Exit Panel moves the player who uses it and not the group",
-    "Outpost M-13's Exit Panel is closed once its event is over, so a player still on the ship then leaves by a recall",
-    "a player of level 50 is not scaled down in Outpost M-13",
-    "the Hive Queen of Outpost M-13 has the creature formula's health, where a retail record gives 10,489",
-    "3 of the 7 special abilities of Outpost M-13's two bosses are left out: Spell4 49350, 53868 and 53424",
-    "one player who stands still elsewhere holds up Outpost M-13's goal of the cargo hold for the whole group",
-    "that 12 marauders stand in Outpost M-13's cargo hold, and where, is read from retail sightings, a guess",
-    "The Gauntlet runs the same fights every time: the Bash Brothers, The Handler, the Charnel Chamber with its three bosses, Pyro and Maniac, and Showtime never come",
-    "The Gauntlet has no Golden Skulls, tokens, score, Splorg or dance-off, and saving a contestant counts nothing",
-    "The Gauntlet has no electric beams, announcer, cameras, penalty boxes or flight cinematic",
-    "The Gauntlet's Swarm Pit has no waves: its 15 creatures stand at once, and its goal ends with three named ones",
-    "all gates of The Gauntlet are open from the start, as which step opened which is in neither the client nor the retail record",
-    "both teams of The Gauntlet are seen, where retail showed only the opposing one",
-    "there is no way out of The Gauntlet before its end, and a second exit that retail players saw in the shuttle is not placed",
-    "one player who stands still holds up The Gauntlet's goals 1818, 1842, 1977, 1857 and 1858 for the whole group",
-    "10 of the 35 specials of The Gauntlet's creatures are left out, so Jakra, Zynri and the Darkspur Bandits have only the guessed attack, and Shock King has the creature formula's health where retail pages give 82,094",
-    "The Gauntlet is not in the group finder, has no Veteran version or medals and does not scale a level 50 player down, its timer runs from the event's start, and where its teams, most of its arena creatures and the heights of its products stand are guesses",
   ]
   |> list.map(fn(missing) { gap.Entry(area: "Dungeons", missing:) })
 }

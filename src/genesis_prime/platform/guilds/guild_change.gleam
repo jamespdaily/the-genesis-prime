@@ -6,6 +6,7 @@
 //// no client sends, then for the right the asker's rank lacks, then for what it names. A lower
 //// rank number is a higher rank.
 
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/data/message/guild_standard.{type GuildStandard}
 import genesis_prime/data/text_rule
@@ -28,9 +29,6 @@ pub const tab_perks = [36, 3, 7, 8, 9]
 pub fn tab_perk(tab tab: Int) -> List(Int) {
   tab_perks |> list.drop(tab) |> list.take(1)
 }
-
-/// The most members a guild holds, a guess the server makes.
-pub const member_cap = 500
 
 /// The rank a new member takes, the lowest: a guess the server makes.
 pub const joining_rank = 9
@@ -75,10 +73,6 @@ const message_of_the_day_bit = 0x8000000
 
 /// `permission.bits` 29, the client's bBankTabLog.
 const bank_log_bit = 0x20000000
-
-/// Every bit of a guild's permission rows (`permission.bits`): the others are a community's,
-/// or no row's.
-pub const guild_bits = 0x28003ffc
 
 /// The most a signed 64-bit column holds, which the client reads as no limit
 /// (`0x14057fa20`).
@@ -131,12 +125,16 @@ pub type Membership {
 /// What the store read for a change.
 pub type Facts {
   Facts(
-    /// The asker's membership, in whatever guild.
+    /// The named guild's kind, `None` for a guild that is gone.
+    kind: Option(guild_kind.Kind),
+    /// The asker's membership in the named guild.
     actor: Option(Membership),
+    /// The guilds of the named guild's kind the asker is in.
+    memberships: Int,
     /// The members of the guild the change names, 0 for a guild that is gone.
     member_count: Int,
-    /// The other character the change turns on: a join's inviter, in whatever guild, or the
-    /// member of the named guild that the change names.
+    /// The other character the change turns on, when it is a member of the named guild: a
+    /// join's inviter, or the member the change names.
     other: Option(Membership),
     /// The named guild's ranks.
     ranks: List(store.GuildRank),
@@ -254,6 +252,12 @@ pub fn decide(
   facts facts: Facts,
   change change: GuildChange,
 ) -> Result(Write, GuildResult) {
+  // Ahead of the rights: a circle's leader may change its ranks' rights, which would let the
+  // tax and a rank's bank limits through, and money is put into a bank with no right.
+  use <- bool.guard(
+    !kind_has(facts.kind, change),
+    Error(guild_result.UnableToProcess),
+  )
   case change {
     store.Join(guild:, ..) -> joined(facts, guild)
     store.Leave(guild:) -> {
@@ -315,8 +319,10 @@ pub fn decide(
       use actor <- result.try(own(facts, guild))
       use <- slot(rank_index)
       let permissions = int.bitwise_and(word, int.bitwise_not(valid_bit))
+      let rights =
+        option.map(facts.kind, fn(kind) { kind.rights }) |> option.unwrap(0)
       use <- bool.guard(
-        int.bitwise_and(permissions, guild_bits) != permissions,
+        int.bitwise_and(permissions, rights) != permissions,
         Error(guild_result.UnableToProcess),
       )
       use <- needs(actor, change_rank_bit)
@@ -550,13 +556,14 @@ fn perk_activated(
   }
 }
 
-/// What the guild's news list is told of a write of the character `actor`, in the order told.
-/// `facts` are those the write was decided on.
+/// What the guild's news list is told of a write of the character `actor`, in the order told:
+/// nothing for a kind with no news. `facts` are those the write was decided on.
 pub fn news(
   facts facts: Facts,
   write write: Write,
   actor actor: CharacterId,
 ) -> List(store.GuildNewsEvent) {
+  use <- bool.guard(!holds_things(facts.kind), [])
   let ranked = fn(member, new_rank) {
     case facts.other {
       Some(other) -> [
@@ -706,12 +713,48 @@ fn with_value(
   }
 }
 
+/// Whether the named guild's kind has a bank, news and the rest a guild has. A guild that is
+/// gone has no kind, and is refused as one the asker is not in.
+fn holds_things(kind: Option(guild_kind.Kind)) -> Bool {
+  option.map(kind, fn(kind) { kind.holds_things }) |> option.unwrap(True)
+}
+
+/// Whether the named guild's kind has what `change` is of. That 39 answers what a circle does
+/// not have is the server's choice.
+fn kind_has(kind: Option(guild_kind.Kind), change: GuildChange) -> Bool {
+  case change {
+    store.MoveMoney(..)
+    | store.SetRankBank(..)
+    | store.BuyTab(..)
+    | store.NameTab(..)
+    | store.MoveItem(..)
+    | store.PayRepair(..)
+    | store.SetFlags(..)
+    | store.BuyPerk(..)
+    | store.ActivatePerk(..)
+    | store.SetBanner(..)
+    | store.SetMessageOfTheDay(..)
+    | store.SetInfo(..) -> holds_things(kind)
+    store.Join(..)
+    | store.Leave(..)
+    | store.Kick(..)
+    | store.Disband(..)
+    | store.AddRank(..)
+    | store.RemoveRank(..)
+    | store.ModifyRank(..)
+    | store.RenameRank(..)
+    | store.Promote(..)
+    | store.Demote(..)
+    | store.MakeLeader(..)
+    | store.SetNote(..) -> True
+  }
+}
+
 /// The actor's membership in the guild a change names.
 fn own(facts: Facts, guild: GuildId) -> Result(Membership, GuildResult) {
   case facts.actor {
-    None -> Error(guild_result.NotInAGuild)
     Some(actor) if actor.guild == guild -> Ok(actor)
-    Some(_) -> Error(guild_result.NotInThatGuild)
+    Some(_) | None -> Error(guild_result.NotInThatGuild)
   }
 }
 
@@ -824,7 +867,16 @@ fn text_of(
 fn joined(facts: Facts, guild: GuildId) -> Result(Write, GuildResult) {
   use <- bool.guard(
     option.is_some(facts.actor),
-    Error(guild_result.CharacterCannotJoinMoreGuilds),
+    Error(guild_result.AlreadyAMember),
+  )
+  // A guild that is gone has no kind, and its invite has run out.
+  use kind <- result.try(option.to_result(
+    facts.kind,
+    guild_result.PendingInviteExpired,
+  ))
+  use <- bool.guard(
+    facts.memberships >= kind.memberships,
+    Error(kind.full_at_joining),
   )
   case facts.other {
     Some(inviter) if inviter.guild == guild -> {
@@ -834,7 +886,7 @@ fn joined(facts: Facts, guild: GuildId) -> Result(Write, GuildResult) {
         Error(guild_result.PendingInviteExpired),
       )
       use <- bool.guard(
-        facts.member_count >= member_cap,
+        facts.member_count >= kind.member_cap,
         Error(guild_result.CannotInviteGuildFull),
       )
       Ok(Insert(guild:, rank_index: joining_rank))

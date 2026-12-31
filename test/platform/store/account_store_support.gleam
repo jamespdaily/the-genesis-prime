@@ -293,8 +293,21 @@ pub fn load_character(
   account account: AccountId,
   character_id character_id: store.CharacterId,
 ) -> store.WorldAnswer {
+  load_character_at(store:, account:, character_id:, now_unix_ms: 0)
+}
+
+/// `load_character` for a login at `now_unix_ms`.
+pub fn load_character_at(
+  store store: Store,
+  account account: AccountId,
+  character_id character_id: store.CharacterId,
+  now_unix_ms now_unix_ms: Int,
+) -> store.WorldAnswer {
   let assert ForWorld(loaded) =
-    ask(store:, request: World(LoadCharacter(account, character_id, 0)))
+    ask(
+      store:,
+      request: World(LoadCharacter(account, character_id, now_unix_ms)),
+    )
     as "the account's character loads"
   loaded
 }
@@ -553,6 +566,8 @@ pub fn own_request(
   case request {
     // Its two sides name their own characters.
     store.SwapTrade(..) -> request
+    store.EndRentals(..) ->
+      store.EndRentals(..request, account_id:, character_id:, session_epoch:)
     MoveItems(..) ->
       MoveItems(..request, account_id:, character_id:, session_epoch:)
     SplitItem(..) ->

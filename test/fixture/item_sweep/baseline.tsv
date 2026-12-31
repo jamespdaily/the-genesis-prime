@@ -393,7 +393,7 @@
 12181	26073	refused 285	kept	-	-
 12217	26231	refused 285	kept	-	-
 12222	26246	refused 89	kept	-	-
-12227	2666	refused 285	kept	-	-
+12227	2666	effect	kept	-	-
 12229	26105	refused 285	kept	-	-
 12260	26294	effect	kept	-	-
 12277	26330	refused 285	kept	-	-
@@ -1525,18 +1525,18 @@
 49684	76621	no target	removed	-	-
 49703	76735	refused 285	kept	-	-
 49818	77268	refused 285	kept	-	-
-49854	77357	refused 285	kept	-	-
+49854	77357	effect	removed	-	-
 49969	67476	refused 285	kept	-	-
 49970	67476	refused 285	kept	-	-
 49971	67476	refused 285	kept	-	-
 49972	67478	refused 285	kept	-	-
-49973	77501	effect	removed	-	-
+49973	77501	refused 17	kept	-	-
 49974	67476	refused 285	kept	-	-
 49975	67476	refused 285	kept	-	-
 49976	67478	refused 285	kept	-	-
 49977	67478	refused 285	kept	-	-
-49979	77503	refused 285	kept	-	-
-49980	77505	effect	removed	-	-
+49979	77503	refused 17	kept	-	-
+49980	77505	refused 17	kept	-	-
 49982	67476	refused 285	kept	-	-
 49983	67476	refused 285	kept	-	-
 49984	67478	refused 285	kept	-	-
@@ -1963,7 +1963,7 @@
 74268	77574	effect	removed	-	-
 74269	77575	effect	removed	-	-
 74274	80117	refused 285	kept	-	-
-74276	80223	refused 285	kept	-	-
+74276	80223	effect	removed	-	-
 74278	67476	refused 285	kept	-	-
 74300	80087	effect	removed	-	-
 74301	80091	effect	removed	-	-
@@ -2200,7 +2200,7 @@
 83629	82835	effect	kept	-	-
 83633	81964	effect	removed	-	-
 83635	81964	effect	removed	-	-
-83637	81964	refused 285	kept	-	-
+83637	81964	effect	removed	-	-
 83638	81964	effect	removed	-	-
 83639	81964	effect	removed	-	-
 83640	81964	effect	removed	-	-
@@ -2211,7 +2211,7 @@
 83645	81964	effect	removed	-	-
 83646	81964	effect	removed	-	-
 83647	81964	effect	removed	-	-
-83648	81964	refused 285	kept	-	-
+83648	81964	effect	removed	-	-
 83656	82865	refused 285	kept	-	-
 83657	82862	refused 285	kept	-	-
 83658	82863	refused 285	kept	-	-
@@ -2224,8 +2224,8 @@
 83673	65458	no target	removed	-	-
 83695	82999	refused 285	kept	-	-
 83697	83028	refused 285	kept	-	-
-84006	81964	refused 285	kept	-	-
-84009	81964	refused 285	kept	-	-
+84006	81964	effect	removed	-	-
+84009	81964	effect	removed	-	-
 84015	81964	effect	removed	-	-
 84017	83050	no target	removed	-	-
 84256	34985	effect	removed	-	-
@@ -2265,7 +2265,7 @@
 84951	83266	effect	removed	-	-
 84958	81719	refused 285	kept	-	-
 84959	82271	refused 285	kept	-	-
-84960	81829	refused 151	kept	-	-
+84960	81829	effect	removed	-	-
 84961	82014	refused 285	kept	-	-
 84962	81727	refused 285	kept	-	-
 85012	83328	no target	removed	-	-
@@ -2368,9 +2368,9 @@
 85997	84066	refused 285	kept	-	-
 85998	84067	refused 285	kept	-	-
 86013	84070	refused 151	kept	-	-
-86014	65458	refused 285	kept	-	-
-86015	65458	refused 285	kept	-	-
-86016	65458	refused 285	kept	-	-
+86014	65458	no target	removed	-	-
+86015	65458	no target	removed	-	-
+86016	65458	no target	removed	-	-
 86017	84082	no target	removed	-	-
 86018	84084	no target	removed	-	-
 86034	84085	refused 285	kept	-	-
@@ -2413,7 +2413,7 @@
 86216	84224	no target	removed	-	-
 86217	84225	no target	removed	-	-
 86218	84226	no target	removed	-	-
-86219	81964	refused 285	kept	-	-
+86219	81964	effect	removed	-	-
 86226	84244	refused 285	kept	-	-
 86227	84245	refused 285	kept	-	-
 86228	84246	refused 285	kept	-	-
@@ -2421,16 +2421,16 @@
 86244	84243	no target	removed	-	-
 86245	84292	refused 285	kept	-	-
 86275	84314	no target	removed	-	-
-86304	65458	refused 285	kept	-	-
-86305	65458	refused 285	kept	-	-
-86389	81964	refused 285	kept	-	-
-86390	81964	refused 285	kept	-	-
-86391	81964	refused 285	kept	-	-
+86304	65458	no target	removed	-	-
+86305	65458	no target	removed	-	-
+86389	81964	effect	removed	-	-
+86390	81964	effect	removed	-	-
+86391	81964	effect	removed	-	-
 86392	84328	no target	removed	-	-
-86459	65458	refused 285	kept	-	-
+86459	65458	no target	removed	-	-
 86460	83582	no target	kept	-	buff:83583
-86461	65458	refused 285	kept	-	-
-86462	65458	refused 285	kept	-	-
+86461	65458	no target	removed	-	-
+86462	65458	no target	removed	-	-
 86463	84336	no target	removed	-	-
 86483	34985	effect	removed	-	-
 86548	83605	no target	kept	-	buff:83610
@@ -2474,17 +2474,17 @@
 86821	85636	refused 285	kept	-	-
 86822	85637	refused 285	kept	-	-
 86877	81964	effect	removed	-	-
-86885	65458	refused 285	kept	-	-
-86886	65458	refused 285	kept	-	-
-86887	65458	refused 285	kept	-	-
+86885	65458	no target	removed	-	-
+86886	65458	no target	removed	-	-
+86887	65458	no target	removed	-	-
 86888	85650	no target	removed	-	-
 86893	85652	refused 285	kept	-	-
 86894	85653	refused 285	kept	-	-
 86895	85654	refused 285	kept	-	-
 86897	85696	no target	removed	-	-
-86900	65458	refused 285	kept	-	-
-86901	65458	refused 285	kept	-	-
-86902	65458	refused 285	kept	-	-
+86900	65458	no target	removed	-	-
+86901	65458	no target	removed	-	-
+86902	65458	no target	removed	-	-
 86903	85703	no target	removed	-	-
 86904	69427	refused 320	kept	-	-
 86909	85712	no target	removed	-	-
@@ -2607,8 +2607,8 @@
 90162	87213	refused 151	kept	-	-
 90163	87218	no target	removed	-	-
 90164	87220	no target	removed	-	-
-90165	81964	refused 285	kept	-	-
-90166	81964	refused 285	kept	-	-
+90165	81964	effect	removed	-	-
+90166	81964	effect	removed	-	-
 90167	87221	refused 285	kept	-	-
 90168	87222	refused 285	kept	-	-
 90169	87223	refused 285	kept	-	-
@@ -2619,8 +2619,8 @@
 90289	83780	effect	kept	-	-
 90290	87280	effect	kept	-	-
 90291	83609	no target	kept	-	-
-90368	65458	refused 285	kept	-	-
-90369	65458	refused 285	kept	-	-
+90368	65458	no target	removed	-	-
+90369	65458	no target	removed	-	-
 90370	87234	no target	removed	-	-
 90391	87277	no target	removed	-	-
 90395	87279	no target	removed	-	-
@@ -2677,10 +2677,10 @@
 90843	87469	no target	removed	-	-
 90849	87472	no target	removed	-	-
 90850	87474	no target	removed	-	-
-90948	81964	refused 285	kept	-	-
-90949	81964	refused 285	kept	-	-
-90950	81964	refused 285	kept	-	-
-90951	81964	refused 285	kept	-	-
+90948	81964	effect	removed	-	-
+90949	81964	effect	removed	-	-
+90950	81964	effect	removed	-	-
+90951	81964	effect	removed	-	-
 90972	87476	no target	removed	-	-
 91016	87478	refused 285	kept	-	-
 91119	87484	no target	removed	-	-
@@ -2712,7 +2712,7 @@
 91195	67478	refused 285	kept	-	-
 91210	87553	no target	removed	-	-
 91231	87598	refused 285	kept	-	-
-91232	81964	refused 285	kept	-	-
+91232	81964	effect	removed	-	-
 91237	87606	no target	removed	-	-
 91238	87608	refused 285	kept	-	-
 91239	87609	refused 285	kept	-	-
@@ -2720,9 +2720,9 @@
 91248	87614	no target	removed	-	-
 91249	87615	no target	removed	-	-
 91250	87616	no target	removed	-	-
-91251	65458	refused 285	kept	-	-
-91276	81964	refused 285	kept	-	-
-91277	81964	refused 285	kept	-	-
+91251	65458	no target	removed	-	-
+91276	81964	effect	removed	-	-
+91277	81964	effect	removed	-	-
 91281	87623	no target	removed	-	-
 91282	87624	refused 285	kept	-	-
 91283	87625	refused 285	kept	-	-
@@ -2736,8 +2736,8 @@
 91360	87652	no target	removed	-	-
 91361	87653	no target	removed	-	-
 91362	87654	no target	removed	-	-
-91363	81964	refused 285	kept	-	-
-91364	81964	refused 285	kept	-	-
+91363	81964	effect	removed	-	-
+91364	81964	effect	removed	-	-
 91367	87658	no target	removed	-	-
 91368	87660	no target	removed	-	-
 91369	87662	no target	removed	-	-
@@ -2745,7 +2745,7 @@
 91384	87666	refused 285	kept	-	-
 91385	87667	refused 285	kept	-	-
 91386	87668	refused 285	kept	-	-
-91390	65458	refused 285	kept	-	-
+91390	65458	no target	removed	-	-
 91392	87696	no target	removed	-	-
 91405	87730	no target	removed	-	-
 91414	87771	no target	removed	-	-
@@ -2771,7 +2771,7 @@
 91772	83615	cast	kept	-	-
 91773	83592	effect	kept	-	-
 91774	83780	effect	kept	-	-
-91955	81964	refused 285	kept	-	-
+91955	81964	effect	removed	-	-
 91963	87802	refused 285	kept	-	-
 91964	83563	no target	kept	-	-
 91965	83584	no target	kept	-	buff:83585
@@ -2798,11 +2798,11 @@
 92103	87913	refused 285	kept	-	-
 92104	87914	refused 285	kept	-	-
 92105	87915	refused 285	kept	-	-
-92111	65458	refused 285	kept	-	-
+92111	65458	no target	removed	-	-
 92112	87916	refused 285	kept	-	-
 92113	87921	no target	removed	-	-
 92114	83704	refused 320	kept	-	-
-92129	65458	refused 285	kept	-	-
+92129	65458	no target	removed	-	-
 92147	87940	no target	removed	-	-
 92148	87941	refused 285	kept	-	-
 92149	87942	refused 285	kept	-	-
@@ -2811,8 +2811,8 @@
 92159	85724	refused 320	kept	-	-
 92162	88196	refused 285	kept	-	-
 92172	88263	refused 285	kept	-	-
-92173	81964	refused 285	kept	-	-
-92174	81964	refused 285	kept	-	-
+92173	81964	effect	removed	-	-
+92174	81964	effect	removed	-	-
 92175	88304	no target	removed	-	-
 92176	88305	no target	removed	-	-
 92177	88306	no target	removed	-	-
@@ -2828,7 +2828,7 @@
 92274	88369	no target	removed	-	-
 92275	88370	no target	removed	-	-
 92292	88390	no target	removed	-	-
-92324	65458	refused 285	kept	-	-
+92324	65458	no target	removed	-	-
 92325	88394	effect	kept	-	-
 92326	88395	effect	kept	-	-
 92327	88396	effect	kept	-	-
@@ -2926,13 +2926,13 @@
 92471	88524	no target	removed	-	-
 92473	88529	refused 285	kept	-	-
 92492	88532	no target	removed	-	-
-92493	81964	refused 285	kept	-	-
-92494	81964	refused 285	kept	-	-
+92493	81964	effect	removed	-	-
+92494	81964	effect	removed	-	-
 92495	88538	refused 285	kept	-	-
 92496	88539	refused 285	kept	-	-
 92497	88540	refused 285	kept	-	-
-92499	81964	refused 285	kept	-	-
-92500	81964	refused 285	kept	-	-
+92499	81964	effect	removed	-	-
+92500	81964	effect	removed	-	-
 92501	88542	no target	removed	-	-
 92502	88543	refused 285	kept	-	-
 92503	88544	refused 285	kept	-	-
@@ -2946,29 +2946,29 @@
 92543	88602	no target	removed	-	-
 92544	88603	no target	removed	-	-
 92545	88604	no target	removed	-	-
-92546	65458	refused 285	kept	-	-
-92549	65458	refused 285	kept	-	-
+92546	65458	no target	removed	-	-
+92549	65458	no target	removed	-	-
 92550	88547	effect	kept	-	-
 92552	88606	no target	removed	-	-
 92553	88607	refused 285	kept	-	-
 92554	88608	refused 285	kept	-	-
 92555	88609	refused 285	kept	-	-
-92556	81964	refused 285	kept	-	-
-92557	81964	refused 285	kept	-	-
+92556	81964	effect	removed	-	-
+92557	81964	effect	removed	-	-
 92569	88611	no target	removed	-	-
 92639	88625	no target	removed	-	-
 92640	88627	no target	removed	-	-
 92641	88629	no target	removed	-	-
-92642	81964	refused 285	kept	-	-
-92643	81964	refused 285	kept	-	-
-92645	65458	refused 285	kept	-	-
-92653	65458	refused 285	kept	-	-
+92642	81964	effect	removed	-	-
+92643	81964	effect	removed	-	-
+92645	65458	no target	removed	-	-
+92653	65458	no target	removed	-	-
 92660	88634	no target	removed	-	-
 92661	88635	no target	removed	-	-
 92662	88637	no target	removed	-	-
 92663	88639	no target	removed	-	-
 92670	88641	no target	removed	-	-
-92777	65458	refused 285	kept	-	-
+92777	65458	no target	removed	-	-
 92778	88643	no target	removed	-	-
 92786	84137	refused 320	kept	-	-
 92787	84328	refused 320	kept	-	-

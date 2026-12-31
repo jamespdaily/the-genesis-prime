@@ -60,12 +60,6 @@ fn limits() -> List(Limit) {
     Limit(
       cast_press.gaps(),
       "Casting",
-      ["PvP flag", "in sight"],
-      "a PvP flag that changes while a player is in sight reaches no viewer",
-    ),
-    Limit(
-      cast_press.gaps(),
-      "Casting",
       ["press of an ability at another player", "2 m"],
       "a press at another player is allowed 2 m beyond the spell's maximum range, the server's guess",
     ),

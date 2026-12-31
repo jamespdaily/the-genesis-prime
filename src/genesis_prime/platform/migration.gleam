@@ -13,6 +13,9 @@
 //// the record existed, and one that cannot be read is no database to trust.
 //// Each is a reason to refuse to start, reported by the
 //// first name in byte order, so one run names one migration.
+////
+//// A place file (priv/places) is recorded and compared the same way under the name
+//// `place/NAME`. It is edited in place, so for one each difference is mended by the script.
 
 import gleam/dict
 import gleam/list
@@ -99,10 +102,24 @@ fn hashes(migrations: List(Migration)) -> dict.Dict(String, String) {
   |> dict.from_list
 }
 
-/// A sentence that names the migration and what is wrong with it, for the log
+const apply_places =
+  "; scripts/data/apply_migrations.sh DATABASE puts the places of this build in"
+
+/// A sentence that names the migration or the place and what is wrong with it, for the log
 /// and the crash of a server that refuses to start.
 pub fn describe(refusal: Refusal) -> String {
   case refusal {
+    NotApplied(name: "place/" <> place) ->
+      "the database does not hold the place " <> place <> apply_places
+    Edited(name: "place/" <> place) ->
+      "the database holds another version of the place "
+      <> place
+      <> apply_places
+    NoFile(name: "place/" <> place) ->
+      "the database holds the place "
+      <> place
+      <> ", which has no file in priv/places"
+      <> apply_places
     DatabasePredatesRecords ->
       "the database predates migration records: it has no schema_migration table; run scripts/data/apply_migrations.sh --adopt on it once if it already ran the first four migrations"
     RecordUnreadable(reason:) ->

@@ -117,6 +117,11 @@
 ////   that does not cast the projector spell, a landing outside World 3460, an objective that
 ////   is not the creature's use or a zone the landing lies in, or one of the other faction's
 ////   quests is refused.
+//// - **The zone exits** are checked against the client's Creature2, Spell4,
+////   ClientSideInteraction, WorldLocation2, Quest2 and TargetGroup rows
+////   (genesis_prime/shared/player/zone_exit): an exit whose creature asks no yes or no, whose
+////   landing has no row, or whose objective no quest lists or does not list the creature is
+////   refused.
 //// - **The cave entrances** are checked against the client's PublicEvent and WorldLocation2
 ////   rows (genesis_prime/unit/movement/pad): a cave whose event or arrival marker the tables
 ////   lack, or whose pads and marker are not in the event's world, is refused.
@@ -198,6 +203,7 @@ import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_exit as content_zone_exit
 import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
@@ -211,6 +217,7 @@ import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/public_event/records as event_records
 import genesis_prime/shared/quest/prerequisite
@@ -474,6 +481,10 @@ fn read(
       )
     }),
   )
+  use exit_rows <- result.try(
+    content_zone_exit.rows(db)
+    |> result.map_error(query_failed(zone_exit.table)),
+  )
   use cave_rows <- result.try(
     content_cave_entrance.rows(db)
     |> result.map_error(fn(error) {
@@ -568,6 +579,8 @@ fn read(
     objective_set.accepted(checked: objectives, table: kill_objective.table)
   let projectors = projector.select(rows: projector_rows, tables:)
   let projector_refusals = result.unwrap_error(projectors, or: [])
+  let exits = zone_exit.select(rows: exit_rows, tables:)
+  let exit_refusals = result.unwrap_error(exits, or: [])
   let cave_pads = pad.select(rows: cave_rows, tables:)
   let cave_refusals = result.unwrap_error(cave_pads, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
@@ -753,6 +766,7 @@ fn read(
       tutorial_refusals,
       objective_set.refusals(checked: objectives),
       projector_refusals,
+      exit_refusals,
       cave_refusals,
       vendor_refusals,
       drop_refusals,
@@ -911,6 +925,10 @@ fn read(
       objective_set.put_accepted(key:, checked: objectives)
       case projectors {
         Ok(landings) -> content_projector_landing.put(key:, landings:)
+        Error(..) -> Nil
+      }
+      case exits {
+        Ok(exits) -> zone_exit.put(key:, exits:)
         Error(..) -> Nil
       }
       case cave_pads {

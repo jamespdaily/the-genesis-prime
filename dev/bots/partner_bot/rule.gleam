@@ -528,7 +528,9 @@ fn accepted(accept: Action, kind: String) -> List(Effect) {
 /// Holds the guild among those the bot is listed in; its circles and teams are passed over.
 fn listed(state state: State, guilds guilds: List(GuildData)) -> State {
   let held =
-    list.filter(guilds, fn(guild) { guild.guild_type == guild_kind.guild })
+    list.filter(guilds, fn(guild) {
+      guild.guild_type == guild_kind.guild.guild_type
+    })
     |> list.last
   case held {
     Ok(guild) -> State(..state, guild: Some(guild.guild_id))

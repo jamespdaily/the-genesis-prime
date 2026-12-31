@@ -5,6 +5,7 @@
 //// view allows, and carries these effects out.
 
 import genesis_prime/character/character_name
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_result.{type GuildResult}
 import genesis_prime/platform/step/step.{
   type Address, type ConnectionId, type WatchId, WatchId,
@@ -60,8 +61,10 @@ pub type Effect {
 pub type Invitee {
   Invitee(
     name: String,
-    /// Its view names a guild.
-    in_guild: Bool,
+    /// Its view holds the guild or circle it is invited to.
+    member: Bool,
+    /// Its view holds as many of the invitation's kind as a character may be in.
+    full: Bool,
     /// Its view holds what the guilds service holds.
     settled: Bool,
     /// Its ignore list names the inviter.
@@ -94,6 +97,7 @@ pub fn start(
   inviter inviter: CharacterId,
   inviter_name inviter_name: String,
   guild guild: GuildId,
+  kind kind: guild_kind.Kind,
   guild_name guild_name: String,
   name name: String,
 ) -> #(Invites, List(Effect)) {
@@ -105,6 +109,7 @@ pub fn start(
       inviter:,
       inviter_name:,
       guild:,
+      kind:,
       guild_name:,
     )
   #(
@@ -142,15 +147,16 @@ pub fn invited(
     // Ahead of every other reason, and as for a name no connection holds: the inviter must not
     // learn that a player who ignores it is in the world (the server's choice).
     use <- bool.guard(invitee.ignores, Some(guild_result.UnknownCharacter))
+    use <- bool.guard(invitee.member, Some(guild_result.AlreadyAMember))
     use <- bool.guard(
-      invitee.in_guild,
+      invitee.full,
       Some(guild_result.CharacterCannotJoinMoreGuilds),
     )
     use <- bool.guard(
       option.is_some(invites.held),
       Some(guild_result.CharacterAlreadyHasAGuildInvite),
     )
-    // A view that is not settled may yet name a guild. No faction is tested: a guild takes
+    // A view that is not settled may yet name more. No faction is tested: a guild takes
     // players of both (the client's one sender of an invite tests none, `0x14057e7b0`).
     use <- bool.guard(!invitee.settled, Some(guild_result.UnableToProcess))
     None
@@ -202,10 +208,16 @@ pub fn replied(
       invites,
       [Said(guild:, name: invitee, result: guild_result.InviteDeclined)],
     )
-    guild_tell.Expired(inviter:, invitee:, guild:) if inviter == own -> #(
-      invites,
-      [Said(guild:, name: invitee, result: guild_result.PendingInviteExpired)],
-    )
+    guild_tell.Expired(inviter:, invitee:, guild:) if inviter == own -> {
+      // PendingInviteExpired closes the client's window of a guild invitation, whatever guild
+      // it names, and InviteDeclined closes none (`lua.GuildMain.invite_expired`): one who
+      // holds an invitation is told the second, the server's choice.
+      let result = case invites.held {
+        Some(_) -> guild_result.InviteDeclined
+        None -> guild_result.PendingInviteExpired
+      }
+      #(invites, [Said(guild:, name: invitee, result:)])
+    }
     guild_tell.Invite(..)
     | guild_tell.Held(..)
     | guild_tell.Refused(..)

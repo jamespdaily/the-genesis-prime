@@ -92,6 +92,7 @@ import genesis_prime/shared/spell/equip_spell
 import genesis_prime/shared/spell/innate
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
+import genesis_prime/shared/spell/mount_rental
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_effect.{
@@ -3705,6 +3706,7 @@ type PlanSet {
     standing: Dict(Int, Spell),
     licences: Dict(Int, Float),
     licence_plans: Dict(Int, Spell),
+    rental_buffs: Dict(Int, Spell),
   )
 }
 
@@ -3854,6 +3856,38 @@ pub fn standing_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
 /// player's standing casts start from while it rides. One that the plans leave out is not here.
 pub fn licence_plans(tables tables: table_store.Tables) -> Dict(Int, Spell) {
   table_store.derived(tables:, key: plans_key).licence_plans
+}
+
+/// The plan of the buff of the rented mount `mount` (`mount_rental.buff_of`), which the player's
+/// join casts while the rental runs.
+pub fn rental_buff(
+  tables tables: table_store.Tables,
+  mount mount: Int,
+) -> Result(Spell, Nil) {
+  mount_rental.buff_of(mount:)
+  |> result.try(dict.get(
+    table_store.derived(tables:, key: plans_key).rental_buffs,
+    _,
+  ))
+}
+
+/// The spell with each of its lasting rows lasting `duration_ms` in place of the row's own.
+pub fn lasting_for(spell spell: Spell, duration_ms duration_ms: Int) -> Spell {
+  let effects =
+    list.map(spell.effects, fn(planned) {
+      case as_lasting(planned.kind) {
+        Ok(held) -> {
+          let row =
+            lasting.LastingRow(..held.row, lasts: lasts.For(duration_ms:))
+          PlannedEffect(
+            ..planned,
+            kind: LastingEffect(lasting: Lasting(..held, row:)),
+          )
+        }
+        Error(Nil) -> planned
+      }
+    })
+  Spell(..spell, effects:)
 }
 
 /// What the riding licence `spell4_id` adds to the mount's speed, and nothing for a spell
@@ -4305,11 +4339,21 @@ fn plan_all(
     checker:,
     spell4_ids: list.sort(dict.keys(licences), int.compare),
   ))
-  use #(collected_planned, _) <- result.map(planned_or_left_out(
+  let collected = given_collected_spells(tables:)
+  use #(collected_planned, _) <- result.try(planned_or_left_out(
     tables:,
     sources:,
     checker:,
-    spell4_ids: given_collected_spells(tables:),
+    spell4_ids: collected,
+  ))
+  use #(buffs_planned, _) <- result.map(planned_or_left_out(
+    tables:,
+    sources:,
+    checker:,
+    spell4_ids: list.filter_map(collected, mount_rental.buff_of)
+      |> list.filter(fn(spell4_id) {
+        result.is_ok(spell4.get(tables:, id: Spell4Id(spell4_id)))
+      }),
   ))
   let all_added = fn(plans, spells) {
     list.fold(spells, plans, fn(plans, spell) { plan_added(plans:, spell:) })
@@ -4327,14 +4371,15 @@ fn plan_all(
       standing: by_spell4_id(spells: standing_planned),
       licences:,
       licence_plans: by_spell4_id(spells: licences_planned),
+      rental_buffs: by_spell4_id(spells: buffs_planned),
     ),
     left_out,
     standing_left_out,
   )
 }
 
-/// The mount and vanity pet spells an item gives: dataBits00 of each UnlockMount and
-/// UnlockVanityPet row with no duration whose spell has a Spell4 row.
+/// The mount and vanity pet spells an item gives: dataBits00 of each row that puts one in the
+/// collection (`effect_kind.keeps_collected`) whose spell has a Spell4 row.
 fn given_collected_spells(tables tables: table_store.Tables) -> List(Int) {
   spell4_effects.all(tables)
   |> list.filter(fn(row) {

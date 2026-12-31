@@ -312,6 +312,7 @@ pub type CharactersOfAccountsNamedRow {
     copy_instance: Option(Int),
     friend_requests_blocked: Bool,
     holomark: Int,
+    nameplate_guild_id: Option(Int),
     costume_index: Option(Int),
     last_saved_at_unix_ms: Int,
   )
@@ -392,8 +393,9 @@ pub fn characters_of_accounts_named(
     use copy_instance <- decode.field(44, decode.optional(decode.int))
     use friend_requests_blocked <- decode.field(45, decode.bool)
     use holomark <- decode.field(46, decode.int)
-    use costume_index <- decode.field(47, decode.optional(decode.int))
-    use last_saved_at_unix_ms <- decode.field(48, decode.int)
+    use nameplate_guild_id <- decode.field(47, decode.optional(decode.int))
+    use costume_index <- decode.field(48, decode.optional(decode.int))
+    use last_saved_at_unix_ms <- decode.field(49, decode.int)
     decode.success(CharactersOfAccountsNamedRow(
       character_id:,
       account_id:,
@@ -442,6 +444,7 @@ pub fn characters_of_accounts_named(
       copy_instance:,
       friend_requests_blocked:,
       holomark:,
+      nameplate_guild_id:,
       costume_index:,
       last_saved_at_unix_ms:,
     ))
@@ -514,6 +517,7 @@ select
   copy_instance,
   friend_requests_blocked,
   holomark,
+  nameplate_guild_id,
   costume_index,
   floor(extract(epoch from last_saved_at) * 1000)::bigint
     as last_saved_at_unix_ms

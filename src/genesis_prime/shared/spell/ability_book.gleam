@@ -58,7 +58,7 @@ import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 
 /// The ability bag at a level, as Spell4Base ids by bag index. A press names a bag index.
 pub fn bag(loadout loadout: Loadout, level level: Int) -> List(Spell4BaseId) {
@@ -147,9 +147,17 @@ pub fn available(
 pub const first_collected_index = 256
 
 /// A collected spell of the character's bag: its Spell4, its place in the collection, the
-/// Spell4Base the client's book shows it by and what it is.
+/// Spell4Base the client's book shows it by and what it is. The place of a rental that ended is
+/// given again when it was the last, and what the player bound to its bag index names the next.
 pub type Collected {
-  Collected(spell4_id: Int, position: Int, base: Spell4BaseId, kind: Kept)
+  Collected(
+    spell4_id: Int,
+    position: Int,
+    base: Spell4BaseId,
+    kind: Kept,
+    /// The Unix millisecond a rented mount's time ends; none for a spell owned for good.
+    ends_at_unix_ms: Option(Int),
+  )
 }
 
 /// What a collected spell is, read from its rows at the load and at the gain and not stored.
@@ -183,6 +191,7 @@ pub fn collected_of(
           position: held.position,
           base: spell4.spell4_base_id_base_spell(row),
           kind: kind_of(tables:, spell4_id: held.spell4_id),
+          ends_at_unix_ms: held.ends_at_unix_ms,
         ))
       Error(Nil) -> Error(held.spell4_id)
     }
@@ -252,19 +261,47 @@ pub fn holds_every(
   })
 }
 
+/// The rented mounts among the collected spells, each with the Unix millisecond its time ends.
+pub fn rentals(collected collected: List(Collected)) -> List(#(Int, Int)) {
+  list.filter_map(collected, fn(held) {
+    case held.ends_at_unix_ms {
+      Some(ends_at_unix_ms) -> Ok(#(held.spell4_id, ends_at_unix_ms))
+      None -> Error(Nil)
+    }
+  })
+}
+
+/// The earliest end of a rental among the collected spells, or none when none is rented.
+pub fn next_rental_end(collected collected: List(Collected)) -> Option(Int) {
+  list.map(rentals(collected:), fn(rental) { rental.1 })
+  |> list.reduce(int.min)
+  |> option.from_result
+}
+
+/// The rented mounts whose time ended at `now_unix_ms` or earlier.
+pub fn ended_rentals(
+  collected collected: List(Collected),
+  now_unix_ms now_unix_ms: Int,
+) -> List(Int) {
+  rentals(collected:)
+  |> list.filter(fn(rental) { rental.1 <= now_unix_ms })
+  |> list.map(fn(rental) { rental.0 })
+}
+
 /// The collected spells a use of an item adds to these: each Spell4 id at the next free place,
 /// as the store places it (collect_character_spells.sql). The error is an id that has no row.
 pub fn collected_added(
   tables tables: table_store.Tables,
   held held: List(Collected),
   spell4_ids spell4_ids: List(Int),
+  ends_at_unix_ms ends_at_unix_ms: Option(Int),
 ) -> Result(List(Collected), Int) {
   let next =
     list.fold(held, 0, fn(next, mount) { int.max(next, mount.position + 1) })
   collected_of(
     tables:,
     stored: list.index_map(spell4_ids, fn(spell4_id, offset) {
-      CollectedSpell(spell4_id:, position: next + offset)
+      CollectedSpell(spell4_id:, position: next + offset, ends_at_unix_ms:)
     }),
   )
 }

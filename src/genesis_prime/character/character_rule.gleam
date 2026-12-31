@@ -24,6 +24,7 @@
 ////   takes the unit's `Applied` before the next input.
 
 import genesis_prime/character/ability/ability_step
+import genesis_prime/character/ability/rental_step
 import genesis_prime/character/achievement_step
 import genesis_prime/character/barrier
 import genesis_prime/character/character.{type State, State}
@@ -61,6 +62,7 @@ import genesis_prime/character/market/market_step
 import genesis_prime/character/message as character_message
 import genesis_prime/character/owed_step
 import genesis_prime/character/path_step
+import genesis_prime/character/pvp_flag_step
 import genesis_prime/character/quest/quest_progress_step
 import genesis_prime/character/quest/quest_step
 import genesis_prime/character/residence/decor_step
@@ -124,6 +126,12 @@ pub fn step(
       state: after,
       rules:,
     )
+  let #(after, achieved) =
+    achievement_step.entries_copied(
+      before: state.achievements,
+      state: after,
+      rules:,
+    )
   let after = friendship_step.ignored_changed(before: state, state: after)
   // Ahead of the step's outs, as the who row is: the map judges the next challenge by them.
   let termed = friendship_step.duel_terms_changed(before: state, state: after)
@@ -153,6 +161,18 @@ pub fn step(
         player: guild_step.guild_player(state: after, rules:),
       ),
     )
+  // A pick of the nameplate the store kept moves the client's flag and the unit's name.
+  let #(after, picked) = case
+    after.status.stored.nameplate_guild != state.status.stored.nameplate_guild,
+    after.status.stored.nameplate_guild
+  {
+    True, Some(pick) ->
+      guild_step.guild_decided(
+        state: after,
+        decided: guild.picked(state: after.guild, guild: pick),
+      )
+    True, None | False, _ -> #(after, [])
+  }
   // An offered stack or the purse the step changed is taken back from the open trade, and the
   // unit is told which stacks its uses may not take.
   // What the character holds is read for it only while a trade is open: every step passes here.
@@ -182,10 +202,12 @@ pub fn step(
     list.flatten([
       termed,
       copied,
+      achieved,
       told,
       reopened,
       befriended,
       levelled,
+      picked,
       lapsed,
       locked,
       quest_step.calls_after_quest_state(state: after, rules:, outs:),
@@ -815,7 +837,7 @@ fn read_store(
         answer:,
       )
     character_ask.ForStylist(change:, seq:, answer:) ->
-      stylist_step.answered(state:, rules:, seq:, change:, answer:)
+      stylist_step.answered(state:, rules:, now:, seq:, change:, answer:)
     character_ask.ForGuild(reading:) ->
       guild_step.answered(state:, rules:, now:, reading:)
     character_ask.OwedAgain(text:) -> owed_step.owed_again(state:, text:)
@@ -1097,6 +1119,8 @@ fn forwarded(
       guild_step.standard_asked(state:, rules:, now:, seq:, facts:, message:)
     intent_character.AfterUnit(client_request.Costume(asked:)) ->
       costume_step.asked(state:, rules:, now:, seq:, facts:, asked:)
+    intent_character.AfterUnit(client_request.PvpFlag(asked:)) ->
+      pvp_flag_step.asked(state:, rules:, now:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.Stylist(asked:)) ->
       stylist_step.asked(state:, rules:, seq:, facts:, asked:)
     intent_character.AfterUnit(client_request.RuneSlots(asked:)) ->
@@ -1334,8 +1358,11 @@ fn timer_fired(
       guild_step.guild_invite_fired(state:, rules:, now:, invite:)
     character_message.LootHolderTimer ->
       loot_step.holder_timer_fired(state:, rules:, now:)
+    character_message.PvpFlagTimer -> pvp_flag_step.timer_fired(state:, now:)
     character_message.QuestDeadlineTimer ->
       quest_step.deadline_timer_fired(state:, rules:, now:)
+    character_message.RentalTimer ->
+      rental_step.timer_fired(state:, rules:, now:)
   }
 }
 

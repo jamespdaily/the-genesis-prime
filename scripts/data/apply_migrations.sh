@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Applies the migration files of priv/migrations to a database and records each
-# one in its schema_migration table, the one place that does either: ./check,
-# the tests' template database and the play database all use it.
+# Applies the migration files of priv/migrations and the place files of priv/places to
+# a database and records each one in its schema_migration table, the one place that does
+# either: ./check, the tests' template database and the play database all use it.
 #
-# Usage: scripts/data/apply_migrations.sh DATABASE
+# Usage: scripts/data/apply_migrations.sh [--without-places | --place NAME] DATABASE
 #        scripts/data/apply_migrations.sh --adopt DATABASE
 #
 # DATABASE is on the Postgres PGHOST, PGPORT and PGUSER name (psql's own
@@ -20,15 +20,33 @@
 # record and no setting (a copy made with CREATE DATABASE ... TEMPLATE, which does not copy the
 # setting) is refused with the setting named, not built over a second time in public.
 #
-# The files are the *.sql files directly in priv/migrations, the set the server
-# reads at start (genesis_prime.load_migrations). Before any file runs, the
-# script refuses the whole folder when a file's name is not letters, digits and
-# underscores, or when a file holds a statement that would break the one
-# transaction: BEGIN, COMMIT, ROLLBACK or START TRANSACTION alone in a
-# statement, or CONCURRENTLY (CREATE INDEX CONCURRENTLY cannot run in a
-# transaction). It reads a file's lines, not its SQL, so a BEGIN, COMMIT or
-# ROLLBACK that is the whole of a line, ended by a semicolon, is refused even
-# in a function body.
+# A place file, priv/places/NAME.sql, holds the content of one place, insert statements
+# and comments, and is recorded as place/NAME. Unlike a migration it is edited in place:
+# after the migrations, the first form replaces every place whose file differs from its
+# record, removes every place that has a record and no file, and leaves the others. All of
+# that is one transaction, which holds the record locked, so a bad file leaves every place
+# as it was, and of two runs at once the second waits and finds the places applied. It
+# deletes the rows of every place it replaces or removes before it inserts any, so a row may
+# move from one file to another: the rows are those of the four tables with a `place`
+# column, which an insert leaves to its default, the setting content.place that the script
+# sets for each file; the other rows of a place go with its dungeon row. A migration runs on
+# a database without the places, whichever it is applied to, so a row may move from a place
+# file to a migration: each one's transaction first takes the rows of every place out and
+# marks their records stale, and the places go in again after it, also when the run that ran
+# it stopped before them. A migration that fails leaves them as they were.
+#
+# --without-places applies the migrations alone. --place NAME applies that place's file and
+# no other place, and removes none. A run that applies places and finds no priv/places is
+# refused, since it would otherwise remove every place.
+#
+# The files are the *.sql files directly in each folder, the set the server reads at start
+# (genesis_prime.load_migrations and load_places). Before any file runs, the script refuses
+# the whole run when a file's name is not letters, digits and underscores, or when a file
+# holds a statement that would break its one transaction: BEGIN, COMMIT, ROLLBACK or START
+# TRANSACTION alone in a statement, or, in a migration, CONCURRENTLY (CREATE INDEX
+# CONCURRENTLY cannot run in a transaction). It reads a file's lines, not its SQL, so a
+# BEGIN, COMMIT or ROLLBACK that is the whole of a line, ended by a semicolon, is refused
+# even in a function body.
 #
 # The second form is for a database made before the record existed (the play
 # database): it applies and records 0000_schema_migration.sql, and records the
@@ -44,18 +62,34 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
 . scripts/setup/sha256.sh
 
 folder=priv/migrations
+places=priv/places
 first=0000_schema_migration
 adopted="0001_account_and_character 0002_character_list_columns 0003_character_look 0004_character_needs_rename"
 
-adopting=no
-if [ "${1:-}" = --adopt ]; then
-  adopting=yes
-  shift
-fi
-if [ $# -ne 1 ]; then
-  echo "usage: scripts/data/apply_migrations.sh [--adopt] DATABASE" >&2
+usage() {
+  echo "usage: scripts/data/apply_migrations.sh [--adopt | --without-places | --place NAME] DATABASE" >&2
   exit 2
-fi
+}
+adopting=no
+with_places=yes
+only=
+case "${1:-}" in
+  --adopt)
+    adopting=yes
+    with_places=no
+    shift
+    ;;
+  --without-places)
+    with_places=no
+    shift
+    ;;
+  --place)
+    [ $# -ge 2 ] || usage
+    only=$2
+    shift 2
+    ;;
+esac
+[ $# -eq 1 ] || usage
 database=$1
 
 sql() {
@@ -67,17 +101,31 @@ insert_of() {
   echo "insert into schema_migration (name, sha256) values ('$1', '$(sha256 "$folder/$1.sql")')"
 }
 
-# The names of the files, in the byte order of the name, as the server sorts
+# The names of the files of a folder, in the byte order of the name, as the server sorts
 # them: the *.sql files one level deep, read NUL-separated so no name is split
 # or expanded.
 names=()
 while IFS= read -r -d '' file; do
   names+=("$(basename "$file" .sql)")
 done < <(find "$folder" -maxdepth 1 -type f -name '*.sql' -print0 | LC_ALL=C sort -z)
+place_names=()
+if [ "$with_places" = yes ]; then
+  if [ ! -d "$places" ]; then
+    echo "apply_migrations: there is no $places, so every place would be removed; --without-places applies the migrations alone" >&2
+    exit 1
+  fi
+  if [ -n "$only" ] && [ ! -f "$places/$only.sql" ]; then
+    echo "apply_migrations: there is no $places/$only.sql" >&2
+    exit 1
+  fi
+  while IFS= read -r -d '' file; do
+    place_names+=("$(basename "$file" .sql)")
+  done < <(find "$places" -maxdepth 1 -type f -name '*.sql' -print0 | LC_ALL=C sort -z)
+fi
 
 # A shell that expands an empty array under set -u fails (bash 3.2, macOS), so
 # each loop over the names guards its expansion with the same form.
-for name in ${names[@]+"${names[@]}"}; do
+for name in ${names[@]+"${names[@]}"} ${place_names[@]+"${place_names[@]}"}; do
   case "$name" in
     *[!0-9A-Za-z_]*)
       echo "apply_migrations: $name.sql is not a name of letters, digits and underscores" >&2
@@ -90,12 +138,17 @@ done
 # with each migration added.
 files=(${names[@]+"${names[@]/#/$folder/}"})
 files=(${files[@]+"${files[@]/%/.sql}"})
-if [ ${#files[@]} -gt 0 ]; then
-  ending=$(grep -Eil '^[[:space:]]*(begin|commit|rollback|start[[:space:]]+transaction)([[:space:]]+(work|transaction))?[[:space:]]*;' "${files[@]}" | head -n 1)
+place_files=(${place_names[@]+"${place_names[@]/#/$places/}"})
+place_files=(${place_files[@]+"${place_files[@]/%/.sql}"})
+every_file=(${files[@]+"${files[@]}"} ${place_files[@]+"${place_files[@]}"})
+if [ ${#every_file[@]} -gt 0 ]; then
+  ending=$(grep -Eil '^[[:space:]]*(begin|commit|rollback|start[[:space:]]+transaction)([[:space:]]+(work|transaction))?[[:space:]]*;' "${every_file[@]}" | head -n 1)
   if [ -n "$ending" ]; then
     echo "apply_migrations: $(basename "$ending") holds BEGIN, COMMIT, ROLLBACK or START TRANSACTION; the script runs each file and its record in one transaction, which that would end" >&2
     exit 1
   fi
+fi
+if [ ${#files[@]} -gt 0 ]; then
   # A comment line that holds the word is no statement.
   concurrent=$(grep -EiH '(^|[^[:alnum:]_])concurrently([^[:alnum:]_]|$)' "${files[@]}" | grep -Ev '^[^:]*:[[:space:]]*--' | head -n 1)
   if [ -n "$concurrent" ]; then
@@ -153,12 +206,66 @@ if [ "$has_record" = t ]; then
   recorded=$(sql -c "select name from schema_migration") || exit 1
 fi
 
+# delete_places WHICH: the statements that delete the rows of the places WHICH names, a
+# condition on the column place; the rows of the other dungeon tables go with these.
+delete_places() {
+  local table
+  for table in dungeon boss_ability creature_faction spawn; do
+    echo "delete from content.$table where $1;"
+  done
+}
+
+# Empty where no place is recorded: before 0176_place_files no table has the column.
+places_out=
+case $'\n'"$recorded" in
+  *$'\n'place/*) places_out="$(delete_places "place <> ''") update schema_migration set sha256 = repeat('0', 64) where name like 'place/%';" ;;
+esac
+
 for name in ${names[@]+"${names[@]}"}; do
   case $'\n'"$recorded"$'\n' in
     *$'\n'"$name"$'\n'*) continue ;;
   esac
   echo "applying $name"
-  sql --single-transaction -f "$folder/$name.sql" -c "$(insert_of "$name")" || exit 1
+  sql --single-transaction ${places_out:+-c "$places_out"} -f "$folder/$name.sql" -c "$(insert_of "$name")" || exit 1
   # The record exists from the first file on; it is looked for again only until then.
   [ "$has_record" = t ] || find_record
 done
+
+[ "$with_places" = yes ] || exit 0
+
+# places_statements: the psql script that replaces the changed places and removes the gone
+# ones. It is one transaction's work, and reads the record only once it holds its lock.
+places_statements() {
+  local name hash rows= mine= gone_too= separator=
+  if [ -n "$only" ]; then
+    mine=" and f.name = 'place/$only'"
+    gone_too=" and false"
+  fi
+  for name in ${place_names[@]+"${place_names[@]}"}; do
+    hash=$(sha256 "$places/$name.sql") || return 1
+    rows="$rows$separator('place/$name', '$hash')"
+    separator=', '
+  done
+  echo "lock table schema_migration in exclusive mode;"
+  echo "create temporary table place_file (name text, sha256 text) on commit drop;"
+  [ -z "$rows" ] || echo "insert into place_file values $rows;"
+  echo "create temporary table place_due on commit drop as select f.name, f.sha256 from place_file f where not exists (select from schema_migration m where m.name = f.name and m.sha256 = f.sha256)$mine;"
+  echo "create temporary table place_gone on commit drop as select m.name from schema_migration m where m.name like 'place/%' and not exists (select from place_file f where f.name = m.name)$gone_too;"
+  echo "select 'removing ' || name from place_gone order by name;"
+  echo "select 'applying ' || name from place_due order by name;"
+  # Before any insert, so a row one file gives to another is out of its way.
+  delete_places "'place/' || place in (select name from place_due union all select name from place_gone)"
+  echo "delete from schema_migration where name in (select name from place_gone);"
+  for name in ${place_names[@]+"${place_names[@]}"}; do
+    echo "select exists (select from place_due where name = 'place/$name') as due \\gset"
+    echo "\\if :due"
+    echo "select set_config('content.place', '$name', true) as set_place \\gset"
+    echo "\\i $places/$name.sql"
+    echo "insert into schema_migration (name, sha256) select name, sha256 from place_due where name = 'place/$name' on conflict (name) do update set sha256 = excluded.sha256, applied_at = now();"
+    echo "\\endif"
+  done
+}
+
+# Whole before psql reads any of it: psql commits what it was given when its input ends early.
+statements=$(places_statements) || exit 1
+sql --single-transaction -f - <<<"$statements" || exit 1

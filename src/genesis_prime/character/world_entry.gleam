@@ -205,6 +205,7 @@ import genesis_prime/character/market/commodity
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_reward
 import genesis_prime/character/path_window
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/tutorial
@@ -235,6 +236,7 @@ import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
 import genesis_prime/data/gap
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_list.{FriendshipList}
@@ -534,6 +536,7 @@ pub opaque type State {
     /// change keeps only its count of loot ids given, so an id the client may still know is not
     /// given to a new drop (genesis_prime/character/loot_holder `cleared`).
     loot_holder: Holder,
+    pvp_flag: pvp_flag.Flag,
     map: MapId,
     entry: Entry,
     hidden: Set(PrerequisiteId),
@@ -649,6 +652,7 @@ fn start_or_fault(
       schematics:,
       collected:,
       tradeskills:,
+      achievements:,
       generic_unlocks:,
       wardrobe:,
       bind_point_id:,
@@ -709,6 +713,7 @@ fn start_or_fault(
           costume: costume.worn_costume(wardrobe:),
         ),
         tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
+        achievements: achievement_book.view(tables:, held: achievements),
         group_id: group.held_id(group:),
         origin:,
       ))
@@ -767,6 +772,7 @@ fn unit_start_of(
   looks looks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
+  achievements achievements: Dict(Int, AchievementEntry),
   group_id group_id: Int,
   origin origin: Origin,
 ) -> UnitStart {
@@ -795,6 +801,7 @@ fn unit_start_of(
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
+    achievements:,
     group_id:,
     revisions:,
     move_seq: origin.move_seq,
@@ -1927,7 +1934,10 @@ fn joining_a_play(
                 status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
-                guild: guild.starting(next_invite: next_guild_invite),
+                guild: guild.State(
+                  ..guild.starting(next_invite: next_guild_invite),
+                  pick: status.stored.nameplate_guild,
+                ),
                 channels: custom_channels.starting(entry: last_channel_entry),
                 who: who_list.new(),
                 reward_tracks: reward_tracks.kept,
@@ -1945,6 +1955,7 @@ fn joining_a_play(
                 bind_point_id: bind_point.held,
                 buyback: Buyback(next_id: 1, entries: []),
                 loot_holder: loot_holder.empty(),
+                pvp_flag: pvp_flag.Off,
                 connection:,
                 entry: PlayEntry(
                   character_state: frame,
@@ -2109,6 +2120,7 @@ pub fn joined(
       bind_point_id:,
       buyback:,
       loot_holder:,
+      pvp_flag:,
       map:,
       entry:,
       hidden:,
@@ -2218,6 +2230,7 @@ pub fn joined(
                 book: tradeskills,
                 tables:,
               ),
+              achievements: achievement_book.view(tables:, held: achievements),
               group_id: group.held_id(group:),
               origin:,
             )
@@ -2274,6 +2287,10 @@ pub fn joined(
               taxi_nodes_sent(entry:, node_ids: taxi_nodes),
               costumes_sent(entry:, wardrobe:),
               character_state_sent(entry:),
+              list.map(
+                pvp_flag.join_frames(flag: pvp_flag, now_ms: now.monotonic_ms),
+                Send,
+              ),
               achievements_sent(entry:, achievements:, tables:),
               titles_sent(
                 entry:,
@@ -2464,6 +2481,7 @@ pub fn joined(
               rolling: None,
               loot_owed: [],
               loot_holder:,
+              pvp_flag:,
               achievements_owed: [],
               path_book: path_mission.bounties(
                 tables:,
@@ -3292,6 +3310,7 @@ pub fn rejoining(
     bind_point_id: character.bind_point_id,
     buyback: character.buyback,
     loot_holder: loot_holder.cleared(holder: character.loot_holder),
+    pvp_flag: character.pvp_flag,
     connection:,
     entry: InWorldEntry(
       completing: character.completing,
@@ -3366,6 +3385,7 @@ fn joining(
   bind_point_id bind_point_id: Int,
   buyback buyback: Buyback,
   loot_holder loot_holder: Holder,
+  pvp_flag pvp_flag: pvp_flag.Flag,
   connection connection: ConnectionId,
   entry entry: Entry,
   tables tables: table_store.Tables,
@@ -3446,6 +3466,7 @@ fn joining(
       bind_point_id:,
       buyback:,
       loot_holder:,
+      pvp_flag:,
       map:,
       entry:,
       hidden:,
@@ -3783,6 +3804,8 @@ fn attachment(
         guild: 0,
         tradeskills: 0,
         group: 0,
+        achievements: 0,
+        pvp_flag: 0,
       )),
     )
   }

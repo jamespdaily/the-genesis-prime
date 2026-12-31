@@ -42,6 +42,7 @@ import genesis_prime/character/market/commodity
 import genesis_prime/character/message as character_message
 import genesis_prime/character/path_mission
 import genesis_prime/character/path_reward
+import genesis_prime/character/pvp_flag
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/character/quest/quest_turn_in
@@ -344,6 +345,8 @@ pub type State {
     /// never in the bags (genesis_prime/character/loot_holder). Given up without a word when
     /// the stay ends.
     loot_holder: Holder,
+    /// The player's PvP flag (genesis_prime/character/pvp_flag), kept across a map change.
+    pvp_flag: pvp_flag.Flag,
     /// The kills' creatures the player is owed type 5 achievement credit for, in the order the
     /// kills came, that no ask is out for yet. The end of an input takes them as one batch
     /// when no ask is out and no draw is being answered (`Completing`), after the quests and

@@ -12,8 +12,10 @@ connections(Pid) ->
 found(Map) when is_map(Map) ->
     lists:flatmap(
         fun
-            ({{character_id, Character},
-              {presence, {connection_id, Connection}, _, _, _, _, _}}) ->
+            ({{character_id, Character}, Presence}) when
+                element(1, Presence) =:= presence
+            ->
+                {connection_id, Connection} = element(2, Presence),
                 [{Character, Connection}];
             ({_, Value}) ->
                 found(Value)

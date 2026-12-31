@@ -80,6 +80,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
@@ -190,6 +191,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/player_address
+import genesis_prime/unit/sight/player_state
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/passed_in_value
@@ -842,6 +844,7 @@ fn link_of(
   state state: cast_state.State,
   caster caster: cast_state.Caster,
 ) -> fn(Int, creature2.Creature2, Int) -> activate.Link {
+  let open_interactions = open_interactions(tables:, cast: state)
   fn(unit_id, row, checklist_index) {
     objective_link.of(
       tables:,
@@ -851,12 +854,29 @@ fn link_of(
         caster:,
         unit_id:,
         checklist_index:,
-      ),
+      )
+        |> prerequisite.with_open_interactions(open_interactions:),
       quests: caster.quests,
       row:,
       checklist_index:,
     )
   }
+}
+
+/// The ClientSideInteraction ids of the player's casts that wait for the client's answer: the
+/// question or other interaction the client holds open, which a prerequisite of type 170 reads.
+fn open_interactions(
+  tables tables: table_store.Tables,
+  cast cast: cast_state.State,
+) -> List(Int) {
+  list.filter_map(dict.values(cast.casts), fn(live) {
+    case live.interaction {
+      cast_state.AwaitingAnswer ->
+        spell4_base.get(tables:, id: live.spell.spell4_base_id)
+        |> result.map(fn(row) { row.client_side_interaction_id })
+      cast_state.NoInteraction | cast_state.AnswerSucceeded -> Error(Nil)
+    }
+  })
 }
 
 /// The player placed at the landing of the projector `creature_id` after its cast went, and what
@@ -1384,7 +1404,7 @@ pub fn caster_of(
       tables:,
       race_id: entered.identity.race_id,
     ),
-    pvp_flagged: int.bitwise_and(entered.unit.pvp_flags, 1) == 1,
+    pvp_flagged: player_state.flagged(pvp_flags: entered.unit.pvp_flags),
     group_id: entered.unit.group_id,
     duel_opponent: entered.duel_opponent,
     dead: player_life.state(life:) == player_life.Dead,
@@ -1784,6 +1804,48 @@ pub fn standing_changed(
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, effects) = standing_decided(entered:, unit_settings:, now:)
   cast_effects(entered:, unit_settings:, now:, effects:)
+}
+
+/// The buff of each rented mount whose time is not over, started for the time left at a join:
+/// the mount is summoned only while a spell of its group stands
+/// (genesis_prime/shared/spell/mount_rental).
+pub fn rentals_lent(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+) -> #(unit_state.State, List(Out)) {
+  let tables = unit_settings.tables
+  let now_unix_ms = step.unix_milliseconds(now:)
+  let #(entered, outs) =
+    ability_book.rentals(collected: entered.copies.collected)
+    |> list.filter(fn(rental) { rental.1 > now_unix_ms })
+    |> list.map_fold(from: entered, with: fn(entered, rental) {
+      let #(mount, ends_at_unix_ms) = rental
+      case spell_plan.rental_buff(tables:, mount:) {
+        Ok(spell) ->
+          cast_carried(
+            entered:,
+            unit_settings:,
+            now:,
+            taken: cast.lent_started(
+              cast: entered.cast,
+              caster: caster_of(tables:, entered:),
+              spell:,
+              left_ms: ends_at_unix_ms - now_unix_ms,
+              now:,
+            ),
+          )
+        Error(Nil) -> #(entered, [
+          out.Log(
+            level: LogWarning,
+            text: "the rented mount with Spell4 "
+              <> int.to_string(mount)
+              <> " has no planned buff, so it cannot be summoned",
+          ),
+        ])
+      }
+    })
+  #(entered, list.flatten(outs))
 }
 
 /// What `standing_changed` decides, kept in the unit, with the effects still to be carried out.
@@ -3514,6 +3576,7 @@ pub fn creature_news_frames(
     | unit_news.Stealth(..)
     | unit_news.LookChanged(..)
     | unit_news.TitleChanged(..)
+    | unit_news.PvpFlags(..)
     | unit_news.BonesChanged(..)
     | unit_news.GuildChanged(..)
     | unit_news.GroupChanged(..)

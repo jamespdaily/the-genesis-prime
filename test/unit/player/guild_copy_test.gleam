@@ -59,7 +59,9 @@ pub fn guild_nameplate_shows_to_a_new_viewer_test() -> Nil {
     told(
       unit:,
       revision: 1,
-      nameplate: Some(copy.Nameplate(guild_id: 7, name: "Moon")),
+      nameplate: Some(
+        copy.Nameplate(name: "Moon", guild_type: 1, guild_ids: [7]),
+      ),
       holomark: None,
     )
   assert created(guilded) == #("Moon", 1, [7])
@@ -80,15 +82,70 @@ pub fn guild_nameplate_shows_to_a_new_viewer_test() -> Nil {
   assert broadcast
     == unit_tell.broadcast(
       entered: guilded,
-      news: unit_news.GuildChanged(
-        guild_name: "Moon",
-        guild_type: 1,
-        guild_ids: [7],
-      ),
+      news: unit_news.GuildChanged(named: Some(#("Moon", 1)), guild_ids: [7]),
     )
   let #(left, _) =
     told(unit: guilded, revision: 2, nameplate: None, holomark: None)
   assert created(left) == #("", 0, [])
+
+  // A circle's name over the head comes with the type 2 and every id of the player.
+  let #(circled, outs) =
+    told(
+      unit:,
+      revision: 1,
+      nameplate: Some(
+        copy.Nameplate(name: "Moon", guild_type: 2, guild_ids: [7, 100]),
+      ),
+      holomark: None,
+    )
+  assert created(circled) == #("Moon", 2, [7, 100])
+  let assert [unit_out.Write(name), unit_out.Write(ids), ..] = outs
+  assert guild_unit_name.decode(name.body)
+    == Ok(guild_unit_name.GuildUnitName(
+      unit_id: unit.unit_id,
+      guild_name: "Moon",
+      guild_type: 2,
+    ))
+  assert guild_unit_ids.decode(ids.body)
+    == Ok(
+      guild_unit_ids.GuildUnitIds(unit_id: unit.unit_id, guild_ids: [7, 100]),
+    )
+  // A guild and a circle of one name differ in their type, which is a change.
+  let #(typed, outs) =
+    told(
+      unit: circled,
+      revision: 2,
+      nameplate: Some(
+        copy.Nameplate(name: "Moon", guild_type: 1, guild_ids: [7, 100]),
+      ),
+      holomark: None,
+    )
+  assert created(typed) == #("Moon", 1, [7, 100])
+  let assert [unit_out.Write(name), ..] = outs
+  assert guild_unit_name.decode(name.body)
+    == Ok(guild_unit_name.GuildUnitName(
+      unit_id: unit.unit_id,
+      guild_name: "Moon",
+      guild_type: 1,
+    ))
+  // Another circle joined changes the ids alone: no viewer is sent the name again.
+  let #(joined, outs) =
+    told(
+      unit: typed,
+      revision: 3,
+      nameplate: Some(
+        copy.Nameplate(name: "Moon", guild_type: 1, guild_ids: [7, 100, 101]),
+      ),
+      holomark: None,
+    )
+  assert created(joined) == #("Moon", 1, [7, 100, 101])
+  let assert [unit_out.Write(ids), broadcast, ..] = outs
+  assert ids.message_id == guild_unit_ids.message_id
+  assert broadcast
+    == unit_tell.broadcast(
+      entered: joined,
+      news: unit_news.GuildChanged(named: None, guild_ids: [7, 100, 101]),
+    )
 }
 
 /// The slot and display of each visual of the one 0x933 the unit writes, which its viewers are
@@ -121,7 +178,8 @@ fn redrawn(
 
 pub fn guild_holomark_is_drawn_and_only_a_changed_mark_is_told_test() -> Nil {
   use <- owned_test.run(60_000)
-  let nameplate = Some(copy.Nameplate(guild_id: 7, name: "Moon"))
+  let nameplate =
+    Some(copy.Nameplate(name: "Moon", guild_type: 1, guild_ids: [7]))
   let banner =
     GuildStandard(
       ..store.no_banner,

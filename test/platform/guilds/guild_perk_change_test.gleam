@@ -10,6 +10,7 @@
 //// - GuildPerks.lua: buying and activating need bSpendInfluence (permission bit 4).
 
 import genesis_prime/character/guild/guild
+import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/guild_operation.{type GuildOperation}
 import genesis_prime/data/message/guild_operation_request.{GuildOperationRequest}
 import genesis_prime/data/message/guild_perk_activate.{GuildPerkActivate}
@@ -32,7 +33,7 @@ const seven_days_ms = 604_800_000
 
 /// The leader, with every right, in a guild of this much influence and these perks.
 fn facts(influence: Int, perks: List(GuildPerkHeld)) -> Facts {
-  facts_of(rights: guild_change.guild_bits, influence:, perks:)
+  facts_of(rights: guild_kind.guild.rights, influence:, perks:)
 }
 
 fn facts_of(
@@ -41,6 +42,8 @@ fn facts_of(
   perks perks: List(GuildPerkHeld),
 ) -> Facts {
   Facts(
+    kind: Some(guild_kind.guild),
+    memberships: 1,
     actor: Some(Membership(
       guild: ours,
       character: store.character_id(1),
