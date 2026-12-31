@@ -1,6 +1,6 @@
-//// The exits of the start zones on the whole server, over real sockets, a real database and
-//// the content load: the last boss opens an exit, and a yes at one moves the player to the
-//// next zone.
+//// The exits of the start zones and a capital ship on the whole server, over real sockets, a
+//// real database and the content load: the last boss opens an exit, and a yes at an exit or a
+//// ship moves the player to the zone it leads to.
 ////
 //// The boss's kill: a level 50 Dominion player beside Levian Bay's boss presses the
 //// Navigation Controls and is refused, kills the boss, presses them again in the same session
@@ -21,6 +21,11 @@
 ////   already open.
 //// - `opcode.0xad`: the map change is the client's world change.
 //// - Quest state 2 is Achieved (`quest_view.state`).
+////
+//// The ship: a level 35 Dominion player holding quest 8852 takes the ship of Illium to
+//// Wilderrun (Creature2 47505, the world database's spawn 69895) from World 22 to World 22.
+//// - Spell4 76137 is of Spell4Base 52324, whose cast opens ClientSideInteraction 1221.
+//// - 21660: the landing. QuestObjective 15887 is an arrival in zone 1405.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
@@ -36,6 +41,7 @@ import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -242,17 +248,14 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
     world_zone_id: 602,
     position: #(marker.0 +. 2.5, marker.1, marker.2),
   )
-  let held =
-    "insert into character_achievement (character_id, achievement_id, word_a, word_b, completed_filetime) values ($1, 1296, 1, 0, 133000000000000000)"
-  let quest =
-    "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 3963, 1, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}', '{}', '{}')"
-  list.each([held, quest], fn(sql) {
-    let assert Ok(_) =
-      pog.query(sql)
-      |> pog.parameter(pog.int(character))
-      |> pog.execute(pool)
-      as sql
-  })
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_achievement (character_id, achievement_id, word_a, word_b, completed_filetime) values ($1, 1296, 1, 0, 133000000000000000)",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.execute(pool)
+    as "the achievement is held"
+  hold_quest(pool:, character:, quest_id: 3963)
   send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
@@ -265,15 +268,96 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
     |> list.filter(fn(object) { object.creature_id == northern_wilds_exit })
     as "the exit is in sight"
 
+  let frames =
+    says_yes(time:, game:, have:, unit_id: exit.unit_id, spell4_base_id: 18_613)
+  assert_entered(frames:, world_id: 51, location_id: 12_354)
+  await_achieved(time:, pool:, character:, quest_id: 3963)
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+const illium_to_wilderrun = 47_505
+
+/// The ship's place, the world database's spawn 69895: World 22, zone 2193.
+const ship_place = #(-3543.166, -878.0894, -557.8336)
+
+// Whole server: the yes, the leave and join of one world, and the arrival's count meet only there
+pub fn a_player_takes_a_ship_inside_one_world_and_its_quest_counts_whole_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let time = driven_time.new()
+  let started =
+    game_wire_support.world_on(
+      folder:,
+      tables: character_tables.shared(),
+      time:,
+      tutorial: False,
+    )
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character) =
+    game_wire_support.new_player_at_level(
+      started:,
+      number: 1,
+      character_name: "Ship Taker",
+      class_id: 4,
+      level: 35,
+    )
+  character_support.move_to(
+    pool:,
+    character_id: character,
+    world_id: 22,
+    world_zone_id: 2193,
+    position: #(ship_place.0 +. 2.5, ship_place.1, ship_place.2),
+  )
+  hold_quest(pool:, character:, quest_id: 8852)
+  send_play(game:, character_id: character)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let #(settled, have) = read_settled(time:, game:, have:)
+  let assert [ship] =
+    game_wire_support.creates(
+      frames: list.append(entry, settled),
+      decode: unit_create_portal.decode,
+    )
+    |> list.filter(fn(object) { object.creature_id == illium_to_wilderrun })
+    as "the ship is in sight"
+
+  let frames =
+    says_yes(time:, game:, have:, unit_id: ship.unit_id, spell4_base_id: 52_324)
+  assert_entered(frames:, world_id: 22, location_id: 21_660)
+  await_achieved(time:, pool:, character:, quest_id: 8852)
+  game_client.close(game:)
+  login_support.stop(started)
+}
+
+/// Writes the character a quest it holds, accepted, with nothing done.
+fn hold_quest(
+  pool pool: pog.Connection,
+  character character: Int,
+  quest_id quest_id: Int,
+) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, $2, 1, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}', '{}', '{}')",
+    )
+    |> pog.parameter(pog.int(character))
+    |> pog.parameter(pog.int(quest_id))
+    |> pog.execute(pool)
+    as "the quest is held"
+  Nil
+}
+
+/// The player presses the unit and answers yes to the question its spell's base opens, and
+/// every frame from the answer on, once the departure's timer has fired.
+fn says_yes(
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+  unit_id unit_id: Int,
+  spell4_base_id spell4_base_id: Int,
+) -> List(Frame) {
   let read = fn(game, have) { read_settled(time:, game:, have:) }
   let #(pressed, have) =
-    quest_bot.activate(
-      game:,
-      have:,
-      read:,
-      client_cast_id: 1,
-      unit_id: exit.unit_id,
-    )
+    quest_bot.activate(game:, have:, read:, client_cast_id: 1, unit_id:)
   let assert [confirmed] = pressed.confirmed as "the server takes the press"
   let #(answered, have) =
     quest_bot.answer_window(
@@ -281,19 +365,26 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
       have:,
       read:,
       cast_id: confirmed.server_cast_id,
-      spell4_base_id: 18_613,
+      spell4_base_id:,
       result: interaction_result.Succeeded,
     )
   driven_time.advance(time:, ms: 1)
   let #(after, _) = read_settled(time:, game:, have:)
-  let frames = list.append(answered.frames, after)
+  list.append(answered.frames, after)
+}
 
+/// The player changed world once, into `world_id`, and stands at the WorldLocation2 row.
+fn assert_entered(
+  frames frames: List(Frame),
+  world_id world_id: Int,
+  location_id location_id: Int,
+) -> Nil {
   let assert [change] = game_wire_support.of_id(frames, enter_world.message_id)
     as "opcode.0xad: the player changes world once"
   let assert Ok(change) = enter_world.decode(change.body)
-  assert change.world_id == 51 as "into the next zone's world"
+  assert change.world_id == world_id as "into the landing's world"
   let own = game_client.unit_create_player_in(frames:)
-  let landing = quest_plan_support.place_of(location_id: 12_354)
+  let landing = quest_plan_support.place_of(location_id:)
   assert game_wire_support.is_near(
     left: game_client.placed_by_tail(tail: own.tail),
     right: #(
@@ -303,19 +394,27 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
     ),
   )
     as "the player stands at the landing"
-  // The quest log is saved with the player when the save timer fires.
+}
+
+/// The quest log is saved with the player when the save timer fires: the quest is then
+/// Achieved.
+fn await_achieved(
+  time time: driven_time.Time,
+  pool pool: pog.Connection,
+  character character: Int,
+  quest_id quest_id: Int,
+) -> Nil {
   driven_time.advance(time:, ms: place_save.save_period_ms)
-  event_wait.until("quest 3963 is Achieved", fn() {
+  event_wait.until("the quest is Achieved", fn() {
     let assert Ok(found) =
       pog.query(
-        "select state from character_quest where character_id = $1 and quest_id = 3963",
+        "select state from character_quest where character_id = $1 and quest_id = $2",
       )
       |> pog.parameter(pog.int(character))
+      |> pog.parameter(pog.int(quest_id))
       |> pog.returning(decode.at([0], decode.int))
       |> pog.execute(pool)
       as "the quest row reads"
     found.rows == [2]
   })
-  game_client.close(game:)
-  login_support.stop(started)
 }

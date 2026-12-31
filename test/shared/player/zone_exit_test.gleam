@@ -1,6 +1,6 @@
-//// The exits of the start zones (genesis_prime/shared/player/zone_exit): where each one
-//// lands the player, when it waits for its quest, and which rows the load refuses.
-//// Expected values come from these places.
+//// The exits of the start zones and the capital ships (genesis_prime/shared/player/zone_exit):
+//// where each one lands the player, when it waits for its quest, and which rows the load
+//// refuses. Expected values come from these places.
 //// - The four exit objects (Creature2 27196, 32269, 39962, 46980) cast a yes-or-no activate
 ////   spell (ClientSideInteraction 266, 318, 544, 848, `ClientSideInteraction.interactionType`
 ////   4).
@@ -11,21 +11,38 @@
 //// - QuestObjective 12559 (quest 6844) is an arrival in zone 1558.
 //// - Quest 5594 lists QuestObjective 8249, 8365 and 8366 in that order, flags 0, 3 and 3:
 ////   the last is closed until the two before it are done (`0x140553790`).
+//// - Sixteen ships (Creature2 47459 to 67494, `ships.tsv`) cast a yes-or-no activate spell.
+////   Twelve hold two, the first behind a prerequisite of the level or above and the second
+////   below it (type 1, comparisons 4 and 5) with the base faction (type 250, 166 Dominion
+////   and 167 Exile). Four hold one spell, and `Creature2.prerequisiteIdAnimState` 18 (the
+////   Dominion's) or 19 (the Exiles') shuts it to the other side (`0x140479560`).
+//// - Each ship's landing is the WorldLocation2 row of the migration that adds it. The
+////   goals of the nine quests (QuestObjective type 17) name a zone in `data`.
 //// - The rows themselves are the ones the migrated database holds.
 
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/client_side_interaction
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/player/zone_exit.{NotAnExit, Row, StepsUndone}
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/spell/activate
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
+import shared/quest/prerequisite_support
 import support/fixture_tables
+import support/quest_plan_support
 import support/quest_support
 import support/zone_exit_support
 import tools/owned_test
@@ -37,6 +54,20 @@ const everstar_grove = 32_269
 const crimson_isle = 39_962
 
 const levian_bay = 46_980
+
+const dominion = 166
+
+const exile = 167
+
+/// Who stands at a ship: a player of this level and base faction, with no interaction open.
+fn player_at(level level: Int, faction faction: Int) -> prerequisite.Subject {
+  prerequisite.Subject(
+    ..prerequisite_support.holding(held: [], second_unit: None),
+    player: Some(prerequisite.Player(..prerequisite_support.player(), level:)),
+    factions: Some(prerequisite.Factions(current: faction, base: faction)),
+    open_interactions: Some([]),
+  )
+}
 
 fn no_quests() -> QuestView {
   quest_support.view_of(rows: [])
@@ -161,4 +192,143 @@ pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
 
 fn is_taken(selected: Result(zone_exit.Exits, List(refusal.Refusal))) -> Bool {
   result.is_ok(selected)
+}
+
+pub fn each_ship_lands_in_the_zone_its_quest_asks_for_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  // #(the ship, its WorldLocation2, the landing's World and WorldZone, and the goals it
+  // serves as #(quest, objective slot, the zone the goal asks for))
+  [
+    #(67_491, 53_011, 2997, 1969, [#(9294, 0, 1949), #(9521, 0, 1949)]),
+    #(67_480, 53_009, 2997, 1968, [#(9295, 0, 1968), #(9522, 0, 1949)]),
+    #(47_606, 36_729, 22, 2193, [#(8971, 0, 2191)]),
+    #(51_202, 40_705, 1061, 430, [#(8971, 1, 1890)]),
+    #(47_605, 36_732, 51, 2548, [#(8972, 0, 122)]),
+    #(51_207, 40_707, 1061, 430, [#(8972, 1, 377)]),
+    #(47_505, 21_660, 22, 1404, [#(8852, 0, 1405)]),
+    #(47_459, 21_659, 22, 1403, [#(8843, 0, 1405)]),
+    #(67_490, 37_803, 51, 1099, [#(8800, 1, 240)]),
+    #(51_204, 36_729, 22, 2193, []),
+    #(51_208, 36_732, 51, 2548, []),
+    #(67_494, 32_543, 51, 1151, []),
+    #(67_487, 36_742, 1421, 2086, []),
+    #(67_492, 36_743, 1421, 2087, []),
+    #(67_488, 44_999, 1061, 2526, []),
+    #(67_493, 44_957, 1061, 2083, []),
+  ]
+  |> list.each(fn(row) {
+    let #(ship, location_id, world_id, world_zone_id, goals) = row
+    let assert Ok(place) = landing(tables:, quests: no_quests(), creature: ship)
+      as "the ship is an exit"
+    assert place == quest_plan_support.place_of(location_id:)
+      as "the ship lands at its row"
+    assert #(start_place.world_id(place), start_place.world_zone_id(place))
+      == #(world_id, world_zone_id)
+    let chain = top_zone.chain(tables, world_zone_id)
+    list.each(goals, fn(goal) {
+      let #(quest_id, slot, zone) = goal
+      let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+        as "the fixture holds the quest"
+      let assert [objective, ..] = list.drop(quest.objectives, slot)
+        as "the quest has the slot"
+      assert objective.data == zone as "the goal asks for this zone"
+      assert list.contains(chain, zone)
+        as "the landing lies in the zone the goal asks for"
+    })
+  })
+}
+
+pub fn each_ship_asks_yes_or_no_at_both_levels_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  let activations = activate.activations(tables:)
+  // #(the ship, the side it is for, the level its gates name, the spell at that level,
+  // the spell below it); a ship with one spell names it twice
+  [
+    #(67_491, dominion, 49, 76_117, 76_118),
+    #(67_480, exile, 49, 76_115, 76_116),
+    #(47_606, dominion, 38, 45_021, 45_021),
+    #(51_202, dominion, 38, 76_141, 76_142),
+    #(47_605, exile, 38, 45_022, 45_022),
+    #(51_207, exile, 38, 76_139, 76_140),
+    #(47_505, dominion, 35, 76_137, 76_138),
+    #(47_459, exile, 35, 76_135, 76_136),
+    #(67_490, exile, 22, 76_131, 76_132),
+    #(51_204, dominion, 38, 49_972, 49_972),
+    #(51_208, exile, 38, 45_022, 45_022),
+    #(67_494, dominion, 22, 76_133, 76_134),
+    #(67_487, exile, 29, 76_119, 76_120),
+    #(67_492, dominion, 29, 76_121, 76_122),
+    #(67_488, exile, 46, 76_123, 76_124),
+    #(67_493, dominion, 46, 76_125, 76_126),
+  ]
+  |> list.each(fn(row) {
+    let #(ship, faction, level, at_level, below) = row
+    assert zone_exit.is_exit(tables:, creature_id: Creature2Id(ship))
+      as "the ship is an exit"
+    let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(ship))
+      as "the fixture holds the ship"
+    list.each([#(level, at_level), #(level - 1, below)], fn(case_) {
+      let #(level, spell4_id) = case_
+      assert activate.pick(
+          creature: activate.creature_of(row: creature),
+          default_spell: activations.default_spell,
+          check: activate.checker(
+            activations:,
+            subject: player_at(level:, faction:),
+          ),
+        )
+        == activate.Picked(spell4_id:)
+        as "the ship casts the spell of the player's level"
+      assert interaction_type(tables:, spell4_id:) == 4
+        as "the spell asks yes or no"
+    })
+  })
+}
+
+fn interaction_type(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Int {
+  let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
+    as "the fixture holds the spell"
+  let assert Ok(base) =
+    spell4_base.get(tables:, id: spell4.spell4_base_id_base_spell(spell))
+    as "the fixture holds the spell's base"
+  let assert Ok(interaction) =
+    client_side_interaction.get(
+      tables:,
+      id: spell4_base.client_side_interaction_id(base),
+    )
+    as "the fixture holds the interaction"
+  interaction.interaction_type
+}
+
+pub fn a_ship_of_the_other_side_takes_no_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  let activations = activate.activations(tables:)
+  let link = fn(ship, faction) {
+    let assert Ok(row) = creature2.get(tables:, id: Creature2Id(ship))
+      as "the fixture holds the ship"
+    objective_link.of(
+      tables:,
+      activations:,
+      subject: player_at(level: 50, faction:),
+      quests: no_quests(),
+      row:,
+      checklist_index: 0,
+    )
+  }
+  // #(the ship, the side it serves, the other side)
+  [#(47_606, dominion, exile), #(47_605, exile, dominion)]
+  |> list.each(fn(row) {
+    let #(ship, own, other) = row
+    assert zone_exit.is_exit(tables:, creature_id: Creature2Id(ship))
+      as "the ship is an exit"
+    assert link(ship, own) == activate.OpenLink as "its own side may press it"
+    assert link(ship, other) == activate.ClosedLink
+      as "the press of the other side is refused"
+  })
 }
