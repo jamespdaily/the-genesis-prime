@@ -350,8 +350,13 @@ fn doubles(
   |> list.unique
 }
 
-/// The pairs that stand together because a quest needs both.
-const needed_pairs: List(#(#(Int, Int), String)) = []
+/// The pairs a quest's objective names both of, which stand together, and why.
+const needed_pairs: List(#(#(Int, Int), String)) = [
+  #(
+    #(29_569, 47_671),
+    "QuestObjective 10057 names both Draken Prisoners: 29569 is stored, and the server puts a 47671 at the objective's circle (WorldLocation2 22807), 3.8 from it",
+  ),
+]
 
 pub fn no_player_sees_two_units_of_one_name_at_one_place_test() -> Nil {
   use <- owned_test.run(60_000)
