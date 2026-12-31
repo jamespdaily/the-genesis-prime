@@ -88,7 +88,10 @@ pub fn every_new_lift_stands_on_its_path_test() -> Nil {
       <=. creature_route_book.node_tolerance
       as { "path " <> int.to_string(path) <> ": the lift stands on its node" }
     let half = maths.atan2(node.facing1, node.facing3)
-    let turned = float.absolute_value(number(yaw) -. 2.0 *. half)
+    // A quaternion with w below 0 gives twice the angle past half a turn: the row holds the same yaw a whole turn
+    // away.
+    let apart = float.absolute_value(number(yaw) -. 2.0 *. half)
+    let turned = float.min(apart, float.absolute_value(apart -. maths.tau()))
     assert turned <. 0.001 && number(pitch) == 0.0 && number(roll) == 0.0
       as { "path " <> int.to_string(path) <> ": turned the way its path faces" }
   })
