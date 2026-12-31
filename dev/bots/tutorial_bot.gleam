@@ -28,6 +28,18 @@
 ////
 //// Past the landing, a bot whose unit dies answers the server's offer (`death_answer`) and
 //// plays the step again; its third death on one quest ends the run (`death_limit`).
+////
+//// A route (`play_route`) asks its caller before each step what to do (`Turn`): the plan's
+//// next action, one kill of a creature, a move to another zone, or the end. It differs from
+//// the tutorial's play in these ways:
+////
+//// - a third death on a quest sets the quest aside and goes on; deaths in a hunt are counted
+////   for each level, where the third ends that level's hunt;
+//// - a quest set aside is abandoned, and the items a turn-in adds to the bags are deleted, so
+////   that neither the quest log nor the bags fill;
+//// - the fight plan is made again at each level;
+//// - between actions the frames read so far are dropped, and what the bot goes on reading of
+////   them is kept (`Kept`), so that a long run holds no more frames than one action reads.
 
 import bots/aside_kind
 import bots/bot_frames
@@ -35,6 +47,7 @@ import bots/death_answer
 import bots/fight_bot
 import bots/fight_plan
 import bots/game_client.{type Game}
+import bots/item_bot
 import bots/quest_bot
 import bots/quest_plan
 import bots/silence.{type Silence}
@@ -44,28 +57,46 @@ import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
+import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
+import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
+import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
+import genesis_prime/data/message/player_character_state
+import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
 import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
+import genesis_prime/data/message/spell_cast_confirmed
+import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/spell_failed
+import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_destroyed
+import genesis_prime/data/message/unit_movement
+import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spline2Id}
+import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spell4Id, Spline2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/start_place.{type Place}
@@ -73,9 +104,12 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/faction_level
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/sight
 import genesis_prime/shared/unit/unit_id_range
 import gleam/bool
@@ -85,6 +119,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -188,6 +223,80 @@ pub type Stop {
   TurretFlowNotOnARealClock(creature_id: Int)
   /// The quest needs a creature whose difficulty row is made for this many players.
   GroupCreature(creature_id: Int, players: Int)
+  /// A route's ride by the rapid transport node did not happen, with what the bot's own
+  /// checks of the ride read.
+  RideRefused(node_id: Int, why: String)
+}
+
+/// Why a route's hunt at a level, or in a leg, ends.
+pub type HuntEnd {
+  /// No unit of the prey stood at any place the bot went to, a respawn's wait apart.
+  NoPreyStands
+  /// The bot's unit died too often hunting at this level.
+  DiedTooOften
+  /// The fight could not go on.
+  CouldNotFight(words: String)
+}
+
+/// Where a route stands between two actions. `leg` counts the zones it has moved on to.
+pub type Standing {
+  Standing(
+    level: Int,
+    credits: Int,
+    has_quest: Bool,
+    quests_ended: Int,
+    kills_in_leg: Int,
+    kills_at_level: Int,
+    hunt_over: Option(HuntEnd),
+    leg: Int,
+    world: Int,
+    at: #(Float, Float, Float),
+  )
+}
+
+/// The zone a route moves on to, and what is loaded for it.
+pub type Onward {
+  Onward(
+    zone: Int,
+    sources: quest_plan.Sources,
+    spawns: Option(Set(Int)),
+    places: Dict(Int, List(#(Float, Float, Float))),
+  )
+}
+
+/// What a route has the bot do next.
+pub type Turn {
+  /// The plan's next action.
+  PlayQuest
+  /// One kill of a creature of these.
+  HuntOne(creatures: List(Int))
+  /// A rapid transport to the node, and on in its zone.
+  RideTo(node_id: Int, onward: Onward)
+  /// One move to the place, and on in its zone.
+  WalkTo(place: #(Float, Float, Float), onward: Onward)
+  /// The dev command that sets the credits to `total`.
+  AskCredits(total: Int)
+  EndRoute
+}
+
+/// The caller of a route: `turn` decides each step, and `left` is told the quests never
+/// offered and those set aside when the bot moves on from a zone.
+pub type Route {
+  Route(
+    turn: fn(Standing) -> Turn,
+    left: fn(
+      Result(quest_plan.Refusals, quest_plan.Reason),
+      List(quest_plan.Aside),
+    ) -> Nil,
+  )
+}
+
+/// How a route's character begins.
+pub type Begin {
+  /// Made new, at the entry of its start zone: the quest the entry is to grant.
+  FromCreation(route_start: Int)
+  /// Made ready for one leg, past any landing, at this level.
+  Prepared(level: Int)
 }
 
 /// The stop a creature of this strength is to a player alone, or none.
@@ -294,6 +403,8 @@ pub fn describe(stop stop: Stop) -> String {
       <> " is made for "
       <> int.to_string(players)
       <> " players and the bot plays alone"
+    RideRefused(node_id:, why:) ->
+      "the ride to taxi node " <> int.to_string(node_id) <> ": " <> why
   }
 }
 
@@ -331,7 +442,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | NoChoiceOffered(..)
     | ChoiceRefused(..)
     | ChargeNotBroken(..)
-    | TurretFlowNotOnARealClock(..) -> None
+    | TurretFlowNotOnARealClock(..)
+    | RideRefused(..) -> None
     GroupCreature(..) -> Some(aside_kind.GroupCreature)
   }
 }
@@ -614,6 +726,8 @@ pub opaque type Bot {
     /// are timed on the map's.
     map_ahead_ms: Int,
     cast_id: Int,
+    /// The time (`Env.now`) of the last press of the interrupter, none before one.
+    interrupted_at: Option(Int),
     own: Int,
     /// The maximum health the player's creation holds (property 7 of its 0x262): what a rest
     /// waits for. A level gained since can only raise it, and a rest then ends at the old one.
@@ -643,9 +757,60 @@ pub opaque type Bot {
     /// 0x1b3 read when its dead bit is set, none once one with the bit clear follows it or
     /// the bot has answered it.
     offer: Option(ResurrectionWindow),
-    /// How many times the bot's unit died, counted by the quest of the step it died in (none
-    /// for a step that names no quest): the answers it has given plus the death in hand.
-    deaths: Dict(Option(Int), Int),
+    /// How many times the bot's unit died, counted by what it was doing: the answers it has
+    /// given plus the death in hand.
+    deaths: Dict(Died, Int),
+    /// The route the bot goes by, none for a play of the tutorial or of one quest.
+    going: Option(Going),
+    /// The level the fight plan was last made at.
+    planned_level: Int,
+    /// The units used up for the objectives of each quest: a unit used for one quest's
+    /// objective still counts for another's, and still takes a turn-in.
+    used: Dict(Int, Set(Int)),
+    /// The quest the action being carried out works on, none for a hunt.
+    working: Option(Int),
+    /// The World of the last 0xAD read, none when none was.
+    now_world: Option(Int),
+    /// The last 0x636 read.
+    control: Option(client_control_granted.ClientControlGranted),
+    /// The health in the last 0x92f of the bot's own unit, none before one.
+    health: Option(Int),
+    /// The credits the server last told (0x919, or the entry's 0x25E).
+    credits: Int,
+    kept: Kept,
+  )
+}
+
+/// What a bot's deaths are counted by: the quest of the step it died in (none for a step that
+/// names no quest), or the level it was hunting at.
+type Died {
+  OnStep(quest_id: Option(Int))
+  Hunting(level: Int)
+}
+
+/// What the bot goes on reading of the frames it dropped: the messages its loadout is read
+/// from, each unit's creation and its newest moves, and who last struck the bot.
+type Kept {
+  Kept(
+    loadout: List(Frame),
+    moves: Dict(Int, #(Frame, List(Frame))),
+    killer: Option(Killer),
+  )
+}
+
+/// Where a route stands: the zones moved on to, the kills made in this one and at one level,
+/// the level and reason a hunt ended, the hunts that failed running, the quests completed
+/// before the route and the quests abandoned.
+type Going {
+  Going(
+    route: Route,
+    leg: Int,
+    kills_in_leg: Int,
+    level_kills: #(Int, Int),
+    hunt_over: Option(#(Int, HuntEnd)),
+    failed_hunts: Int,
+    completed_before: Int,
+    abandoned: Set(Int),
   )
 }
 
@@ -777,6 +942,716 @@ pub fn play_slay(
   Ok(played(bot))
 }
 
+/// Plays a character as far as its route says, from the entry: a new one enters its start
+/// zone and plays from the quest the entry grants, a made-ready one stands in its leg's zone
+/// at its typed level with no departure to wait for. Before each step the route's `turn` says
+/// what to do. Past the landing a step that cannot go on is a stop, as in `play`.
+pub fn play_route(
+  game game: Game,
+  have have: BitArray,
+  entry entry: List(Frame),
+  env env: Env,
+  start_zone start_zone: Int,
+  begin begin: Begin,
+  route route: Route,
+) -> Result(Played, Stuck) {
+  let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  let started = fn(bot: Bot) {
+    roam(
+      Bot(
+        ..bot,
+        max_health: full_health_in(
+          frames: frames_of(bot),
+          own: bot.own,
+          or: bot.max_health,
+        ),
+        going: Some(Going(
+          route:,
+          leg: 0,
+          kills_in_leg: 0,
+          level_kills: #(0, 0),
+          hunt_over: None,
+          failed_hunts: 0,
+          completed_before: completed(log: bot.log),
+          abandoned: set.new(),
+        )),
+      ),
+    )
+  }
+  use bot <- step(bot, "enter the simulation", entered)
+  case begin {
+    FromCreation(route_start:) -> {
+      use bot <- step(
+        bot,
+        "the quest and the ability the entry gave",
+        preflight(_, route_start:),
+      )
+      started(bot)
+    }
+    Prepared(level:) -> {
+      let log =
+        bot.log |> quest_plan.in_the_zone |> quest_plan.with_level(level:)
+      use bot <- step(
+        Bot(..bot, log:, landed: True),
+        "the ability of the entry",
+        planned_if_any,
+      )
+      started(bot)
+    }
+  }
+}
+
+fn completed(log log: quest_plan.Log) -> Int {
+  list.count(quest_plan.quest_ids(log:), fn(quest_id) {
+    quest_plan.state_of(log:, quest_id:) == Some(quest_plan.Completed)
+  })
+}
+
+/// One turn of a route after another, until its end or a stop.
+fn roam(bot: Bot) -> Result(Played, Stuck) {
+  use bot <- step(bot, "the world the server moved the bot to", followed)
+  use bot <- step(bot, "the ability of the level", tidied)
+  case bot.going {
+    Some(going) -> turned(bot, going)
+    None -> Ok(played(bot))
+  }
+}
+
+/// The turn the route gives for the plan's next action, carried out.
+fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
+  case quest_plan.next(sources: bot.env.sources, log: bot.log) {
+    quest_plan.Pass(..) as pass ->
+      roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
+    action -> {
+      let has_quest = case action {
+        quest_plan.Finished | quest_plan.Stop(..) -> False
+        _ -> True
+      }
+      case going.route.turn(standing(bot:, going:, has_quest:)) {
+        PlayQuest if has_quest ->
+          step(bot, name_of(action:), carry_out_or_set_aside(_, action:), roam)
+        PlayQuest | EndRoute -> Ok(played(bot))
+        HuntOne(creatures:) -> step(bot, "the hunt", hunt(_, creatures:), roam)
+        RideTo(node_id:, onward:) ->
+          step(bot, "the ride", ride(_, node_id:, onward:, tries: 2), roam)
+        WalkTo(place:, onward:) ->
+          step(bot, "the move to the next zone", walk(_, place:, onward:), roam)
+        AskCredits(total:) -> {
+          game_client.say(
+            game: bot.game,
+            text: "!currency 1 " <> int.to_string(total),
+            chat_message_id: 1,
+          )
+          roam(heard_all(bot))
+        }
+      }
+    }
+  }
+}
+
+fn standing(
+  bot bot: Bot,
+  going going: Going,
+  has_quest has_quest: Bool,
+) -> Standing {
+  let level = quest_plan.level(log: bot.log)
+  Standing(
+    level:,
+    credits: bot.credits,
+    has_quest:,
+    quests_ended: completed(log: bot.log)
+      - going.completed_before
+      + list.length(quest_plan.aside(log: bot.log)),
+    kills_in_leg: going.kills_in_leg,
+    kills_at_level: case going.level_kills {
+      #(at, kills) if at == level -> kills
+      _ -> 0
+    },
+    hunt_over: case going.hunt_over {
+      Some(#(at, end)) if at == level -> Some(end)
+      _ -> None
+    },
+    leg: going.leg,
+    world: option.unwrap(bot.now_world, 0),
+    at: bot.at,
+  )
+}
+
+/// The bot after it read all the server has written, with that folded into its log.
+fn heard_all(bot: Bot) -> Bot {
+  let began = list.length(bot.chunks)
+  heard_since(bot: settle(bot), began:)
+}
+
+/// The bot between two steps of a route: each quest newly set aside abandoned, the frames read
+/// so far dropped and the fight plan made again where the level changed.
+fn tidied(bot: Bot) -> Result(Bot, Halt) {
+  let bot = abandoned(bot)
+  let bot = case bot.landed && !moved_on(bot:) {
+    True -> dropped(bot)
+    False -> bot
+  }
+  case quest_plan.level(log: bot.log) == bot.planned_level {
+    True -> Ok(bot)
+    False -> planned_if_any(bot)
+  }
+}
+
+/// The Quest2 flags the client's abandon rule reads (`shared/quest/quest` `can_abandon`): a
+/// quest that may not be abandoned, and one that is kept once achieved.
+const no_abandon_flag = 0x4000
+
+const kept_when_achieved_flag = 0x8000
+
+/// The bot after it abandoned each quest set aside that it holds and the client would let go.
+fn abandoned(bot: Bot) -> Bot {
+  case bot.going {
+    Some(going) -> abandoning(bot, going)
+    None -> bot
+  }
+}
+
+fn abandoning(bot: Bot, going: Going) -> Bot {
+  let fresh =
+    quest_plan.aside(log: bot.log)
+    |> list.map(fn(aside) { aside.quest_id })
+    |> list.filter(fn(quest_id) { !set.contains(going.abandoned, quest_id) })
+  let held = list.filter(fresh, abandonable(bot:, quest_id: _))
+  case held {
+    [] -> bot
+    _ -> {
+      list.each(held, fn(quest_id) {
+        game_client.send_world(
+          game: bot.game,
+          message_id: quest_abandon.message_id,
+          body: game_client.encoded_body(
+            quest_abandon.encode(QuestAbandon(quest_id:)),
+          ),
+        )
+      })
+      let abandoned = list.fold(held, going.abandoned, set.insert)
+      heard_all(Bot(..bot, going: Some(Going(..going, abandoned:))))
+    }
+  }
+}
+
+fn abandonable(bot bot: Bot, quest_id quest_id: Int) -> Bool {
+  case
+    quest2.get(tables: bot.env.sources.tables, id: Quest2Id(quest_id)),
+    quest_plan.state_of(log: bot.log, quest_id:)
+  {
+    Ok(row), Some(quest_plan.Accepted) ->
+      !quest_row.has_flag(flags: row.flags, flag: no_abandon_flag)
+    Ok(row), Some(quest_plan.Achieved) ->
+      !quest_row.has_flag(flags: row.flags, flag: no_abandon_flag)
+      && !quest_row.has_flag(flags: row.flags, flag: kept_when_achieved_flag)
+    _, _ -> False
+  }
+}
+
+/// The most newest moves of one unit the bot keeps past a drop: a bound of this bot's own.
+const moves_kept = 32
+
+/// The bot with the frames it read so far dropped, keeping what it goes on reading of them. A
+/// bot drops them only between two actions, and only once it has entered every world they name.
+fn dropped(bot: Bot) -> Bot {
+  let frames = frames_of(bot)
+  let loadout =
+    list.filter(frames, fn(frame) {
+      frame.message_id == item_added.message_id
+      || frame.message_id == action_set.message_id
+      || frame.message_id == innate_index_set.message_id
+      || frame.message_id == ability_tiers.message_id
+    })
+  Bot(
+    ..bot,
+    chunks: [],
+    worlds: 0,
+    kept: Kept(
+      loadout: list.append(bot.kept.loadout, loadout),
+      moves: list.fold(frames, bot.kept.moves, moved),
+      killer: killer_of(bot:),
+    ),
+  )
+}
+
+/// The units' creations and newest moves after one frame.
+fn moved(
+  moves: Dict(Int, #(Frame, List(Frame))),
+  frame: Frame,
+) -> Dict(Int, #(Frame, List(Frame))) {
+  case frame.message_id {
+    0x0262 ->
+      case game_client.created_unit(body: frame.body) {
+        Ok(game_client.CreatureCreated(unit:)) ->
+          dict.insert(moves, unit.unit_id, #(frame, []))
+        _ -> moves
+      }
+    0x0638 -> {
+      use moves, moved <- list.fold(
+        bot_frames.decoded(
+          [frame],
+          unit_movement.message_id,
+          unit_movement.decode,
+        ),
+        moves,
+      )
+      case dict.get(moves, moved.unit_id) {
+        Ok(#(created, newest)) ->
+          dict.insert(moves, moved.unit_id, #(
+            created,
+            list.take([frame, ..newest], moves_kept),
+          ))
+        Error(Nil) -> moves
+      }
+    }
+    0x0355 ->
+      bot_frames.decoded(
+        [frame],
+        unit_destroyed.message_id,
+        unit_destroyed.decode,
+      )
+      |> list.fold(moves, fn(moves, destroyed) {
+        dict.delete(moves, destroyed.unit_id)
+      })
+    _ -> moves
+  }
+}
+
+/// The wait for a corpse to respawn, in milliseconds of the server's time.
+const corpse_respawn_ms = 60_000
+
+/// The hunts that may fail running, for another reason than an empty place, before the bot
+/// gives up hunting at the level: a guess.
+const failed_hunts_limit = 3
+
+/// One kill of a creature of these, the money of it taken. With no unit at any of their places
+/// the bot waits one respawn and looks once more.
+fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
+  let bot =
+    Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
+  let before = bot.units.deaths
+  let level = quest_plan.level(log: bot.log)
+  let began = list.length(bot.chunks)
+  let hunted = case slay(bot:, creatures:, kills: 1) {
+    Error(Stopped(bot: empty, stop: NoUnitStands(..)) as halt) ->
+      case is_dead(bot: empty) {
+        True -> Error(halt)
+        False -> {
+          empty.env.advance(corpse_respawn_ms)
+          slay(bot: settle(empty), creatures:, kills: 1)
+        }
+      }
+    other -> other
+  }
+  case hunted {
+    Ok(bot) -> {
+      game_client.loot_vacuum(game: bot.game)
+      let bot = heard_since(bot: settle(bot), began:)
+      let kills = kills_since(units: bot.units, creatures:, before:)
+      let bot = counted(bot, level:, kills:)
+      case is_dead(bot:) {
+        False -> Ok(bot)
+        True ->
+          died_hunting(
+            bot,
+            Blocked(bot:, reason: "the bot's unit died in the hunt"),
+          )
+      }
+    }
+    Error(halt) -> {
+      let halt = heard_by_halt(halt:, began:)
+      let halted = case halt {
+        Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
+      }
+      case is_dead(bot: halted), halt {
+        True, _ -> died_hunting(halted, halt)
+        False, Stopped(stop: NoUnitStands(..), ..) ->
+          Ok(hunt_ended(halted, NoPreyStands))
+        False, Stopped(stop:, ..) ->
+          case sets_quest_aside(stop:) {
+            None -> Error(halt)
+            Some(_) -> Ok(hunt_failed(halted, describe(stop:)))
+          }
+        False, Blocked(reason:, ..) -> Ok(hunt_failed(halted, reason))
+      }
+    }
+  }
+}
+
+/// The bot with its route's state changed; a bot with no route has none to change.
+fn going_on(bot: Bot, change: fn(Going) -> Going) -> Bot {
+  Bot(..bot, going: option.map(bot.going, change))
+}
+
+/// The route's counts after a hunt that killed this many at the level.
+fn counted(bot: Bot, level level: Int, kills kills: Int) -> Bot {
+  use going <- going_on(bot)
+  let at_level = case going.level_kills {
+    #(at, made) if at == level -> made
+    _ -> 0
+  }
+  Going(
+    ..going,
+    kills_in_leg: going.kills_in_leg + kills,
+    level_kills: #(level, at_level + kills),
+    failed_hunts: 0,
+  )
+}
+
+/// The route with its hunt at this level ended for this reason.
+fn hunt_ended(bot: Bot, end: HuntEnd) -> Bot {
+  let level = quest_plan.level(log: bot.log)
+  use going <- going_on(bot)
+  Going(..going, hunt_over: Some(#(level, end)), failed_hunts: 0)
+}
+
+/// The route with one more hunt failed; at the limit its hunt at this level is ended.
+fn hunt_failed(bot: Bot, words: String) -> Bot {
+  let bot =
+    going_on(bot, fn(going) {
+      Going(..going, failed_hunts: going.failed_hunts + 1)
+    })
+  case bot.going {
+    Some(going) if going.failed_hunts >= failed_hunts_limit ->
+      hunt_ended(bot, CouldNotFight(words:))
+    _ -> bot
+  }
+}
+
+/// The bot brought back from a death in a hunt: the third at one level ends that level's hunt.
+fn died_hunting(bot: Bot, halt: Halt) -> Result(Bot, Halt) {
+  let died = Hunting(level: quest_plan.level(log: bot.log))
+  use bot <- result.map(answer_the_death(bot:, died:, halt:))
+  case times_died(bot:, died:) >= death_limit {
+    True -> hunt_ended(bot, DiedTooOften)
+    False -> bot
+  }
+}
+
+fn times_died(bot bot: Bot, died died: Died) -> Int {
+  result.unwrap(dict.get(bot.deaths, died), or: 0)
+}
+
+/// One move to a place in the next zone, its zone and terrain reported as after a projector's
+/// move, and on with what is loaded for it.
+fn walk(
+  bot: Bot,
+  place place: Point,
+  onward onward: Onward,
+) -> Result(Bot, Halt) {
+  let from = bot.zone
+  let bot = move(bot, to: place)
+  game_client.report_zone(game: bot.game, old: from, new: onward.zone)
+  load_terrain(bot, zone: onward.zone)
+  let refusals = left_behind(bot)
+  Ok(arrived(heard_all(Bot(..bot, zone: onward.zone)), onward:, refusals:))
+}
+
+/// The quests never offered in the zone the bot is leaving.
+fn left_behind(bot: Bot) -> Result(quest_plan.Refusals, quest_plan.Reason) {
+  quest_plan.refused(sources: bot.env.sources, log: bot.log)
+}
+
+/// The bot in its next zone: the route told what it leaves behind, the new zone's sources
+/// loaded and the hunt begun afresh.
+fn arrived(
+  bot: Bot,
+  onward onward: Onward,
+  refusals refusals: Result(quest_plan.Refusals, quest_plan.Reason),
+) -> Bot {
+  case bot.going {
+    Some(going) -> going.route.left(refusals, quest_plan.aside(log: bot.log))
+    None -> Nil
+  }
+  let bot =
+    going_on(bot, fn(going) {
+      Going(
+        ..going,
+        leg: going.leg + 1,
+        kills_in_leg: 0,
+        level_kills: #(0, 0),
+        hunt_over: None,
+        failed_hunts: 0,
+      )
+    })
+  let deaths =
+    dict.filter(bot.deaths, fn(died, _) {
+      case died {
+        Hunting(..) -> False
+        OnStep(..) -> True
+      }
+    })
+  Bot(
+    ..bot,
+    deaths:,
+    env: Env(
+      ..bot.env,
+      sources: onward.sources,
+      spawns: onward.spawns,
+      places: onward.places,
+    ),
+  )
+}
+
+/// What the frames since a ride's press say of its cast.
+type Cast {
+  /// Neither the server's refusal, nor an interrupt, nor the next world's entry yet.
+  Running
+  Refused(result: Int)
+  Interrupted
+  Arrived
+}
+
+/// The reading of the cast of this client cast id by the frames since its press: the refusal
+/// (0x7fc), the next world's entry, or an interrupt of the server's cast (its 0x7f9, or its
+/// 0x7fe with no 0x7f4).
+fn cast_of(
+  frames frames: List(Frame),
+  client_cast_id client_cast_id: Int,
+) -> Cast {
+  let refused =
+    bot_frames.decoded(
+      frames,
+      spell_cast_refused.message_id,
+      spell_cast_refused.decode,
+    )
+    |> list.find(fn(refusal) { refusal.client_cast_id == client_cast_id })
+  let arrived =
+    bot_frames.enter_worlds_in(frames) > 0 && game_client.entry_ended(frames)
+  let server_casts =
+    bot_frames.decoded(
+      frames,
+      spell_cast_confirmed.message_id,
+      spell_cast_confirmed.decode,
+    )
+    |> list.filter_map(fn(confirmed) {
+      case confirmed.client_cast_id == client_cast_id {
+        True -> Ok(confirmed.server_cast_id)
+        False -> Error(Nil)
+      }
+    })
+  let failed =
+    bot_frames.decoded(frames, spell_failed.message_id, spell_failed.decode)
+    |> list.any(fn(failed) { list.contains(server_casts, failed.cast_id) })
+  let went =
+    game_client.go_targets_in(frames:)
+    |> list.map(fn(go) { go.0 })
+  let ended_without_going =
+    bot_frames.decoded(frames, spell_finished.message_id, spell_finished.decode)
+    |> list.any(fn(finished) {
+      list.contains(server_casts, finished.cast_id)
+      && !list.contains(went, finished.cast_id)
+    })
+  case refused {
+    Ok(refusal) -> Refused(result: cast_result.to_value(refusal.result))
+    Error(Nil) if arrived -> Arrived
+    Error(Nil) ->
+      case failed || ended_without_going {
+        True -> Interrupted
+        False -> Running
+      }
+  }
+}
+
+/// A rapid transport to the node and on in the next zone. The bot waits out a fight, makes the
+/// client's checks of the ride itself and names the one that fails, presses, waits the cast
+/// out and reads until the next world's entry. A refusal stops the route; an interrupted cast
+/// is tried again from the start while `tries` are left.
+fn ride(
+  bot: Bot,
+  node_id node_id: Int,
+  onward onward: Onward,
+  tries tries: Int,
+) -> Result(Bot, Halt) {
+  use bot <- result.try(out_of_combat(bot, node_id:, tries: approach_tries))
+  // The transport is a cast, which the global cooldown of the last press holds (0x7fc,
+  // result 14): a route rides straight after a kill, so the press's wait runs first.
+  let press_ms =
+    result.map(bot.plan, fn(plan) { plan.killer.wait_ms }) |> result.unwrap(0)
+  bot.env.advance(int.max(press_ms, bot.held_ms))
+  cast_ride(settle(Bot(..bot, held_ms: 0)), node_id:, onward:, tries:)
+}
+
+fn not_ridden(bot bot: Bot, node_id node_id: Int, why why: String) -> Halt {
+  Stopped(bot:, stop: RideRefused(node_id:, why:))
+}
+
+/// The bot once no 0x89a says its unit is in a fight.
+fn out_of_combat(
+  bot: Bot,
+  node_id node_id: Int,
+  tries tries: Int,
+) -> Result(Bot, Halt) {
+  case set.contains(bot.units.fighting, bot.own) {
+    False -> Ok(bot)
+    True if tries == 0 ->
+      Error(not_ridden(bot:, node_id:, why: "the fight does not end"))
+    True -> {
+      bot.env.advance(rest_step_ms)
+      out_of_combat(heard_all(bot), node_id:, tries: tries - 1)
+    }
+  }
+}
+
+/// Why the bot does not ride, in words.
+type Unridden {
+  Unridden(why: String)
+}
+
+/// The client's checks of the ride as the bot reads them, with its fare held: the fare, or the
+/// check that fails.
+fn ride_checks(bot bot: Bot, node_id node_id: Int) -> Result(Int, Unridden) {
+  let sources = bot.env.sources
+  use family <- result.try(option.to_result(
+    sources.zone_family,
+    Unridden("no zone family to read the player from"),
+  ))
+  use asker <- result.try(
+    quest_plan.asker_of(sources:, family:, log: bot.log)
+    |> result.replace_error(Unridden("the player cannot be read from the log")),
+  )
+  use faction <- result.try(
+    player_faction.faction_of(faction_id: family.factions.current)
+    |> result.replace_error(Unridden(
+      "the faction is neither Exile nor Dominion",
+    )),
+  )
+  // A bot that read no 0xAD stands in a world no node names.
+  let world = option.unwrap(bot.now_world, -1)
+  use place <- result.try(
+    start_place.place(
+      world_id: world,
+      world_zone_id: bot.zone,
+      x: bot.at.0,
+      y: bot.at.1,
+      z: bot.at.2,
+      facing: start_place.facing_of_quaternion(x: 0.0, y: 0.0, z: 0.0, w: 1.0),
+    )
+    |> result.replace_error(Unridden("the bot's world is not known")),
+  )
+  case
+    rapid_transport.decide(
+      tables: sources.tables,
+      node_id:,
+      place:,
+      faction:,
+      player: asker.player,
+      in_combat: set.contains(bot.units.fighting, bot.own),
+    )
+  {
+    Error(rapid_transport.UnknownNode) -> Error(Unridden("no such node"))
+    Error(rapid_transport.TooNear) -> Error(Unridden("too near the node"))
+    Error(rapid_transport.NotOpen) -> Error(Unridden("the node is not open"))
+    Error(rapid_transport.InCombat) -> Error(Unridden("in combat"))
+    Ok(ride) ->
+      case bot.credits >= ride.fare {
+        True -> Ok(ride.fare)
+        False ->
+          Error(Unridden(
+            "the fare of "
+            <> int.to_string(ride.fare)
+            <> " is not held: "
+            <> int.to_string(bot.credits)
+            <> " credits",
+          ))
+      }
+  }
+}
+
+/// The transport spell's cast time, by the client's rows.
+fn transport_cast_ms(bot: Bot) -> Result(Int, Unridden) {
+  let tables = bot.env.sources.tables
+  use spells <- result.try(
+    rapid_transport.spells_of(tables:)
+    |> result.replace_error(Unridden("no transport spell in the tables")),
+  )
+  spell4.get(tables:, id: Spell4Id(spells.plain))
+  |> result.map(fn(row) { row.cast_time })
+  |> result.replace_error(Unridden("no row of the transport spell"))
+}
+
+fn cast_ride(
+  bot: Bot,
+  node_id node_id: Int,
+  onward onward: Onward,
+  tries tries: Int,
+) -> Result(Bot, Halt) {
+  use _ <- result.try(
+    ride_checks(bot:, node_id:)
+    |> result.map_error(fn(unridden) {
+      not_ridden(bot:, node_id:, why: "not asked for, " <> unridden.why)
+    }),
+  )
+  use cast_ms <- result.try(
+    transport_cast_ms(bot)
+    |> result.map_error(fn(unridden) {
+      not_ridden(bot:, node_id:, why: unridden.why)
+    }),
+  )
+  let refusals = left_behind(bot)
+  let client_cast_id = bot.cast_id
+  let began = list.length(bot.chunks)
+  game_client.send_world(
+    game: bot.game,
+    message_id: rapid_transport_request.message_id,
+    body: game_client.encoded_body(
+      rapid_transport_request.encode(RapidTransportRequest(
+        taxi_node_id: node_id,
+        client_cast_id:,
+      )),
+    ),
+  )
+  let bot = settle(Bot(..bot, cast_id: client_cast_id + 1))
+  let reading = fn(bot: Bot) {
+    cast_of(frames: read_since(bot:, began:), client_cast_id:)
+  }
+  let bot = case reading(bot) {
+    Running -> {
+      bot.env.advance(cast_ms)
+      let bot = settle(bot)
+      case reading(bot) {
+        Running -> {
+          let held = read_since(bot:, began:)
+          read_until(bot, what: "the end of the ride's cast", found: fn(frames) {
+            cast_of(frames: list.append(held, frames), client_cast_id:)
+            != Running
+          })
+        }
+        _ -> bot
+      }
+    }
+    _ -> bot
+  }
+  case reading(bot) {
+    Arrived -> {
+      let bot = heard_since(bot:, began:)
+      use bot <- result.map(entered_world(
+        bot,
+        zone: onward.zone,
+        what: "the ride's end",
+      ))
+      arrived(bot, onward:, refusals:)
+    }
+    Refused(result:) ->
+      Error(not_ridden(
+        bot: heard_since(bot:, began:),
+        node_id:,
+        why: "the server refused the cast with result "
+          <> int.to_string(result)
+          <> "; the bot read the node open, the distance kept, no fight and the fare held",
+      ))
+    Interrupted if tries > 1 ->
+      ride(heard_since(bot:, began:), node_id:, onward:, tries: tries - 1)
+    Interrupted | Running ->
+      Error(not_ridden(
+        bot: heard_since(bot:, began:),
+        node_id:,
+        why: "the cast was interrupted twice",
+      ))
+  }
+}
+
 /// A run that ended at a stop, for the caller that must reach the landing.
 pub type RunStopped {
   RunStopped(stop: Stop)
@@ -861,7 +1736,10 @@ fn carry_out_or_set_aside(
     Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
   }
   use <- bool.lazy_guard(when: is_dead(bot: halted), return: fn() {
-    answer_the_death(bot: halted, action:, halt:)
+    let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
+    let died = OnStep(quest_id: quest)
+    use bot <- result.map(answer_the_death(bot: halted, died:, halt:))
+    given_up(bot, action:, died:)
   })
   let stop = case halt {
     Blocked(reason:, ..) ->
@@ -879,9 +1757,32 @@ fn carry_out_or_set_aside(
   }
 }
 
-/// The most deaths on one quest the bot plays through: the third ends the run. A guess, that
-/// a bot dying three times in one quest's steps will not get through them; no frame says so.
+/// The most deaths on one quest the bot plays through: the third ends the run, or on a route
+/// sets the quest aside. A guess, that a bot dying three times in one quest's steps will not
+/// get through them; no frame says so.
 const death_limit = 3
+
+/// On a route, the bot with the action's quest set aside once it died `death_limit` times on
+/// it.
+fn given_up(
+  bot: Bot,
+  action action: quest_plan.Action,
+  died died: Died,
+) -> Bot {
+  let deaths = times_died(bot:, died:)
+  let too_often = deaths >= death_limit && option.is_some(bot.going)
+  use <- bool.guard(when: !too_often, return: bot)
+  let quest_id = case died {
+    OnStep(quest_id:) -> quest_id
+    Hunting(..) -> None
+  }
+  let reason =
+    describe(stop: RepeatedDeath(quest_id:, deaths:, killer: killer_of(bot:)))
+  case quest_plan.passing(action:, kind: aside_kind.RepeatedDeath, reason:) {
+    Some(pass) -> Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass))
+    None -> bot
+  }
+}
 
 /// The bot after its own unit died in this action's step and the server brought it back: it
 /// answers the 0x636 the server gave the ghost, as the client does (`opcode.0x635`), then the
@@ -889,7 +1790,7 @@ const death_limit = 3
 /// quest.
 fn answer_the_death(
   bot bot: Bot,
-  action action: quest_plan.Action,
+  died died: Died,
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   let began = list.length(bot.chunks)
@@ -897,7 +1798,7 @@ fn answer_the_death(
     bot:,
     frames: game_client.after_death_of(frames: frames_of(bot), unit: bot.own),
   )
-  use answered <- result.map(answering(bot:, action:, halt:))
+  use answered <- result.map(answering(bot:, died:, halt:))
   heard_since(bot: answered, began:)
 }
 
@@ -911,26 +1812,35 @@ fn answer_the_death(
 /// a warning in the log and no frame (`life.life_message`), so the stop names what it wrote.
 fn answering(
   bot bot: Bot,
-  action action: quest_plan.Action,
+  died died: Died,
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   case bot.offer {
     None ->
       without_offer(
         bot:,
-        action:,
+        died:,
         halt:,
         waiting_for: "the offer for the death of the bot's unit",
       )
     Some(offer) -> {
-      let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
-      let deaths = result.unwrap(dict.get(bot.deaths, quest), or: 0) + 1
-      let bot = Bot(..bot, deaths: dict.insert(bot.deaths, quest, deaths))
+      let deaths = times_died(bot:, died:) + 1
+      let bot = Bot(..bot, deaths: dict.insert(bot.deaths, died, deaths))
+      // A route answers every death, and gives up what the bot died at (`given_up`,
+      // `died_hunting`).
+      let ends_the_run = deaths >= death_limit && option.is_none(bot.going)
       use <- bool.guard(
-        when: deaths >= death_limit,
+        when: ends_the_run,
         return: Error(Stopped(
           bot:,
-          stop: RepeatedDeath(quest_id: quest, deaths:, killer: killer_of(bot:)),
+          stop: RepeatedDeath(
+            quest_id: case died {
+              OnStep(quest_id:) -> quest_id
+              Hunting(..) -> None
+            },
+            deaths:,
+            killer: killer_of(bot:),
+          ),
         )),
       )
       use chosen <- result.try(chosen(bot:, offer:, waited_ms: 0))
@@ -938,12 +1848,12 @@ fn answering(
         Closed(bot:) ->
           without_offer(
             bot:,
-            action:,
+            died:,
             halt:,
             waiting_for: "the bot's unit alive after its offer closed",
           )
         Chose(bot:, offer:, choice:) ->
-          after_the_choice(bot:, offer:, choice:, action:, halt:)
+          after_the_choice(bot:, offer:, choice:, died:, halt:)
       }
     }
   }
@@ -957,7 +1867,7 @@ fn after_the_choice(
   bot bot: Bot,
   offer offer: ResurrectionWindow,
   choice choice: Int,
-  action action: quest_plan.Action,
+  died died: Died,
   halt halt: Halt,
 ) -> Result(Bot, Halt) {
   game_client.choose_resurrection(game: bot.game, unit_id: bot.own, choice:)
@@ -966,7 +1876,7 @@ fn after_the_choice(
     bot: settle_answering_controls(Bot(..bot, offer: None)),
     offer:,
     choice:,
-    action:,
+    died:,
     halt:,
     since:,
   )
@@ -983,7 +1893,7 @@ fn the_answer(
   bot answered: Bot,
   offer offer: ResurrectionWindow,
   choice choice: Int,
-  action action: quest_plan.Action,
+  died died: Died,
   halt halt: Halt,
   since since: Int,
 ) -> Result(Bot, Halt) {
@@ -998,8 +1908,7 @@ fn the_answer(
             <> int.to_string(choice),
         )
       {
-        Ok(read) ->
-          the_answer(bot: read, offer:, choice:, action:, halt:, since:)
+        Ok(read) -> the_answer(bot: read, offer:, choice:, died:, halt:, since:)
         Error(bot) ->
           Error(Stopped(
             bot:,
@@ -1010,7 +1919,7 @@ fn the_answer(
             ),
           ))
       }
-    True, True -> answering(bot: answered, action:, halt:)
+    True, True -> answering(bot: answered, died:, halt:)
     False, _ -> Ok(answered)
   }
 }
@@ -1031,7 +1940,7 @@ fn unit_came_back(bot bot: Bot) -> Bool {
 /// on.
 fn without_offer(
   bot bot: Bot,
-  action action: quest_plan.Action,
+  died died: Died,
   halt halt: Halt,
   waiting_for waiting_for: String,
 ) -> Result(Bot, Halt) {
@@ -1043,7 +1952,7 @@ fn without_offer(
     Error(bot) -> Error(in_halt(halt:, change: fn(_) { bot }))
     Ok(read) ->
       case is_dead(bot: read) {
-        True -> answering(bot: read, action:, halt:)
+        True -> answering(bot: read, died:, halt:)
         False -> Ok(read)
       }
   }
@@ -1151,6 +2060,7 @@ fn carry_out(
   action action: quest_plan.Action,
 ) -> Result(Bot, Halt) {
   use bot <- result.try(followed(bot))
+  let bot = working_on(bot, action:)
   let bot = Bot(..bot, log: quest_plan.sent(log: bot.log, action:))
   let before = bot.log
   let began = list.length(bot.chunks)
@@ -1198,6 +2108,24 @@ fn carry_out(
   use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
   judged(bot: heard_since(bot:, began:), action:, before:)
   |> result.map(mounted(_, since: began))
+}
+
+/// On a route, the bot with the units already used for the action's quest as the ones used
+/// up: an accept and a turn-in use none up. A play of the tutorial keeps the one set of used
+/// units it has, which its committed measure is of.
+fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
+  use <- bool.guard(when: option.is_none(bot.going), return: bot)
+  let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
+  let spent = case action {
+    quest_plan.Accept(..) | quest_plan.TurnIn(..) -> set.new()
+    _ ->
+      quest
+      |> option.then(fn(quest_id) {
+        option.from_result(dict.get(bot.used, quest_id))
+      })
+      |> option.unwrap(set.new())
+  }
+  Bot(..bot, working: quest, units: Units(..bot.units, spent:))
 }
 
 /// The bot with the control of a mount answered, when a read since `began` chunks ago gave
@@ -1468,6 +2396,7 @@ fn at_the_entry(
       clock: 100,
       map_ahead_ms: own.tail.server_time_estimate_start - env.now(),
       cast_id: 1,
+      interrupted_at: None,
       own: own.unit_id,
       max_health: max_health_of(unit: own),
       plan: Error("no step has planned the fights"),
@@ -1482,6 +2411,15 @@ fn at_the_entry(
       world: world_in(frames: entry),
       offer: None,
       deaths: dict.new(),
+      going: None,
+      planned_level: 1,
+      used: dict.new(),
+      working: None,
+      now_world: None,
+      control: None,
+      health: None,
+      credits: 0,
+      kept: Kept(loadout: [], moves: dict.new(), killer: None),
     ),
     frames: entry,
     have:,
@@ -1545,7 +2483,14 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
       Error(Stopped(bot:, stop: QuestGranted(quest_id: told.quest_id)))
     _ ->
       case fight_plan.plan(bag: abilities, rows: bot.env.rows) {
-        Ok(plan) -> Ok(Bot(..bot, plan: Ok(plan)))
+        Ok(plan) ->
+          Ok(
+            Bot(
+              ..bot,
+              plan: Ok(plan),
+              planned_level: quest_plan.level(log: bot.log),
+            ),
+          )
         Error(fight_plan.UnknownBase(..) as error) ->
           Error(Blocked(bot:, reason: fight_plan.describe(error:)))
         Error(error) -> Error(Stopped(bot:, stop: NoFightingAbility(error:)))
@@ -1558,13 +2503,14 @@ fn preflight(bot: Bot, route_start route_start: Int) -> Result(Bot, Halt) {
 /// then is a step that cannot go on.
 fn planned_if_any(bot: Bot) -> Result(Bot, Halt) {
   let rows = bot.env.rows
-  let abilities = game_client.loadout_in(frames: frames_of(bot)).abilities
+  let frames = list.append(bot.kept.loadout, frames_of(bot))
+  let abilities = game_client.loadout_in(frames:).abilities
   let plan =
     fight_plan.plan(bag: fight_plan.planned(bag: abilities, rows:), rows:)
     |> result.map_error(fn(error) {
       "the entry's loadout gives no fight plan: " <> fight_plan.describe(error:)
     })
-  Ok(Bot(..bot, plan:))
+  Ok(Bot(..bot, plan:, planned_level: quest_plan.level(log: bot.log)))
 }
 
 /// What the fights press: the plan of the entry's loadout.
@@ -1627,7 +2573,7 @@ fn entered_the_landing(
     )),
   )
   use bot <- result.map(entered_world(bot, zone:, what: "the landing"))
-  Bot(..bot, world: world_in(frames: frames_of(bot)))
+  Bot(..bot, world: bot.now_world)
 }
 
 /// The bot in the world its last 0xAD entered: what it held of the world it left (its own
@@ -1653,7 +2599,14 @@ fn entered_world(
       ..bot,
       worlds:,
       own: own.unit_id,
-      max_health: max_health_of(unit: own),
+      max_health: full_health(
+        bot,
+        frames:,
+        own: own.unit_id,
+        or: max_health_of(unit: own),
+      ),
+      health: own_health_in(frames:, own: own.unit_id, or: None),
+      kept: Kept(..bot.kept, moves: dict.new(), killer: None),
       at: game_client.placed_at(unit: own),
       zone:,
       map_ahead_ms: ahead(
@@ -1703,12 +2656,90 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
+    max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
+    health: own_health_in(frames:, own: bot.own, or: bot.health),
+    now_world: option.or(world_in(frames:), bot.now_world),
+    control: option.or(
+      option.from_result(list.last(controls_in(frames:))),
+      bot.control,
+    ),
+    credits: credits_in(frames:, or: bot.credits),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
       Error(Nil) -> bot.offer
     },
   )
+}
+
+/// The last health the frames tell of the unit (0x92f), `or` when they tell none.
+fn own_health_in(
+  frames frames: List(Frame),
+  own own: Int,
+  or or: Option(Int),
+) -> Option(Int) {
+  game_client.own_health_of(events: game_client.fight_in(frames:), unit: own)
+  |> list.last
+  |> option.from_result
+  |> option.or(or)
+}
+
+/// On a route, the maximum health the frames give the unit (`full_health_in`). A play of the
+/// tutorial keeps the creation's, which its committed measure is of: a longer rest changes
+/// when each fight falls, and with it who survives.
+fn full_health(
+  bot: Bot,
+  frames frames: List(Frame),
+  own own: Int,
+  or or: Int,
+) -> Int {
+  use <- bool.guard(when: option.is_none(bot.going), return: or)
+  full_health_in(frames:, own:, or:)
+}
+
+/// The last maximum health (property 7) a 0x93a of the frames gives the unit, `or` when none
+/// does.
+fn full_health_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
+  bot_frames.decoded(
+    frames,
+    unit_properties_changed.message_id,
+    unit_properties_changed.decode,
+  )
+  |> list.filter(fn(changed) { changed.unit_id == own })
+  |> list.flat_map(fn(changed) { changed.properties })
+  |> list.filter(fn(property) { property.property_id == 7 })
+  |> list.last
+  |> result.try(fn(property) {
+    float32.bits(property.value) |> result.try(float32.value)
+  })
+  |> result.map(float.truncate)
+  |> result.unwrap(or:)
+}
+
+/// The credits the frames leave the player: the last 0x919 of kind 0, else the entry's 0x25E,
+/// whose first currency they are, `or` when they tell neither.
+fn credits_in(frames frames: List(Frame), or or: Int) -> Int {
+  use credits, frame <- list.fold(frames, or)
+  case frame.message_id {
+    0x0919 ->
+      case currency_changed.decode(frame.body) {
+        Ok(changed) if changed.kind == 0 -> changed.total
+        _ -> credits
+      }
+    0x025E ->
+      bot_frames.decoded(
+        [frame],
+        player_character_state.message_id,
+        player_character_state.decode,
+      )
+      |> list.fold(credits, fn(credits, state) {
+        case state.currencies {
+          <<first:little-size(64), _:bytes>> -> first
+          _ -> credits
+        }
+      })
+    _ -> credits
+  }
 }
 
 /// How far the map's time is ahead of `now` after the frames, by the map times in them.
@@ -1802,10 +2833,12 @@ pub fn kills_since(
 /// bot's revival.
 fn spend(bot: Bot, unit_id: Int) -> Bot {
   use <- bool.guard(when: is_dead(bot:), return: bot)
-  Bot(
-    ..bot,
-    units: Units(..bot.units, spent: set.insert(bot.units.spent, unit_id)),
-  )
+  let spent = set.insert(bot.units.spent, unit_id)
+  let used = case bot.working {
+    Some(quest_id) -> dict.insert(bot.used, quest_id, spent)
+    None -> bot.used
+  }
+  Bot(..bot, used:, units: Units(..bot.units, spent:))
 }
 
 /// The Creature2 of the unit a 0x262 creates, when it creates a creature or an object.
@@ -1914,9 +2947,9 @@ fn controls_in(
 /// Off the mount, when the last 0x636 gave the bot the control of one: a rider's press of a
 /// projector is refused. It asks to leave (0x01AF) and answers the 0x636 of its own unit.
 fn dismounted(bot: Bot) -> Bot {
-  let riding = case list.last(controls_in(frames: frames_of(bot))) {
-    Ok(granted) -> unit_id_range.is_mount(unit_id: granted.unit_id)
-    Error(Nil) -> False
+  let riding = case bot.control {
+    Some(granted) -> unit_id_range.is_mount(unit_id: granted.unit_id)
+    None -> False
   }
   case riding {
     True -> {
@@ -2378,7 +3411,7 @@ fn turns_in_by_call(
   quest_id quest_id: Int,
   receivers receivers: List(Int),
 ) -> Bool {
-  world_in(frames: frames_of(bot)) != bot.world
+  bot.now_world != bot.world
   && result.is_error(nearest(
     units: bot.units,
     from: bot.at,
@@ -2431,7 +3464,24 @@ fn rewarded(
         by_communicator:,
       )
   }
-  took(bot:, frames: turned.frames, have:)
+  let bot = took(bot:, frames: turned.frames, have:)
+  case bot.going {
+    Some(_) -> delete_added(bot, frames: turned.frames)
+    None -> bot
+  }
+}
+
+/// The bot with every item the frames added to its bags deleted.
+fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
+  game_client.items_in(frames:)
+  |> list.filter(fn(item) { item.location == bank_place.inventory_location })
+  |> list.each(fn(item) {
+    item_bot.send_delete(
+      game: bot.game,
+      place: ItemPlace(location: item.location, bag_index: item.bag_index),
+    )
+  })
+  bot
 }
 
 /// Uses the nearest unit of the creature, which has no activate spell, as the client's own
@@ -2974,14 +4024,7 @@ fn rested(bot bot: Bot, before before: Option(Int)) -> Result(Bot, Halt) {
 
 /// The health in the last 0x92f the bot read for its unit, full before it read one.
 fn health_of(bot bot: Bot) -> Int {
-  list.find_map(bot.chunks, fn(frames) {
-    game_client.own_health_of(
-      events: game_client.fight_in(frames:),
-      unit: bot.own,
-    )
-    |> list.last
-  })
-  |> result.unwrap(bot.max_health)
+  option.unwrap(bot.health, bot.max_health)
 }
 
 /// Moves to `from`, turns to `facing` and reads the answers: the server's answer to the move
@@ -3036,9 +4079,15 @@ fn ready_to_strike(
     return: Ok(Gone(bot:)),
   )
   let now_ms = map_now(bot:)
+  // A route judges the reach where the unit will be when the press lands: a wandering
+  // creature can walk out of it in that time, and the press then strikes nothing.
+  let lands_ms = case bot.going {
+    Some(_) -> press.lands_ms
+    None -> 0
+  }
   let #(unit, walking_home) = case motion_of(bot:, unit_id:) {
     Ok(motion) -> #(
-      game_client.place_of(motion:, now_ms:),
+      game_client.place_of(motion:, now_ms: now_ms + lands_ms),
       game_client.walking_home(
         motion:,
         in_combat: set.contains(bot.units.fighting, unit_id),
@@ -3112,9 +4161,13 @@ fn motion_of(
 
 /// The motion of the unit alone by every frame the bot read: empty for one it does not hold.
 fn motions_heard(bot bot: Bot, unit_id unit_id: Int) -> game_client.Motions {
+  let kept = case dict.get(bot.kept.moves, unit_id) {
+    Ok(#(created, newest)) -> [created, ..list.reverse(newest)]
+    Error(Nil) -> []
+  }
   game_client.motions_of(
     motions: dict.new(),
-    frames: frames_of(bot),
+    frames: list.append(kept, frames_of(bot)),
     unit_id:,
     route_of: route_of(bot.env.sources.tables, _),
   )
@@ -3207,6 +4260,10 @@ fn is_dead(bot bot: Bot) -> Bool {
 /// The unit that cast the last go (0x7f4) with damage on the bot's own unit, from the 0x7ff
 /// that started that cast, and the Creature2 the bot saw it created as.
 fn killer_of(bot bot: Bot) -> Option(Killer) {
+  option.or(struck_in(bot:), bot.kept.killer)
+}
+
+fn struck_in(bot bot: Bot) -> Option(Killer) {
   let events = game_client.fight_in(frames: frames_of(bot))
   let struck =
     list.filter_map(events, fn(event) {
@@ -3376,6 +4433,83 @@ fn charges_of(
   )
 }
 
+/// The turret's charges read so far that are none of the `broken` ones.
+fn open_charges(
+  bot: Bot,
+  turret turret: Int,
+  spells spells: TurretSpells,
+  broken broken: List(Int),
+) -> List(#(Int, Int)) {
+  list.filter(
+    charges_of(frames: list.flatten(list.reverse(bot.chunks)), turret:, spells:),
+    fn(charge) { !list.contains(broken, charge.0) },
+  )
+}
+
+/// How far the clock moves at a time while a route waits for its interrupter or for the
+/// charge after it.
+const recharge_step_ms = 500
+
+/// The most such moves a route waits for that charge: thirty seconds, more than the
+/// charge's cast and the turret's interval together.
+const moves_to_a_charge = 60
+
+/// On a route, when the interrupter still recharges from the bot's last press of it (the
+/// press's `wait_ms` after it), moves the clock until it has, and then until the turret
+/// opens a charge: the charges read by then may be about to end, so they join `broken` and
+/// the next one is taken. A play of the tutorial presses at once, as its committed measure
+/// does.
+fn recharged(
+  bot bot: Bot,
+  turret turret: Int,
+  spells spells: TurretSpells,
+  interrupter interrupter: fight_plan.Press,
+  broken broken: List(Int),
+) -> #(Bot, List(Int)) {
+  let left = case bot.going, bot.interrupted_at {
+    Some(_), Some(at) -> at + interrupter.wait_ms - bot.env.now()
+    Some(_), None | None, _ -> 0
+  }
+  use <- bool.guard(when: left <= 0, return: #(bot, broken))
+  let bot = waited(bot, turret:, ms: left)
+  let read = list.map(open_charges(bot, turret:, spells:, broken:), pair.first)
+  let broken = list.append(read, broken)
+  #(
+    until_a_charge(bot, turret:, spells:, broken:, moves: moves_to_a_charge),
+    broken,
+  )
+}
+
+/// Moves the clock by `ms`, a step at a time, reading what each step brought.
+fn waited(bot: Bot, turret turret: Int, ms ms: Int) -> Bot {
+  use <- bool.guard(when: ms <= 0, return: bot)
+  turret_settled(bot:, turret:, when: "while the interrupter recharges")
+  bot.env.advance(int.min(ms, recharge_step_ms))
+  waited(settle(bot), turret:, ms: ms - recharge_step_ms)
+}
+
+/// Moves the clock a step at a time until the turret has opened a charge that is none of
+/// the `broken` ones, or the moves are spent.
+fn until_a_charge(
+  bot: Bot,
+  turret turret: Int,
+  spells spells: TurretSpells,
+  broken broken: List(Int),
+  moves moves: Int,
+) -> Bot {
+  case open_charges(bot, turret:, spells:, broken:) {
+    [] if moves > 0 ->
+      until_a_charge(
+        waited(bot, turret:, ms: recharge_step_ms),
+        turret:,
+        spells:,
+        broken:,
+        moves: moves - 1,
+      )
+    [] | [_, ..] -> bot
+  }
+}
+
 /// Takes the turret's charge that is not one of the `broken` ones of the earlier openings,
 /// moving the clock to the attack tick only when it has not been read, interrupts it with one
 /// press and presses on within the opening until the turret is destroyed; when the opening
@@ -3396,21 +4530,16 @@ fn open_and_press(
       spells:,
     ))
     as "the turret's guard was read"
+  use plan <- result.try(plan_of(bot))
+  let interrupter = plan.interrupter
+  let killer = plan.killer
+  let #(bot, broken) = recharged(bot:, turret:, spells:, interrupter:, broken:)
   // The attack tick, within the kind's interval of the aggro or the guard's return, opens the charge. The
   // opening's end and a tick that falls at the same instant run in no fixed order: when the
   // guard returns first, the tick charges in the same advance, and the charge's 0x7ff was
   // read with the guard's return, so the charge is looked for in all that was read, and the
   // clock moves on only when it is not there.
-  let open_charges = fn(bot: Bot) {
-    list.filter(
-      charges_of(
-        frames: list.flatten(list.reverse(bot.chunks)),
-        turret:,
-        spells:,
-      ),
-      fn(charge) { !list.contains(broken, charge.0) },
-    )
-  }
+  let open_charges = open_charges(_, turret:, spells:, broken:)
   let bot = case open_charges(bot) {
     [_, ..] -> bot
     [] -> {
@@ -3436,9 +4565,6 @@ fn open_and_press(
   // The press interrupts the charge: the interrupter's stun breaks it, and the turret's guard
   // comes off. The read waits for each message of the
   // interrupt, which the turret and the connection write in no fixed order.
-  use plan <- result.try(plan_of(bot))
-  let interrupter = plan.interrupter
-  let killer = plan.killer
   turret_settled(bot:, turret:, when: "before the interrupting press")
   let interrupt_cast = bot.cast_id
   // The press's own frames are counted from here: the read before the advance and the one
@@ -3452,7 +4578,8 @@ fn open_and_press(
   )
   // The id is spent from the press on: a halt after it, which past the landing sets the
   // turret's quest aside and goes on, hands the next press an id no earlier press sent.
-  let bot = Bot(..bot, cast_id: interrupt_cast + 1)
+  let bot =
+    Bot(..bot, cast_id: interrupt_cast + 1, interrupted_at: Some(bot.env.now()))
   // The server's answer to the press is read before the clock moves: a frame still in flight
   // at the advance makes what the read holds depend on timing.
   turret_settled(bot:, turret:, when: "before the read of the press's answer")
