@@ -84,9 +84,17 @@ fn talked(
 
 pub fn three_talks_to_three_chanters_complete_the_goal_and_a_second_talk_to_one_adds_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
+  // 8895 is closed until the slot before it, five of TargetGroup 2788, is done.
   let #(player, rules) =
     driver.a_player_in(tables: character_tables.shared(), level: 28, quests: [
-      quest_support.accepted(quest_id: quest, progress: [0, 0, 0]),
+      quest_support.active(
+        quest_id: quest,
+        state: 1,
+        placeholder: 0,
+        tracked: False,
+        done_mask: 0b1,
+        progress: [0b11111, 0, 0],
+      ),
     ])
   let rules =
     character_settings.Rules(
@@ -99,12 +107,16 @@ pub fn three_talks_to_three_chanters_complete_the_goal_and_a_second_talk_to_one_
       ),
     )
 
+  // Slot 1 of the quest is 8895.
   let #(_, seen) =
     list.map_fold([40, 40, 41, 42], player.character, fn(state, unit) {
       let state = talked(state:, rules:, unit:)
-      #(state, quest_support.progress_of(log: state.quests, quest_id: quest))
+      let assert [_, progress, _] =
+        quest_support.progress_of(log: state.quests, quest_id: quest)
+        as "quest 5853 has three objectives"
+      #(state, progress)
     })
 
-  assert seen == [[0, 1, 0], [0, 1, 0], [0, 3, 0], [0, 7, 0]]
+  assert seen == [1, 1, 3, 7]
     as "each chanter fills its own bit, and the second talk to the first adds nothing"
 }
