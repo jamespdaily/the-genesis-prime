@@ -24,7 +24,6 @@ import shared/creature/spawn_support
 import support/character_tables
 import support/game_connection_support as support
 import support/kill_credit_support
-import support/place_support
 
 /// The unit id of the creature the credits name.
 pub const creature_unit_id = 7
@@ -41,14 +40,10 @@ pub fn credited_by_rule(
     progress:,
     base: experience.kill_gain(
       credit: Credit(
+        ..kill_credit_support.credit(),
         unit_id: creature_unit_id,
         creature_id: Creature2Id(creature_id),
-        faction_id: Faction2Id(0),
         level: creature_level,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
       ),
       player_level: progress.level,
       tables:,
@@ -103,16 +98,15 @@ pub fn credited_of_faction(
     state:,
     event: support.for_unit(
       address:,
-      sent: SentByKill(Credit(
-        unit_id: creature_unit_id,
-        creature_id: Creature2Id(creature_id),
-        faction_id: Faction2Id(faction_id),
-        level:,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
-      )),
+      sent: SentByKill(
+        Credit(
+          ..kill_credit_support.credit(),
+          unit_id: creature_unit_id,
+          creature_id: Creature2Id(creature_id),
+          faction_id: Faction2Id(faction_id),
+          level:,
+        ),
+      ),
     ),
   )
 }
