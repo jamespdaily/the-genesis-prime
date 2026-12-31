@@ -180,6 +180,8 @@ fn creatures() -> List(#(Int, Known)) {
     known(14_515, "Rusty", 171, 12, 12, 0),
     known(38_532, "Rusty", 171, 50, 50, 0),
     known(27_369, "Corporal Harlock", 171, 33, 33, 0),
+    known(26_081, "Kevo", 170, 6, 6, 0),
+    known(38_215, "Kevo", 170, 50, 50, 0),
   ]
 }
 
@@ -579,6 +581,23 @@ pub fn a_stand_takes_the_first_line_of_the_rule_that_fits_test() -> Nil {
         #("b", Stands(27_935, 0.0)),
         #("c", Stands(27_935, 0.0)),
       ],
+      changed: [],
+    ),
+    // 26081 gives Quest2 5864, of Levian Bay; 38215 gives Quest2 7994 of this world.
+    Case(
+      why: "a giver of another world's quest gives way to one of this world's",
+      zone: Zone(
+        ..base,
+        people: dict.from_list([
+          #(26_081, []),
+          #(38_215, [Point(1757.0, 0.0, -1849.0)]),
+        ]),
+      ),
+      rows: [
+        seen_row("a", 26_081, 1754.0, -1849.0),
+        row(Designed, "b", 38_215, Point(1757.182, 0.0, -1849.379)),
+      ],
+      stands: [#("a", Out(SameName(38_215))), #("b", Stands(38_215, 0.0))],
       changed: [],
     ),
     Case(
