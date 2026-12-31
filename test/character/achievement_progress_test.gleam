@@ -230,7 +230,7 @@ pub fn an_event_counts_toward_the_rows_that_name_it_test() -> Nil {
       #("a dungeon", won(145), []),
       #("an event no row names", won(262), []),
       #("a bought decor", achievement_earn.DecorBought, [4999]),
-      #("a guild", achievement_earn.GuildJoined, [4883]),
+      #("a guild", achievement_earn.GuildJoined(1), [4883]),
       #("a group", achievement_earn.GroupJoined, [4885]),
       #("a friend", achievement_earn.FriendAdded, [4886]),
       #(
@@ -622,15 +622,20 @@ fn standing_told(
   state state: State,
   enter_number enter_number: Int,
 ) -> character_message.Message {
+  standings_told(state:, enter_number:, guilds: [
+    guilds_rule_support.standing(1, guild: 7, rank: 0, members: 2),
+  ])
+}
+
+fn standings_told(
+  state state: State,
+  enter_number enter_number: Int,
+  guilds guilds: List(store.GuildStanding),
+) -> character_message.Message {
   character_message.GuildDelivered(guilds_rule.Addressed(
     to: state.character_id,
     delivery: guilds_rule.Standing(
-      guilds: [
-        guilds_rule.Counted(
-          guild: guilds_rule_support.standing(1, guild: 7, rank: 0, members: 2),
-          online_count: 1,
-        ),
-      ],
+      guilds: list.map(guilds, guilds_rule.Counted(guild: _, online_count: 1)),
       enter_number:,
     ),
   ))
@@ -648,10 +653,11 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- achievement_support.with_listed(listed: [
     plain_row(id: 4883, type_id: 106, object: 1, value: 1),
+    plain_row(id: 4884, type_id: 106, object: 2, value: 1),
     plain_row(id: 4885, type_id: 107, object: 0, value: 1),
     plain_row(id: 4886, type_id: 108, object: 0, value: 1),
   ])
-  let of = [4883, 4885, 4886]
+  let of = [4883, 4884, 4885, 4886]
   let #(player, rules) = driver.a_player_in(tables:, level: 3, quests: [])
   let start = player.character
   // The group.
@@ -720,6 +726,29 @@ pub fn a_first_guild_group_or_friend_is_counted_once_test() -> Nil {
       of:,
     )
   assert told_again == [] as "the standing told again counts no second time"
+  // The circle (`Achievement.type106.objectId`: 1 is a guild, 2 a circle), each kind apart.
+  let ring = fn(id) {
+    guilds_rule_support.circle(1, guild: id, rank: 0, members: 2)
+  }
+  let in_these = fn(state: State, guilds) {
+    then_saves(
+      state:,
+      rules:,
+      messages: [
+        standings_told(state:, enter_number: state.guild.enter_number, guilds:),
+      ],
+      of:,
+    )
+  }
+  let #(circled, first_circle) = in_these(watching, [ring(100)])
+  assert first_circle == [[achievement_support.met(id: 4884)]]
+    as "a first circle"
+  let oak = guilds_rule_support.standing(1, guild: 7, rank: 0, members: 2)
+  let #(both, then_guild) = in_these(circled, [ring(100), oak])
+  assert then_guild == [[achievement_support.met(id: 4883)]]
+    as "a guild joined after a circle"
+  let #(_, second) = in_these(both, [ring(100), oak, ring(101)])
+  assert second == [] as "a second circle counts nothing"
   // The friend.
   let accepting =
     State(

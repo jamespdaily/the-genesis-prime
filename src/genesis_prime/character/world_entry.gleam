@@ -236,6 +236,7 @@ import genesis_prime/character/tradeskill/talents
 import genesis_prime/character/tradeskill/tradeskill_book
 import genesis_prime/character/who_list
 import genesis_prime/data/gap
+import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/achievement_list
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/friendship_list.{FriendshipList}
@@ -651,6 +652,7 @@ fn start_or_fault(
       schematics:,
       collected:,
       tradeskills:,
+      achievements:,
       generic_unlocks:,
       wardrobe:,
       bind_point_id:,
@@ -711,6 +713,7 @@ fn start_or_fault(
           costume: costume.worn_costume(wardrobe:),
         ),
         tradeskill_tiers: tradeskill_book.tiers(book: tradeskills, tables:),
+        achievements: achievement_book.view(tables:, held: achievements),
         group_id: group.held_id(group:),
         origin:,
       ))
@@ -769,6 +772,7 @@ fn unit_start_of(
   looks looks: Set(Int),
   worn worn: gear.Gear,
   tradeskill_tiers tradeskill_tiers: Dict(Int, Int),
+  achievements achievements: Dict(Int, AchievementEntry),
   group_id group_id: Int,
   origin origin: Origin,
 ) -> UnitStart {
@@ -797,6 +801,7 @@ fn unit_start_of(
     gear: worn,
     path: character.path,
     tradeskill_tiers:,
+    achievements:,
     group_id:,
     revisions:,
     move_seq: origin.move_seq,
@@ -1929,7 +1934,10 @@ fn joining_a_play(
                 status:,
                 invites: friend_invite.starting(numbers: invite_numbers),
                 group: group.starting(next_watch: next_group_watch),
-                guild: guild.starting(next_invite: next_guild_invite),
+                guild: guild.State(
+                  ..guild.starting(next_invite: next_guild_invite),
+                  pick: status.stored.nameplate_guild,
+                ),
                 channels: custom_channels.starting(entry: last_channel_entry),
                 who: who_list.new(),
                 reward_tracks: reward_tracks.kept,
@@ -2222,6 +2230,7 @@ pub fn joined(
                 book: tradeskills,
                 tables:,
               ),
+              achievements: achievement_book.view(tables:, held: achievements),
               group_id: group.held_id(group:),
               origin:,
             )
@@ -3795,6 +3804,7 @@ fn attachment(
         guild: 0,
         tradeskills: 0,
         group: 0,
+        achievements: 0,
         pvp_flag: 0,
       )),
     )

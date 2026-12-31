@@ -80,6 +80,7 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/gap
 import genesis_prime/data/message/bit_stream
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
@@ -843,6 +844,7 @@ fn link_of(
   state state: cast_state.State,
   caster caster: cast_state.Caster,
 ) -> fn(Int, creature2.Creature2, Int) -> activate.Link {
+  let open_interactions = open_interactions(tables:, cast: state)
   fn(unit_id, row, checklist_index) {
     objective_link.of(
       tables:,
@@ -852,12 +854,29 @@ fn link_of(
         caster:,
         unit_id:,
         checklist_index:,
-      ),
+      )
+        |> prerequisite.with_open_interactions(open_interactions:),
       quests: caster.quests,
       row:,
       checklist_index:,
     )
   }
+}
+
+/// The ClientSideInteraction ids of the player's casts that wait for the client's answer: the
+/// question or other interaction the client holds open, which a prerequisite of type 170 reads.
+fn open_interactions(
+  tables tables: table_store.Tables,
+  cast cast: cast_state.State,
+) -> List(Int) {
+  list.filter_map(dict.values(cast.casts), fn(live) {
+    case live.interaction {
+      cast_state.AwaitingAnswer ->
+        spell4_base.get(tables:, id: live.spell.spell4_base_id)
+        |> result.map(fn(row) { row.client_side_interaction_id })
+      cast_state.NoInteraction | cast_state.AnswerSucceeded -> Error(Nil)
+    }
+  })
 }
 
 /// The player placed at the landing of the projector `creature_id` after its cast went, and what

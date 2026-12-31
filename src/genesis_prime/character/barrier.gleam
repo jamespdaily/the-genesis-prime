@@ -34,9 +34,9 @@
 import genesis_prime/character/chat/chat
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/copy.{
-  type Kind, type Revisions, BarsKind, BodyKind, GearKind, GroupKind, GuildKind,
-  ItemsKind, LevelKind, PathKind, PvpFlagKind, QuestsKind, TitleKind,
-  TradeskillsKind,
+  type Kind, type Revisions, AchievementsKind, BarsKind, BodyKind, GearKind,
+  GroupKind, GuildKind, ItemsKind, LevelKind, PathKind, PvpFlagKind, QuestsKind,
+  TitleKind, TradeskillsKind,
 }
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -111,6 +111,7 @@ pub fn sent(barrier barrier: Barrier, kind kind: Kind) -> #(Barrier, Int) {
     | GuildKind
     | TradeskillsKind
     | GroupKind
+    | AchievementsKind
     | PvpFlagKind -> barrier.level_wait
   }
   #(Barrier(..barrier, sent:, level_wait:), revision)

@@ -126,6 +126,12 @@ pub fn step(
       state: after,
       rules:,
     )
+  let #(after, achieved) =
+    achievement_step.entries_copied(
+      before: state.achievements,
+      state: after,
+      rules:,
+    )
   let after = friendship_step.ignored_changed(before: state, state: after)
   // Ahead of the step's outs, as the who row is: the map judges the next challenge by them.
   let termed = friendship_step.duel_terms_changed(before: state, state: after)
@@ -155,6 +161,18 @@ pub fn step(
         player: guild_step.guild_player(state: after, rules:),
       ),
     )
+  // A pick of the nameplate the store kept moves the client's flag and the unit's name.
+  let #(after, picked) = case
+    after.status.stored.nameplate_guild != state.status.stored.nameplate_guild,
+    after.status.stored.nameplate_guild
+  {
+    True, Some(pick) ->
+      guild_step.guild_decided(
+        state: after,
+        decided: guild.picked(state: after.guild, guild: pick),
+      )
+    True, None | False, _ -> #(after, [])
+  }
   // An offered stack or the purse the step changed is taken back from the open trade, and the
   // unit is told which stacks its uses may not take.
   // What the character holds is read for it only while a trade is open: every step passes here.
@@ -184,10 +202,12 @@ pub fn step(
     list.flatten([
       termed,
       copied,
+      achieved,
       told,
       reopened,
       befriended,
       levelled,
+      picked,
       lapsed,
       locked,
       quest_step.calls_after_quest_state(state: after, rules:, outs:),

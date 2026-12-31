@@ -1,0 +1,37 @@
+[roots]
+table	id	name	used_by
+Prerequisite	12979	the Northern Wilds ship controls gate	the exit gate tests
+Prerequisite	11752	the Everstar Grove portal gate	the exit gate tests
+Prerequisite	10053	the Crimson Isle ship controls gate	the exit gate tests
+Prerequisite	19674	the Levian Bay navigation controls gate	the exit gate tests
+Achievement	1296	the Northern Wilds last boss	the last boss tests
+Achievement	1730	the Crimson Isle last boss	the last boss tests
+Achievement	1523	the Levian Bay last boss	the whole server exit test
+Achievement	1724	the Everstar Grove last boss	the exit gate tests
+Quest2	6844	the quest that opens the Everstar portal	the exit gate tests
+Creature2	27196	Northern Wilds Ship Controls	the exit press tests
+Creature2	46980	Levian Bay Navigation Controls	the whole server exit test
+Creature2	12526	Dominion Ultrabot	the last boss tests
+Creature2	31792	Megatech Warbot	the last boss tests
+Creature2	25992	the Levian Bay boss	the whole server exit test
+[Achievement]
+ID	achievementTypeId	achievementCategoryId	flags	worldZoneId	localizedTextIdTitle	localizedTextIdDesc	localizedTextIdProgress	percCompletionToShow	objectId	objectIdAlt	value	characterTitleId	prerequisiteId	prerequisiteIdServer	prerequisiteIdObjective	prerequisiteIdObjectiveAlt	achievementIdParentTier	orderIndex	achievementGroupId	achievementSubGroupId	achievementPointEnum	steamAchievementName
+1296	12	211	0	35	218834	218835	476258	0x00000000	0	0	1	0	19	19	0	0	0	0	0	0	1	
+1724	1	210	0	1414	248726	248727	476254	0x00000000	27575	0	1	0	19	19	0	0	0	0	0	0	1	
+1730	12	208	0	622	249236	249237	475833	0x00000000	0	0	1	0	18	18	0	0	0	0	0	0	1	
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+10053	0	7	0	0	1	0	0	1730	0	0	1	0	0	0
+11752	1	7	43	0	1	1	0	1724	6844	0	1	0	0	0
+[Quest2]
+ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+6844	286822	286840	0	6	0	3	0	6312	0	0	0	0	0	1414	287068	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12559	0	0	0	0	0	286929	286955	424631	286957	327979	424632	0	0	0	0	0	0	0	0	false	false	false	0	0	0	286842	327980	23560	0	0	0	0	0	0	0	0	0	286841	678064	0	1	0	0	1	-1	287069	0	424627	424629	465431	0	0	424628	424630	465432	0	0	818	0	0	0	1	0	0	0	-127	-1	-1	-1	0	0	0	0x00000000	0x00000000	31	417825	0	1	0	0	0
+[QuestObjective]
+ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+12559	17	0	1558	1	286878	24930	0	0	0	0	286843	10508	693
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+10508	0	1	32269	0	0	0	0	0	0
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+23560	0x3f800000	0x00000000	0x44808b51	0xc462adc6	0xc53ecace	0xbc600317	0xbf2229ea	0x3ad58fc2	0x3f460e8b	51	1569	-1

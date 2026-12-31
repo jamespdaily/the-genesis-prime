@@ -20,7 +20,7 @@
 //// Copy(revision, TitleChanged(id), before)
 ////   ─▶ `before`, 0x189 for the player, the news `TitleChanged` to each viewer; the unit's record holds id
 //// Copy(revision, GuildChanged(nameplate, holomark), before)
-////   ─▶ `before`; for a changed name or id, 0x4ae and 0x4d4 for the player and the news `GuildChanged` to
+////   ─▶ `before`; for a changed name, type or ids, 0x4ae (a changed name or type) and 0x4d4 for the player and the news `GuildChanged` to
 ////      each viewer, and the record holds them; then the holomark's visuals that changed, as the look's
 //// Copy(revision, BodyChanged(visuals, bones), before)
 ////   ─▶ `before`, the look 0x933 and its news for the slots that changed, then 0x931 and
@@ -33,6 +33,8 @@
 ////      viewer; the unit's record holds the flags
 //// Copy(revision, TradeskillsChanged(tiers), before)
 ////   ─▶ `before` only: `copies` holds the tiers
+//// Copy(revision, AchievementsChanged(entries), before)
+////   ─▶ `before` only: `copies` holds the entries, which a prerequisite of type 7 or 201 reads
 //// ```
 ////
 //// - **The standing spells follow the unit's frames**: a copy that changes them says so
@@ -48,7 +50,6 @@
 ////   new level, and a change of the worn items is a copy of its own, written as the look, the
 ////   properties, the warnings and the standing spells, in that order.
 
-import genesis_prime/data/kind/guild_kind
 import genesis_prime/data/message/item_visual.{type ItemVisual}
 import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/table/loader/store as table_store
@@ -61,9 +62,9 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/reward_property
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/copy.{
-  type Bars, type Change, BarsChanged, BodyChanged, GearChanged, GroupChanged,
-  GuildChanged, ItemsChanged, LevelChanged, PathChanged, PvpFlagChanged,
-  QuestsChanged, TitleChanged, TradeskillsChanged,
+  type Bars, type Change, AchievementsChanged, BarsChanged, BodyChanged,
+  GearChanged, GroupChanged, GuildChanged, ItemsChanged, LevelChanged,
+  PathChanged, PvpFlagChanged, QuestsChanged, TitleChanged, TradeskillsChanged,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -129,8 +130,12 @@ pub fn applied(
         // what it reads (the spell gate) is read from `copies`, and the sight recheck that
         // follows every input (`take.settled`, `visibility_check.checked`) reads the path the
         // same way, so a creature a path gates is shown or hidden by the input that applied
-        // the copy. The tradeskill tiers are read by the next press.
-        QuestsChanged(..) | PathChanged(..) | TradeskillsChanged(..) ->
+        // the copy, and one an achievement gates in the same way. The tradeskill tiers are read by
+        // the next press.
+        QuestsChanged(..)
+        | PathChanged(..)
+        | TradeskillsChanged(..)
+        | AchievementsChanged(..) ->
           Ok(Copied(state: held, outs: written, standing: False))
         // The title is the unit's record's own: the player's client is told 0x189, each viewer
         // is told by the news, and a viewer or ghost made later reads the record.
@@ -291,20 +296,29 @@ fn guilded(
   Copied(..named, state:, outs: list.append(named.outs, drawn))
 }
 
-/// The guild's name and ids, when they changed: as `titled`, with 0x4ae and 0x4d4.
+/// The name and type over the head and the guild ids, when any changed: as `titled`, with
+/// 0x4d4, and 0x4ae ahead of it when the name or the type changed.
 fn renamed(
   held held: unit_state.State,
   nameplate nameplate: Option(copy.Nameplate),
   written written: List(Out),
 ) -> Copied {
   let #(guild_name, guild_type, guild_ids) = case nameplate {
-    Some(nameplate) -> #(nameplate.name, guild_kind.guild.guild_type, [
-      nameplate.guild_id,
-    ])
+    Some(nameplate) -> #(
+      nameplate.name,
+      nameplate.guild_type,
+      nameplate.guild_ids,
+    )
     None -> #("", 0, [])
   }
+  let named = case
+    held.unit.guild_name == guild_name && held.unit.guild_type == guild_type
+  {
+    True -> None
+    False -> Some(#(guild_name, guild_type))
+  }
   use <- bool.guard(
-    when: held.unit.guild_name == guild_name && held.unit.guild_ids == guild_ids,
+    when: named == None && held.unit.guild_ids == guild_ids,
     return: Copied(state: held, outs: written, standing: False),
   )
   let state =
@@ -315,8 +329,7 @@ fn renamed(
   let frames =
     connection_frames.unit_guild_frames(
       unit_id: held.unit_id,
-      guild_name:,
-      guild_type:,
+      named:,
       guild_ids:,
     )
   Copied(
@@ -327,7 +340,7 @@ fn renamed(
       [
         unit_tell.broadcast(
           entered: state,
-          news: unit_news.GuildChanged(guild_name:, guild_type:, guild_ids:),
+          news: unit_news.GuildChanged(named:, guild_ids:),
         ),
       ],
     ]),

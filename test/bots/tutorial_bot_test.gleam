@@ -41,16 +41,21 @@ import genesis_prime/data/message/client_side_interaction_result.{
 }
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/item_delete
+import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_health.{PlayerHealth}
 import genesis_prime/data/message/player_movement
+import genesis_prime/data/message/quest_abandon
 import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_turn_in
+import genesis_prime/data/message/rapid_transport_request
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_damage_description.{
@@ -72,6 +77,8 @@ import genesis_prime/data/message/unit_create_plug
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
@@ -98,6 +105,7 @@ import load/load_sight
 import support/already_there
 import support/driven_time
 import support/fixture_tables
+import support/loadout_support
 import support/message_support
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -630,9 +638,17 @@ fn the_press() -> List(Frame) {
 /// The press with this client cast id, confirmed as the server's cast 70 and started, with a
 /// Proxy child 71 that names its spell as the root.
 fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
+  press_cast_as(client_cast_id:, cast_id: 70)
+}
+
+/// The same as the server's cast `cast_id`, its child the next one.
+fn press_cast_as(
+  client_cast_id client_cast_id: Int,
+  cast_id cast_id: Int,
+) -> List(Frame) {
   let own =
     started(
-      cast_id: 70,
+      cast_id:,
       spell4_id: interrupter_spell4,
       root: interrupter_spell4,
       caster: player,
@@ -641,7 +657,7 @@ fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
     cast_frame.confirmed_frame(client_cast_id:, start: own),
     cast_frame.started_frame(start: own),
     cast_frame.started_frame(start: started(
-      cast_id: 71,
+      cast_id: cast_id + 1,
       spell4_id: 140_382,
       root: interrupter_spell4,
       caster: player,
@@ -652,8 +668,12 @@ fn the_press_of(client_cast_id client_cast_id: Int) -> List(Frame) {
 /// The four frames of a broken charge (charge 50, guard 60): the charge's 0x7fe, the 0x7ff of
 /// 85472, the guard's target removal and 0x87F.
 fn the_break() -> List(Frame) {
+  break_of(charge: 50, guard: 60)
+}
+
+fn break_of(charge charge: Int, guard guard: Int) -> List(Frame) {
   [
-    cast_frame.finished_frame(cast_id: 50),
+    cast_frame.finished_frame(cast_id: charge),
     cast_frame.started_frame(start: started(
       cast_id: 80,
       spell4_id: 85_472,
@@ -661,7 +681,7 @@ fn the_break() -> List(Frame) {
       caster: turret,
     )),
     cast_frame.targets_removed_frame(
-      removed: SpellTargetsRemoved(cast_id: 60, unit_ids: [turret]),
+      removed: SpellTargetsRemoved(cast_id: guard, unit_ids: [turret]),
     ),
     cast_frame.control_applied_frame(
       unit_id: turret,
@@ -2348,6 +2368,217 @@ pub fn the_opening_of_a_turret_fight_is_the_loaded_records_test() -> Nil {
         as "the clock runs the record's opening, not a constant"
     },
   )
+}
+
+/// What the peer of `recharge_run` has done: the bot's clock, the clock at each
+/// interrupting press (the latest first) and which of the turret's later casts are written.
+type Recharging {
+  Recharging(clock: Int, pressed: List(Int), returned: Bool, recharged: Bool)
+}
+
+/// A value this process holds between the calls of a run's functions: its read and its change.
+fn held(initial: a) -> #(fn() -> a, fn(fn(a) -> a) -> Nil) {
+  let cell = process.new_subject()
+  process.send(cell, initial)
+  let taken = fn() {
+    let assert Ok(value) =
+      already_there.look(
+        from: cell,
+        because: "this process sent the value itself",
+      )
+    value
+  }
+  let read = fn() {
+    let value = taken()
+    process.send(cell, value)
+    value
+  }
+  #(read, fn(change) { process.send(cell, change(taken())) })
+}
+
+/// The frames that answer an interrupting press of the turret's `charge` under its `guard`,
+/// as the server's casts `cast_id` and the child after it.
+fn interrupted(
+  client_cast_id client_cast_id: Int,
+  cast_id cast_id: Int,
+  charge charge: Int,
+  guard guard: Int,
+) -> List(Frame) {
+  list.flatten([
+    press_cast_as(client_cast_id:, cast_id:),
+    [
+      cast_frame.immunity_logged_frame(
+        caster_unit_id: player,
+        unit_id: turret,
+        spell4_id: Spell4Id(interrupter_spell4),
+      ),
+    ],
+    break_of(charge:, guard:),
+  ])
+}
+
+/// The route's run from a creation against a turret that stays standing, on a clock that is
+/// the sum of the run's moves. The first interrupting press breaks the charge (cast 50). The
+/// killer's strike leaves the turret up, which then casts its guard anew (61) and charges
+/// (51) long before the interrupter has recharged, and charges again (53) 2000 ms after it
+/// has. Gives the clock at each interrupting press, in order, and the charges the peer broke.
+fn recharge_run(plan plan: fight_plan.Plan) -> #(List(Int), PeerRun) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(peer:, frames: [
+    unit_target_frame(unit_id: turret, target_unit_id: 1),
+  ])
+  let cast = fn(cast_id, spell4_id) {
+    cast_frame.started_frame(start: started(
+      cast_id:,
+      spell4_id:,
+      root: spell4_id,
+      caster: turret,
+    ))
+  }
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 10_518,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      list.map([#(0, 5), #(1, 1), #(2, 1), #(3, 1)], fn(credit) {
+        quest_plan_support.credited(
+          quest: 10_518,
+          slot: credit.0,
+          progress: credit.1,
+        )
+      }),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: turret,
+        creature_id: 73_494,
+      ),
+      [cast(60, 85_474), cast(50, 85_469)],
+    ])
+  let #(state, change) =
+    held(Recharging(clock: 0, pressed: [], returned: False, recharged: False))
+  let answer = fn(sent: List(Frame)) {
+    let presses =
+      list.filter_map(sent, fn(frame) {
+        case frame.message_id == 0x009A {
+          True -> cast_ability.decode(frame.body) |> result.replace_error(Nil)
+          False -> Error(Nil)
+        }
+      })
+    case presses {
+      [] -> Nil
+      _ ->
+        tutorial_bot_support.write_frames(peer:, frames: [
+          Frame(message_id: 0x0001, body: <<1>>),
+          Frame(message_id: 0x0001, body: <<3>>),
+        ])
+    }
+    let answered =
+      list.flat_map(presses, fn(press) {
+        let now = state()
+        case press.bag_index == plan.interrupter.bag_index, now.pressed {
+          True, earlier -> {
+            change(fn(run) {
+              Recharging(..run, pressed: [now.clock, ..run.pressed])
+            })
+            case earlier {
+              [] ->
+                interrupted(
+                  client_cast_id: press.client_cast_id,
+                  cast_id: 70,
+                  charge: 50,
+                  guard: 60,
+                )
+              _ ->
+                interrupted(
+                  client_cast_id: press.client_cast_id,
+                  cast_id: 72,
+                  charge: 53,
+                  guard: 61,
+                )
+            }
+          }
+          False, _ -> {
+            let strike = [go_of(cast_id: 90, units: [turret])]
+            case now.returned {
+              True -> strike
+              False -> {
+                change(fn(run) { Recharging(..run, returned: True) })
+                list.append(strike, [cast(61, 85_474), cast(51, 85_469)])
+              }
+            }
+          }
+        }
+      })
+    let now = state()
+    case now.pressed, now.recharged {
+      [first], False ->
+        case now.clock >= first + plan.interrupter.wait_ms + 2000 {
+          True -> {
+            change(fn(run) { Recharging(..run, recharged: True) })
+            list.append(answered, [
+              cast_frame.finished_frame(cast_id: 51),
+              cast(53, 85_469),
+            ])
+          }
+          False -> answered
+        }
+      _, _ -> answered
+    }
+  }
+  let tables = fixture_tables.shared()
+  let route = tutorial_bot.Route(turn: quests_only, left: fn(_, _) { Nil })
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources: quest_plan.Sources(
+        ..quest_plan_support.sources_over(tables:),
+        kinds: quest_plan_support.kinds_over(tables:, interval_ms: 3000),
+      ),
+      watching: Watching(
+        ..unwatched(),
+        socket_in_settled: False,
+        passing: fn(ms) {
+          change(fn(run) { Recharging(..run, clock: run.clock + ms) })
+        },
+      ),
+      answer:,
+      playing: fn(env) {
+        tutorial_bot.play_route(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env: tutorial_bot.Env(..env, now: fn() { state().clock }),
+          start_zone: tutorial_bot_support.start_zone(),
+          begin: tutorial_bot.FromCreation(route_start: 10_518),
+          route:,
+        )
+      },
+    )
+  #(list.reverse(state().pressed), run)
+}
+
+pub fn a_routes_interrupting_press_waits_out_the_recharge_and_takes_a_new_charge_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  // Spell4 85472's opening lasts 15000 ms, so the turret's next charge comes while the
+  // interrupter still recharges.
+  assert plan.interrupter.wait_ms > 20_000
+    as "the interrupter's row holds a recharge longer than the opening"
+  let #(pressed, run) = recharge_run(plan:)
+  let assert [first, second] = pressed
+    as { "two interrupting presses: " <> string.inspect(run.ended) }
+  assert second - first >= plan.interrupter.wait_ms
+    as { "the recharge is waited out: " <> int.to_string(second - first) }
+  // The new charge (53) is the one broken: the charge (51) that opened meanwhile is let go.
+  let assert Stuck(stuck) = run.ended as "the turret is never killed"
+  assert string.contains(stuck.reason, "cast no guard anew")
+    as { "the second opening was pressed out: " <> stuck.reason }
 }
 
 /// The 0x908 that targets the unit `target_unit_id` from the unit, at threat 1: a creature's
@@ -5446,6 +5677,21 @@ pub fn a_press_whose_confirmation_comes_in_a_later_read_goes_on_and_one_that_nev
 /// the player's vector stands, which is outside its sight.
 const place_x = 3000.0
 
+/// The x of each position the message moves to, none for a message that is no 0x637.
+fn moved_xs(frame: Frame) -> List(Float) {
+  case player_movement.decode(frame.body) {
+    Ok(report) if frame.message_id == 0x0637 ->
+      list.filter_map(report.commands, fn(command) {
+        case command {
+          movement_command.Position(UnitPositionCommand(x: bits, ..)) ->
+            float32.bits(bits) |> result.try(float32.value)
+          _ -> Error(Nil)
+        }
+      })
+    _ -> []
+  }
+}
+
 /// Whether the messages include a move (0x637) to a position at `x`.
 fn moved_to_x(sent sent: List(Frame), x x: Float) -> Bool {
   list.any(sent, fn(frame) {
@@ -7383,4 +7629,1079 @@ fn turns_before_the_press(run run: PeerRun) {
       _ -> []
     }
   })
+}
+
+/// The entry of a Medic made ready in its zone: the player, the control grant, the zone
+/// channel and the Medic's bag with no quest told, then `more`.
+fn ready_entry(more: List(Frame)) -> List(Frame) {
+  tutorial_bot_support.entry_with(
+    quest_id: 3480,
+    bag: tutorial_bot_support.medic_bag,
+  )
+  |> list.filter(fn(frame) { frame.message_id != 0x035C })
+  |> list.append(more)
+}
+
+/// A run that reads nothing from the socket after a move of the clock: the pongs a slay
+/// waits for stay for the fight to read.
+fn raw_socket() -> Watching {
+  Watching(..unwatched(), socket_in_settled: False)
+}
+
+/// A run of a route over a scripted peer for a character made ready at level 3 in WorldZone
+/// 648, whose turns `turn` takes: what the run left, and where the bot stood at each turn.
+fn route_run(
+  peer peer: tutorial_bot_support.Peer,
+  entry entry: List(Frame),
+  sources sources: quest_plan.Sources,
+  turn turn: fn(tutorial_bot.Standing) -> tutorial_bot.Turn,
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> #(PeerRun, List(tutorial_bot.Standing)) {
+  let stood = process.new_subject()
+  let route =
+    tutorial_bot.Route(
+      turn: fn(standing) {
+        process.send(stood, standing)
+        turn(standing)
+      },
+      left: fn(_, _) { Nil },
+    )
+  let run =
+    run_playing_over_peer(
+      spawns: None,
+      peer:,
+      sources:,
+      watching:,
+      answer:,
+      playing: fn(env) {
+        tutorial_bot.play_route(
+          game: peer.game,
+          have: <<>>,
+          entry:,
+          env:,
+          start_zone: 648,
+          begin: tutorial_bot.Prepared(level: 3),
+          route:,
+        )
+      },
+    )
+  #(
+    run,
+    already_there.drained(
+      from: stood,
+      because: "the route's turns were taken in this process",
+    ),
+  )
+}
+
+/// The sources of the Exile in the Northern Wilds with a spawn of these creatures.
+fn wilds_sources(spawned spawned: List(Int)) -> quest_plan.Sources {
+  quest_plan_support.zone_sources_over(
+    tables: fixture_tables.shared(),
+    spawned: set.from_list(spawned),
+  )
+}
+
+/// The plan's next action while it has one, then the route's end.
+fn quests_only(standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
+  case standing.has_quest {
+    True -> tutorial_bot.PlayQuest
+    False -> tutorial_bot.EndRoute
+  }
+}
+
+/// One hunt of the Creature2 while the hunt is open, then the route's end.
+fn hunting(creature: Int) -> fn(tutorial_bot.Standing) -> tutorial_bot.Turn {
+  fn(standing: tutorial_bot.Standing) {
+    case standing.hunt_over {
+      None -> tutorial_bot.HuntOne([creature])
+      Some(_) -> tutorial_bot.EndRoute
+    }
+  }
+}
+
+/// The quest ids the client's messages of one id name.
+fn abandoned(run run: PeerRun) -> List(Int) {
+  list.filter_map(sent_of(run:, id: quest_abandon.message_id), fn(frame) {
+    quest_abandon.decode(frame.body)
+    |> result.map(fn(message) { message.quest_id })
+    |> result.replace_error(Nil)
+  })
+}
+
+/// Pongs for this many presses of a slay, as `slay_after` writes them.
+fn pongs(peer peer: tutorial_bot_support.Peer, presses presses: Int) -> Nil {
+  tutorial_bot_support.write_frames(
+    peer:,
+    frames: list.repeat(Frame(message_id: 0x0001, body: <<1>>), times: presses)
+      |> list.intersperse(Frame(message_id: 0x0001, body: <<3>>)),
+  )
+}
+
+/// The client cast ids of the presses of an ability (0x9a) among the messages.
+fn killer_cast_ids(sent: List(Frame)) -> List(Int) {
+  list.filter_map(sent, fn(frame) {
+    case cast_ability.decode(frame.body) {
+      Ok(press) if frame.message_id == 0x009A -> Ok(press.client_cast_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn pressed_killer(sent: List(Frame)) -> Bool {
+  list.any(sent, fn(frame) { frame.message_id == 0x009A })
+}
+
+pub fn at_a_finished_plan_a_route_goes_on_with_the_callers_next_sources_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Nothing is spawned in the first zone's sources, so its plan is finished at once. The
+  // caller moves on: one move to the place, the zone of the new sources reported (0xF2), and
+  // the quest of the giver that stands there (3480, Creature2 11061) accepted.
+  let played = process.new_subject()
+  let left = #(4600.0, tutorial_bot_support.line_y, tutorial_bot_support.line_z)
+  let onward =
+    tutorial_bot.Onward(
+      zone: 35,
+      sources: quest_plan_support.zone_sources_over(
+        tables: fixture_tables.shared(),
+        spawned: quest_plan_support.everyone_spawned(
+          tables: fixture_tables.shared(),
+        ),
+      ),
+      spawns: None,
+      places: dict.new(),
+    )
+  let #(run, stood) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2300,
+        creature_id: 11_061,
+      )),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.leg, standing.has_quest, count(of: played) {
+          0, False, _ -> tutorial_bot.WalkTo(place: left, onward:)
+          1, True, 0 -> {
+            process.send(played, Nil)
+            tutorial_bot.PlayQuest
+          }
+          _, _, _ -> tutorial_bot.EndRoute
+        }
+      },
+      watching: unwatched(),
+      answer: fn(sent) {
+        case accepts(sent:) {
+          True -> [quest_plan_support.told(quest: 3480, state: 1)]
+          False -> []
+        }
+      },
+    )
+  let assert Played(result) = run.ended as "the route ends in a played run"
+  assert result.stopped == None
+  assert list.map(stood, fn(standing) { #(standing.leg, standing.has_quest) })
+    |> list.take(2)
+    == [#(0, False), #(1, True)]
+    as "finished before the move, a quest to play after it"
+  let zones =
+    list.filter_map(sent_of(run:, id: terrain_loaded.message_id), fn(frame) {
+      terrain_loaded.decode(frame.body)
+      |> result.map(fn(loaded) { loaded.world_zone_id })
+      |> result.replace_error(Nil)
+    })
+  assert list.last(zones) == Ok(35) as "the new zone's terrain is reported"
+  let assert [accept] = sent_of(run:, id: quest_accept.message_id)
+    as "one quest is accepted"
+  let assert Ok(accepted) = quest_accept.decode(accept.body) as "0x35B decodes"
+  assert accepted.quest_id == 3480
+}
+
+pub fn a_third_death_on_a_route_sets_the_quest_aside_and_goes_on_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The creature of 3480 (11070) kills the bot at its first three presses. All three are
+  // answered, the quest is set aside as repeated death and abandoned, and the route goes on.
+  let answer =
+    killing_at(
+      own: exile_unit(),
+      spots: [the_press_of_3480_kills(kills: 3)],
+      aftermath: Revives(dying_again: 0),
+    )
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(list.append(
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2300,
+          creature_id: 11_061,
+        ),
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2400,
+          creature_id: 11_070,
+        ),
+      )),
+      sources: wilds_sources([11_061, 11_063, 11_070]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) { answer(peer, sent) },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None as "a third death does not end a route"
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.kind) })
+    == [#(3480, aside_kind.RepeatedDeath)]
+  assert abandoned(run:) == [3480]
+}
+
+pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot dies at its first two presses, kills at the third and gains level 4, and dies at
+  // the next three: two deaths at level 3 and three at level 4, where the third ends the
+  // hunt. All five are answered.
+  let own = exile_unit()
+  let presses = process.new_subject()
+  let beast = fn(unit_id, x) {
+    tutorial_bot_support.standing_at(unit_id:, creature_id: 11_070, x:)
+  }
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 6)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(list.append(
+        beast(0x2400, 4600.65),
+        beast(0x2401, 4590.0),
+      )),
+      sources: wilds_sources([]),
+      turn: hunting(11_070),
+      watching: raw_socket(),
+      answer: fn(sent) {
+        let chose =
+          list.any(sent, fn(frame) {
+            frame.message_id == choose_resurrection.message_id
+          })
+        case chose, pressed_killer(sent) {
+          True, _ -> coming_back(own:)
+          False, True -> {
+            let before = count(of: presses)
+            process.send(presses, Nil)
+            case before {
+              2 ->
+                list.flatten([
+                  [
+                    go_of(cast_id: 90, units: [0x2400, 0x2401]),
+                    death(unit_id: 0x2400, dead: 1),
+                    death(unit_id: 0x2401, dead: 1),
+                    quest_plan_support.level_told(unit: own, level: 4),
+                  ],
+                  beast(0x2402, 4600.65),
+                ])
+              // The press of a dead unit is refused, which ends the bot's presses.
+              _ ->
+                list.flatten([
+                  the_killing_blow(own:),
+                  dying(own:, cooldown_ms: 0),
+                  list.map(killer_cast_ids(sent), refused_as_dead),
+                ])
+            }
+          }
+          False, False -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.length(choices_sent(run:)) == 5 as "each death is answered"
+  assert list.map(stood, fn(standing) { #(standing.level, standing.hunt_over) })
+    == [
+      #(3, None),
+      #(3, None),
+      #(3, None),
+      #(4, None),
+      #(4, None),
+      #(4, None),
+      #(4, Some(tutorial_bot.DiedTooOften)),
+    ]
+}
+
+/// The kills and deaths a hunt's bounds count are those of the leg the bot is in.
+pub fn a_moved_on_routes_hunt_begins_with_no_kill_and_no_death_of_the_leg_before_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot dies at its first two presses, kills at the third, moves on at the same level and
+  // dies at its fourth: one death in the new leg, where the hunt goes on.
+  let own = exile_unit()
+  let presses = process.new_subject()
+  let left = #(4600.0, tutorial_bot_support.line_y, tutorial_bot_support.line_z)
+  let beast = fn(unit_id, x) {
+    tutorial_bot_support.standing_at(unit_id:, creature_id: 11_070, x:)
+  }
+  let onward =
+    tutorial_bot.Onward(
+      zone: 35,
+      sources: wilds_sources([]),
+      spawns: None,
+      places: dict.new(),
+    )
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 4)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(list.append(
+        beast(0x2400, 4600.65),
+        beast(0x2401, 4590.0),
+      )),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.leg, standing.kills_in_leg, count(of: presses) {
+          0, 0, _ | 1, _, 3 -> tutorial_bot.HuntOne([11_070])
+          0, _, _ -> tutorial_bot.WalkTo(place: left, onward:)
+          _, _, _ -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(sent) {
+        let chose =
+          list.any(sent, fn(frame) {
+            frame.message_id == choose_resurrection.message_id
+          })
+        case chose, pressed_killer(sent) {
+          True, _ -> coming_back(own:)
+          False, True -> {
+            let before = count(of: presses)
+            process.send(presses, Nil)
+            case before {
+              2 ->
+                list.append(
+                  [
+                    go_of(cast_id: 90, units: [0x2400, 0x2401]),
+                    death(unit_id: 0x2400, dead: 1),
+                    death(unit_id: 0x2401, dead: 1),
+                  ],
+                  beast(0x2402, 4600.65),
+                )
+              // The press of a dead unit is refused, which ends the bot's presses.
+              _ ->
+                list.flatten([
+                  the_killing_blow(own:),
+                  dying(own:, cooldown_ms: 0),
+                  list.map(killer_cast_ids(sent), refused_as_dead),
+                ])
+            }
+          }
+          False, False -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  let kills =
+    list.map(stood, fn(standing) { #(standing.leg, standing.kills_at_level) })
+  assert list.unique(kills) == [#(0, 0), #(0, 2), #(1, 0)]
+    as string.inspect(kills)
+  assert list.all(stood, fn(standing) { standing.hunt_over == None })
+    as "one death in the new leg ends no hunt"
+}
+
+pub fn a_hunt_waits_one_respawn_before_it_finds_no_prey_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // No unit of the prey ever stands: the bot lets a corpse's respawn pass (60 s of the
+  // server's time), looks once more and says so.
+  let #(run, stood) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry([]),
+      sources: wilds_sources([]),
+      turn: hunting(11_070),
+      watching: raw_socket(),
+      answer: fn(_) { [] },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.count(run.advances, fn(ms) { ms == 60_000 }) == 1
+    as "one respawn's wait"
+  assert list.map(stood, fn(standing) { standing.hunt_over })
+    == [None, Some(tutorial_bot.NoPreyStands)]
+}
+
+pub fn a_route_stands_where_a_moving_unit_is_still_in_reach_when_the_press_lands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A unit beside the player moves away at 5 m/s. The Medic's strike lands 1230 ms after its
+  // press, when the unit is 6.15 m farther than at the press and past the reach from the
+  // place first stood at.
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  let from = 4600.65
+  let speed = 5.0
+  let landed_at = from -. speed *. int.to_float(plan.killer.lands_ms) /. 1000.0
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.append(
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: 11_070,
+          ),
+          [
+            // In a fight, so its run is not one home.
+            combat(unit_id: 0x2400, in_combat: 1),
+            tutorial_bot_support.ran(
+              unit_id: 0x2400,
+              time: 0,
+              from:,
+              to: 4550.0,
+              speed:,
+            ),
+          ],
+        ),
+      ),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.kills_in_leg < 1 {
+          True -> tutorial_bot.HuntOne([11_070])
+          False -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(sent) {
+        case pressed_killer(sent) {
+          True -> [
+            go_of(cast_id: 90, units: [0x2400]),
+            death(unit_id: 0x2400, dead: 1),
+          ]
+          False -> []
+        }
+      },
+    )
+  let assert Ok(stood_at) =
+    run.sent
+    |> list.take_while(fn(frame) { frame.message_id != 0x009A })
+    |> list.flat_map(moved_xs)
+    |> list.last
+    as "the bot moved before its press"
+  assert float.absolute_value(
+      stood_at -. { landed_at +. plan.killer.stand_metres },
+    )
+    <. 0.1
+    as { "stood for the place at the landing: " <> float.to_string(stood_at) }
+}
+
+pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each press kills; the client takes the dropped money with 0x1ad, which has no body.
+  let presses = process.new_subject()
+  let beast = fn(unit_id) {
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id:,
+      creature_id: 11_070,
+    )
+  }
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 2)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(beast(0x2400)),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.kills_in_leg < 2 {
+          True -> tutorial_bot.HuntOne([11_070])
+          False -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(sent) {
+        case pressed_killer(sent) {
+          True -> {
+            let unit = 0x2400 + count(of: presses)
+            process.send(presses, Nil)
+            list.append(
+              [
+                go_of(cast_id: 90, units: [unit]),
+                death(unit_id: unit, dead: 1),
+              ],
+              beast(unit + 1),
+            )
+          }
+          False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as "the route ends in a played run"
+  assert list.map(stood, fn(standing) { standing.kills_in_leg }) == [0, 1, 2]
+  let order =
+    list.filter_map(run.sent, fn(frame) {
+      case frame.message_id {
+        0x009A -> Ok("press")
+        0x01AD -> Ok("vacuum")
+        _ -> Error(Nil)
+      }
+    })
+  assert order == ["press", "vacuum", "press", "vacuum"]
+}
+
+pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_next_world_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first kill leaves the bot at 1 health and level 4; the bot drops the frames of that
+  // step. At the second it still knows its health (it rests), its abilities (it plans them
+  // again for the level and presses) and which worlds it entered: the 0xAD that follows the
+  // second kill is one it has not entered, so it answers that world's control grant.
+  let own = exile_unit()
+  let presses = process.new_subject()
+  let turns = process.new_subject()
+  let waited = process.new_subject()
+  let healed = process.new_subject()
+  let beast = fn(unit_id) {
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id:,
+      creature_id: 11_070,
+    )
+  }
+  let health = fn(health) {
+    message_support.encoded_frame(
+      player_health.message_id,
+      player_health.encode(PlayerHealth(unit_id: own, health:, reason_mask: 0)),
+    )
+  }
+  let entry = ready_entry(beast(0x2400))
+  let most = most_health(entry:)
+  let assert Ok(player) =
+    list.find(entry, fn(frame) { frame.message_id == 0x0262 })
+    as "the entry holds the player"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 2)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry:,
+      sources: wilds_sources([]),
+      turn: fn(_) {
+        let taken = count(of: turns)
+        process.send(turns, Nil)
+        case taken < 2 {
+          True -> tutorial_bot.HuntOne([11_070])
+          False -> tutorial_bot.EndRoute
+        }
+      },
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms {
+          1000 -> process.send(waited, Nil)
+          _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        case pressed_killer(sent), count(of: presses) {
+          True, 0 -> {
+            process.send(presses, Nil)
+            list.append(
+              [
+                go_of(cast_id: 90, units: [0x2400]),
+                death(unit_id: 0x2400, dead: 1),
+                health(1),
+                quest_plan_support.level_told(unit: own, level: 4),
+              ],
+              beast(0x2401),
+            )
+          }
+          True, _ -> {
+            process.send(presses, Nil)
+            list.flatten([
+              [
+                go_of(cast_id: 91, units: [0x2401]),
+                death(unit_id: 0x2401, dead: 1),
+                quest_plan_support.entered_world(),
+                player,
+                control(unit_id: own, echo_value: 9),
+              ],
+              list.map(chat_channel.joined(), chat.joined_frame),
+            ])
+          }
+          False, 1 ->
+            case count(of: waited), count(of: healed) {
+              0, _ -> []
+              _, 0 -> {
+                process.send(healed, Nil)
+                [health(most)]
+              }
+              _, _ -> []
+            }
+          False, _ -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.contains(run.advances, 1000) as "it rested on the health it held"
+  assert list.length(sent_of(run:, id: 0x009A)) == 2
+    as "it pressed again with the loadout it held"
+  assert list.contains(echoes_of(run:), 9)
+    as "the new world's control grant is answered"
+  let assert Ok(last) = list.last(stood) as "there were turns"
+  assert last.world == 870 && last.level == 4
+}
+
+pub fn a_set_aside_quest_is_abandoned_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 3480 is accepted, and no unit of its creature stands: it is set aside, and abandoned so
+  // that the client's log of 40 does not fill with it.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2300,
+        creature_id: 11_061,
+      )),
+      sources: wilds_sources([11_061, 11_063, 11_070]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        case accepts(sent:) {
+          True -> [quest_plan_support.told(quest: 3480, state: 1)]
+          False -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert list.map(played.aside, fn(aside) { aside.quest_id }) == [3480]
+  assert abandoned(run:) == [3480]
+}
+
+pub fn the_reward_items_of_a_turn_in_are_deleted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 10528 stands achieved beside its receiver (53532). The turn-in's answer adds an item to
+  // the bag (0x111, location 1), which the bot deletes so that its bags do not fill; the
+  // abilities of the entry (location 4) stay.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry([
+        quest_plan_support.told(quest: 10_528, state: 2),
+        ..tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2200,
+          creature_id: 53_532,
+        )
+      ]),
+      sources: wilds_sources([]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        case
+          list.any(sent, fn(frame) {
+            frame.message_id == quest_turn_in.message_id
+          })
+        {
+          True -> [
+            loadout_support.added(item: loadout_support.item(
+              location: 1,
+              index: 3,
+              id: 30_459,
+            )),
+            quest_plan_support.told(quest: 10_528, state: 3),
+          ]
+          False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as "the route ends in a played run"
+  let deleted =
+    list.filter_map(sent_of(run:, id: item_delete.message_id), fn(frame) {
+      item_delete.decode(frame.body)
+      |> result.map(fn(message) { message.place })
+      |> result.replace_error(Nil)
+    })
+  assert deleted == [ItemPlace(location: 1, bag_index: 3)]
+}
+
+pub fn full_health_follows_the_servers_property_update_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server doubles the unit's maximum health (0x93a, property 7) and then tells the old
+  // maximum as its health: on a route the bot is at half and rests before the fight.
+  let own = exile_unit()
+  let turns = process.new_subject()
+  let waited = process.new_subject()
+  let healed = process.new_subject()
+  let rests_before = process.new_subject()
+  let most = most_health(entry: ready_entry([]))
+  let doubled = float32.to_bits(int.to_float(most * 2))
+  let health = fn(health) {
+    message_support.encoded_frame(
+      player_health.message_id,
+      player_health.encode(PlayerHealth(unit_id: own, health:, reason_mask: 0)),
+    )
+  }
+  let entry =
+    ready_entry([
+      message_support.encoded_frame(
+        unit_properties_changed.message_id,
+        unit_properties_changed.encode(
+          UnitPropertiesChanged(unit_id: own, properties: [
+            UnitProperty(property_id: 7, base: doubled, value: doubled),
+          ]),
+        ),
+      ),
+      health(most),
+      ..tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2400,
+        creature_id: 11_070,
+      )
+    ])
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry:,
+      sources: wilds_sources([]),
+      turn: fn(_) {
+        let taken = count(of: turns)
+        process.send(turns, Nil)
+        case taken < 1 {
+          True -> tutorial_bot.HuntOne([11_070])
+          False -> tutorial_bot.EndRoute
+        }
+      },
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms {
+          1000 -> process.send(waited, Nil)
+          _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        case pressed_killer(sent), count(of: waited), count(of: healed) {
+          True, rests, _ -> {
+            process.send(rests_before, rests)
+            [
+              go_of(cast_id: 90, units: [0x2400]),
+              death(unit_id: 0x2400, dead: 1),
+            ]
+          }
+          False, rests, 0 if rests > 0 -> {
+            process.send(healed, Nil)
+            [health(most * 2)]
+          }
+          False, _, _ -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.contains(run.advances, 1000)
+    as "the bot rests: one wait of 1000 ms beside the press's own wait"
+  let assert [first, ..] = recorded(in: rests_before)
+    as "the creature was pressed"
+  assert first >= 1 as "the rest came before the press"
+}
+
+pub fn after_an_objective_talk_the_same_person_still_takes_the_turn_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 9030: slot 0 is a talk to Creature2 32296, which also receives the quest. The unit
+  // is used up for the objective, and is still the one the quest is turned in to.
+  let credited = fn(slot) {
+    quest_plan_support.credited(
+      quest: 9030,
+      slot:,
+      progress: quest_plan_support.done_progress(quest: 9030, slot:),
+    )
+  }
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry([
+        quest_plan_support.told(quest: 9030, state: 1),
+        credited(1),
+        credited(2),
+        ..tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2500,
+          creature_id: 32_296,
+        )
+      ]),
+      sources: wilds_sources([32_296]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        let sent_ids = list.map(sent, fn(frame) { frame.message_id })
+        case
+          list.contains(sent_ids, quest_turn_in.message_id),
+          list.contains(sent_ids, interaction_request.message_id)
+        {
+          True, _ -> [quest_plan_support.told(quest: 9030, state: 3)]
+          False, True -> [
+            credited(0),
+            quest_plan_support.told(quest: 9030, state: 2),
+          ]
+          False, False -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None && played.aside == []
+  assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+    as "the quest is turned in"
+}
+
+/// The credits a ride is paid from.
+fn rich() -> Frame {
+  message_support.encoded_frame(
+    currency_changed.message_id,
+    currency_changed.encode(CurrencyChanged(
+      kind: 0,
+      total: 1_000_000,
+      field_3: 0,
+      field_4: 0,
+    )),
+  )
+}
+
+/// A route that rides to TaxiNode 38 (Algoroc, World 51) and ends once there.
+fn riding(standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
+  case standing.leg {
+    0 ->
+      tutorial_bot.RideTo(
+        node_id: 38,
+        onward: tutorial_bot.Onward(
+          zone: 13,
+          sources: wilds_sources([]),
+          spawns: None,
+          places: dict.new(),
+        ),
+      )
+    _ -> tutorial_bot.EndRoute
+  }
+}
+
+/// The client cast ids of the rides the client asked for.
+fn rides(sent: List(Frame)) -> List(Int) {
+  list.filter_map(sent, fn(frame) {
+    case rapid_transport_request.decode(frame.body) {
+      Ok(request) if frame.message_id == 0x0141 -> Ok(request.client_cast_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn a_refused_ride_stops_the_route_without_waiting_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry([rich()]),
+      sources: wilds_sources([]),
+      turn: riding,
+      watching: raw_socket(),
+      answer: fn(sent) {
+        case rides(sent) {
+          [client_cast_id, ..] -> [
+            message_support.encoded_frame(
+              0x07FC,
+              spell_cast_refused.encode(SpellCastRefused(
+                client_cast_id:,
+                spell4_id: 82_922,
+                result: cast_result.from_value(330),
+              )),
+            ),
+          ]
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "a refusal is a stop"
+  let assert Some(tutorial_bot.RideRefused(node_id: 38, why:)) = played.stopped
+    as string.inspect(played.stopped)
+  assert string.contains(why, "330")
+  assert list.length(rides(run.sent)) == 1 as "no second request"
+  assert !list.contains(run.advances, 5000) as "no cast is waited for"
+}
+
+pub fn a_ride_is_asked_once_the_last_press_no_longer_holds_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The transport is a cast, which the global cooldown of the last press refuses (0x7fc,
+  // result 14). A route rides straight after a kill, so the peer refuses with 14 until the
+  // clock has moved the killer's wait, and with 330 from then on.
+  let assert Ok(plan) =
+    fight_plan.plan(
+      bag: tutorial_bot_support.medic_bag,
+      rows: tutorial_bot_support.fight_rows(),
+    )
+    as "the Medic's bag plans"
+  let #(clock, move) = held(0)
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry([rich()]),
+      sources: wilds_sources([]),
+      turn: riding,
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        move(fn(at) { at + ms })
+      }),
+      answer: fn(sent) {
+        case rides(sent) {
+          [client_cast_id, ..] -> [
+            message_support.encoded_frame(
+              0x07FC,
+              spell_cast_refused.encode(SpellCastRefused(
+                client_cast_id:,
+                spell4_id: 82_922,
+                result: cast_result.from_value(
+                  case clock() >= plan.killer.wait_ms {
+                    True -> 330
+                    False -> 14
+                  },
+                ),
+              )),
+            ),
+          ]
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "a refusal is a stop"
+  let assert Some(tutorial_bot.RideRefused(node_id: 38, why:)) = played.stopped
+    as string.inspect(played.stopped)
+  assert string.contains(why, "330") as why
+}
+
+pub fn an_interrupted_ride_cast_is_tried_once_more_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first cast is interrupted (0x7f9). The second goes off (0x7f4) and the server moves
+  // the bot: the route is in the next zone, having asked twice.
+  let own = exile_unit()
+  let asked = process.new_subject()
+  let entry = ready_entry([rich()])
+  let assert Ok(player) =
+    list.find(entry, fn(frame) { frame.message_id == 0x0262 })
+    as "the entry holds the player"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let confirmed = fn(client_cast_id, cast_id) {
+    cast_frame.confirmed_frame(
+      client_cast_id:,
+      start: started(cast_id:, spell4_id: 82_922, root: 82_922, caster: own),
+    )
+  }
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry:,
+      sources: wilds_sources([]),
+      turn: riding,
+      watching: raw_socket(),
+      answer: fn(sent) {
+        case rides(sent) {
+          [client_cast_id, ..] -> {
+            let before = count(of: asked)
+            process.send(asked, Nil)
+            case before {
+              0 -> [
+                confirmed(client_cast_id, 70),
+                cast_frame.interrupted_frame(cast_id: 70, unit_id: own),
+                cast_frame.finished_frame(cast_id: 70),
+              ]
+              _ -> {
+                tutorial_bot_support.write_frames(
+                  peer:,
+                  frames: list.flatten([
+                    [
+                      go_of(cast_id: 71, units: [own]),
+                      cast_frame.finished_frame(cast_id: 71),
+                      quest_plan_support.entered_world(),
+                      player,
+                      control(unit_id: own, echo_value: 9),
+                    ],
+                    list.map(chat_channel.joined(), chat.joined_frame),
+                  ]),
+                )
+                [confirmed(client_cast_id, 71)]
+              }
+            }
+          }
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.length(list.unique(rides(run.sent))) == 2
+    as "asked twice, each with its own cast id"
+  assert list.map(stood, fn(standing) { standing.leg }) == [0, 1]
+}
+
+pub fn a_ride_cast_a_fight_interrupts_is_tried_again_once_the_fight_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first cast is interrupted (0x7f9) by a fight the player is still in (0x89a). The
+  // fight ends once the bot has waited, and the second cast goes off (0x7f4).
+  let own = exile_unit()
+  let asked = process.new_subject()
+  let rested = process.new_subject()
+  let entry = ready_entry([rich()])
+  let assert Ok(player) =
+    list.find(entry, fn(frame) { frame.message_id == 0x0262 })
+    as "the entry holds the player"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let confirmed = fn(client_cast_id, cast_id) {
+    cast_frame.confirmed_frame(
+      client_cast_id:,
+      start: started(cast_id:, spell4_id: 82_922, root: 82_922, caster: own),
+    )
+  }
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry:,
+      sources: wilds_sources([]),
+      turn: riding,
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms, count(of: asked) {
+          1000, 1 -> process.send(rested, Nil)
+          _, _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        case rides(sent), count(of: asked) {
+          [client_cast_id, ..], 0 -> {
+            process.send(asked, Nil)
+            [
+              confirmed(client_cast_id, 70),
+              combat(unit_id: own, in_combat: 1),
+              cast_frame.interrupted_frame(cast_id: 70, unit_id: own),
+              cast_frame.finished_frame(cast_id: 70),
+            ]
+          }
+          [client_cast_id, ..], _ -> {
+            process.send(asked, Nil)
+            tutorial_bot_support.write_frames(
+              peer:,
+              frames: list.flatten([
+                [
+                  go_of(cast_id: 71, units: [own]),
+                  cast_frame.finished_frame(cast_id: 71),
+                  quest_plan_support.entered_world(),
+                  player,
+                  control(unit_id: own, echo_value: 9),
+                ],
+                list.map(chat_channel.joined(), chat.joined_frame),
+              ]),
+            )
+            [confirmed(client_cast_id, 71)]
+          }
+          [], _ ->
+            case count(of: rested) {
+              0 -> []
+              _ -> [combat(unit_id: own, in_combat: 0)]
+            }
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.length(list.unique(rides(run.sent))) == 2
+    as "asked twice, each with its own cast id"
+  assert list.map(stood, fn(standing) { standing.leg }) == [0, 1]
 }

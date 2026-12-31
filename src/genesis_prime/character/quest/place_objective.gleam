@@ -200,13 +200,13 @@ pub fn places_without_unit(
       |> list.filter(fn(location) {
         !list.any(spawned, fn(stand) {
           stand.world_id == location.world_id
+          && horizontal_distance_squared(location:, x: stand.x, z: stand.z)
+          <=. squared(location.radius)
           && target_group.contains(
             tables:,
             group: objective.data,
             unit: stand.unit,
           )
-          && horizontal_distance_squared(location:, x: stand.x, z: stand.z)
-          <=. squared(location.radius)
         })
       })
       |> list.map(fn(location) { location.id })

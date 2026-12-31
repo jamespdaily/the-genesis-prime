@@ -202,19 +202,49 @@ pub fn stands(
   Ok(Graded(placed: list.reverse(placed), left_out: list.reverse(left_out)))
 }
 
+/// What becomes of a stand with no floor within `floor_within` of its height.
+pub type OffFloor {
+  LeaveOut
+  /// A stand over a floor keeps its height: it flies or stands on what the scan
+  /// does not see.
+  KeepOverFloor
+}
+
+/// The height a stand at `at` takes over the `floors` the client has there: the
+/// nearest one within `floor_within`, or its own as `off_floor` says. An error holds
+/// the nearest floor, none where there is none.
+pub fn floor_height(
+  at at: Float,
+  floors floors: List(Float),
+  off_floor off_floor: OffFloor,
+) -> Result(Float, Option(Float)) {
+  case nearest_to(floors, [at]) {
+    None -> Error(None)
+    Some(floor) ->
+      case float.absolute_value(floor -. at) <=. floor_within, off_floor {
+        True, _ -> Ok(floor)
+        False, KeepOverFloor ->
+          case list.any(floors, fn(floor) { floor <. at }) {
+            True -> Ok(at)
+            False -> Error(Some(floor))
+          }
+        False, LeaveOut -> Error(Some(floor))
+      }
+  }
+}
+
 /// A stand graded where the file has it.
 fn keep(one: Standing, facts: Facts) -> Result(Placed, LeftOut) {
   let Standing(stand:, creature:, ..) = one
   let own_height = stand.prop > 0 || stand.keep_height
-  let floor = nearest_to(facts.floors(stand.at.x, stand.at.z), [stand.at.y])
-  let height = case own_height, floor {
-    True, _ -> Ok(stand.at.y)
-    False, Some(floor) ->
-      case float.absolute_value(floor -. stand.at.y) <=. floor_within {
-        True -> Ok(floor)
-        False -> Error(Some(floor))
-      }
-    False, None -> Error(None)
+  let height = case own_height {
+    True -> Ok(stand.at.y)
+    False ->
+      floor_height(
+        at: stand.at.y,
+        floors: facts.floors(stand.at.x, stand.at.z),
+        off_floor: LeaveOut,
+      )
   }
   case height {
     Error(nearest) -> Error(LeftOut(stand, NoFloor(nearest)))
@@ -241,7 +271,7 @@ fn keep(one: Standing, facts: Facts) -> Result(Placed, LeftOut) {
         at:,
         rotation: maths.degrees_to_radians(stand.yaw),
         facing_guess: False,
-        area_id: area(at, facts),
+        area_id: area(at:, facts:),
         seen_off: seen_off(one, facts),
       ))
     }
@@ -304,7 +334,7 @@ fn move(
         at:,
         rotation: 0.0,
         facing_guess: True,
-        area_id: area(at, facts),
+        area_id: area(at:, facts:),
         seen_off: seen_off(one, facts),
       ))
     }
@@ -332,7 +362,7 @@ fn nearest_to(floors: List(Float), heights: List(Float)) -> Option(Float) {
 }
 
 /// The distance on the ground from a point to (x, z).
-fn ground(at: Point, x: Float, z: Float) -> Float {
+pub fn ground(at: Point, x: Float, z: Float) -> Float {
   let east = at.x -. x
   let south = at.z -. z
   float.square_root(east *. east +. south *. south) |> result.unwrap(0.0)
@@ -350,7 +380,7 @@ fn is_near(sighting: Sighting, at: Point) -> Bool {
 }
 
 /// The area of the nearest WorldLocation2 row of the place's world.
-fn area(at: Point, facts: Facts) -> Int {
+pub fn area(at at: Point, facts facts: Facts) -> Int {
   facts.nearest_location(facts, facts.world_id, at)
   |> result.map(fn(location) { location.area_id })
   |> result.unwrap(0)
@@ -361,28 +391,44 @@ pub fn key(name name: String) -> String {
   retail_zone_match.plain_name(name) |> string.lowercase
 }
 
+/// The form a map's name is matched in.
+pub fn map_key(name name: String) -> String {
+  string.lowercase(string.trim(name))
+}
+
 /// The places of the pages' locations on the maps of one world, by name.
 pub fn sightings_by_name(
   pages pages: List(jabbithole_location.Page),
   maps maps: Set(String),
 ) -> Dict(String, List(Sighting)) {
-  let plain = fn(name) { string.lowercase(string.trim(name)) }
-  let maps = set.map(maps, plain)
+  let maps = set.map(maps, map_key)
   list.fold(pages, dict.new(), fn(found, page) {
-    list.filter(page.locations, fn(location) {
-      set.contains(maps, plain(location.map))
-    })
-    |> list.fold(found, fn(found, location) {
-      let sighting =
-        facts.Sighting(
-          x: location.x,
-          z: location.z,
-          page_url: page.url,
-          captured: page.captured,
-        )
-      dict.upsert(found, key(page.name), fn(before) {
-        list.append(option.unwrap(before, []), [sighting])
+    // A page names few maps at many places, so each map's name is made plain once.
+    let ours =
+      list.map(page.locations, fn(location) { location.map })
+      |> list.unique
+      |> list.filter(fn(map) { set.contains(maps, map_key(map)) })
+    let here =
+      list.filter_map(page.locations, fn(location) {
+        case list.contains(ours, location.map) {
+          True ->
+            Ok(facts.Sighting(
+              x: location.x,
+              z: location.z,
+              page_url: page.url,
+              captured: page.captured,
+            ))
+          False -> Error(Nil)
+        }
       })
-    })
+    // A page's name is made plain once and its places joined at once: the record has
+    // pages enough that doing either for each place takes minutes.
+    case here {
+      [] -> found
+      _ ->
+        dict.upsert(found, key(page.name), fn(before) {
+          list.append(option.unwrap(before, []), here)
+        })
+    }
   })
 }

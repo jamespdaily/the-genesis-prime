@@ -3422,8 +3422,8 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
       !set.contains(kill_named, row.id) && row.id != 8047
     })
   let stopped_count = list.length(stopped)
-  assert stopped_count == 30_893
-    as "30,954 less the 60 a kill objective names and Creature2 8047, which has a row of its own"
+  assert stopped_count == 30_892
+    as "30,954 less the 61 a kill objective names and Creature2 8047, which has a row of its own"
   assert list.all(stopped, fn(row) { !fights(row) }) as "each stops fighting"
   let stopped_ids = set.from_list(list.map(stopped, fn(row) { row.id }))
   let others = list.filter(rows, fn(row) { !set.contains(stopped_ids, row.id) })

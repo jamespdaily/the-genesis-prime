@@ -23,6 +23,7 @@ import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/content/terrain as content_terrain
 import gleam/dict.{type Dict}
 import gleam/function
@@ -238,66 +239,44 @@ fn play(
   plan plan: Plan,
   prepare prepare: fn(game_client.Game) -> Nil,
 ) -> Result(tutorial_bot.Played, tutorial_bot.Stuck) {
-  let started = world.started
-  let settings = started.settings
-  let pool = pog.named_connection(settings.pool.pool_name)
+  let settings = world.started.settings
   let assert Ok(row) =
     expect.row_of(tables: world.tables, quest_id: plan.quest_id)
     as "the plan's quest has a Quest2 row"
-  let #(game, character_id) =
-    game_wire_support.new_player_of_path(
-      started:,
-      number: plan.quest_id + 1,
-      character_name: "Walker " <> string.capitalise(letters(of: plan.quest_id)),
-      class_id: plan.class_id,
-      path: option.unwrap(plan.path, 2),
-      level: int.max(plan.level, 1),
-      guid_of: connection_rule_support.wide_guid,
-    )
-  let assert Ok(_) =
-    pog.query(
-      "update character set faction_id = $2, race_id = $3 where character_id = $1",
-    )
-    |> pog.parameter(pog.int(character_id))
-    |> pog.parameter(pog.int(plan.faction_id))
-    |> pog.parameter(pog.int(race_of(plan:)))
-    |> pog.execute(pool)
-    as "the character is of the faction and race the quest asks"
   let places = row_data.places_in(settings:, world_id: plan.world_id)
   let assert Ok(spawns) = dict.get(world.spawned, plan.world_id)
     as "the plan's world is one the world stands creatures in"
   let #(x, y, z) = beside(places:, plan:)
-  character_support.move_to(
-    pool:,
-    character_id:,
-    world_id: plan.world_id,
-    world_zone_id: row.world_zone_id,
-    position: #(x +. 3.0, y, z),
-  )
-  wear(
-    pool:,
-    character_id:,
-    worn: gear.chosen(
-      tables: world.tables,
-      class_id: plan.class_id,
-      race_id: race_of(plan:),
-      faction_id: plan.faction_id,
-      level: int.max(plan.level, 1),
-    ),
-  )
+  let #(game, character_id, _) =
+    made_ready(
+      world:,
+      character: Character(
+        number: plan.quest_id + 1,
+        name: "Walker " <> string.capitalise(letters(of: plan.quest_id)),
+        class_id: plan.class_id,
+        path: option.unwrap(plan.path, 2),
+        level: int.max(plan.level, 1),
+        faction_id: plan.faction_id,
+        race_id: race_of(plan:),
+        world_id: plan.world_id,
+        world_zone_id: row.world_zone_id,
+        position: #(x +. 3.0, y, z),
+      ),
+    )
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
-  let time = world.time
   let played =
     tutorial_bot.play_quest(
       game:,
       have:,
       entry:,
-      env: tutorial_bot.Env(
-        advance: fn(ms) { driven_time.advance(time:, ms:) },
-        now: fn() { driven_time.now(time:).monotonic_ms },
+      env: env(
+        world:,
         rows:,
+        sources:,
+        spawns:,
+        places:,
         settled: fn(unit_id) {
           character_support.creature_settled(
             settings:,
@@ -305,13 +284,6 @@ fn play(
             unit_id:,
           )
         },
-        reading: fn(game, have) {
-          game_wire_support.read_settled(time:, game:, have:)
-        },
-        spawns: option.Some(spawns),
-        places:,
-        sources:,
-        silence: silence.Final,
         heard: fn(_, _) { Nil },
       ),
       start_zone: row.world_zone_id,
@@ -324,6 +296,96 @@ fn play(
     )
   game_client.close(game:)
   played
+}
+
+/// A character to be made ready: what it is, and where in which world it stands.
+pub type Character {
+  Character(
+    number: Int,
+    name: String,
+    class_id: Int,
+    path: Int,
+    level: Int,
+    faction_id: Int,
+    race_id: Int,
+    world_id: Int,
+    world_zone_id: Int,
+    position: #(Float, Float, Float),
+  )
+}
+
+/// A new character as described, with the gear of its level on: its connection, not yet in the
+/// world, its character id and the gear.
+pub fn made_ready(
+  world world: World,
+  character character: Character,
+) -> #(game_client.Game, Int, List(gear.Worn)) {
+  let started = world.started
+  let pool = pog.named_connection(started.settings.pool.pool_name)
+  let #(game, character_id) =
+    game_wire_support.new_player_of_path(
+      started:,
+      number: character.number,
+      character_name: character.name,
+      class_id: character.class_id,
+      path: character.path,
+      level: character.level,
+      guid_of: connection_rule_support.wide_guid,
+    )
+  let assert Ok(_) =
+    pog.query(
+      "update character set faction_id = $2, race_id = $3 where character_id = $1",
+    )
+    |> pog.parameter(pog.int(character_id))
+    |> pog.parameter(pog.int(character.faction_id))
+    |> pog.parameter(pog.int(character.race_id))
+    |> pog.execute(pool)
+    as "the character is of the faction and race asked"
+  character_support.move_to(
+    pool:,
+    character_id:,
+    world_id: character.world_id,
+    world_zone_id: character.world_zone_id,
+    position: character.position,
+  )
+  let worn =
+    gear.chosen(
+      tables: world.tables,
+      class_id: character.class_id,
+      race_id: character.race_id,
+      faction_id: character.faction_id,
+      level: character.level,
+    )
+  wear(pool:, character_id:, worn:)
+  #(game, character_id, worn)
+}
+
+/// How a bot plays on this server: on its driven clock, deciding from what the server has
+/// written once its processes took all they were sent.
+pub fn env(
+  world world: World,
+  rows rows: fight_plan.Rows,
+  sources sources: quest_plan.Sources,
+  spawns spawns: Set(Int),
+  places places: Dict(Int, List(#(Float, Float, Float))),
+  settled settled: fn(Int) -> Nil,
+  heard heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
+) -> tutorial_bot.Env {
+  let time = world.time
+  tutorial_bot.Env(
+    advance: fn(ms) { driven_time.advance(time:, ms:) },
+    now: fn() { driven_time.now(time:).monotonic_ms },
+    rows:,
+    settled:,
+    reading: fn(game, have) {
+      game_wire_support.read_settled(time:, game:, have:)
+    },
+    spawns: option.Some(spawns),
+    places:,
+    sources:,
+    silence: silence.Final,
+    heard:,
+  )
 }
 
 /// The number as the letters a character name allows (the name rule refuses a digit): base 26,

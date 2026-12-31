@@ -1496,6 +1496,42 @@ pub fn the_plan_goes_on_past_the_departure_when_it_has_a_zone_family_test() -> N
     as "with no zone family the same quests, no departure heard, are a stop"
 }
 
+pub fn a_log_begun_in_a_zone_offers_that_zones_quests_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // A character made ready in its zone sends no departure, so no 0xAD follows one. The
+  // zone's first quest by level then id is 3480 (`table_rows -- Quest2 3480`: level 1, no
+  // prerequisite quest).
+  let tables = fixture_tables.shared()
+  let family =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  let log = history(quests: [10_513, 10_528]) |> quest_plan.in_the_zone
+  let assert Accept(quest_id: 3480, ..) = quest_plan.next(sources: family, log:)
+    as "the zone's quests are offered to a log that began in it"
+  Nil
+}
+
+pub fn an_empty_log_with_a_zone_family_takes_its_first_candidate_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // No quest was ever told, so none grants the next: the plan takes the zone's first
+  // candidate with no wait. 3479, the lower id at level 1, has a Prerequisite row that
+  // never holds.
+  let tables = fixture_tables.shared()
+  let family =
+    quest_plan_support.zone_sources_over(
+      tables:,
+      spawned: quest_plan_support.everyone_spawned(tables:),
+    )
+  let log = quest_plan.new() |> quest_plan.in_the_zone
+  let assert Accept(quest_id: 3480, ..) = quest_plan.next(sources: family, log:)
+    as "the first candidate is taken at once"
+  Nil
+}
+
 /// The log of the Exile at level 3 that departed from 10528 and completed it and 3480, its wait
 /// for the next grant out: the log of the Engineer's baseline row at its stop.
 fn engineer_after_3480() -> quest_plan.Log {
