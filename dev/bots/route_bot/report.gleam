@@ -417,9 +417,10 @@ pub fn never_offered(
           Ok(#("Prerequisite row", quest_id))
         quest_plan.Declined(quest_id:, code:) ->
           Ok(#("refused with client code " <> int.to_string(code), quest_id))
-        quest_plan.GiverNotSpawned(quest_id:, ..)
-        | quest_plan.GiverHidden(quest_id:, ..) ->
+        quest_plan.GiverNotSpawned(quest_id:, ..) ->
           Ok(#("giver not spawned", quest_id))
+        quest_plan.GiverHidden(quest_id:, hidden:) ->
+          Ok(#(hidden_words(hidden), quest_id))
         quest_plan.NotRead(quest_id:, ..) ->
           Ok(#("the server's check cannot decide it", quest_id))
         quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
@@ -443,6 +444,20 @@ pub fn never_offered(
   })
 }
 
+/// The reason of a quest whose givers stand and are hidden from the bot.
+fn hidden_words(hidden: List(#(Int, Int))) -> String {
+  "giver "
+  <> string.join(
+    list.map(hidden, fn(one) {
+      "Creature2 "
+      <> int.to_string(one.0)
+      <> " hidden by Prerequisite "
+      <> int.to_string(one.1)
+    }),
+    ", ",
+  )
+}
+
 fn kind_tag(kind: aside_kind.Kind) -> Tag {
   case kind {
     aside_kind.NoGiver
@@ -451,7 +466,6 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
     | aside_kind.NeedsRide
-    | aside_kind.NoZoneMarker
     | aside_kind.SetNotCounted -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
@@ -464,7 +478,8 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoChecklistWay
     | aside_kind.NoVirtualWay
     | aside_kind.WaitsOnQuest
-    | aside_kind.NoCastPlace -> NotSettled
+    | aside_kind.NoCastPlace
+    | aside_kind.NoZoneMarker -> NotSettled
   }
 }
 

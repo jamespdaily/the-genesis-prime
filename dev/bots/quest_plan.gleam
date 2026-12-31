@@ -302,35 +302,36 @@ fn offered_to(
     },
   )
   let givers = givers_of(tables: sources.tables, quest_id:)
-  use seen <- result.try(
-    list.try_map(
-      list.filter(givers, set.contains(family.spawned, _)),
-      fn(giver) {
-        is_hidden(tables: sources.tables, family:, asker:, creature: giver)
-      },
-    ),
+  let standing = list.filter(givers, set.contains(family.spawned, _))
+  use checked <- result.try(
+    list.try_map(standing, fn(giver) {
+      hidden_by(tables: sources.tables, family:, asker:, creature: giver)
+    }),
   )
-  case list.contains(seen, False) {
-    True -> Ok(Nil)
-    False -> Error(GiverNotSpawned(quest_id:, givers:))
+  let hidden = option.values(checked)
+  case standing, list.length(hidden) < list.length(standing) {
+    _, True -> Ok(Nil)
+    [], False -> Error(GiverNotSpawned(quest_id:, givers:))
+    _, False -> Error(GiverHidden(quest_id:, hidden:))
   }
 }
 
-/// Whether the server hides a unit of the creature from the bot: the creature's
-/// `prerequisiteIdVisibility` fails for the player, factions and quests of the asker
-/// (`visibility.hidden`, which shows a unit whose check it does not read).
-fn is_hidden(
+/// The creature and the Prerequisite that hides its unit from the bot, when the server hides
+/// it: the creature's `prerequisiteIdVisibility` fails for the player, factions, quests and
+/// achievements of the asker (`visibility.hidden`, which shows a unit whose check it does not
+/// read).
+fn hidden_by(
   tables tables: table_store.Tables,
   family family: Family,
   asker asker: quest_rule.Asker,
   creature creature: Int,
-) -> Result(Bool, Refusal) {
+) -> Result(Option(#(Int, Int)), Refusal) {
   let prerequisite_id =
     creature2.get(tables:, id: Creature2Id(creature))
     |> result.map(creature2.prerequisite_id_visibility)
   case prerequisite_id {
-    Error(Nil) -> Ok(False)
-    Ok(id) if id.value == 0 -> Ok(False)
+    Error(Nil) -> Ok(None)
+    Ok(id) if id.value == 0 -> Ok(None)
     Ok(id) -> {
       use found <- result.map(
         prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
@@ -350,7 +351,10 @@ fn is_hidden(
           quests: Some(quest_log.view(log: asker.log)),
           checker: Some(asker.checker),
         )
-      !set.is_empty(visibility.hidden(prerequisites: [found], subject:))
+      case set.is_empty(visibility.hidden(prerequisites: [found], subject:)) {
+        True -> None
+        False -> Some(#(creature, id.value))
+      }
     }
   }
 }
@@ -429,7 +433,7 @@ const already_held_code = 2
 const accept_checks = 0xffff_ddff
 
 /// What `can_accept` reads of the bot: its wearer's player and checker (`wearer_of`: level, race,
-/// class, path, gender and place; the class's ability bag and a copy of the achievements, as the
+/// class, path, gender and place; the class's ability bag and the completed achievements, as the
 /// connection's asker holds them), its factions (`Family`) and its log as the server's own rows
 /// (each quest in the state the bot was told).
 pub fn asker_of(
@@ -524,9 +528,14 @@ pub fn with_level(log log: Log, level level: Int) -> Log {
 /// The log of a bot that has completed these achievements.
 pub fn with_achievements(
   log log: Log,
-  achievements _achievements: Set(Int),
+  achievements achievements: Set(Int),
 ) -> Log {
-  log
+  Log(..log, achievements:)
+}
+
+/// The achievements the log's bot has completed.
+pub fn achievements(log log: Log) -> Set(Int) {
+  log.achievements
 }
 
 /// The level the log's bot has.
@@ -560,6 +569,8 @@ pub opaque type Log {
     departed: Bool,
     level: Int,
     items: Set(Int),
+    /// The achievements the server told the bot it completed.
+    achievements: Set(Int),
     aside: List(Aside),
     /// The bot's own player, as the 0x262 of its entry gave it.
     character: Option(UnitCreatePlayer),
@@ -746,6 +757,7 @@ pub fn new() -> Log {
     departed: False,
     level: 1,
     items: set.new(),
+    achievements: set.new(),
     aside: [],
     character: None,
   )
@@ -1156,13 +1168,22 @@ pub fn describe(reason reason: Reason) -> String {
         GatedByPrerequisite ->
           " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast, or passes only to a spell with no Activate effect"
       }
-    NoZoneMarker(..) -> ""
-    NeedsRide(quest_id:, slot:, ..) ->
+    NeedsRide(quest_id:, slot:, in_leg:) ->
       "quest "
       <> int.to_string(quest_id)
       <> " slot "
       <> int.to_string(slot)
-      <> " is a zone objective whose marker lies outside its zone: it needs a ride"
+      <> " is a zone objective whose marker does not lie in its zone in this world: it needs a ride; the zone lies "
+      <> case in_leg {
+        True -> "in the leg"
+        False -> "outside the leg"
+      }
+    NoZoneMarker(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a zone objective with no marker: the tables name no place to walk to"
     WaitsOnQuest(quest_id:, slot:, on:) ->
       "quest "
       <> int.to_string(quest_id)
@@ -1485,7 +1506,9 @@ fn completed_successors(
 }
 
 /// The stop of the first required slot of the quest that has no action, none when each has.
-/// A finish goal is not one while the quest it names can still be finished (`named_quest`).
+/// A finish goal is one only when the quest it names is set aside: the named quest may be
+/// offered only while this one is held, so whether it is offered is judged once this one is
+/// held and nothing else of it is open (`work_on`).
 fn unplayable(
   sources sources: Sources,
   log log: Log,
@@ -1509,9 +1532,9 @@ fn unplayable(
           )
         {
           Stop(WaitsOnQuest(on:, ..)) as stop ->
-            case named_quest(sources:, log:, quest_id: on) {
-              Unavailable -> Ok(stop)
-              Underway | Over | Takeable(..) -> Error(Nil)
+            case is_set_aside(log:, quest_id: on) {
+              True -> Ok(stop)
+              False -> Error(Nil)
             }
           Stop(..) as stop -> Ok(stop)
           Accept(..)
@@ -1642,7 +1665,7 @@ pub fn slot_action(
         Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
         Error(Nil) ->
           zone_visit(
-            tables:,
+            sources:,
             quest_id:,
             slot:,
             objective_id: objective.objective_id,
@@ -2045,29 +2068,54 @@ fn talk_group(
 }
 
 /// The walk to the marker of a zone goal and the report of the marker's own zone, when the
-/// named zone is that zone or one of its parents; else the goal needs a ride. The bot never
-/// reports a zone it has not walked into.
+/// marker is in the world the bot stands in and the named zone is the marker's zone or one of
+/// its parents; else the goal needs a ride. A goal with no marker is a stop of its own. The
+/// bot never reports a zone it has not walked into.
 fn zone_visit(
-  tables tables: table_store.Tables,
+  sources sources: Sources,
   quest_id quest_id: Int,
   slot slot: Int,
   objective_id objective_id: Int,
   named named: Int,
 ) -> Action {
-  let found = {
-    use place <- result.try(first_marker(tables:, objective_id:))
-    let marked = start_place.world_zone_id(place)
-    case
-      list.contains(
-        top_zone.chain_or_zone(tables:, world_zone_id: marked),
-        named,
-      )
-    {
-      True -> Ok(VisitZone(quest_id:, slot:, place:, world_zone_id: marked))
-      False -> Error(Nil)
+  let tables = sources.tables
+  case first_marker(tables:, objective_id:) {
+    Error(Nil) -> Stop(NoZoneMarker(quest_id:, slot:))
+    Ok(place) -> {
+      let marked = start_place.world_zone_id(place)
+      let in_the_world =
+        option.map(sources.zone_family, fn(family) { family.world_id })
+        == Some(start_place.world_id(place))
+      let in_the_zone =
+        list.contains(
+          top_zone.chain_or_zone(tables:, world_zone_id: marked),
+          named,
+        )
+      case in_the_world && in_the_zone {
+        True -> VisitZone(quest_id:, slot:, place:, world_zone_id: marked)
+        False ->
+          Stop(NeedsRide(
+            quest_id:,
+            slot:,
+            in_leg: lies_in_leg(sources:, zone: named),
+          ))
+      }
     }
   }
-  result.unwrap(found, or: Stop(NeedsRide(quest_id:, slot:, in_leg: False)))
+}
+
+/// Whether the zone lies in the zone tree of the bot's leg: under the topmost parent of the
+/// family's zone, or that parent itself.
+fn lies_in_leg(sources sources: Sources, zone zone: Int) -> Bool {
+  let chain = top_zone.chain_or_zone(tables: sources.tables, world_zone_id: _)
+  case sources.zone_family {
+    None -> False
+    Some(family) ->
+      case list.last(chain(family.zone)) {
+        Ok(top) -> list.contains(chain(zone), top)
+        Error(Nil) -> False
+      }
+  }
 }
 
 /// The action of a checklist slot over the units of a TargetGroup (type 14, or type 10 with
@@ -2710,8 +2758,9 @@ fn brought(
 
 /// The wearer of a bot at the level of its log in the family: the one `wearer.of` builds from
 /// the bot's facts, as the connection builds it from the character's. The bot holds no item,
-/// no residence and no tradeskill or achievement, so its checker holds the class's ability bag
-/// and an empty copy of the achievements.
+/// no residence and no tradeskill, so its checker holds the class's ability bag and the
+/// achievements the log has as completed. The log keeps no progress words, so a check of one
+/// achievement's bit fails.
 pub fn wearer_of(
   tables tables: table_store.Tables,
   family family: Family,
@@ -2730,9 +2779,19 @@ pub fn wearer_of(
     zone: family.zone,
     items: [],
     tradeskills: [],
-    achievements: [],
+    achievements: list.map(set.to_list(log.achievements), completed_entry),
     loadout: family.loadout,
     materials: [],
+  )
+}
+
+/// A completed achievement as the checker reads one, its completion time any but 0.
+fn completed_entry(achievement_id: Int) -> store.HeldAchievement {
+  store.HeldAchievement(
+    achievement_id:,
+    word_a: 0,
+    word_b: 0,
+    completed_filetime: 1,
   )
 }
 
