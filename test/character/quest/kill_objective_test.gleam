@@ -358,8 +358,8 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
     Stay(8538, 5723, 0, NoPane),
     Stay(7515, 5101, 1, StaticPane),
   ]
-  assert set.size(rows) + list.length(stays) == 37
-    as "the sizing found 37 kill rows: each is in the table or left on the stand-in"
+  assert set.size(rows) + list.length(stays) == 38
+    as "the sizing found 37 kill rows and Crimson Isle's boss (8249) is one more: each is in the table or left on the stand-in"
   let wrong =
     list.filter_map(stays, fn(stay) {
       let assert Ok(quest) = quest_row.quest_of(tables:, id: stay.quest)
