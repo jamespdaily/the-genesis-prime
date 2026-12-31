@@ -66,10 +66,28 @@ pub type Ending {
   BotCrashed(words: String)
 }
 
+/// How the bot left a zone that has an exit, or that it did not.
+pub type ZoneLeft {
+  ByExit(creature: Int, to_zone: Int)
+  ByFare(to_zone: Int, exit: Unused)
+  NotLeft(exit: Unused)
+}
+
+/// What the exit was for a bot that did not leave by it.
+pub type Unused {
+  /// The achievement that opens it was not earned.
+  Shut(achievement: Int)
+  /// Pressed, and it did not move the bot.
+  Tried
+  /// Open: the bot had a quest left in the zone, or its run ended first.
+  Open
+}
+
 /// What the run tells the collector, in order.
 pub type Note {
   Heard(frames: List(Frame), aside: List(quest_plan.Aside))
   Stood(stand_in: StandIn)
+  StartZone(zone: Int, left: ZoneLeft)
   LegEnded(
     zone: Int,
     moved_on: Bool,
@@ -108,6 +126,7 @@ pub opaque type Gathered {
     marked: Set(Int),
     aside: List(quest_plan.Aside),
     stand_ins: List(StandIn),
+    start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
   )
@@ -145,6 +164,7 @@ pub fn new() -> Gathered {
     marked: set.new(),
     aside: [],
     stand_ins: [],
+    start_zones: [],
     legs: [],
     peak_bytes: 0,
   )
@@ -155,6 +175,8 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     Heard(frames:, aside:) ->
       list.fold(frames, with_aside(gathered, aside), heard_frame)
     Stood(stand_in:) -> stood(gathered, stand_in)
+    StartZone(zone:, left:) ->
+      Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {
       let gathered = with_aside(gathered, aside)
       Gathered(..gathered, legs: [
@@ -618,6 +640,7 @@ pub fn render(
         <> " MiB",
       "Inside a zone the bot moves in one frame: it walks no way and meets no creature on it.",
     ],
+    start_zone_section(gathered),
     section("Stand-ins", stand_in_lines(gathered)),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
@@ -633,6 +656,45 @@ fn section(title: String, lines: List(String)) -> List(String) {
     _ -> lines
   }
   ["", title <> ":", ..list.map(lines, fn(line) { "  " <> line })]
+}
+
+/// One line for each start zone, how the bot left it; no section for a run with none.
+fn start_zone_section(gathered: Gathered) -> List(String) {
+  let lines =
+    list.map(list.reverse(gathered.start_zones), fn(told) {
+      let #(zone, left) = told
+      "zone "
+      <> int.to_string(zone)
+      <> ": "
+      <> case left {
+        ByExit(creature:, to_zone:) ->
+          "left by its exit (Creature2 "
+          <> int.to_string(creature)
+          <> ") to zone "
+          <> int.to_string(to_zone)
+        ByFare(to_zone:, exit:) ->
+          "left by a fare to zone "
+          <> int.to_string(to_zone)
+          <> "; "
+          <> unused_words(exit)
+        NotLeft(exit:) -> "not left; " <> unused_words(exit)
+      }
+    })
+  case lines {
+    [] -> []
+    _ -> section("Start zones", lines)
+  }
+}
+
+fn unused_words(exit: Unused) -> String {
+  case exit {
+    Shut(achievement:) ->
+      "its exit was shut, achievement "
+      <> int.to_string(achievement)
+      <> " not earned"
+    Tried -> "its exit was pressed and did not move the bot"
+    Open -> "its exit was open and not used"
+  }
 }
 
 /// The stand-ins in the order used, the walks summed into one line each.

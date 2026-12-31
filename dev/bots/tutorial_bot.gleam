@@ -58,6 +58,8 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/achievement_list
+import genesis_prime/data/message/achievement_update
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/cast_result
@@ -251,6 +253,10 @@ pub type Standing {
     leg: Int,
     world: Int,
     at: #(Float, Float, Float),
+    /// The achievements the server told the bot it completed.
+    achievements: Set(Int),
+    /// Whether this zone's exit was pressed and did not move the bot.
+    exit_tried: Bool,
   )
 }
 
@@ -274,16 +280,21 @@ pub type Turn {
   RideTo(node_id: Int, onward: Onward)
   /// One move to the place, and on in its zone.
   WalkTo(place: #(Float, Float, Float), onward: Onward)
+  /// A yes at the exit of this Creature2, which moves the bot to the next zone.
+  LeaveBy(creature: Int)
   /// The dev command that sets the credits to `total`.
   AskCredits(total: Int)
   EndRoute
 }
 
-/// The caller of a route: `turn` decides each step, and `left` is told the quests never
-/// offered and those set aside when the bot moves on from a zone.
+/// The caller of a route: `turn` decides each step, `left` is told the quests never
+/// offered and those set aside when the bot moves on from a zone, and `moved` is asked, of a
+/// World the server moved the bot to, for the zone to go on in: none for a move that leaves
+/// the bot in its zone's quests.
 pub type Route {
   Route(
     turn: fn(Standing) -> Turn,
+    moved: fn(Int) -> Option(Onward),
     left: fn(
       Result(quest_plan.Refusals, quest_plan.Reason),
       List(quest_plan.Aside),
@@ -777,6 +788,8 @@ pub opaque type Bot {
     health: Option(Int),
     /// The credits the server last told (0x919, or the entry's 0x25E).
     credits: Int,
+    /// The achievements the server told it completed (`completed_after`).
+    achievements: Set(Int),
     kept: Kept,
   )
 }
@@ -799,8 +812,8 @@ type Kept {
 }
 
 /// Where a route stands: the zones moved on to, the kills made in this one and at one level,
-/// the level and reason a hunt ended, the hunts that failed running, the quests completed
-/// before the route and the quests abandoned.
+/// the level and reason a hunt ended, the hunts that failed running, whether this zone's exit
+/// was tried, the quests completed before the route and the quests abandoned.
 type Going {
   Going(
     route: Route,
@@ -809,6 +822,7 @@ type Going {
     level_kills: #(Int, Int),
     hunt_over: Option(#(Int, HuntEnd)),
     failed_hunts: Int,
+    exit_tried: Bool,
     completed_before: Int,
     abandoned: Set(Int),
   )
@@ -972,6 +986,7 @@ pub fn play_route(
           level_kills: #(0, 0),
           hunt_over: None,
           failed_hunts: 0,
+          exit_tried: False,
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
         )),
@@ -1036,6 +1051,7 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
           step(bot, "the ride", ride(_, node_id:, onward:, tries: 2), roam)
         WalkTo(place:, onward:) ->
           step(bot, "the move to the next zone", walk(_, place:, onward:), roam)
+        LeaveBy(creature:) -> step(bot, "the exit", leave(_, creature:), roam)
         AskCredits(total:) -> {
           game_client.say(
             game: bot.game,
@@ -1074,6 +1090,8 @@ fn standing(
     leg: going.leg,
     world: option.unwrap(bot.now_world, 0),
     at: bot.at,
+    achievements: bot.achievements,
+    exit_tried: going.exit_tried,
   )
 }
 
@@ -1348,6 +1366,66 @@ fn walk(
   Ok(arrived(heard_all(Bot(..bot, zone: onward.zone)), onward:, refusals:))
 }
 
+/// Presses the exit, says yes (0x805 with result 1) and looks for the move (0xAD). A press
+/// the server refuses, or a yes that moves nobody (`zone_exit.StepsUndone`), leaves the
+/// exit tried for this zone. Where the silence is `Open` the move is looked for until the
+/// wait runs out.
+fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
+  case pressed(Bot(..bot, working: None), creatures: [creature]) {
+    Error(Stopped(bot:, stop: PressRefused(..))) -> Ok(exit_tried(bot))
+    Error(halt) -> Error(halt)
+    Ok(#(bot, cast_id, _)) -> {
+      use spell4_base_id <- result.map(
+        quest_plan.cast_interaction_base(
+          sources: bot.env.sources,
+          log: bot.log,
+          creature:,
+        )
+        |> result.replace_error(Blocked(
+          bot:,
+          reason: "the exit's cast opens no question",
+        )),
+      )
+      let #(answered, have) =
+        quest_bot.answer_window(
+          game: bot.game,
+          have: bot.have,
+          read: bot.env.reading,
+          cast_id:,
+          spell4_base_id:,
+          result: interaction_result.Succeeded,
+        )
+      let bot = timers_fired(took(bot:, frames: answered.frames, have:))
+      let looked =
+        waited_out_since(
+          bot:,
+          since: silence.clock(silence: bot.env.silence),
+          found: moved_on,
+        )
+      let bot = case looked {
+        Ok(bot) -> bot
+        Error(unfound) -> unfound.state
+      }
+      case moved_on(bot:) {
+        True -> bot
+        False -> exit_tried(bot)
+      }
+    }
+  }
+}
+
+fn exit_tried(bot: Bot) -> Bot {
+  use going <- going_on(bot)
+  Going(..going, exit_tried: True)
+}
+
+/// The bot after the server's timers of 0 ms fired and it read what they wrote: a yes that
+/// moves the player to another map starts one.
+fn timers_fired(bot: Bot) -> Bot {
+  bot.env.advance(0)
+  settle(bot)
+}
+
 /// The quests never offered in the zone the bot is leaving.
 fn left_behind(bot: Bot) -> Result(quest_plan.Refusals, quest_plan.Reason) {
   quest_plan.refused(sources: bot.env.sources, log: bot.log)
@@ -1373,6 +1451,7 @@ fn arrived(
         level_kills: #(0, 0),
         hunt_over: None,
         failed_hunts: 0,
+        exit_tried: False,
       )
     })
   let deaths =
@@ -2463,6 +2542,7 @@ fn at_the_entry(
       control: None,
       health: None,
       credits: 0,
+      achievements: set.new(),
       kept: Kept(loadout: [], moves: dict.new(), killer: None),
     ),
     frames: entry,
@@ -2664,9 +2744,10 @@ fn entered_world(
 }
 
 /// The bot once it has entered every world the server moved it to, which a 0xAD past the last
-/// one it entered says: the move home at a use of the housing hologram, or a Holocrypt's
-/// join. It waits for the new world's 0x636. The frames name no zone, so it reports the one
-/// it was in.
+/// one it entered says: the move home at a use of the housing hologram, a Holocrypt's join,
+/// or the yes at a zone's exit. It waits for the new world's 0x636. The frames name no zone,
+/// so it reports the one it was in, unless the route goes on in another in that world
+/// (`Route.moved`): then it enters that zone and `arrived` in it.
 fn followed(bot: Bot) -> Result(Bot, Halt) {
   use <- bool.guard(when: !moved_on(bot:), return: Ok(bot))
   let grants = fn(frames: List(Frame)) {
@@ -2681,7 +2762,25 @@ fn followed(bot: Bot) -> Result(Bot, Halt) {
     True -> bot
     False -> read_until(bot, what: "0x636 of the new world", found: grants)
   }
-  entered_world(bot, zone: bot.zone, what: "the new world")
+  case onward_of(bot) {
+    None -> entered_world(bot, zone: bot.zone, what: "the new world")
+    Some(onward) -> {
+      let refusals = left_behind(bot)
+      use bot <- result.map(entered_world(
+        bot,
+        zone: onward.zone,
+        what: "the next zone's world",
+      ))
+      arrived(bot, onward:, refusals:)
+    }
+  }
+}
+
+/// The zone the route goes on in, in the World the server last moved the bot to.
+fn onward_of(bot: Bot) -> Option(Onward) {
+  use going <- option.then(bot.going)
+  use world_id <- option.then(bot.now_world)
+  going.route.moved(world_id)
 }
 
 /// Whether the bot read a 0xAD of a world it has not entered.
@@ -2708,12 +2807,39 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
       bot.control,
     ),
     credits: credits_in(frames:, or: bot.credits),
+    achievements: completed_after(bot.achievements, frames:),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
       Error(Nil) -> bot.offer
     },
   )
+}
+
+/// The completed achievements after these frames: those of the play's list (0x00AE) and of
+/// each update (0x00AF) whose completion time is not 0 (`opcode.0xae`: 0 is not complete),
+/// less those an update removes (`opcode.0xaf`).
+fn completed_after(held: Set(Int), frames frames: List(Frame)) -> Set(Int) {
+  let listed =
+    bot_frames.decoded(
+      frames,
+      achievement_list.message_id,
+      achievement_list.decode,
+    )
+    |> list.map(fn(list) { #(0, list.entries) })
+  let updated =
+    bot_frames.decoded(
+      frames,
+      achievement_update.message_id,
+      achievement_update.decode,
+    )
+    |> list.map(fn(update) { #(update.remove, update.entries) })
+  use held, #(remove, entries) <- list.fold(list.append(listed, updated), held)
+  use held, entry <- list.fold(entries, held)
+  case remove == 0 && entry.completed_filetime != 0 {
+    True -> set.insert(held, entry.achievement_id)
+    False -> set.delete(held, entry.achievement_id)
+  }
 }
 
 /// The last health the frames tell of the unit (0x92f), `or` when they tell none.
@@ -3602,8 +3728,20 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
       creature:,
     )
   {
-    Ok(spell4_base_id) ->
-      interacted(bot:, cast_id: server_cast_id, spell4_base_id:, cast_ms:)
+    Ok(spell4_base_id) -> {
+      use bot <- result.map(interacted(
+        bot:,
+        cast_id: server_cast_id,
+        spell4_base_id:,
+        cast_ms:,
+      ))
+      // On a route the yes may be an exit's, whose move has to be read before the next
+      // action is planned (`followed`).
+      case bot.going {
+        Some(_) -> timers_fired(bot)
+        None -> bot
+      }
+    }
     Error(Nil) -> gone(bot:, cast_ms:)
   }
 }

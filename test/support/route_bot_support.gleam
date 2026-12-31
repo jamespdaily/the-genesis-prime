@@ -9,8 +9,9 @@
 //// ```
 ////
 //// The callbacks all run in the process that plays, so what one leaves for another (the
-//// world the bot is in, its leg and why the rule stopped) is the one message of a subject of
-//// that process.
+//// world the bot is in, its leg, the leg it was sent on to and why the rule stopped) is the
+//// one message of a subject of that process. The leg is the one held until the bot arrives
+//// in the next, by a ride, a move or its exit.
 
 import bots/bot_frames
 import bots/bot_measure
@@ -78,10 +79,17 @@ type Entered {
   )
 }
 
-/// What one callback of the route leaves for the next: the world the bot is in, the run's first
-/// leg and the one it is on, and why the rule stopped.
+/// What one callback of the route leaves for the next: the world the bot is in, its leg,
+/// the leg it was sent on to (with what the report says of the leaving, for a leg with an
+/// exit), what the leg's exit was at the last turn, and why the rule stopped.
 type Now {
-  Now(world_id: Int, first: Leg, leg: Leg, reason: Option(route_bot.Reason))
+  Now(
+    world_id: Int,
+    leg: Leg,
+    sent: Option(#(Leg, Option(report.ZoneLeft))),
+    exit: Option(report.Unused),
+    reason: Option(route_bot.Reason),
+  )
 }
 
 /// Everything a turn reads that does not change.
@@ -144,7 +152,7 @@ pub fn play(
   }
   process.send(
     route.now,
-    Now(world_id: 0, first: entered.first, leg: entered.first, reason: None),
+    Now(world_id: 0, leg: entered.first, sent: None, exit: None, reason: None),
   )
   // The world the character entered in: the tutorial's for one played from its creation.
   arrived(route.now, entered.entry)
@@ -178,14 +186,8 @@ pub fn play(
       begin: entered.begin,
       route: tutorial_bot.Route(
         turn: fn(standing) { turn(route, standing) },
-        left: fn(refusals, aside) {
-          tell(report.LegEnded(
-            zone: held(route.now).leg.zone,
-            moved_on: True,
-            refusals:,
-            aside:,
-          ))
-        },
+        moved: fn(world_id) { moved(route, world_id) },
+        left: fn(refusals, aside) { left(route, refusals, aside) },
       ),
     )
   game_client.close(game: entered.game)
@@ -197,6 +199,12 @@ fn ended(
   route: Route,
   played: Result(tutorial_bot.Played, tutorial_bot.Stuck),
 ) -> report.Ending {
+  let now = held(route.now)
+  case now.exit {
+    Some(exit) ->
+      route.tell(report.StartZone(now.leg.zone, report.NotLeft(exit:)))
+    None -> Nil
+  }
   case played {
     Error(stuck) -> report.Stuck(words: tutorial_bot.describe_stuck(stuck:))
     Ok(played) -> {
@@ -444,24 +452,74 @@ fn giver_place(
   place
 }
 
-/// The leg `moves` moves on from this one.
-fn gone_on(route: Route, leg: Leg, moves: Int) -> Leg {
-  case moves {
-    0 -> leg
-    _ -> {
-      let assert Some(next) = route.play.onward(leg)
-        as "the bot moved on only where a leg followed"
-      gone_on(route, next, moves - 1)
+/// Where the server's move takes the route: on in the leg's exit's landing, when the world
+/// is that leg's.
+fn moved(route: Route, world_id: Int) -> Option(tutorial_bot.Onward) {
+  case held(route.now).leg.exit {
+    Some(exit) if exit.lands_in.world == world_id -> {
+      let to = exit.lands_in
+      sent_on(
+        route,
+        to,
+        Some(report.ByExit(creature: exit.creature, to_zone: to.zone)),
+      )
+      Some(onward_to(route, to))
     }
+    _ -> None
   }
+}
+
+fn sent_on(route: Route, to: Leg, how: Option(report.ZoneLeft)) -> Nil {
+  hold(route.now, fn(now) { Now(..now, sent: Some(#(to, how))) })
+}
+
+/// The bot arrived in the leg it was sent on to: what it leaves behind is told of the old
+/// one, which the new one takes the place of.
+fn left(
+  route: Route,
+  refusals: Result(quest_plan.Refusals, quest_plan.Reason),
+  aside: List(quest_plan.Aside),
+) -> Nil {
+  let now = held(route.now)
+  route.tell(report.LegEnded(
+    zone: now.leg.zone,
+    moved_on: True,
+    refusals:,
+    aside:,
+  ))
+  let assert Some(#(to, how)) = now.sent
+    as "the bot moves on only where it was sent"
+  case how {
+    Some(how) -> route.tell(report.StartZone(now.leg.zone, how))
+    None -> Nil
+  }
+  hold(route.now, fn(now) { Now(..now, leg: to, sent: None, exit: None) })
+}
+
+/// What the leg's exit is for this bot: none for a leg with no exit.
+fn exit_now(
+  leg: Leg,
+  standing: tutorial_bot.Standing,
+) -> Option(report.Unused) {
+  option.map(leg.exit, fn(exit) {
+    case
+      standing.exit_tried,
+      set.contains(standing.achievements, exit.achievement)
+    {
+      True, _ -> report.Tried
+      False, True -> report.Open
+      False, False -> report.Shut(achievement: exit.achievement)
+    }
+  })
 }
 
 /// The rule's facts at this turn, and its order as the bot carries it out.
 fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
   route.stood(standing)
   let world = route.world
-  let leg = gone_on(route, held(route.now).first, standing.leg)
-  hold(route.now, fn(now) { Now(..now, leg:) })
+  let leg = held(route.now).leg
+  let exit = exit_now(leg, standing)
+  hold(route.now, fn(now) { Now(..now, exit:) })
   let onward = route.play.onward(leg)
   let prey =
     route_bot.prey(
@@ -487,6 +545,10 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
         elapsed_ms: runtime.monotonic_ms() - route.started_ms,
         leg:,
         onward:,
+        open_exit: case exit {
+          Some(report.Open) -> leg.exit
+          _ -> None
+        },
       ),
       limits: route.play.limits,
     )
@@ -497,7 +559,13 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       route.tell(report.Stood(report.Granted(credits: grant)))
       tutorial_bot.AskCredits(total: standing.credits + grant)
     }
-    route_bot.Travel(to:, grant: _) -> travel(route, standing, from: leg, to:)
+    route_bot.Travel(to:, grant: _) -> {
+      let how =
+        option.map(exit, fn(exit) { report.ByFare(to_zone: to.zone, exit:) })
+      sent_on(route, to, how)
+      travel(route, standing, from: leg, to:)
+    }
+    route_bot.Leave(by:) -> tutorial_bot.LeaveBy(creature: by.creature)
     route_bot.Stop(reason:) -> {
       hold(route.now, fn(now) { Now(..now, reason: Some(reason)) })
       tutorial_bot.EndRoute
@@ -515,13 +583,7 @@ fn travel(
 ) -> tutorial_bot.Turn {
   let world = route.world
   let assert Some(node_id) = to.node as "a leg of the route has a taxi node"
-  let onward =
-    tutorial_bot.Onward(
-      zone: to.zone,
-      sources: leg_sources(route, to),
-      spawns: Some(spawned(world, to.world)),
-      places: places(world, to.world),
-    )
+  let onward = onward_to(route, to)
   case to.fare > 0 {
     True -> tutorial_bot.RideTo(node_id:, onward:)
     False -> {
@@ -543,6 +605,16 @@ fn travel(
       tutorial_bot.WalkTo(place:, onward:)
     }
   }
+}
+
+/// The leg's zone, with what the bot loads for it.
+fn onward_to(route: Route, to: Leg) -> tutorial_bot.Onward {
+  tutorial_bot.Onward(
+    zone: to.zone,
+    sources: leg_sources(route, to),
+    spawns: Some(spawned(route.world, to.world)),
+    places: places(route.world, to.world),
+  )
 }
 
 fn square(number: Float) -> Float {

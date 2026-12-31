@@ -8,8 +8,10 @@ import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import pog
 import support/already_there
 import support/client_tables
+import support/content_support
 import support/quest_walk_support
 import support/route_bot_support
 import tools/owned_test
@@ -34,6 +36,7 @@ pub fn after_a_ride_the_route_bot_plays_on_in_the_new_world_whole_server_test() 
       level: 40,
       node: Some(195),
       fare: 54_670,
+      exit: None,
     )
   let stood = process.new_subject()
   let world =
@@ -74,4 +77,73 @@ pub fn after_a_ride_the_route_bot_plays_on_in_the_new_world_whole_server_test() 
     standing.leg == 1 && standing.world == 1061
   })
     as { "a turn in the new world: " <> string.inspect(turns) }
+}
+
+/// Gives each character made from now on achievement 1296, Northern Wilds' last boss.
+fn hold_the_last_boss(db: pog.Connection) -> Nil {
+  list.each(
+    [
+      "create function hold_the_last_boss() returns trigger language plpgsql as $$ begin insert into character_achievement (character_id, achievement_id, word_a, word_b, completed_filetime) values (new.character_id, 1296, 1, 0, 133000000000000000); return new; end $$",
+      "create trigger hold_the_last_boss after insert on character for each row execute function hold_the_last_boss()",
+    ],
+    fn(sql) {
+      let assert Ok(_) = pog.query(sql) |> pog.execute(db) as sql
+      Nil
+    },
+  )
+}
+
+// Whole server: the achievement the play tells, the yes and the new map's sources meet only on a started server
+/// A level 6 Medic made ready in Northern Wilds (World 426) with its last boss's achievement,
+/// on a world that stands the exit (Creature2 27196) and nothing else there. It takes its
+/// next turn in Algoroc (World 51).
+pub fn after_an_exit_the_route_bot_plays_on_in_the_next_zone_whole_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let assert [northern_wilds, ..] = route_bot.start_legs(side: route_bot.Exile)
+    as "the Exile's first start leg is Northern Wilds"
+  let stood = process.new_subject()
+  let world =
+    quest_walk_support.start_adding(
+      folder: content_support.fixture_folder,
+      add: fn(db) {
+        quest_walk_support.stand_the_northern_wilds_exit(db)
+        hold_the_last_boss(db)
+      },
+    )
+  let ending =
+    route_bot_support.play(
+      world:,
+      play: route_bot_support.Play(
+        creation_id: 477,
+        name: "Zed Qu",
+        // The leg has no taxi node and this world no giver to begin at, so it is begun at
+        // Algoroc's node's place, and walks from there to the exit.
+        prepared: Some(#(route_bot.Leg(..northern_wilds, node: Some(38)), 6)),
+        onward: route_bot.onward,
+        limits: route_bot.Limits(
+          quests: None,
+          minutes: 2,
+          one_leg: False,
+          grant_fare: False,
+        ),
+      ),
+      tell: fn(_) { Nil },
+      stood: fn(standing) { process.send(stood, standing) },
+    )
+  quest_walk_support.stop(world:)
+  let turns =
+    already_there.drained(
+      from: stood,
+      because: "the route's turns were taken in this process",
+    )
+  assert list.any(turns, fn(standing) {
+    standing.leg == 1 && standing.world == 51
+  })
+    as {
+      "a turn in the next zone: "
+      <> string.inspect(ending)
+      <> " "
+      <> string.inspect(turns)
+    }
 }
