@@ -58,14 +58,10 @@ import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
 import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/message/ability_tiers
-import genesis_prime/data/message/achievement_list
-import genesis_prime/data/message/achievement_update
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/bit_stream
-import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/combat_log_immunity
-import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
@@ -75,7 +71,6 @@ import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
-import genesis_prime/data/message/player_character_state
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
@@ -83,16 +78,11 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
-import genesis_prime/data/message/spell_cast_confirmed
-import genesis_prime/data/message/spell_cast_refused
-import genesis_prime/data/message/spell_failed
-import genesis_prime/data/message/spell_finished
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_destroyed
 import genesis_prime/data/message/unit_movement
-import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id, Quest2Id, Spell4Id, Spline2Id}
@@ -974,7 +964,7 @@ pub fn play_route(
     roam(
       Bot(
         ..bot,
-        max_health: full_health_in(
+        max_health: bot_frames.full_health_in(
           frames: frames_of(bot),
           own: bot.own,
           or: bot.max_health,
@@ -1473,66 +1463,6 @@ fn arrived(
   )
 }
 
-/// What the frames since a ride's press say of its cast.
-type Cast {
-  /// Neither the server's refusal, nor an interrupt, nor the next world's entry yet.
-  Running
-  Refused(result: Int)
-  Interrupted
-  Arrived
-}
-
-/// The reading of the cast of this client cast id by the frames since its press: the refusal
-/// (0x7fc), the next world's entry, or an interrupt of the server's cast (its 0x7f9, or its
-/// 0x7fe with no 0x7f4).
-fn cast_of(
-  frames frames: List(Frame),
-  client_cast_id client_cast_id: Int,
-) -> Cast {
-  let refused =
-    bot_frames.decoded(
-      frames,
-      spell_cast_refused.message_id,
-      spell_cast_refused.decode,
-    )
-    |> list.find(fn(refusal) { refusal.client_cast_id == client_cast_id })
-  let arrived =
-    bot_frames.enter_worlds_in(frames) > 0 && game_client.entry_ended(frames)
-  let server_casts =
-    bot_frames.decoded(
-      frames,
-      spell_cast_confirmed.message_id,
-      spell_cast_confirmed.decode,
-    )
-    |> list.filter_map(fn(confirmed) {
-      case confirmed.client_cast_id == client_cast_id {
-        True -> Ok(confirmed.server_cast_id)
-        False -> Error(Nil)
-      }
-    })
-  let failed =
-    bot_frames.decoded(frames, spell_failed.message_id, spell_failed.decode)
-    |> list.any(fn(failed) { list.contains(server_casts, failed.cast_id) })
-  let went =
-    game_client.go_targets_in(frames:)
-    |> list.map(fn(go) { go.0 })
-  let ended_without_going =
-    bot_frames.decoded(frames, spell_finished.message_id, spell_finished.decode)
-    |> list.any(fn(finished) {
-      list.contains(server_casts, finished.cast_id)
-      && !list.contains(went, finished.cast_id)
-    })
-  case refused {
-    Ok(refusal) -> Refused(result: cast_result.to_value(refusal.result))
-    Error(Nil) if arrived -> Arrived
-    Error(Nil) ->
-      case failed || ended_without_going {
-        True -> Interrupted
-        False -> Running
-      }
-  }
-}
-
 /// A rapid transport to the node and on in the next zone. The bot waits out a fight, makes the
 /// client's checks of the ride itself and names the one that fails, presses, waits the cast
 /// out and reads until the next world's entry. A refusal stops the route; an interrupted cast
@@ -1683,18 +1613,21 @@ fn cast_ride(
   )
   let bot = settle(Bot(..bot, cast_id: client_cast_id + 1))
   let reading = fn(bot: Bot) {
-    cast_of(frames: read_since(bot:, began:), client_cast_id:)
+    bot_frames.cast_of(frames: read_since(bot:, began:), client_cast_id:)
   }
   let bot = case reading(bot) {
-    Running -> {
+    bot_frames.Running -> {
       bot.env.advance(cast_ms)
       let bot = settle(bot)
       case reading(bot) {
-        Running -> {
+        bot_frames.Running -> {
           let held = read_since(bot:, began:)
           read_until(bot, what: "the end of the ride's cast", found: fn(frames) {
-            cast_of(frames: list.append(held, frames), client_cast_id:)
-            != Running
+            bot_frames.cast_of(
+              frames: list.append(held, frames),
+              client_cast_id:,
+            )
+            != bot_frames.Running
           })
         }
         _ -> bot
@@ -1703,7 +1636,7 @@ fn cast_ride(
     _ -> bot
   }
   case reading(bot) {
-    Arrived -> {
+    bot_frames.Arrived -> {
       let bot = heard_since(bot:, began:)
       use bot <- result.map(entered_world(
         bot,
@@ -1712,7 +1645,7 @@ fn cast_ride(
       ))
       arrived(bot, onward:, refusals:)
     }
-    Refused(result:) ->
+    bot_frames.Refused(result:) ->
       Error(not_ridden(
         bot: heard_since(bot:, began:),
         node_id:,
@@ -1720,9 +1653,9 @@ fn cast_ride(
           <> int.to_string(result)
           <> "; the bot read the node open, the distance kept, no fight and the fare held",
       ))
-    Interrupted if tries > 1 ->
+    bot_frames.Interrupted if tries > 1 ->
       ride(heard_since(bot:, began:), node_id:, onward:, tries: tries - 1)
-    Interrupted | Running ->
+    bot_frames.Interrupted | bot_frames.Running ->
       Error(not_ridden(
         bot: heard_since(bot:, began:),
         node_id:,
@@ -2292,16 +2225,13 @@ fn heard_since(bot bot: Bot, began began: Int) -> Bot {
     ..bot,
     log: quest_plan.with_level(
       log:,
-      level: level_in(frames:, own: bot.own, or: quest_plan.level(log: bot.log)),
+      level: bot_frames.level_in(
+        frames:,
+        own: bot.own,
+        or: quest_plan.level(log: bot.log),
+      ),
     ),
   )
-}
-
-/// The last level the frames tell of the unit (0x938 stat 10), `or` when they tell none.
-fn level_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
-  game_client.levels_in(frames:, units: [own])
-  |> list.last
-  |> result.unwrap(or:)
 }
 
 /// Goes on once the log shows the change the action was for. Evidence is judged before time.
@@ -2526,7 +2456,7 @@ fn at_the_entry(
       held_ms: 0,
       log: quest_plan.with_level(
         log: quest_plan.hear(log: quest_plan.new(), frames: entry),
-        level: level_in(frames: entry, own: own.unit_id, or: 1),
+        level: bot_frames.level_in(frames: entry, own: own.unit_id, or: 1),
       )
         |> quest_plan.with_character(own:),
       landed: False,
@@ -2729,7 +2659,7 @@ fn entered_world(
         own: own.unit_id,
         or: max_health_of(unit: own),
       ),
-      health: own_health_in(frames:, own: own.unit_id, or: None),
+      health: bot_frames.own_health_in(frames:, own: own.unit_id, or: None),
       kept: Kept(..bot.kept, moves: dict.new(), killer: None),
       at: game_client.placed_at(unit: own),
       zone:,
@@ -2800,58 +2730,20 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     units: hear(units: bot.units, frames:),
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
     max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
-    health: own_health_in(frames:, own: bot.own, or: bot.health),
+    health: bot_frames.own_health_in(frames:, own: bot.own, or: bot.health),
     now_world: option.or(world_in(frames:), bot.now_world),
     control: option.or(
       option.from_result(list.last(controls_in(frames:))),
       bot.control,
     ),
-    credits: credits_in(frames:, or: bot.credits),
-    achievements: completed_after(bot.achievements, frames:),
+    credits: bot_frames.credits_in(frames:, or: bot.credits),
+    achievements: bot_frames.completed_after(bot.achievements, frames:),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
       Error(Nil) -> bot.offer
     },
   )
-}
-
-/// The completed achievements after these frames: those of the play's list (0x00AE) and of
-/// each update (0x00AF) whose completion time is not 0 (`opcode.0xae`: 0 is not complete),
-/// less those an update removes (`opcode.0xaf`).
-fn completed_after(held: Set(Int), frames frames: List(Frame)) -> Set(Int) {
-  let listed =
-    bot_frames.decoded(
-      frames,
-      achievement_list.message_id,
-      achievement_list.decode,
-    )
-    |> list.map(fn(list) { #(0, list.entries) })
-  let updated =
-    bot_frames.decoded(
-      frames,
-      achievement_update.message_id,
-      achievement_update.decode,
-    )
-    |> list.map(fn(update) { #(update.remove, update.entries) })
-  use held, #(remove, entries) <- list.fold(list.append(listed, updated), held)
-  use held, entry <- list.fold(entries, held)
-  case remove == 0 && entry.completed_filetime != 0 {
-    True -> set.insert(held, entry.achievement_id)
-    False -> set.delete(held, entry.achievement_id)
-  }
-}
-
-/// The last health the frames tell of the unit (0x92f), `or` when they tell none.
-fn own_health_in(
-  frames frames: List(Frame),
-  own own: Int,
-  or or: Option(Int),
-) -> Option(Int) {
-  game_client.own_health_of(events: game_client.fight_in(frames:), unit: own)
-  |> list.last
-  |> option.from_result
-  |> option.or(or)
 }
 
 /// On a route, the maximum health the frames give the unit (`full_health_in`). A play of the
@@ -2864,52 +2756,7 @@ fn full_health(
   or or: Int,
 ) -> Int {
   use <- bool.guard(when: option.is_none(bot.going), return: or)
-  full_health_in(frames:, own:, or:)
-}
-
-/// The last maximum health (property 7) a 0x93a of the frames gives the unit, `or` when none
-/// does.
-fn full_health_in(frames frames: List(Frame), own own: Int, or or: Int) -> Int {
-  bot_frames.decoded(
-    frames,
-    unit_properties_changed.message_id,
-    unit_properties_changed.decode,
-  )
-  |> list.filter(fn(changed) { changed.unit_id == own })
-  |> list.flat_map(fn(changed) { changed.properties })
-  |> list.filter(fn(property) { property.property_id == 7 })
-  |> list.last
-  |> result.try(fn(property) {
-    float32.bits(property.value) |> result.try(float32.value)
-  })
-  |> result.map(float.truncate)
-  |> result.unwrap(or:)
-}
-
-/// The credits the frames leave the player: the last 0x919 of kind 0, else the entry's 0x25E,
-/// whose first currency they are, `or` when they tell neither.
-fn credits_in(frames frames: List(Frame), or or: Int) -> Int {
-  use credits, frame <- list.fold(frames, or)
-  case frame.message_id {
-    0x0919 ->
-      case currency_changed.decode(frame.body) {
-        Ok(changed) if changed.kind == 0 -> changed.total
-        _ -> credits
-      }
-    0x025E ->
-      bot_frames.decoded(
-        [frame],
-        player_character_state.message_id,
-        player_character_state.decode,
-      )
-      |> list.fold(credits, fn(credits, state) {
-        case state.currencies {
-          <<first:little-size(64), _:bytes>> -> first
-          _ -> credits
-        }
-      })
-    _ -> credits
-  }
+  bot_frames.full_health_in(frames:, own:, or:)
 }
 
 /// How far the map's time is ahead of `now` after the frames, by the map times in them.
