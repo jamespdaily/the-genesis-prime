@@ -1,10 +1,11 @@
-//// The drop lists written by hand for seven creatures (`priv/migrations/0183_quest_start_drops.sql`),
-//// each holding the item that starts a quest, and what they give: a creature that stands, can be
-//// attacked and drops the item. Expected values come from these places.
+//// The drop lists written by hand for eight creatures (`priv/migrations/0183_quest_start_drops.sql`,
+//// `0188_skeech_hag_drops.sql`), each holding the item that starts a quest, and what they give: a
+//// creature that stands, can be attacked and drops the item. Expected values come from these places.
 //// - The quest of each item is the client's Item2 `quest2IdActivation`, and its side Quest2
 ////   `questPlayerFactionEnum` (0 Exile, 1 Dominion, 2 both).
-//// - Kills, items and drops are the "Drop 5" table of the creature's Jabbithole page. A weight is
-////   the page's count of drops, as for every list.
+//// - Kills, items and drops are a table of the creature's Jabbithole page: the "Drop 5" table, and
+////   for the Skeech Hag (page `skeech-hag-59`) the one table of the page, which names no version. A
+////   weight is the page's count of drops, as for every list.
 //// - No page lists Bulgoth's Toe (21417) or the Wildvine Chronicle (15521). The quest's own text
 ////   names the creature (texts 469518 and 238582, `$(creature=39644)` and `$(creature=27358)`); how
 ////   often each dropped, 5 of 21 kills and 3 of 12, is this server's guess.
@@ -59,6 +60,7 @@ const starts = [
   Start(7678, Dominion, 39_644, 1061, 21_417, 2_326_440_619, 3_221_225_471),
   Start(5967, Dominion, 25_989, 1387, 15_031, 1_246_925_990, 3_740_777_967),
   Start(6146, Dominion, 27_358, 22, 15_521, 2_147_483_648, 3_221_225_471),
+  Start(5863, Dominion, 26_620, 1387, 15_028, 941_835_538, 4_191_414_697),
 ]
 
 /// What a creature's page holds, with the guessed row of the two creatures whose page does not
@@ -67,6 +69,7 @@ type Page {
   Page(
     creature: Int,
     kills: Int,
+    version: String,
     captured: String,
     address: String,
     rows: List(#(Int, Int)),
@@ -80,6 +83,7 @@ const pages = [
   Page(
     creature: 21_534,
     kills: 271,
+    version: "Drop 5",
     captured: "20170915072307",
     address: "http://www.jabbithole.com/npcs/site-14-augmentor-17",
     rows: [
@@ -127,6 +131,7 @@ const pages = [
   Page(
     creature: 24_878,
     kills: 46,
+    version: "Drop 5",
     captured: "20170915211001",
     address: "http://www.jabbithole.com/npcs/quartermaster-andal-417",
     rows: [
@@ -140,6 +145,7 @@ const pages = [
   Page(
     creature: 30_321,
     kills: 98,
+    version: "Drop 5",
     captured: "20170911113123",
     address: "http://www.jabbithole.com/npcs/doomsting-5",
     rows: [
@@ -169,6 +175,7 @@ const pages = [
   Page(
     creature: 35_991,
     kills: 35,
+    version: "Drop 5",
     captured: "20170902010127",
     address: "http://www.jabbithole.com/npcs/grimclaw-328",
     rows: [
@@ -194,6 +201,7 @@ const pages = [
   Page(
     creature: 39_644,
     kills: 21,
+    version: "Drop 5",
     captured: "20170902005309",
     address: "http://www.jabbithole.com/npcs/bulgoth-the-wallbreaker-53",
     rows: [
@@ -213,6 +221,7 @@ const pages = [
   Page(
     creature: 25_989,
     kills: 31,
+    version: "Drop 5",
     captured: "20170902103537",
     address: "http://www.jabbithole.com/npcs/eldan-augmentor-57",
     rows: [
@@ -226,6 +235,7 @@ const pages = [
   Page(
     creature: 27_358,
     kills: 12,
+    version: "Drop 5",
     captured: "20170902111716",
     address: "http://www.jabbithole.com/npcs/arvin-wildvine-15",
     rows: [
@@ -236,6 +246,55 @@ const pages = [
       #(18_065, 1),
       #(54_974, 1),
       #(55_075, 1),
+    ],
+  ),
+  Page(
+    creature: 26_620,
+    kills: 1098,
+    version: "none",
+    captured: "20150417102239",
+    address: "http://www.jabbithole.com/npcs/skeech-hag-59",
+    rows: [
+      #(1204, 1),
+      #(1222, 1),
+      #(4753, 1),
+      #(7339, 1),
+      #(8195, 125),
+      #(8490, 1),
+      #(8561, 2),
+      #(8563, 1),
+      #(8587, 7),
+      #(10_424, 1),
+      #(10_425, 2),
+      #(10_426, 2),
+      #(10_427, 1),
+      #(10_481, 1),
+      #(12_044, 9),
+      #(12_046, 4),
+      #(13_353, 1),
+      #(13_355, 3),
+      #(13_357, 2),
+      #(13_359, 2),
+      #(13_593, 1),
+      #(13_638, 1),
+      #(13_682, 2),
+      #(13_713, 2),
+      #(13_812, 5),
+      #(13_856, 1),
+      #(14_400, 32),
+      #(14_516, 158),
+      #(14_838, 20),
+      #(15_028, 659),
+      #(20_791, 16),
+      #(27_582, 20),
+      #(27_603, 1),
+      #(27_664, 1),
+      #(27_769, 3),
+      #(27_819, 3),
+      #(50_806, 1),
+      #(50_807, 1),
+      #(50_851, 1),
+      #(50_873, 2),
     ],
   ),
 ]
@@ -296,11 +355,13 @@ pub fn a_hand_written_list_holds_the_rows_of_its_retail_page_test() -> Nil {
     let creature = int.to_string(page.creature)
     assert content_support.psql(
         database:,
-        sql: "select concat_ws(' ', kills, version, captured, page_url, source, rank_guess, coalesce(import_id::text, 'none'), coalesce(retired_by_import::text, 'none')) from creature_drop_list where creature_id = "
+        sql: "select concat_ws(' ', kills, coalesce(version, 'none'), captured, page_url, source, rank_guess, coalesce(import_id::text, 'none'), coalesce(retired_by_import::text, 'none')) from creature_drop_list where creature_id = "
           <> creature,
       )
       == int.to_string(page.kills)
-      <> " Drop 5 "
+      <> " "
+      <> page.version
+      <> " "
       <> page.captured
       <> " "
       <> page.address

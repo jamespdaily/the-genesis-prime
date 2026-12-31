@@ -3,11 +3,15 @@ table	id	name	used_by
 Creature2	21534	Site 14 Augmentor	quest_start_drops_test
 Creature2	24878	Quartermaster An'dal	quest_start_drops_test
 Creature2	25989	Eldan Augmentor	quest_start_drops_test
+Creature2	26620	Skeech Hag	quest_start_drops_test
 Creature2	27358	Arvin Wildvine	quest_start_drops_test
 Creature2	30321	Doomsting	quest_start_drops_test
 Creature2	35991	Grimclaw	quest_start_drops_test
 Creature2	39644	Bulgoth the Wallbreaker	quest_start_drops_test
+Item2	1204	an item of a hand-written drop list	quest_start_drops_test
+Item2	1222	an item of a hand-written drop list	quest_start_drops_test
 Item2	3031	an item of a hand-written drop list	quest_start_drops_test
+Item2	7339	an item of a hand-written drop list	quest_start_drops_test
 Item2	7438	an item of a hand-written drop list	quest_start_drops_test
 Item2	7439	an item of a hand-written drop list	quest_start_drops_test
 Item2	7465	an item of a hand-written drop list	quest_start_drops_test
@@ -15,7 +19,27 @@ Item2	7509	an item of a hand-written drop list	quest_start_drops_test
 Item2	7661	an item of a hand-written drop list	quest_start_drops_test
 Item2	7997	an item of a hand-written drop list	quest_start_drops_test
 Item2	8396	an item of a hand-written drop list	quest_start_drops_test
+Item2	8490	an item of a hand-written drop list	quest_start_drops_test
+Item2	8561	an item of a hand-written drop list	quest_start_drops_test
+Item2	8563	an item of a hand-written drop list	quest_start_drops_test
+Item2	8587	an item of a hand-written drop list	quest_start_drops_test
+Item2	10424	an item of a hand-written drop list	quest_start_drops_test
+Item2	10425	an item of a hand-written drop list	quest_start_drops_test
+Item2	10426	an item of a hand-written drop list	quest_start_drops_test
+Item2	10427	an item of a hand-written drop list	quest_start_drops_test
+Item2	10481	an item of a hand-written drop list	quest_start_drops_test
+Item2	12046	an item of a hand-written drop list	quest_start_drops_test
 Item2	12523	an item of a hand-written drop list	quest_start_drops_test
+Item2	13353	an item of a hand-written drop list	quest_start_drops_test
+Item2	13355	an item of a hand-written drop list	quest_start_drops_test
+Item2	13357	an item of a hand-written drop list	quest_start_drops_test
+Item2	13359	an item of a hand-written drop list	quest_start_drops_test
+Item2	13593	an item of a hand-written drop list	quest_start_drops_test
+Item2	13638	an item of a hand-written drop list	quest_start_drops_test
+Item2	13682	an item of a hand-written drop list	quest_start_drops_test
+Item2	13713	an item of a hand-written drop list	quest_start_drops_test
+Item2	13812	an item of a hand-written drop list	quest_start_drops_test
+Item2	13856	an item of a hand-written drop list	quest_start_drops_test
 Item2	14251	an item of a hand-written drop list	quest_start_drops_test
 Item2	14287	an item of a hand-written drop list	quest_start_drops_test
 Item2	14400	an item of a hand-written drop list	quest_start_drops_test
@@ -39,6 +63,11 @@ Item2	21417	an item of a hand-written drop list	quest_start_drops_test
 Item2	21614	an item of a hand-written drop list	quest_start_drops_test
 Item2	21918	an item of a hand-written drop list	quest_start_drops_test
 Item2	21933	an item of a hand-written drop list	quest_start_drops_test
+Item2	27582	an item of a hand-written drop list	quest_start_drops_test
+Item2	27603	an item of a hand-written drop list	quest_start_drops_test
+Item2	27664	an item of a hand-written drop list	quest_start_drops_test
+Item2	27769	an item of a hand-written drop list	quest_start_drops_test
+Item2	27819	an item of a hand-written drop list	quest_start_drops_test
 Item2	29316	an item of a hand-written drop list	quest_start_drops_test
 Item2	29321	an item of a hand-written drop list	quest_start_drops_test
 Item2	29322	an item of a hand-written drop list	quest_start_drops_test
@@ -65,6 +94,8 @@ Item2	50806	an item of a hand-written drop list	quest_start_drops_test
 Item2	50807	an item of a hand-written drop list	quest_start_drops_test
 Item2	50808	an item of a hand-written drop list	quest_start_drops_test
 Item2	50826	an item of a hand-written drop list	quest_start_drops_test
+Item2	50851	an item of a hand-written drop list	quest_start_drops_test
+Item2	50873	an item of a hand-written drop list	quest_start_drops_test
 Item2	51713	an item of a hand-written drop list	quest_start_drops_test
 Item2	51743	an item of a hand-written drop list	quest_start_drops_test
 Item2	51800	an item of a hand-written drop list	quest_start_drops_test
@@ -119,6 +150,7 @@ Quest2	9412	a quest a hand-written drop list opens	quest_start_drops_test
 ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
 21534	0	site 14 augmentor - algoroc tract 3 - twh [AG3-CBC]	184860	2	276	5	21	1	3365	26455	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4100	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	234	12	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	294	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 24878	0	Whitevale - Tract 3 - Redmoon Quartermaster Andal - D3 Solo Boss - Sword - KMS	208939	2	95	5	13	1	3193	36350	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758212	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	390	25	26	0	0	0	49	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+26620	0	 Skeech Hag -  Boss - Unarmed - Levian Bay [LB1-CBC]	230504	2	253	5	14	1	4268	27243	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073758212	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1399	5	5	0	0	0	79	0	0	5	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	678	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 27358	0	Arvine Wildvine - Deradune - Arkos Trail - Tract 3 - E1 - ALT [DR3-CBC]	238553	2	74	6	21	1	3439	29521	9809	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16388	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	171	12	12	0	0	0	634	0	0	20	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17876	0	0	18	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 30321	0	[BAM] Q6630 - Doomsting - Celestion Tr 1 [CE1-CBC]	260451	3	97	6	17	1	214	26404	0	0	0x404ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1073745924	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	257	8	8	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	17876	0	1053	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 35991	0	Q7390/Q9412 - Grimclaw - Skeleton - Girrok Boss - Malgrave - 2 -  Fiera Grove - MB	323977	2	283	6	20	1	4647	27608	0	0	0x3fb33333	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	45	45	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17876	0	2892	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
@@ -150,18 +182,45 @@ ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	cost
 1162	7	12	475742	1	1110	0	1	0	0	0	0			0x3e4ccccd	0x41000000
 [Item2]
 ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+1204	0	0	0	3	0	0	1	1	2	96	0	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	10943	107915		Icon_ItemArmorLegs_pants_0004	0
+1222	0	0	0	3	0	0	2	108	204	3403	0	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	10963	107917		IconSprites:Icon_ItemWeapon_Launcher_05	0
 3031	0	0	0	3	0	0	15	7	53	0	0	0	0	0	8	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	33036	0		Icon_SkillEnergy_UI_srcr_elctrcshck	0
+7339	0	0	0	3	0	0	2	22	46	1354	0	0	0	0	6	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	136187	0		Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
 7438	0	0	0	1	0	0	25	94	237	0	0	0	0	0	5	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	136484	0		Icon_ItemMisc_UI_Item_Whistle	0
 7465	0	0	0	1	0	0	25	94	231	0	0	0	0	0	10	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	136511	0		Icon_ItemMisc_UI_Item_Lopp	0
 7509	0	0	0	1	0	0	25	94	231	0	0	0	0	0	10	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	136555	0		Icon_ItemMisc_UI_Item_Hand	0
 7661	0	0	0	1	0	0	25	94	237	0	0	0	0	0	15	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	136707	0		Icon_ItemMisc_UI_Item_Gears	0
 7997	0	0	0	1	0	0	25	94	234	0	0	0	0	0	25	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	137043	0		Icon_ItemArmorWaist_UI_Item_Battle_Buckle	0
 8396	0	0	0	1	0	0	25	94	246	0	0	0	0	0	45	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0x00000000	137442	0		Icon_ItemMisc_herb_0003	0
+8490	0	0	0	3	0	0	1	3	15	3842	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	137813	0		Icon_ItemArmorChest_shirt_0002	0
+8561	0	0	0	3	0	0	1	1	2	85	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	137884	0		Icon_ItemArmorLegs_pants_0004	0
+8563	0	0	0	3	0	0	2	12	79	3278	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	137886	451883		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
+8587	0	0	0	3	0	0	15	7	53	0	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	137910	0		Icon_SkillEnergy_UI_srcr_elctrcshck	0
+10424	0	0	0	3	0	0	2	8	51	119	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	139747	0		Icon_ItemWeaponSword_sword2H_0004	0
+10425	0	0	0	3	0	0	2	108	204	3407	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	139748	451884		IconSprites:Icon_ItemWeapon_Launcher_02	0
+10426	0	0	0	3	0	0	2	12	79	3278	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	139749	451885		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
+10427	0	0	0	3	0	0	1	2	8	48	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	139750	0		Icon_ItemArmorChest_shirt_0002	0
+10481	0	0	0	3	0	0	15	7	301	0	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	139804	0		Icon_SkillMisc_UI_m_slvo	0
+12046	0	0	0	2	0	0	5	88	134	0	0	0	0	0	10	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	143690	143691		Icon_ItemMisc_UI_Item_Bag_002	0
+13353	0	0	0	3	0	0	2	24	48	3354	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	196251	0		Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+13355	0	0	0	3	0	0	2	8	51	119	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	196253	0		Icon_ItemWeaponSword_sword2H_0004	0
+13357	0	0	0	3	0	0	2	16	45	3115	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	196256	0		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+13359	0	0	0	3	0	0	2	22	46	3121	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x3e4ccccd	196259	0		Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+13593	0	0	0	3	0	0	1	1	1	83	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	202367	0		Icon_ItemArmorChest_shirt_0003	0
+13638	0	0	0	3	0	0	1	1	2	85	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	202412	0		Icon_ItemArmorLegs_pants_0004	0
+13682	0	0	0	3	0	0	1	1	5	82	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	202459	0		Icon_ItemArmorFeet_UI_Item_Arcane_Boot_001	0
+13713	0	0	0	3	0	0	1	1	6	84	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	202490	0		Icon_ItemArmorHands_UI_Item_Arcane_Glove_001	0
+13812	0	0	0	3	0	0	1	2	9	50	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	202589	0		Icon_ItemArmorLegs_pants_0002	0
+13856	0	0	0	3	0	0	1	2	12	47	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	202633	0		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
 14251	0	0	0	2	0	0	24	82	169	0	0	0	0	0	1	0	0	0	0	1	0	0	5743	0	0	0	0	0	0	0	50	9	1	0	0	0	0	0	0	0	0	0	0x00000000	211911	211912		Icon_ItemMisc_UI_Item_Skull	0
 18065	0	0	0	2	4954	0	16	47	290	0	0	0	0	0	12	0	0	0	0	20	1	0	0	0	0	0	0	0	0	0	0	0	5	0	0	0	0	0	0	0	0	0	0x00000000	294682	297702		ClientSprites:Icon_ItemMisc_Bowlofsoup_broth	0
 21614	0	0	0	3	0	0	20	67	155	0	0	0	0	0	15	0	0	0	0	99	0	0	0	0	0	0	0	850	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	367152	367153		Icon_ItemMisc_Table_large	0
 21918	0	0	0	4	0	0	20	67	155	0	0	0	0	0	1	0	0	0	0	99	0	0	0	0	0	0	0	1111	0	0	257	0	1	0	0	0	0	0	0	0	0	0	0x00000000	368142	368143		Icon_ItemMisc_Data_Pad	0
 21933	0	0	0	3	0	0	20	67	155	0	0	0	0	0	16	0	0	0	0	99	0	0	0	0	0	0	0	1125	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	368183	368184		Icon_ItemMisc_Hologram_Emitter	0
+27603	0	0	0	3	0	0	1	3	15	3842	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	425467	0		Icon_ItemArmorChest_shirt_0002	0
+27664	0	0	0	3	0	0	1	3	16	3844	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	425546	0		Icon_ItemArmorLegs_pants_0002	0
+27769	0	0	0	3	0	0	1	3	19	3845	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	425756	0		Icon_ItemArmorFeet_UI_Item_Focal_Boot_001	0
+27819	0	0	0	3	0	0	1	3	20	3843	0	0	0	0	5	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	16384	16	1	0	0	0	0	0	0	0	0	0	0x00000000	425806	0		Icon_ItemArmorHands_UI_Item_Focal_Glove_001	0
 30584	0	0	0	3	0	0	20	67	155	0	0	0	0	0	1	0	0	0	0	99	0	0	0	0	0	0	0	58	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	468739	0		Icon_ItemMisc_book_shelf	0
 31510	0	0	0	3	0	0	20	67	155	0	0	0	0	0	37	0	0	0	0	99	0	0	0	0	0	0	0	1162	0	0	1	0	1	0	0	0	0	0	0	0	0	0	0x00000000	477657	0		Icon_ItemMisc_StructuralCarbonRod	0
 34738	0	0	0	2	6896	0	32	130	395	0	0	2	0	0	14	0	0	0	0	99	1	0	0	0	0	0	0	0	0	0	16384	0	1	0	0	0	0	0	0	0	0	0	0x00000000	497254	0		IconSprites:Icon_ItemMisc_Amp_Yellow	0
@@ -180,6 +239,8 @@ ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	item
 50807	0	0	0	1	0	0	25	94	200	0	0	0	0	0	1	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	1	0	3081	0	1	0	1540	0	0	0x00000000	641932	641933		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0
 50808	0	0	0	1	0	0	25	94	200	0	0	0	0	0	1	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	1	0	4387	0	1	0	2193	0	0	0x00000000	641934	641935		IconSprites:Icon_ItemMisc_UI_Item_Bag_001	0
 50826	50	439	0	3	0	0	15	7	53	0	118	0	0	0	4	4	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	641970	0			0
+50851	3	414	0	3	0	0	15	7	301	0	114	0	0	0	5	5	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	642065	0			0
+50873	3	414	0	3	0	0	2	24	48	3354	77	0	0	0	5	5	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf000000	642088	0		Icon_ItemWeaponClaw_UI_Item_Claws_001	0
 51713	3	416	0	3	0	0	15	7	298	0	100	0	0	0	8	8	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x3f800000	643880	0			0
 51743	3	416	0	3	0	0	1	2	13	4104	77	0	0	0	9	9	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0x3f800000	643914	0		Icon_ItemArmorHands_UI_Item_Focal_Glove_001	0
 51800	3	415	0	3	0	0	1	2	8	4106	77	0	0	0	8	8	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	16	1	0	0	0	0	0	0	0	0	0	0xbf800000	643982	0		Icon_ItemArmorChest_shirt_0002	0
@@ -229,6 +290,7 @@ ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture
 1641	CHR_Aurin_M_Face_08	63					0	0	Art\\Character\\Aurin\\Male\\Heads\\Face_08.M3				0	0		0			0	0	24	0		Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_face_default_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Face08_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
 1990	CHR_Aurin_M_Hair_Green_08	66					0	0	Art\\Character\\Aurin\\Male\\Heads\\Hair_08.M3				0	0		0			0	0	446	30	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_Green_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_08_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
 2303	CHR_Aurin_M_Ear_Green_08	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_08.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_Green_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+3115	WPN_A_Pistol1H_Generic_002B	45	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1H_002\\WPN_Pistol1H_Generic_002.m3	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1H_002\\WPN_Pistol1H_Generic_002.m3	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1H_002\\wpn_pistols_1h_002b_color.tex	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1H_002\\wpn_pistols_1h_002b_normal.tex	3	4					0	0		0			0	0	0	0									166	170	0	0	21	0	0	0	0	0	0x00000000	0	0
 4112	AMR_A_Medium_023A_Chest	8					0	0	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_Medium_023_Chest.M3				0	0		0			0	0	2392064	120						Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Color.tex	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Normal.tex	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Dye.tex	0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
 4113	AMR_A_Medium_023A_Pants	9					0	0	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_Medium_023_Pants.M3				0	0		0			0	0	524288	100						Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Color.tex	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Normal.tex	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Dye.tex	0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
 4114	AMR_A_Medium_023A_Boots	12					0	0	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_Medium_023_Boots.M3				0	0		0			0	0	16777216	120						Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Color.tex	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Normal.tex	Art\\Item\\Armor\\Medium\\Medium_023\\AMR_Medium_023A_Dye.tex	0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
