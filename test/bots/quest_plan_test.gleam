@@ -2749,7 +2749,7 @@ pub fn a_flagged_quest_no_creature_receives_is_set_aside_naming_why_test() -> Ni
   )
 }
 
-pub fn a_quest_none_of_whose_receivers_has_a_spawn_is_set_aside_before_it_is_taken_test() -> Nil {
+pub fn a_quest_with_no_such_flag_and_no_receiver_standing_is_still_set_aside_test() -> Nil {
   // deadline: 10 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
   // Quest2 5868 is given by Creature2 26025, which stands, and received by 26072, 26199, 26200
