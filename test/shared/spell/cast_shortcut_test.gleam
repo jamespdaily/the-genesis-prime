@@ -201,6 +201,7 @@ fn target_of(scene scene: Scene) -> fn(Int) -> Target {
               as "the creature is a root of the fixture"
             Usable(
               spawn_id: SpawnId(1),
+              faction_id: unit.faction_id,
               creature_id: unit.creature_id,
               creature: activate.creature_of(row:),
               checklist_index: 0,
@@ -1223,6 +1224,43 @@ pub fn a_target_cast_gate_of_type_44_on_a_creature_group_refuses_281_for_a_creat
   let assert [line] = support.warning_lines(effects: unjudged)
   assert string.contains(line, "77268") && string.contains(line, "44")
     as "the log names the spell and the type"
+}
+
+pub fn a_target_check_on_a_faction_judges_the_pressed_creatures_own_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 30873, the tool of objective 8389, has TargetCast Prerequisite 22552: one
+  // condition of type 4, comparison 2, value 306, so the pressed creature's current faction
+  // must not be Faction2 306, "Dawngrazer Aggressive" (`Prerequisite.prerequisiteTypeId.4`).
+  // Creature2 24248, the Gentle Dawngrazer, is of Faction2 307, "Dawngrazer Neutral".
+  let dawngrazer = fn(faction_id) {
+    Scene(..nothing_shown(), units: [
+      Unit(..unit(id: 920, of: 24_248, at: 3.0), faction_id:),
+    ])
+  }
+  let #(_, neutral) =
+    press_at(
+      scene: dawngrazer(307),
+      state: cast_state.new(),
+      spell4_id: 30_873,
+      target: 920,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: neutral) == []
+    as "a Dawngrazer shown with the neutral faction passes the gate"
+  assert confirmed_targets(effects: neutral) == [920] as "the cast starts"
+  let #(_, aggressive) =
+    press_at(
+      scene: dawngrazer(306),
+      state: cast_state.new(),
+      spell4_id: 30_873,
+      target: 920,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: aggressive)
+    == [code(cast_result.PrereqTargetCast)]
+    as "a Dawngrazer shown with the aggressive faction fails the gate: refused 281"
+  assert support.warning_lines(effects: aggressive) == []
+    as "the condition is read, so no warning about an unread condition is written"
 }
 
 pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -> Nil {

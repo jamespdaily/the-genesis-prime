@@ -75,6 +75,7 @@ fn used_by_a_click(
       target_of: fn(_) {
         Usable(
           spawn_id: SpawnId(1),
+          faction_id: 0,
           creature_id:,
           creature: activate.creature_of(row:),
           checklist_index:,
