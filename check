@@ -59,7 +59,8 @@
 #                         the message schema or the scripts of the client suite changed;
 #                         changed-tests, each changed test/**/*_test.gleam that exists, on the
 #                         built code; spawn-counts when a migration, the rules of which stored
-#                         creatures start and on what ground, or a test that counts them changed. The one gap is the import closure of the bot test, which
+#                         creatures start and on what ground, or a test that counts them changed, or a
+#                         place file, the tool that writes one or the zone tests. The one gap is the import closure of the bot test, which
 #                         test_check_script reads through src, dev and test: a change there
 #                         selects nothing, and CI's tools job finds it. When no changed file
 #                         selects a check it prints a single `ci-only:` line, starts nothing and
@@ -268,9 +269,10 @@
 #                  client's tables)
 #                                                       (after gleam-build)
 #   spawn-counts   not a part of the full check: the two tests that count the stored creatures the
-#                  load starts (spawn_count_tests), each in a run of its own with the whole-data
+#                  load starts (spawn_count_tests), each in a run of its own, and the zone tests
+#                  (zone_tests) in one run of their file, all with the whole-data
 #                  switch, as the nightly has it. A pull request's run and ./check ci-only run it for a change that can move
-#                  the counts (ci_only_triggers); it fails unless both passed, and is skipped where
+#                  the counts or a place file (ci_only_triggers); it fails unless every test passed, and is skipped where
 #                  the world-data part is                (after gleam-build)
 #   world-data     the tests tagged world_data, in a VM of its own beside gleam-test
 #                  (`./check part world-data K/N` runs those of shard K of N, by the
@@ -419,6 +421,9 @@ selected_parts="spawn-counts"
 
 # The tests of the spawn-counts part, as unitest's --test names them.
 spawn_count_tests="data/table/world_data_counts_test.the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test root/creature_ground_path_real_test.the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test"
+
+# The test file of the spawn-counts part that holds the place files against the world database.
+zone_tests="test/priv/zone_places_test.gleam"
 
 # in_list WORD LIST: succeeds when WORD is one of the words of LIST.
 in_list() {
@@ -851,6 +856,10 @@ ci_only_triggers=(
   "dev/tools/import_world_data.gleam|spawn-counts"
   "test/data/table/world_data_counts_test.gleam|spawn-counts"
   "test/root/creature_ground_path_real_test.gleam|spawn-counts"
+  "priv/places/**|spawn-counts"
+  "dev/tools/import_zone.gleam|spawn-counts"
+  "dev/tools/import_zone/**|spawn-counts"
+  "test/priv/zone_places_test.gleam|spawn-counts"
   "check|spawn-counts"
   ".github/workflows/check.yml|spawn-counts"
 )
@@ -1338,7 +1347,7 @@ wait_for_status() {
 # the client's committed rows against the client's tables, is the client-suite part's
 # (GENESIS_TEST_SKIP_CLIENT_ROWS). The world-data part's whole-data sweeps (each reads a whole file of
 # the world database or the ground) also skip unless the whole-data switch (test/support/whole_data)
-# is set, which the nightly workflow does, and the spawn-counts part for its two tests.
+# is set, which the nightly workflow does, and the spawn-counts part for its tests.
 #
 # Both runs end a test at 60 s (--timeout 60000) and write unitest's JSON report, which the
 # summary adds up per module (report_rows).
@@ -1370,7 +1379,7 @@ vendor-sweep 600000 gate_part_runs_on_fresh_databases_test runs the vendor gate 
 quest-walk 585000 the_walker_gets_past_the_creatures_that_stopped_it_test,the_walker_completes_a_quest_given_by_a_retail_stand_test walks quests against spawned creatures, their routes and the real ground: the first walks five, 195 s on CI (run 51174049966); the second imports the retail record first and runs only where it is, over 60 s alone on a loaded development Mac
 client-suite 570000 the_committed_files_are_what_the_generator_makes_from_the_client_test reads the client for every table: 190 s on CI (run 49592353055)
 world-data 450000 no_started_trainer_fights_on_sight_test,the_coverage_run_lists_the_receiver_gaps_with_their_counts_test,the_coverage_measure_lists_what_the_placement_does_for_each_linked_collect_objective_test,the_coverage_run_states_no_service_link_leave_outs_and_names_the_portal_test,every_bind_place_names_a_world_row_test,every_creature2_row_summons_the_same_after_the_drop_test,over_retail_non_routed_spawns_55_unit_chords_at_six_angles_stay_within_two_test,every_spell_whose_target_row_masks_no_state_passes_the_target_check_test,the_bound_contains_the_sampled_walk_test,every_remaining_caster_no_target_line_has_a_reason_or_a_gap_test load the world content or sweep whole data: the first two ended under 150 s on CI (run 49608692889), their own time not reported; the third took 73.9 s (run 49650860675); the fourth took 61.4 s (run 49659349226); the fifth took 61.4 s (run 49663773325); the sixth sweeps every Creature2 row and took 88 s (run 49593137589); the seventh, eighth and ninth took 70.2 s, 73.9 s and 124.9 s (run 51032599666); the tenth makes the spell sweep from 12 m, whose build took 103.6 s on the development Mac
-spawn-counts 450000 the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test its run loads the world, so it keeps the limit of the world-data part: 29.0 s alone on the development Mac, shared builds taken off
+spawn-counts 450000 the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_world_test,every_place_loads_beside_the_world_database_test their runs load the world, so they keep the limit of the world-data part: 29.0 s and 34.7 s alone on the development Mac, shared builds taken off
 real-process 60000 the_real_server_boots_and_a_bot_plays_the_opening_test,the_real_server_with_a_record_directory_writes_health_reports_that_count_through_its_registered_handler_test,state_sh_only_reads_test,the_soak_launcher_decides_each_start_and_stop_case_test the first two boot the whole server: 39.3 and 36.6 s, 38.1 and 33.5 s in two CI runs (51516607036 and 51522619033), 34.0 and 30.8 s alone on the development Mac; the other two run a script once for each of their cases: 20.3 and 20.2 s, and 20.1 s, alone on the development Mac (the part passes on CI)'
 
 # slow_milliseconds PART: the own time over which a passed test of the part that no row of
@@ -1465,7 +1474,7 @@ run_test_vm() {
 # another: the run's own arguments with --workers 1, a report of the rerun's own and the one --test,
 # so a tag run keeps its tag and with it the builds made before its runner starts. A rerun is given the
 # run's settings but the literal peak file, whose lower peak would replace the run's, and the shard,
-# since it runs the tests it names. Its output is printed after `alone|`, so no line of it reads as
+# since it runs the tests it names, and a run by file gives the rerun no file. Its output is printed after `alone|`, so no line of it reads as
 # the run's. Fails for a named test over its row's number, for a test still over slow_milliseconds
 # alone and for one the rerun did not run and see pass. A rerun starts no rerun.
 hold_to_time() {
@@ -1487,6 +1496,8 @@ hold_to_time() {
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --workers | --json-report) shift 2 ;;
+      # The runner refuses a file beside --test, and the rerun names its one test.
+      test/*_test.gleam) shift ;;
       *)
         arguments+=("$1")
         shift
@@ -1885,9 +1896,10 @@ built_chain() {
   [ "${#pids[@]}" -eq 0 ] || wait "${pids[@]}"
 }
 
-# spawn_counts_run: each spawn count test (spawn_count_tests) in a run of its own, by name, with the
+# spawn_counts_run: each spawn count test (spawn_count_tests) in a run of its own, by name, then the zone
+# tests (zone_tests) in one run of their file, since they share one import of the world database; all with the
 # whole-data switch the ground count needs (and the limit of the spawn-counts row of part_limits, since a
-# run's one test loads the whole world). A run of its own, because on CI's runner the ground count's import, after the other
+# run loads the whole world). A count's run is its own, because on CI's runner the ground count's import, after the other
 # test in one VM, took 106 s (18 s in the nightly) and the load after it timed out. It fails unless every
 # test passed: a skipped test counted nothing.
 spawn_counts_run() {
@@ -1902,6 +1914,13 @@ spawn_counts_run() {
       status=1
     fi
   done
+  report="$work/spawn-counts.zones.report.json"
+  rm -f "$report"
+  test_run spawn-counts GENESIS_WHOLE_DATA=1 -- "$zone_tests" --json-report "$report" --no-color || status=1
+  if ! report_rows "$report" | awk -F'\t' '$1 == "passed" { passed++ } $1 != "passed" { other++ } END { exit !(passed && !other) }'; then
+    echo "the zone tests did not all run and pass: $zone_tests"
+    status=1
+  fi
   return $status
 }
 

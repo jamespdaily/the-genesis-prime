@@ -30,11 +30,13 @@ Guess: a triangle's winding gives the way it faces, as it does for the ground an
 places in the built dungeons. Whether a walk reaches a floor is not told, and a prop whose row names another start
 animation is read in its idle one.
 
-The script refuses a model, layout or structure it cannot read, naming it, and writes no list.
+The script refuses a model, layout or structure it cannot read, naming it, and writes no list. The floor scan
+alone passes over a model the client's index does not list: it is named and has no shape (`shapes_by_model`).
 """
 
 import math
 import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -61,9 +63,6 @@ SHAPES_AT = 0x490
 SHAPE_NAMES_AT = 0x4A0  # which shape each animation takes
 IDLE = 1118  # the ModelSequence a prop starts in, AP_State0_Idle: a door's shut pose
 PASSABLE = 0x40  # the bit of a prop row's flags word that lets a player through
-# A model a prop names and the client's index lacks (a placeholder door of Skullcano): it has no
-# shape, so its props are left out, of no list and barring nothing, a marked guess.
-ABSENT = ("art/prop/placeholder/gry_marauder_door_000.m3",)
 MODEL_DATA_AT = 0x630
 SHAPE_ROW = 64
 STRUCTURE_MAGIC = b"FEDS"
@@ -365,13 +364,15 @@ def _with_layouts(client: Client, props: list[Prop]) -> list[Prop]:
     for prop, layout in placing:
         for inner in layout_props(layout, layouts[layout], prop):
             found[inner.id] = inner
-    return [prop for prop in found.values() if prop.model not in ABSENT]
+    return list(found.values())
 
 
 def world_props(client: Client, asset: str) -> list[Prop]:
-    """Every prop of the world's area files and of the layouts they place, one per id."""
-    folder = _area_folder(asset) + "/"
-    areas = sorted(path for path in client.files if path.startswith(folder) and path.endswith(".area"))
+    """Every prop of the world's area files and of the layouts they place, one per id. The area files are the
+    squares '<name>.<row><column>.area' (`terrain_extract.area_path`): a '_low' file beside them is none."""
+    folder = _area_folder(asset)
+    square = re.compile(re.escape("%s/%s." % (folder, folder.rsplit("/", 1)[-1])) + r"[0-9a-f]{4}\.area")
+    areas = sorted(path for path in client.files if square.fullmatch(path))
     return _with_layouts(client, _placed_by_areas(client, areas))
 
 
@@ -390,10 +391,16 @@ def props_near(client: Client, asset: str, place: tuple[float, float, float]) ->
     return _with_layouts(client, near)
 
 
-def shapes_by_model(client: Client, props: list[Prop]) -> dict[str, list[Mesh]]:
-    """The collision shapes of each .m3 model the props name."""
+def shapes_by_model(client: Client, props: list[Prop], name_absent: bool = False) -> dict[str, list[Mesh]]:
+    """The collision shapes of each .m3 model the props name. A model the client's index does not list is
+    refused; with `name_absent` it has none, so its props are no floor, a marked guess, and it is named on
+    stderr."""
     models = sorted({prop.model for prop in props if prop.model.endswith(".m3")})
-    return {path: collision_shapes(path, data) for path, data in client.fetch(models).items()}
+    absent = [path for path in models if path not in client.files] if name_absent else []
+    for path in absent:
+        print("no model in the client's index, so no shape: %s" % path, file=sys.stderr)
+    held = client.fetch([path for path in models if path not in absent])
+    return dict.fromkeys(absent, []) | {path: collision_shapes(path, data) for path, data in held.items()}
 
 
 def listed(client: Client, assets: dict[int, str]) -> str:
@@ -421,14 +428,14 @@ def listed_worlds(client: Client, assets: dict[int, str], worlds: list[str]) -> 
 
 class Scene:
     """What a floor can be on in one world: the triangles of its props that stop a player, and its ground. `props` limits it to
-    those props, every prop of the world when none are given."""
+    those props, every prop of the world when none are given. `name_absent` as for `shapes_by_model`."""
 
-    def __init__(self, client: Client, asset: str, props: list[Prop] | None = None):
+    def __init__(self, client: Client, asset: str, props: list[Prop] | None = None, name_absent: bool = False):
         self.client = client
         self.asset = _area_folder(asset)
         if props is None:
             props = world_props(client, asset)
-        shapes = shapes_by_model(client, props)
+        shapes = shapes_by_model(client, props, name_absent)
         self.meshes: list[tuple[str, Mesh, tuple[float, float, float, float]]] = []
         drawn = {model: structures_of(client, model) for model in {p.model for p in props if not p.model.endswith(".m3")}}
         files = client.fetch(sorted({path for paths in drawn.values() for path in paths}))
@@ -495,7 +502,7 @@ def main(arguments: list[str]) -> int:
     try:
         client, assets = client_of(os.environ)
         if arguments[:1] == ["floors"] and len(arguments) > 2:
-            scene = Scene(client, assets[int(arguments[1])])
+            scene = Scene(client, assets[int(arguments[1])], name_absent=True)
             for place in arguments[2:]:
                 x, z = (float(part) for part in place.split(","))
                 print(place, " ".join("%.2f:%s" % (h, m.rsplit("/", 1)[-1]) for h, m in scene.floors(x, z)))

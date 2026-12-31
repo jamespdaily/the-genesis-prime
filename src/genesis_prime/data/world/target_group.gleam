@@ -315,7 +315,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Target groups",
-      missing: "the membership of a TargetGroup of type 9 for a unit that is not a kill's: a kill carries its creature's set value (the creature_set table), but a unit a use, a talk, a standing, a departure or a checklist target is built for carries 0, so a use or checklist objective whose group reaches type 9 holds none",
+      missing: "the membership of a TargetGroup of type 9 for a unit a use, a standing, a departure or a public event's talk goal is built for: a kill, a quest's talk and a checklist target carry their creature's set value (the creature_set table), the others carry 0, so a use objective whose group reaches type 9 counts none",
     ),
   ]
 }

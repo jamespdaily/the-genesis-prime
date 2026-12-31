@@ -66,6 +66,7 @@ import genesis_prime/platform/address/spawn_source
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
@@ -1800,7 +1801,11 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
     )
   let placed_rows = list.append(placed.rows, placed.click_rows)
   let candidates =
-    collect.candidates_of(tables:, rows: list.append(stored, placed_rows))
+    collect.candidates_of(
+      tables:,
+      rows: list.append(stored, placed_rows),
+      sets: creature_set.none(),
+    )
   let indexes = checklist_index.assign(tables:, candidates:)
   let targets =
     checklist_index.checklists(tables:, candidates:)
@@ -1857,6 +1862,7 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
     collect.candidates_of(
       tables:,
       rows: list.append(stored, objective_spawn.rows_of(placed)),
+      sets: creature_set.none(),
     )
   // A checklist objective counts one bit for each target spawn, so it reaches its count only
   // with that many targets. The type 10 rows whose data names no TargetGroup row have no
