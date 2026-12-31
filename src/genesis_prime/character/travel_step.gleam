@@ -571,9 +571,11 @@ pub fn to_plots(
 /// The player's flight purchase or shuttle request, with what its unit read. A player who
 /// leaves its map, is paused or camps is refused before the fare (nothing can begin to leave
 /// while the store answers, since the character takes nothing else then), as is a request the
-/// client would not send or a fare the player cannot pay (`flight_purchase.decide`). A refusal
-/// settles the client's intent at once with one line; an accepted request asks the store to set
-/// the credits to what is left, and is settled by the answer (`fare_paid_answered`).
+/// client would not send, a route with no path or a fare the player cannot pay
+/// (`flight_purchase.decide`). A refusal settles the client's intent at once with one line, and a
+/// route with no path with the client's 0x0106 too (`flight_purchase.error_code`), the window
+/// kept; an accepted request asks the store to set the credits to what is left, and is settled by
+/// the answer (`fare_paid_answered`).
 pub fn flight_purchased(
   state state: State,
   rules rules: Rules,
@@ -582,12 +584,12 @@ pub fn flight_purchased(
   facts facts: unit_facts.Facts,
   request request: FlightPurchaseRequest,
 ) -> #(State, List(Out)) {
-  let refused = fn(level, text) {
+  let refused = fn(level, text, frames) {
     character_step.answered_intent(
       state:,
       seq:,
       logged: [Log(level:, text:)],
-      frames: [],
+      frames:,
     )
   }
   use <- bool.lazy_guard(
@@ -596,6 +598,7 @@ pub fn flight_purchased(
       refused(
         LogInfo,
         "a flight purchase was refused: the player leaves its map, is paused or camps",
+        [],
       )
     },
   )
@@ -609,13 +612,17 @@ pub fn flight_purchased(
       facts:,
       held: state.taxi_nodes,
       credits:,
-      book: flight_book.FlightBook(paths: dict.new(), left_out: []),
+      book: flight_book.stored(tables: rules.tables),
     )
   {
     Error(refusal) ->
       refused(
         flight_purchase.log_level(refusal:),
         flight_purchase.describe(refusal:),
+        case flight_purchase.error_code(refusal:) {
+          Some(code) -> [character_frame.generic_error_frame(code:)]
+          None -> []
+        },
       )
     Ok(flight_purchase.Ride(route_ids:, fare:, unit_id:, place:)) ->
       character_step.asks_store(
