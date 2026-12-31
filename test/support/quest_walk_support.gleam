@@ -17,12 +17,14 @@ import bots/silence
 import bots/spell_sweep
 import bots/tutorial_bot
 import data/world/terrain_support
+import genesis_prime
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spline2
 import genesis_prime/data/table/spline2_node
 import genesis_prime/data/table/world
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
+import genesis_prime/platform/migration
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/server
@@ -44,6 +46,7 @@ import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/planted_table
+import tools/import_world_data
 
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
@@ -97,17 +100,17 @@ pub fn start_adding(
   )
 }
 
-/// Takes the stands the migrations put in Worlds 51 and 1061 out of the database, so a planted world
-/// holds of it what its folder names: with one stand there the server also stands the givers
+/// Takes the stands the migrations put in Worlds 22, 51 and 1061 out of the database, so a planted
+/// world holds of it what its folder names: with one stand there the server also stands the givers
 /// and the units of that world's quests, and the walk would be of another world with each such
 /// migration.
 fn leave_the_open_worlds_to_the_folder(db: pog.Connection) -> Nil {
   let assert Ok(_) =
     pog.query(
-      "delete from content.spawn where world_id in (51, 1061) and source_row is null",
+      "delete from content.spawn where world_id in (22, 51, 1061) and source_row is null",
     )
     |> pog.execute(db)
-    as "the migrations' stands of the two worlds go"
+    as "the migrations' stands of the three worlds go"
   Nil
 }
 
@@ -139,17 +142,36 @@ pub fn start_whole_with(
   folder folder: String,
   add add: fn(pog.Connection) -> Nil,
 ) -> World {
+  start_whole_filled(
+    recorded: genesis_prime.load_migrations(),
+    fill: fn(db, _database) {
+      let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
+        as "the world database imports"
+      add(db)
+    },
+  )
+}
+
+/// As `start_whole`, over a database `fill` puts all its rows into beside the migrations': it
+/// is given the database and its name, and the content load reads what it leaves. `recorded` is
+/// what the database must have recorded then: the migrations, and the places where `fill`
+/// applies them.
+pub fn start_whole_filled(
+  recorded recorded: List(migration.Migration),
+  fill fill: fn(pog.Connection, String) -> Nil,
+) -> World {
   let time = driven_time.new()
   let tables = client_tables.shared()
   let content = client_tables.every_table()
   let started =
-    login_support.start_with(
+    login_support.start_holding(
       time:,
-      change: game_wire_support.with_world_data_added(
-        folder:,
+      recorded:,
+      change: game_wire_support.with_database_filled(
+        fill:,
+        recorded:,
         content:,
         terrain: content_terrain.folder_reader(terrain_support.real_folder()),
-        add:,
         adjusted: adjusted_for_bots(tables:),
       ),
     )

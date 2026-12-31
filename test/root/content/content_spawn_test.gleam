@@ -51,8 +51,24 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 1239
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, migration 0186 the 20 lifts of Grimvault, and nothing else"
+  assert list.length(rows) == 1272
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, migration 0186 the 20 lifts of Grimvault, migration 0191 the 33 quest creatures and objects of worlds 22 and 51, and nothing else"
+  let #(quest_units, rows) =
+    list.partition(rows, fn(row) {
+      list.contains(
+        [
+          22_733, 24_284, 24_294, 24_389, 24_390, 24_391, 24_392, 24_393, 24_394,
+          24_395, 24_396, 24_397, 25_248, 32_986, 33_948,
+        ],
+        row.creature_id,
+      )
+    })
+  assert list.map([22, 51], fn(world_id) {
+      list.count(quest_units, fn(row) { row.world_id == world_id })
+    })
+    == [13, 20]
+    && list.length(quest_units) == 33
+    as "the quest creatures and objects of migration 0191"
   let #(lifts, rows) =
     list.partition(rows, fn(row) { row.creature_id == 43_196 })
   assert list.length(lifts) == 20
