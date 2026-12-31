@@ -33,6 +33,7 @@ import bots/fight_bot
 import bots/game_client.{type Game}
 import bots/group_bot
 import bots/quest_bot
+import character/quest/quest_turn_in_support
 import genesis_prime/data/message/bit_stream
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
@@ -54,6 +55,8 @@ import genesis_prime/data/message/pending_removal_start
 import genesis_prime/data/message/public_event_end
 import genesis_prime/data/message/public_event_objective
 import genesis_prime/data/message/public_event_objective_status
+import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
@@ -1300,6 +1303,8 @@ type Boarding {
     spell4_base: Int,
     world_id: Int,
     world_zone_id: Int,
+    /// The quests of one objective each that the walker holds, none of it done.
+    holds: List(Int),
   )
 }
 
@@ -1325,6 +1330,16 @@ fn boarded(
     pog.query("update character set faction_id = 167 where character_id = $1")
     |> pog.parameter(pog.int(character))
     |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
+  list.each(boarding.holds, fn(quest_id) {
+    let assert Ok(_) =
+      pog.query(
+        "insert into character_quest (character_id, quest_id, state, completed_at, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, $2, 1, null, 0, false, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}', '{}', '{}')",
+      )
+      |> pog.parameter(pog.int(character))
+      |> pog.parameter(pog.int(quest_id))
+      |> pog.execute(pog.named_connection(started.settings.pool.pool_name))
+      as "the quest's row was inserted"
+  })
   let #(entry, have) = entered(time:, game:, character:)
   let assert [portal] =
     list.filter_map(
@@ -1431,6 +1446,13 @@ fn talk_to(walker: Walker, unit: #(Int, #(Float, Float, Float))) -> Walker {
   walker
 }
 
+/// The states the walker was told the quest has come to, in order.
+fn states_of(walker: Walker, quest_id quest_id: Int) -> List(Int) {
+  bot_frames.decoded(walker.frames, quest_state.message_id, quest_state.decode)
+  |> list.filter(fn(told) { told.quest_id == quest_id })
+  |> list.map(fn(told) { told.state })
+}
+
 /// How the event ends, once.
 fn event_ended(walker: Walker, event_id event_id: Int) -> Nil {
   let assert [end] =
@@ -1448,8 +1470,10 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
   use <- owned_test.run(60_000)
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let time = driven_time.new()
+  // A world that `tutorial` is on reads the held objectives, as the server does; without
+  // them the walker's expedition goal counts as a stand-in when it enters.
   let started =
-    game_wire_support.world_on(folder:, tables:, time:, tutorial: False)
+    game_wire_support.world_on(folder:, tables:, time:, tutorial: True)
   let walker =
     boarded(
       started:,
@@ -1463,6 +1487,7 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
         spell4_base: 16_198,
         world_id: 1232,
         world_zone_id: 1157,
+        holds: [10_127],
       ),
     )
 
@@ -1541,6 +1566,25 @@ pub fn infestation_is_walked_from_its_shuttle_to_its_exit_on_the_wire_test() -> 
     && list.contains(succeeded(walker), 1500)
     as "the parasites and their boss are dead"
   event_ended(walker, event_id: 95)
+
+  // The win does the goal of the expedition's quest (QuestObjective 19346), which the
+  // walker hands in over the communicator (Quest2 flags 0x20008; Captain Tolben, Creature2
+  // 71764, receives it).
+  assert states_of(walker, quest_id: 10_127) == [2] as "Achieved at the win"
+  game_client.send_world(
+    game: walker.game,
+    message_id: quest_turn_in.message_id,
+    body: quest_turn_in_support.body(
+      scene: quest_turn_in_support.Scene(
+        ..quest_turn_in_support.scene(quest_id: 10_127),
+        // Quest2Reward 8628, one of the items the player picks from.
+        reward_id: 8628,
+        by_communicator: 1,
+      ),
+    ),
+  )
+  let walker = settle(walker)
+  assert states_of(walker, quest_id: 10_127) == [2, 3] as "handed in"
 
   // The exit returns the walker beside the Exiles' shuttle.
   let walker = walk_to(walker, 4.0, -500.0, -12.1)
@@ -1627,6 +1671,7 @@ pub fn a_walk_past_the_marker_still_frees_captain_hugo_test() -> Nil {
         spell4_base: 54_008,
         world_id: 3180,
         world_zone_id: 4619,
+        holds: [],
       ),
     )
 

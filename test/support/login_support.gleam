@@ -19,6 +19,7 @@ import genesis_prime/platform/guilds/guilds_rule
 import genesis_prime/platform/login/auth_connection
 import genesis_prime/platform/login/guid
 import genesis_prime/platform/login/sts_connection
+import genesis_prime/platform/migration
 import genesis_prime/platform/recording/recorder.{type WireRecorder}
 import genesis_prime/platform/service/shell.{type ServiceTime}
 import genesis_prime/platform/socket/listener
@@ -367,12 +368,22 @@ pub fn start_with(
   time time: driven_time.Time,
   change change: fn(server.Settings) -> server.Settings,
 ) -> Started {
+  start_holding(time:, recorded: genesis_prime.load_migrations(), change:)
+}
+
+/// As `start_with`, for a `change` that leaves the database recording `recorded`: the
+/// migrations, and the places it applies.
+pub fn start_holding(
+  time time: driven_time.Time,
+  recorded recorded: List(migration.Migration),
+  change change: fn(server.Settings) -> server.Settings,
+) -> Started {
   let shared = database_support.shared()
-  start_on(
-    time:,
+  started_from(
     shared:,
     database: database_support.new_database(on: shared),
-    change:,
+    recorded:,
+    settings: fn(pool) { change(settings(pool:, time:)) },
   )
 }
 
@@ -384,9 +395,12 @@ pub fn start_on(
   database database: String,
   change change: fn(server.Settings) -> server.Settings,
 ) -> Started {
-  started_from(shared:, database:, settings: fn(pool) {
-    change(settings(pool:, time:))
-  })
+  started_from(
+    shared:,
+    database:,
+    recorded: genesis_prime.load_migrations(),
+    settings: fn(pool) { change(settings(pool:, time:)) },
+  )
 }
 
 /// Starts the tree with the settings `make` gives over the pool of `database`,
@@ -394,6 +408,7 @@ pub fn start_on(
 fn started_from(
   shared shared: database_support.Shared,
   database database: String,
+  recorded recorded: List(migration.Migration),
   settings make: fn(pog.Config) -> server.Settings,
 ) -> Started {
   let settings =
@@ -406,7 +421,11 @@ fn started_from(
   let assert Ok(started) = server.start(settings) as "the tree started"
   process.unlink(started.pid)
   ask_support.guard(started.pid)
-  readiness_support.await(tree: started.pid, store: settings.store)
+  readiness_support.await_recorded(
+    tree: started.pid,
+    store: settings.store,
+    files: recorded,
+  )
   Started(tree: started.pid, settings:)
 }
 

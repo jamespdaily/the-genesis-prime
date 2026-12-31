@@ -182,6 +182,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into teleporter_pad (from_world_location2_id, to_world_location2_id, source) values (1, 2, 'server_choice')",
     ),
     Row(
+      "step_on_spell",
+      "insert into step_on_spell (creature_id, spell4_id, height, radius, source) values (1, 2, 1, 1, 'server_choice')",
+    ),
+    Row(
       "public_event_run",
       "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source, reward_type, reward_source) values (1, 'zone', 1, 1, 'server_choice', 0, 'server_choice')",
     ),
@@ -248,6 +252,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
     Row(
       "dungeon_window",
       "insert into dungeon_window (event_id, creature_id, from_goal_id, source) values (1, 5, 1, 'server_choice')",
+    ),
+    Row(
+      "dungeon_quest_goal",
+      "insert into dungeon_quest_goal (quest2_id, objective_id, event_id, source) values (1, 1, 1, 'server_choice')",
     ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
@@ -500,6 +508,7 @@ pub fn every_source_column_of_the_dungeon_tables_refuses_an_unknown_source_test(
     #("dungeon_walk_ambush", "source", "source = 'nobody'", ""),
     #("dungeon_walk_ambush", "at_most_source", "at_most_source = 'nobody'", ""),
     #("dungeon_window", "source", "source = 'nobody'", ""),
+    #("dungeon_quest_goal", "source", "source = 'nobody'", ""),
   ]
   |> list.each(fn(row) {
     let #(table, column, set, where) = row

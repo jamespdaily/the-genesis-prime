@@ -185,7 +185,25 @@ pub fn main() -> Nil {
 }
 
 fn run() -> Result(String, Failure) {
-  let arguments = argv.load().arguments
+  use folder <- result.try(
+    envoy.get("GENESIS_JABBITHOLE_DIR") |> result.replace_error(NoRecord),
+  )
+  use db <- result.try(dev_database.connect() |> result.map_error(Database))
+  use tables <- result.try(
+    table.read(from: table_folder.path())
+    |> result.map_error(TablesUnreadable),
+  )
+  import_over(db:, folder:, tables:, arguments: argv.load().arguments)
+}
+
+/// The command over a connection: the import of the record in `folder` into `db`'s database,
+/// with the client's `tables` and the command's `arguments`. Gives the command's report.
+pub fn import_over(
+  db db: pog.Connection,
+  folder folder: String,
+  tables tables: store.Tables,
+  arguments arguments: List(String),
+) -> Result(String, Failure) {
   let list_all = list.contains(arguments, "--list")
   let dry_run = list.contains(arguments, "--dry-run")
   let mode = case dry_run {
@@ -193,16 +211,8 @@ fn run() -> Result(String, Failure) {
     False ->
       Write(accept_smaller: list.contains(arguments, "--accept-smaller-read"))
   }
-  use folder <- result.try(
-    envoy.get("GENESIS_JABBITHOLE_DIR") |> result.replace_error(NoRecord),
-  )
-  use db <- result.try(dev_database.connect() |> result.map_error(Database))
   use #(pages, input_sha256) <- result.try(read_pages(folder:))
   use language <- result.try(read_language())
-  use tables <- result.try(
-    table.read(from: table_folder.path())
-    |> result.map_error(TablesUnreadable),
-  )
   use spawned <- result.try(read_spawned(db:))
   use kind_rows <- result.try(
     content_creature_kind.rows(db)
@@ -730,7 +740,8 @@ fn failure_of(error: pog.QueryError) -> Failure {
   }
 }
 
-fn describe(failure failure: Failure) -> String {
+/// The failure in words.
+pub fn describe(failure failure: Failure) -> String {
   case failure {
     NoRecord ->
       "GENESIS_JABBITHOLE_DIR is not set: it names the folder that holds Jabbithole's npcs.jsonl"

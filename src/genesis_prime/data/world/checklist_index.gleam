@@ -32,7 +32,7 @@ import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/public_event_objective
-import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/path_mission_target
@@ -135,20 +135,27 @@ fn event_checklists(
   }
 }
 
+/// The objectives of the quest, in the order of its six slots, left out where a
+/// slot is empty (0).
+pub fn objective_ids(quest quest: Quest2) -> List(Int) {
+  [
+    quest.objective0,
+    quest.objective01,
+    quest.objective02,
+    quest.objective03,
+    quest.objective04,
+    quest.objective05,
+  ]
+  |> list.filter(fn(objective) { objective != 0 })
+}
+
 fn quest_checklists(
   tables tables: table_store.Tables,
   units units: List(#(Unit, List(SpawnId))),
 ) -> List(Checklist) {
   quest2.all(tables)
   |> list.flat_map(fn(quest) {
-    [
-      quest.objective0,
-      quest.objective01,
-      quest.objective02,
-      quest.objective03,
-      quest.objective04,
-      quest.objective05,
-    ]
+    objective_ids(quest:)
     |> list.filter_map(fn(objective_id) {
       use row <- result.try(quest_objective.get(
         tables:,

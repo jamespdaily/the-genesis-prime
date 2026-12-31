@@ -196,6 +196,11 @@ values
   (257, 108, 10, 1, 'named', '{23513,69078}', 'bezgelor_guess', null, null, null, null, null, null, null, null, null, 'bezgelor_guess'),
   (5134, 108, 11, 1, 'arrived', '{}', null, null, null, null, null, null, -382.42, 136.91, 5.0, 'bezgelor_guess', 'bezgelor_guess');
 
+-- The quest goal of Outpost M-13's expedition (Quest2 10125) counts at the win.
+insert into content.dungeon_quest_goal (quest2_id, objective_id, event_id, opens_goal_id, source)
+values
+  (10125, 19343, 108, null, 'bezgelor_guess');
+
 insert into content.dungeon_door (event_id, creature_id, prop, source)
 values
   (108, 22494, 1057013, 'bezgelor');

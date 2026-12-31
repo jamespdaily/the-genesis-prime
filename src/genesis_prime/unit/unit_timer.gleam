@@ -2,17 +2,18 @@
 //// of its core fire.
 ////
 //// ```
-//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer | ControlTimer | GroupReportTimer | SummonTimer
-////                  │             │              │                  │                  │              │                 │
-////                  ▼             ▼              ▼                  ▼                  ▼              ▼                 ▼
-////               cast_due     strike_due     resource.timer_fired   regeneration_due   departures.due   control_due   group_report.timer_fired
+//// TimerId ─ of ─▶ CastTimer | StrikeTimer | ResourceTimer | RegenerationTimer | DeparturesTimer | ControlTimer | GroupReportTimer | SummonTimer | ThrowTimer
+////                  │             │              │                  │                  │              │                 │                 │              │
+////                  ▼             ▼              ▼                  ▼                  ▼              ▼                 ▼                 ▼              ▼
+////               cast_due     strike_due     resource.timer_fired   regeneration_due   departures.due   control_due   group_report.timer_fired  (the step)  step_on.due
 //// ```
 ////
 //// - **One owner per id**, in this order: the cast rule (`cast_state.owns`), the strike rule
 ////   (`strike.owns`), the class resource (`class_resource.owns`), the player's life
 ////   (`player_life.owns`), the departures terminal's move (`departures.owns`), a state a
 ////   creature's strike holds on the player (`player_control.owns`), the values that wait for
-////   the group (`group_report.owns`), a summoned unit of the player that moves (`summoned_unit.owns`).
+////   the group (`group_report.owns`), a summoned unit of the player that moves (`summoned_unit.owns`),
+////   the throw that runs (`step_on.timer`).
 //// - **A timer no family owns is not the unit's**: it is the connection's (the link's claim).
 //// - **Each family's timer is taken where it is decided**: the cast rule's, the strike's and the
 ////   resource's in the core, the life's (genesis_prime/unit/life/life `regeneration_due`)
@@ -30,6 +31,7 @@ import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/departures as connection_departures
+import genesis_prime/unit/movement/step_on
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/group_report
 import genesis_prime/unit/spell/casting as connection_casting
@@ -62,7 +64,11 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
       Ok(input.GroupReportTimer)
     False, False, False, False, False, False, False, True ->
       Ok(input.SummonTimer)
-    False, False, False, False, False, False, False, False -> Error(Nil)
+    False, False, False, False, False, False, False, False ->
+      case timer == step_on.timer {
+        True -> Ok(input.ThrowTimer)
+        False -> Error(Nil)
+      }
   }
 }
 
@@ -70,7 +76,7 @@ pub fn of(timer timer: TimerId) -> Result(Timer, Nil) {
 /// closing of the strike rounds past their deadline, or the class resource's refill, each
 /// followed by the procs it raised; the life's next regeneration tick; the departures
 /// terminal's leave; the end of a state a creature's strike holds on the player; the end of
-/// the group report's wait.
+/// the group report's wait; the end of a throw's changes.
 pub fn fired(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -101,6 +107,7 @@ pub fn fired(
       ),
       [],
     )
+    input.ThrowTimer -> step_on.due(entered:, unit_settings:, now:)
     // The bot steps in the step that follows every input.
     input.SummonTimer -> #(entered, [])
   }

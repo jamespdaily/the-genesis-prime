@@ -291,9 +291,15 @@ fn sql_files(folder: String) -> List(String) {
 /// A database of its own for one test that holds every place too, as a server finds its own.
 pub fn new_database_with_places(on shared: Shared) -> String {
   let database = new_database(on: shared)
-  let assert Ok(_) = migrate(with: shared.settings, database:, arguments: [])
-    as "the place files did not apply to the database"
+  apply_places(with: shared.settings, database:)
   database
+}
+
+/// Applies the place files to a database that holds none of them, as the play server's are.
+pub fn apply_places(with settings: Settings, database database: String) -> Nil {
+  let assert Ok(_) = migrate(with: settings, database:, arguments: [])
+    as "the place files did not apply to the database"
+  Nil
 }
 
 /// The files of `priv/migrations`, each its name and its text, in name order: the `extra` of

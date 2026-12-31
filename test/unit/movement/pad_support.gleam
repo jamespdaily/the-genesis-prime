@@ -83,6 +83,45 @@ pub fn none() -> Pads {
   none
 }
 
+/// The four rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
+/// stores them: the Jumpshrooms' spells and bezgelor's spheres.
+pub fn step_on_rows() -> List(pad.StepOnRow) {
+  [
+    pad.StepOnRow(
+      creature_id: 37_681,
+      spell4_id: 40_649,
+      height: 2.6,
+      radius: 2.1,
+    ),
+    pad.StepOnRow(
+      creature_id: 37_703,
+      spell4_id: 40_649,
+      height: 2.9,
+      radius: 2.3,
+    ),
+    pad.StepOnRow(
+      creature_id: 51_462,
+      spell4_id: 52_236,
+      height: 2.9,
+      radius: 2.3,
+    ),
+    pad.StepOnRow(
+      creature_id: 70_184,
+      spell4_id: 79_488,
+      height: 2.9,
+      radius: 2.3,
+    ),
+  ]
+}
+
+/// The Jumpshrooms over the client's fixture tables, with no pad.
+pub fn caps() -> Pads {
+  let assert Ok(by_creature) =
+    pad.select_step_ons(rows: step_on_rows(), tables: fixture_tables.shared())
+    as "the four rows select"
+  cave_pads.Pads(..none(), by_creature:)
+}
+
 /// The teleporter rows the migrations store, as the load's query reads them.
 pub fn stored_teleporter_rows() -> List(pad.TeleporterRow) {
   let database = database_support.new_database(on: database_support.shared())
