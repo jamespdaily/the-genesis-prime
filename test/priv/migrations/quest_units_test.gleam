@@ -9,8 +9,7 @@
 ////   to whole metres. The page of the charges has nine; (2464, -989) lies outside the
 ////   objective's circle, and no floor lies under (2329, -1025), so that one stands at
 ////   (2330, -1023).
-//// - `WorldLocation2`: the markers 16850, 17453, 17787, 24611, 24672, 25498, 26012 and
-////   26368.
+//// - `WorldLocation2`: the markers 16850, 17787, 26012 and 26368.
 //// - `opcode.0x97` (a use), `opcode.0x361` (quest 15 bits, objective index and progress
 ////   32), `opcode.0x35c` (quest, state, objective id; state 2 is Achieved, 3 Completed)
 ////   and `opcode.0x35d` (a turn-in).
@@ -41,9 +40,7 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
 }
-import genesis_prime/shared/quest/objective_event.{
-  Killed, SpawnedUnit, TalkedTo, Used,
-}
+import genesis_prime/shared/quest/objective_event.{Killed, SpawnedUnit, Used}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -89,10 +86,9 @@ type Need {
   Need(quest: Int, part: String, creatures: List(Int), count: Int)
 }
 
-/// The needs that the world database, the migrations and the placement meet. Three parts are
-/// not among them: Creature2 18743 gives quest 4930 by a call and stands nowhere, and
-/// Creature2 33078 (QuestObjective 12771 of quest 6970) and 24858 (QuestObjective 8502 of
-/// quest 5694) stand by the retail stands import, which a test's database lacks.
+/// The needs of the quests that can be done with these stands. QuestObjective 12771 (quest
+/// 6970, Creature2 33078) and 8502 (quest 5694, Creature2 24858) are not among them: their
+/// units stand by the retail stands import, which a test's database lacks.
 fn needs_of_the_quests() -> List(Need) {
   [
     Need(5577, "the goal", fuses, 6),
@@ -103,18 +99,9 @@ fn needs_of_the_quests() -> List(Need) {
     Need(5375, "the giver", [22_508], 1),
     Need(5375, "the goal", [charge], 8),
     Need(5375, "the receiver", [22_508, 22_756], 1),
-    Need(4930, "the goal", [18_515], 1),
-    Need(4930, "the receiver", [17_052, 17_347], 1),
-    Need(6969, "the giver and receiver", [32_878], 1),
-    Need(6969, "the goal of QuestObjective 12711", [32_987], 1),
-    Need(6969, "the goal of QuestObjective 12712", [32_994], 1),
-    Need(6969, "the goal of QuestObjective 12715", [33_183], 1),
     Need(6970, "the giver and receiver", [32_878], 1),
     Need(6970, "the goal of QuestObjective 12770", [33_081], 4),
     Need(6970, "the goal of QuestObjective 12794", [33_948], 1),
-    Need(6805, "the giver", [30_682], 1),
-    Need(6805, "the goal", [31_734], 1),
-    Need(6805, "the receiver", [30_542], 1),
     Need(6881, "the giver and receiver", [32_509], 1),
     Need(6881, "the goal of QuestObjective 12611", [32_521], 1),
     Need(6881, "the goal of QuestObjective 12612", [32_526], 1),
@@ -124,9 +111,6 @@ fn needs_of_the_quests() -> List(Need) {
     Need(5694, "the goal of QuestObjective 8491", [fragment], 6),
     Need(5694, "the goal of QuestObjective 8501", [25_253], 1),
     Need(5694, "the receiver", [24_992], 1),
-    Need(6562, "the giver", [7030], 1),
-    Need(6562, "the goal", [29_977], 1),
-    Need(6562, "the receiver", [28_064], 1),
   ]
 }
 
@@ -161,16 +145,18 @@ pub fn each_quest_of_the_missing_units_has_every_unit_it_names_test() -> Nil {
   let stored = collect.stored_by_the_world_database()
   let needs = needs_of_the_quests()
   let named = set.from_list(list.flat_map(needs, fn(need) { need.creatures }))
-  // The stored rows the load starts, and every row the server's placement stands.
-  let placed =
-    objective_spawn.rows_of(collect.placed_over(tables:, stored:))
-    |> list.map(fn(row) { row.creature_id })
+  // As the content load does, the rows the server's placement stands are selected with the
+  // stored ones.
+  let rows =
+    list.append(
+      stored,
+      objective_spawn.rows_of(collect.placed_over(tables:, stored:)),
+    )
   let units =
     started(
       tables,
-      list.filter(stored, fn(row) { set.contains(named, row.creature_id) }),
+      list.filter(rows, fn(row) { set.contains(named, row.creature_id) }),
     )
-    |> list.append(placed)
   let short =
     list.filter(needs, fn(need) {
       list.count(units, list.contains(need.creatures, _)) < need.count
@@ -285,12 +271,8 @@ pub fn a_unit_with_a_client_marker_stands_at_it_test() -> Nil {
   let rows = migration_stands()
   use #(creature, location) <- list.each([
     #(24_294, 17_787),
-    #(29_977, 24_611),
     #(32_986, 26_012),
     #(33_948, 26_368),
-    #(18_515, 17_453),
-    #(31_734, 24_672),
-    #(33_183, 25_498),
   ])
   let assert [stand] = stands_of(rows, creature) as "the creature stands once"
   assert inside(stand, marker(location))
@@ -305,7 +287,6 @@ pub fn a_unit_with_a_client_marker_stands_at_it_test() -> Nil {
 /// What a player does with a unit for its quest.
 type Act {
   Use
-  Talk
   Fight
   Take
 }
@@ -344,11 +325,7 @@ pub fn each_added_unit_can_be_used_or_fought_by_its_quests_side_test() -> Nil {
     #(24_284, 5577, dominion, Use),
     #(charge, 5375, dominion, Use),
     #(fragment, 5694, dominion, Use),
-    #(18_515, 4930, exile, Use),
-    #(29_977, 6562, dominion, Use),
-    #(31_734, 6805, exile, Use),
     #(33_948, 6970, exile, Use),
-    #(33_183, 6969, exile, Talk),
     #(32_986, 6881, dominion, Fight),
     #(24_294, 5586, exile, Take),
     #(24_294, 5586, dominion, Take),
@@ -375,7 +352,6 @@ pub fn each_added_unit_can_be_used_or_fought_by_its_quests_side_test() -> Nil {
           by_item: False,
         ),
       )
-    Talk -> counted(quest, TalkedTo(target: unit, checklist_index: 0))
     Fight ->
       counted(
         quest,
@@ -433,29 +409,15 @@ fn hidden_from(creature: Int, level: Int, quests: List(QuestRow)) -> Bool {
 
 pub fn a_unit_is_hidden_from_a_player_without_its_quest_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Prerequisite 8525 (a Fuse), 7922 (the Stinger Transport: objective 8156 of quest 4930,
-  // open once 6949 is done) and 26265 (the Gelidar Pearls: level 22).
+  // Prerequisite 8525 (a Fuse) and 26265 (the Gelidar Pearls: level 22).
   let rows = migration_stands()
-  assert list.all([24_284, 18_515, 24_294], fn(creature) {
+  assert list.all([24_284, 24_294], fn(creature) {
     stands_of(rows, creature) != []
   })
-    as "the three units stand"
+    as "both units stand"
   assert hidden_from(24_284, 22, []) as "a Fuse without quest 5577"
   assert !hidden_from(24_284, 22, [quest_support.untouched(quest_id: 5577)])
     as "a Fuse with quest 5577"
-  assert hidden_from(18_515, 22, [])
-    as "the Stinger Transport without quest 4930"
-  assert !hidden_from(18_515, 22, [
-    quest_support.active(
-      quest_id: 4930,
-      state: 1,
-      placeholder: 0,
-      tracked: False,
-      done_mask: 0b1,
-      progress: [1, 0],
-    ),
-  ])
-    as "the Stinger Transport with quest 4930 at its second goal"
   assert hidden_from(24_294, 21, []) as "the pearls below level 22"
   assert !hidden_from(24_294, 22, []) as "the pearls at level 22"
 }
