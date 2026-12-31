@@ -33,6 +33,7 @@ import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{Answered}
 import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_news.{PeerNews}
@@ -517,7 +518,11 @@ fn carried_out(
           run:,
           unit_id:,
           life:,
-          payload: map_message.Despawn(delay_ms:, went_at_ms:),
+          payload: map_message.Despawn(
+            delay_ms:,
+            went_at_ms:,
+            end: map_message.Leaves,
+          ),
         )
         [Told(unit_id:)]
       }
@@ -595,7 +600,14 @@ fn used_unit_removal_told(
       ),
       unit_settings: unit_take_support.the_unit_settings(),
       now: world_entry_support.now(),
-      effects: [cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:)],
+      effects: [
+        cast_state.UsedUnitDespawns(
+          unit_id:,
+          went_at_ms:,
+          delay_ms:,
+          end: activate.Leaves,
+        ),
+      ],
     )
   let told =
     list.filter_map(outs, fn(out) {

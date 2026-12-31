@@ -57,11 +57,23 @@ pub fn an_activate_spell_despawn_row_past_the_caster_is_read_with_its_delay_test
   // quest creature Creature2 45535) does.
   use <- unitest.guard(client_tables.present())
   use reading, planned <- despawn_row_added(with: [#("delayTime", Integer(900))])
-  assert reading == Ok(UsedUnitDespawn(Spell4EffectsId(99_097), delay_ms: 900))
+  assert reading
+    == Ok(UsedUnitDespawn(
+      Spell4EffectsId(99_097),
+      delay_ms: 900,
+      end: activate.Leaves,
+    ))
     as "the row is read as the used unit's removal after its delay"
   let assert Ok(Planned(despawns:, dropped:, ..)) = planned
     as "Spell4 1817 is planned"
-  assert despawns == [UsedUnitDespawn(Spell4EffectsId(99_097), delay_ms: 900)]
+  assert despawns
+    == [
+      UsedUnitDespawn(
+        Spell4EffectsId(99_097),
+        delay_ms: 900,
+        end: activate.Leaves,
+      ),
+    ]
     as "the spell's plan holds the removal for the cast to tell"
   assert dropped.despawns == []
     as "and the row is not among the rows the cast leaves out"
@@ -71,7 +83,12 @@ pub fn an_activate_spell_despawn_row_with_no_delay_leaves_at_the_go_test() -> Ni
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   use reading, planned <- despawn_row_added(with: [#("delayTime", Integer(0))])
-  assert reading == Ok(UsedUnitDespawn(Spell4EffectsId(99_097), delay_ms: 0))
+  assert reading
+    == Ok(UsedUnitDespawn(
+      Spell4EffectsId(99_097),
+      delay_ms: 0,
+      end: activate.Leaves,
+    ))
     as "a row of delayTime 0 removes the unit at the go"
   let assert Ok(Planned(despawns:, ..)) = planned as "Spell4 1817 is planned"
   assert list.map(despawns, fn(row) { row.delay_ms }) == [0]

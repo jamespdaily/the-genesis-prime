@@ -7444,7 +7444,7 @@ fn go(
                 by_item:,
                 cast_id: Some(cast_id),
               ),
-              ..used_unit_removals(activating:, now_ms:)
+              ..used_unit_ends(activating:, now_ms:)
             ]
             False -> []
           }
@@ -8553,9 +8553,9 @@ fn removed_by_go(
   )
 }
 
-/// The removal of the used unit that each DespawnUnit row of the activation tells the map at
-/// the cast's last go, each after the row's delay (`activate.despawn_reading`).
-fn used_unit_removals(
+/// The end of the used unit that each row of the activation that ends it tells the map at the
+/// cast's last go, each after the row's delay (`activate.UsedUnitDespawn`).
+fn used_unit_ends(
   activating activating: Activating,
   now_ms now_ms: Int,
 ) -> List(Effect) {
@@ -8564,6 +8564,7 @@ fn used_unit_removals(
       unit_id: activating.unit_id,
       went_at_ms: now_ms,
       delay_ms: row.delay_ms,
+      end: row.end,
     )
   })
 }

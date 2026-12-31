@@ -50,6 +50,7 @@ import genesis_prime/data/message/quest_objective_progress.{
   QuestObjectiveProgress,
 }
 import genesis_prime/data/message/quest_state.{QuestState}
+import genesis_prime/data/message/unit_create_player.{UnitCreatePlayer}
 import genesis_prime/data/message/unit_item_visuals_changed
 import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_stat_change
@@ -74,6 +75,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/copy.{GearKind, ItemsKind, Quests, QuestsKind}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_news
@@ -2496,12 +2498,15 @@ pub fn objective_rows_1_test() -> Nil {
   })
 }
 
-/// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
-/// player's picture holds `picture`.
-fn told_of_the_used_units_removal(
-  picture picture: shown.Picture,
-) -> List(unit_out.Out) {
-  let entered = unit_state.State(..unit_take_support.entered(), shown: picture)
+/// What the unit of `entered` tells the map at the go of its activation of unit 40, whose row
+/// ends it `delay_ms` after 1500 as `end` says: the tells that are the `Despawn` expected,
+/// which ends it as `told` says, and every tell to the map.
+fn told_of_the_used_units_end(
+  entered entered: unit_state.State,
+  delay_ms delay_ms: Int,
+  end end: activate.UsedUnitEnd,
+  told told: map_message.UnitEnd,
+) -> #(List(unit_out.Out), List(unit_out.Out)) {
   let #(_, outs) =
     casting.cast_effects(
       entered:,
@@ -2511,18 +2516,73 @@ fn told_of_the_used_units_removal(
         cast_state.UsedUnitDespawns(
           unit_id: 40,
           went_at_ms: 1500,
-          delay_ms: 900,
+          delay_ms:,
+          end:,
         ),
       ],
     )
-  let removal =
+  let expected =
     unit_tell.creature(
       entered:,
       unit_id: 40,
       life: 4,
-      payload: map_message.Despawn(delay_ms: 900, went_at_ms: 1500),
+      payload: map_message.Despawn(delay_ms:, went_at_ms: 1500, end: told),
     )
-  list.filter(outs, fn(out) { out == removal })
+  let tells =
+    list.filter(outs, fn(out) {
+      case out {
+        unit_out.TellMap(..) -> True
+        _ -> False
+      }
+    })
+  #(list.filter(tells, fn(out) { out == expected }), tells)
+}
+
+/// What the unit tells the map of the removal of unit 40 at the go of its activation, when the
+/// player's picture holds `picture`.
+fn told_of_the_used_units_removal(
+  picture picture: shown.Picture,
+) -> List(unit_out.Out) {
+  told_of_the_used_units_end(
+    entered: unit_state.State(..unit_take_support.entered(), shown: picture),
+    delay_ms: 900,
+    end: activate.Leaves,
+    told: map_message.Leaves,
+  ).0
+}
+
+/// A pressed death carries the unit and group of the player that pressed, which the creature
+/// joins to its hits; a unit dead or gone from the picture is told nothing.
+pub fn a_pressed_death_carries_the_pressers_unit_and_group_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let alive = dict.from_list([#(40, the_survivor(alive: True))])
+  let died = shown.with_alive(picture: alive, unit_id: 40, alive: False)
+  list.each(
+    [
+      #("a creature the picture shows alive is told its death", alive, 1),
+      #("a creature that died since the press is told nothing", died, 0),
+      #("a creature that left the picture is told nothing", dict.new(), 0),
+    ],
+    fn(row) {
+      let #(name, picture, count) = row
+      let base = unit_take_support.entered()
+      let entered =
+        unit_state.State(
+          ..base,
+          shown: picture,
+          unit: UnitCreatePlayer(..base.unit, group_id: 77),
+        )
+      let #(deaths, told) =
+        told_of_the_used_units_end(
+          entered:,
+          delay_ms: 3000,
+          end: activate.Dies,
+          told: map_message.Dies(unit_id: entered.unit_id, group_id: 77),
+        )
+      assert list.length(deaths) == count as name
+      assert list.length(told) == count as name
+    },
+  )
 }
 
 /// The removal a go tells for the unit it used reaches only a live creature the player's
