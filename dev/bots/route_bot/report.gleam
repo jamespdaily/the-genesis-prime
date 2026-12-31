@@ -383,6 +383,9 @@ const prerequisite_quest_code = 8
 
 const prerequisite_row_code = 12
 
+/// The client's code for a quest it holds no mention of.
+const mention_code = 11
+
 /// The leg's refused quests by reason, in the order the reasons first come; with `moved_on`,
 /// the offered quests not set aside are the ones left behind.
 pub fn never_offered(
@@ -415,6 +418,8 @@ pub fn never_offered(
         }
         quest_plan.Declined(quest_id:, code:) if code == prerequisite_row_code ->
           Ok(#("Prerequisite row", quest_id))
+        quest_plan.Declined(quest_id:, code:) if code == mention_code ->
+          Ok(#("its call has not rung", quest_id))
         quest_plan.Declined(quest_id:, code:) ->
           Ok(#("refused with client code " <> int.to_string(code), quest_id))
         quest_plan.GiverNotSpawned(quest_id:, ..) ->

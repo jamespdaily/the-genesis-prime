@@ -130,7 +130,8 @@ fn outcome(
   }
 }
 
-fn gives(
+/// Whether the creature gives the quest (`0x14043bf30`).
+pub fn gives(
   tables tables: table_store.Tables,
   creature_id creature_id: Int,
   quest quest: Quest2,

@@ -25,6 +25,11 @@
 ////   level, exclusions, item) and the spawns of the landing world, and none left is
 ////   `Finished`: a bot with no quest left at its level ends as `Finished`, the same as a
 ////   finished zone. The bot holds no items, so a quest that needs one is never taken.
+//// - **Calls** (`mention_check`, `ring`). Past the landing a quest of Quest2 flags 0x400 is
+////   offered only once its communicator call rang or holds now (`0x14043d3d0`, `0x14043d650`);
+////   the log keeps a ring, as the client keeps the mention.
+//// - **The exit.** A quest whose receivers stand only where the leg's exit lands is taken,
+////   and its turn-in waits for the move (`finish`).
 //// - **Taking** (`taking`). A quest with Quest2 flags bit 0 completes without being taken:
 ////   the client offers its turn-in from no log entry (`0x140553030`), so the bot takes no
 ////   accept step and turns it in at its receivers without reading its slots; with no
@@ -77,6 +82,8 @@ import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
 import genesis_prime/character/quest/collect_source
+import genesis_prime/character/quest/communicator
+import genesis_prime/character/quest/communicator_call
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_objective
@@ -90,10 +97,11 @@ import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
+import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type ClassId, type PathSoldierActivateId, type RaceId, ClassId, Creature2Id,
-  Quest2Id, QuestObjectiveId, RaceId, Spell4BaseId, Spell4Id,
+  Quest2Id, QuestObjectiveId, RaceId, Spell4BaseId, Spell4ConditionsId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
@@ -102,6 +110,7 @@ import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
+import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -225,18 +234,219 @@ pub type Refusals {
   )
 }
 
-/// The log with each quest whose communicator call holds now kept as rung.
+/// Past the landing, the log with the call of each quest of the zone family that rings now
+/// kept as rung: a quest of Quest2 flags 0x400 the log holds no state of, that the bot
+/// could accept and whose call holds (`call_rings`). A check that cannot be made rings
+/// nothing; `offered` names it.
 pub fn ring(sources sources: Sources, log log: Log) -> Log {
-  todo as "the calls that hold now"
+  case sources.zone_family {
+    Some(family) if log.departed -> ring_over(sources:, family:, log:)
+    Some(_) | None -> log
+  }
 }
 
-/// Whether past the landing no creature of these stands in the leg's world.
-pub fn stands_nowhere(
+fn ring_over(
+  sources sources: Sources,
+  family family: Family,
+  log log: Log,
+) -> Log {
+  let waiting =
+    list.filter(quest2.all(sources.tables), fn(row) {
+      needs_mention(row)
+      && list.contains(family.zones, row.world_zone_id)
+      && state_of(log:, quest_id: row.id) == None
+      && !set.contains(log.rung, row.id)
+    })
+  case waiting, asker_of(sources:, family:, log:) {
+    [], _ | _, Error(_) -> log
+    _, Ok(asker) -> {
+      let rung =
+        list.filter(waiting, fn(row) {
+          quest_rule.can_accept(
+            tables: sources.tables,
+            quest: row,
+            asker:,
+            mask: accept_checks,
+          )
+          == Ok(quest_rule.Acceptable)
+          && call_rings(sources:, asker:, row:) == Ok(True)
+        })
+      Log(
+        ..log,
+        rung: list.fold(rung, log.rung, fn(rung, row) {
+          set.insert(rung, row.id)
+        }),
+      )
+    }
+  }
+}
+
+fn needs_mention(row row: quest2.Quest2) -> Bool {
+  quest_row.has_flag(flags: row.flags, flag: quest_rule.needs_mention_flag)
+}
+
+/// Past the landing, check 11 of `CanAcceptQuest` (`0x140552550`): a quest of Quest2 flags
+/// 0x400 is accepted only while the client holds it Mentioned, which its communicator call
+/// does, so it is refused with that code until the call rang or holds now.
+fn mention_check(
+  sources sources: Sources,
+  log log: Log,
+  asker asker: quest_rule.Asker,
+  row row: quest2.Quest2,
+) -> Result(Nil, Refusal) {
+  use <- bool.guard(
+    when: !log.departed
+      || !needs_mention(row)
+      || state_of(log:, quest_id: row.id) != None
+      || set.contains(log.rung, row.id),
+    return: Ok(Nil),
+  )
+  case call_rings(sources:, asker:, row:) {
+    Ok(True) -> Ok(Nil)
+    Ok(False) -> Error(Declined(quest_id: row.id, code: not_mentioned_code))
+    Error(refusal) -> Error(refusal)
+  }
+}
+
+/// Whether some CommunicatorMessages row that delivers the quest holds for the asker: the
+/// row's creature gives the quest, the quest has Quest2 flag 4 (`0x14043d650`), and the
+/// row's conditions hold (`call_verdict`). The call's delay and the client's queue are not
+/// modelled.
+fn call_rings(
+  sources sources: Sources,
+  asker asker: quest_rule.Asker,
+  row row: quest2.Quest2,
+) -> Result(Bool, Refusal) {
+  let tables = sources.tables
+  use <- bool.guard(
+    when: !quest_row.has_flag(
+      flags: row.flags,
+      flag: quest_rule.communicator_flag,
+    ),
+    return: Ok(False),
+  )
+  let verdicts =
+    communicator.delivering_rows(tables:, quest_id: row.id)
+    |> list.filter(fn(call) {
+      communicator_call.gives(
+        tables:,
+        creature_id: call.creature_id,
+        quest: row,
+      )
+    })
+    |> list.map(call_verdict(sources:, asker:, row:, call: _))
+  use <- bool.guard(
+    when: list.contains(verdicts, communicator.Holds),
+    return: Ok(True),
+  )
+  list.try_fold(verdicts, False, fn(rings, verdict) {
+    case verdict {
+      communicator.NotRead(gap: communicator.PrerequisiteCondition(gap:, ..)) ->
+        Error(NotRead(quest_id: row.id, gap:))
+      communicator.Unloadable(error:) ->
+        Error(ChecksUnreadable(
+          why: "quest "
+          <> int.to_string(row.id)
+          <> ": "
+          <> quest_rule.describe(error:),
+        ))
+      communicator.Holds | communicator.Fails(..) -> Ok(rings)
+    }
+  })
+}
+
+/// One call's conditions for the asker (`communicator.conditions`), with the bot's own
+/// guess for its zone: the bot reports no sub-zone, so a call of a zone in the leg holds as
+/// if the bot stood in it. A call the server starts (flags bit 0) that names no zone takes
+/// its quest's, and with neither never rings.
+fn call_verdict(
+  sources sources: Sources,
+  asker asker: quest_rule.Asker,
+  row row: quest2.Quest2,
+  call call: CommunicatorMessages,
+) -> communicator.Verdict {
+  let tables = sources.tables
+  let server_starts =
+    int.bitwise_and(call.flags, communicator.server_started_flag) != 0
+  let zone = case call.world_zone_id {
+    0 if server_starts -> row.world_zone_id
+    own -> own
+  }
+  let elsewhere = communicator.Fails(code: call_zone_code)
+  case zone {
+    0 if server_starts -> elsewhere
+    0 -> communicator.conditions(row: call, asker:, tables:)
+    _ -> {
+      use <- bool.guard(when: !lies_in_leg(sources:, zone:), return: elsewhere)
+      let player =
+        prerequisite.Player(
+          ..asker.player,
+          zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
+        )
+      communicator.conditions(
+        row: call,
+        asker: quest_rule.Asker(..asker, player:),
+        tables:,
+      )
+    }
+  }
+}
+
+/// The client's code for a row whose zone is not the player's (`0x14043d3d0`).
+const call_zone_code = 3
+
+/// The client's code for a quest it holds no mention of.
+const not_mentioned_code = 11
+
+/// Whether the quest may be turned in through the communicator with no receiver by
+/// (Quest2 flags 8, `communicator.by_receiver_flag`).
+pub fn hands_in_by_call(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> Bool {
+  case quest2.get(tables:, id: Quest2Id(quest_id)) {
+    Ok(row) ->
+      quest_row.has_flag(flags: row.flags, flag: communicator.by_receiver_flag)
+    Error(Nil) -> False
+  }
+}
+
+/// Where a quest's receivers stand for the bot.
+type Receiving {
+  /// One stands in the leg's world, or the bot is not past its landing.
+  Here
+  /// None stands in the leg's world, and one stands where the leg's exit lands.
+  PastTheExit
+  Nowhere
+}
+
+fn receiving(
+  sources sources: Sources,
+  log log: Log,
+  receivers receivers: List(Int),
+) -> Receiving {
+  case sources.zone_family {
+    Some(family) if log.departed -> {
+      use <- bool.guard(
+        when: list.any(receivers, set.contains(family.spawned, _)),
+        return: Here,
+      )
+      case list.any(receivers, set.contains(family.past_exit, _)) {
+        True -> PastTheExit
+        False -> Nowhere
+      }
+    }
+    Some(_) | None -> Here
+  }
+}
+
+/// Whether past the landing none of these creatures stands in the leg's world.
+pub fn none_stands_here(
   sources sources: Sources,
   log log: Log,
   creatures creatures: List(Int),
 ) -> Bool {
-  todo as "whether no receiver stands"
+  receiving(sources:, log:, receivers: creatures) != Here
 }
 
 /// The quests in the four groups: each Quest2 row is in exactly one, so this is the table's size
@@ -318,14 +528,6 @@ fn offered_to(
         ))
     },
   )
-  use <- bool.lazy_guard(
-    when: log.departed
-      && quest_row.has_flag(
-      flags: row.flags,
-      flag: quest_rule.needs_mention_flag,
-    ),
-    return: fn() { todo as "whether the quest's communicator call rang" },
-  )
   let givers = givers_of(tables: sources.tables, quest_id:)
   let standing = list.filter(givers, set.contains(family.spawned, _))
   use checked <- result.try(
@@ -335,7 +537,7 @@ fn offered_to(
   )
   let hidden = option.values(checked)
   case standing, list.length(hidden) < list.length(standing) {
-    _, True -> Ok(Nil)
+    _, True -> mention_check(sources:, log:, asker:, row:)
     [], False -> Error(GiverNotSpawned(quest_id:, givers:))
     _, False -> Error(GiverHidden(quest_id:, hidden:))
   }
@@ -597,6 +799,9 @@ pub opaque type Log {
     /// The achievements the server told the bot it completed.
     achievements: Set(Int),
     aside: List(Aside),
+    /// The quests whose communicator call the bot has heard ring (`ring`): the client
+    /// keeps each as Mentioned after the row's conditions end.
+    rung: Set(Int),
     /// The bot's own player, as the 0x262 of its entry gave it.
     character: Option(UnitCreatePlayer),
   )
@@ -781,6 +986,7 @@ pub fn new() -> Log {
     items: set.new(),
     achievements: set.new(),
     aside: [],
+    rung: set.new(),
     character: None,
   )
 }
@@ -1018,7 +1224,7 @@ fn open_quest(
   )
   case held.state {
     Accepted -> work_on(sources:, log:, held:)
-    Achieved -> Ok(finish(sources:, quest_id: held.quest_id))
+    Achieved -> finish(sources:, log:, quest_id: held.quest_id)
     Completed | OtherState(..) -> Error(Nil)
   }
 }
@@ -1321,7 +1527,7 @@ fn work_on(
         }
         Error(Nil) ->
           case quest_row.every_objective_is_done(quest:, done:) {
-            True -> Ok(finish(sources:, quest_id: held.quest_id))
+            True -> finish(sources:, log:, quest_id: held.quest_id)
             False -> Ok(AwaitUpdate(StateOf(quest_id: held.quest_id)))
           }
       }
@@ -1392,11 +1598,23 @@ fn slot_done(
 }
 
 /// The turn-in of an achieved quest at the creatures that receive it, or the wait for its
-/// completion when none does.
-fn finish(sources sources: Sources, quest_id quest_id: Int) -> Action {
+/// completion when none does; none for a quest that waits for the exit's move, since its
+/// receivers stand only where the leg's exit lands and no communicator call takes it.
+fn finish(
+  sources sources: Sources,
+  log log: Log,
+  quest_id quest_id: Int,
+) -> Result(Action, Nil) {
   case receivers_of(tables: sources.tables, quest_id:) {
-    [] -> AwaitUpdate(StateOf(quest_id:))
-    receivers -> TurnIn(quest_id:, receivers:)
+    [] -> Ok(AwaitUpdate(StateOf(quest_id:)))
+    receivers ->
+      case
+        receiving(sources:, log:, receivers:) == PastTheExit
+        && !hands_in_by_call(tables: sources.tables, quest_id:)
+      {
+        True -> Error(Nil)
+        False -> Ok(TurnIn(quest_id:, receivers:))
+      }
   }
 }
 
@@ -1426,9 +1644,10 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
 }
 
 /// The action that takes the quest of this row. Past the landing in a zone family, a quest
-/// with creature receivers and none of them spawned in the landing world is a stop, flagged
+/// with creature receivers and none of them spawned in the leg's world is a stop, flagged
 /// or not: the client offers a turn-in in a receiver's own dialog (`0x140553030`, a unit
-/// dialog), so one must stand. A quest that completes without being taken (Quest2 flags bit
+/// dialog), so one must stand. A quest that is taken goes on where one stands where the
+/// leg's exit lands, or with Quest2 flags 8 is handed in through the communicator. A quest that completes without being taken (Quest2 flags bit
 /// 0) is otherwise turned in at its receivers without reading its slots, since the client
 /// offers its turn-in from no log entry; with no creature receiver it is a stop. Any other
 /// quest is accepted at its givers. A flagged quest that also needs a mention is turned in
@@ -1440,16 +1659,16 @@ pub fn taking(
   row row: quest2.Quest2,
 ) -> Action {
   let receivers = receivers_of(tables: sources.tables, quest_id: row.id)
-  let standing = case sources.zone_family {
-    Some(family) if log.departed ->
-      list.any(receivers, set.contains(family.spawned, _))
-    Some(_) | None -> True
+  let flagged =
+    quest_row.has_flag(flags: row.flags, flag: quest_turn_in.auto_complete_flag)
+  let unreceivable = case receiving(sources:, log:, receivers:) {
+    Here -> False
+    PastTheExit -> flagged
+    Nowhere ->
+      flagged || !hands_in_by_call(tables: sources.tables, quest_id: row.id)
   }
-  case
-    quest_row.has_flag(flags: row.flags, flag: quest_turn_in.auto_complete_flag),
-    receivers
-  {
-    _, [_, ..] if !standing ->
+  case flagged, receivers {
+    _, [_, ..] if unreceivable ->
       Stop(NoReceiverStands(quest_id: row.id, receivers:))
     True, [] -> Stop(NoReceiver(quest_id: row.id))
     True, _ -> TurnIn(quest_id: row.id, receivers:)
@@ -1460,14 +1679,7 @@ pub fn taking(
           case givers_of(tables: sources.tables, quest_id: row.id) {
             [] -> Stop(NoGiver(quest_id: row.id))
             givers ->
-              Accept(
-                quest_id: row.id,
-                givers:,
-                mention: quest_row.has_flag(
-                  flags: row.flags,
-                  flag: quest_rule.needs_mention_flag,
-                ),
-              )
+              Accept(quest_id: row.id, givers:, mention: needs_mention(row))
           }
       }
   }
@@ -1958,8 +2170,8 @@ fn button_press(
 }
 
 /// The action of a cast goal (type 11, 35 or 36): the press of its spell at a unit of its
-/// reward pane, or with no pane the press with no target at its marker, and the stop that says
-/// so for a goal with neither. A goal whose spell the tables lack is `unhandled`.
+/// reward pane, or with no pane at a creature of the spell's cast group, or with neither the
+/// press with no target at its marker, and the stop that says so for a goal with no marker. A goal whose spell the tables lack is `unhandled`.
 fn cast_goal(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1968,8 +2180,13 @@ fn cast_goal(
   spell4_id spell4_id: Int,
   unhandled unhandled: Action,
 ) -> Action {
-  case objective.reward_pane {
-    0 ->
+  // With no pane, a spell whose base has a cast group is aimed at a creature of it.
+  let pane = case objective.reward_pane {
+    0 -> tool_link.cast_group_of(tables:, spell4_id:) |> result.unwrap(0)
+    pane -> pane
+  }
+  case target_group.listed_creatures(tables:, group: pane) {
+    [] if objective.reward_pane == 0 ->
       spell4.get(tables:, id: Spell4Id(spell4_id))
       |> result.map(fn(spell) {
         first_marker(tables:, objective_id: objective.objective_id)
@@ -1983,16 +2200,38 @@ fn cast_goal(
         |> result.unwrap(or: Stop(NoCastPlace(quest_id:, slot:)))
       })
       |> result.unwrap(or: unhandled)
-    pane ->
+    creatures ->
       button_press(
         tables:,
         quest_id:,
         slot:,
         spell4_id:,
-        creatures: target_group.listed_creatures(tables:, group: pane),
+        creatures:,
         unhandled:,
       )
   }
+}
+
+/// Whether the spell's target conditions ask for a target out of combat
+/// (`spell_plan.target_combat_of`), so the server refuses its press on a unit that fights.
+/// A spell or a condition row the tables lack asks for nothing.
+pub fn needs_calm_target(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  {
+    use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+    use conditions <- result.map(spell4_conditions.get(
+      tables:,
+      id: Spell4ConditionsId(spell.spell4_conditions_id_target),
+    ))
+    spell_plan.target_combat_of(
+      mask: conditions.condition_mask,
+      value: conditions.condition_value,
+    )
+    == spell_plan.OutOfCombatOnly
+  }
+  |> result.unwrap(False)
 }
 
 /// The action of a cage goal (type 27 or 28): the press of the creature its

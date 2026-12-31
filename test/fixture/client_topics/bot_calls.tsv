@@ -26,8 +26,11 @@ WorldZone	1215	the zone of 6334	bot_calls
 Creature2	28869	the giver of 6844	bot_calls
 Creature2	50949	the giver of 5866	bot_calls
 Creature2	26100	the creature of TargetGroup 3958	bot_calls
+CommunicatorMessages	1816	the call of 4826, rung once 4987 is completed	bot_calls
+Quest2	4987	the quest the call of 4826 waits for	bot_calls
 [CommunicatorMessages]
 ID	localizedTextIdMessage	delay	flags	creatureId	worldId	worldZoneId	minLevel	maxLevel	quest00	quest01	quest02	state00	state01	state02	factionId	classId	raceId	factionIdReputation	reputationMin	reputationMax	questIdDelivered	prerequisiteId	displayDuration	communicatorMessagesIdNext	communicatorPortraitPlacementEnum	communicatorOverlayEnum	communicatorBackgroundEnum
+1816	0	1	0	18029	51	463	0	0	4987	0	0	3	0	0	0	0	0	0	0	0	4826	0	0	0	0	0	0
 2596	289122	0	1	26071	0	1310	0	0	0	0	0	0	0	0	0	0	0	0	0	0	5860	0	0	0	0	0	0
 2678	0	0	0	26025	0	1304	0	0	5857	0	0	12	0	0	0	0	0	0	0	0	5867	19054	0	0	0	1	0
 2679	0	0	0	26025	0	0	0	0	5857	5867	0	3	3	0	0	0	0	0	0	0	5868	0	0	0	0	1	0
@@ -63,17 +66,25 @@ ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisit
 19054	0	23	6	0	3	1	0	5857	5867	0	0	0	0	0
 [Quest2]
 ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+4987	168437	168438	8	12	0	9	0	4989	0	0	0	0	0	463	168451	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7109	7129	7110	7666	7111	0	168440	0	178728	168441	499144	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	168446	168447	27298	0	0	0	0	0	0	0	0	0	168439	0	499166	4	0	0	0	-1	180878	7	200611	200613	757636	0	0	200612	200614	757637	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	260	0	0x00000000	0x00000000	34	416690	0	1	0	0	0
 7016	293353	293354	1028	9	6	5	0	0	0	0	0	0	1	583	293365	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	293356	293357	293360	293361	293358	293362	0	0	0	0	0	0	0	0	false	false	false	0	0	0	293363	293364	8759	0	0	0	0	0	0	0	0	0	293355	0	0	6	0	0	1	-1	293366	71	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	36	293359	0	1	0	0	0
 9426	551888	551890	8	9	11	5	0	0	0	0	0	0	1	583	551900	0	419	0	0	0	0	0	0	0	0	0	0	0	0	17981	17982	17983	17984	0	0	551892	551893	551896	551897	551894	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	551898	551899	0	0	0	0	0	0	0	0	0	0	551891	696602	696603	6	0	0	1	-1	551901	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	609	0	0x43bc0000	0x00000000	63	551895	0	1	1	0	0
 [QuestObjective]
 ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+7109	22	0	2229	1	168452	14460	0	0	0	0	180879	0	0
+7110	12	7	19380	1	168453	14329	0	0	0	0	183414	0	0
+7111	8	4	2135	3	168454	14404	14405	14406	0	0	183415	0	0
+7129	12	7	32311	1	168894	14460	0	0	0	0	180880	0	0
+7666	12	5	21655	1	185458	14581	0	0	0	0	185716	0	0
 17981	8	0	2514	5	551902	33261	0	0	0	0	551903	0	0
 17982	8	0	2570	5	551904	33232	0	0	0	0	551905	0	0
 17983	8	0	9166	5	551906	41355	0	0	0	0	551907	0	0
 17984	8	0	8855	5	551908	33229	0	0	0	0	551909	0	0
 [TargetGroup]
 ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+2135	178286	1	20996	21534	0	0	0	0	0
 8855	0	1	24144	24145	24146	61560	0	0	0
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
 8759	0x3f800000	0x00000000	0xc58a861c	0xc47215e4	0xc41b3fb5	0x00000000	0x00000000	0x00000000	0x3f800000	22	637	1
+27298	0x40a00000	0x00000000	0x458f5c3c	0xc48ab354	0xc57d30d0	0x00000000	0x00000000	0x00000000	0x3f800000	51	2849	-1
