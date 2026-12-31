@@ -35,19 +35,23 @@
 
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
+import gleam/set.{type Set}
 
 /// What the rule reads: the server's plans and areas of the abilities, and the ring of the
 /// creatures' aggro (`GameNumbers.aggro_range`).
@@ -587,4 +591,81 @@ fn strikes_at(found found: spell_area.SpellArea, metres metres: Float) -> Bool {
         != []
     }
   })
+}
+
+/// An ability on the bot's bar, with what the turn rule reads of it.
+pub type Slotted {
+  Slotted(
+    bag_index: Int,
+    spell4_base_id: Int,
+    /// Whether a heal of its tree reaches the caster.
+    heals_caster: Bool,
+    /// Whether a crowd-control state of its tree reaches a unit past the caster.
+    stuns: Bool,
+    /// The nearest and the farthest distance at which a damage of its tree strikes a
+    /// creature, none for an ability that strikes none.
+    reach_metres: Option(#(Float, Float)),
+    /// The most units one go of it strikes, 0 where none holds a count.
+    strikes_most: Int,
+    costs: List(spell_plan.Cost),
+    method: spell_plan.CastMethod,
+    /// How long after the press its answer can be read.
+    lands_ms: Int,
+    /// How long after the press the next press may be made.
+    free_ms: Int,
+    /// Its own recharge (`Spell4.spellCoolDown`).
+    recharge_ms: Int,
+  )
+}
+
+/// What the bot read of its own unit's resources: the value of each resource slot, the vital
+/// each slot names (`Class.vitalEnumResource00` to `07`) and its Focus, 0 with none.
+pub type Pools {
+  Pools(slots: Dict(Int, Float), vitals: List(Int), focus: Float)
+}
+
+/// What the turn rule reads of the fight at one press.
+pub type Seen {
+  Seen(
+    health: Int,
+    most: Int,
+    pools: Pools,
+    now_ms: Int,
+    /// When each Spell4Base of the bar is ready again, by the bot's own presses.
+    ready_ms: Dict(Int, Int),
+    /// The distance to the creature.
+    metres: Float,
+  )
+}
+
+/// What a slay is for: a quest's counts may be met by the weakest creature that counts, a
+/// hunt's by the creatures its route chose.
+pub type Slaying {
+  ForQuest
+  ForHunt
+}
+
+/// The abilities the bar of `open` slots holds, in slot order.
+pub fn bar(
+  bag _bag: List(#(Int, Int)),
+  loadout _loadout: Loadout,
+  open _open: Int,
+  rows _rows: Rows,
+) -> List(Slotted) {
+  []
+}
+
+/// The ability of the bar to press now, or none to wait.
+pub fn turn(bar _bar: List(Slotted), seen _seen: Seen) -> Option(Slotted) {
+  None
+}
+
+/// The creatures of a slay in the order they are looked for, each group together.
+pub fn weakest_first(
+  tables _tables: table_store.Tables,
+  creatures _creatures: List(Int),
+  spawned _spawned: Option(Set(Int)),
+  slaying _slaying: Slaying,
+) -> List(List(Int)) {
+  []
 }

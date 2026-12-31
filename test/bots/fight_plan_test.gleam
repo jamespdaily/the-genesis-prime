@@ -13,13 +13,23 @@
 //// - The creatures' aggro ring is the server's `aggro_range` of 10 metres.
 
 import bots/fight_plan.{Plan, Press}
+import bots/row_data
 import bots/tutorial_bot
+import genesis_prime/character/ability/limited_action_set
+import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2DifficultyId}
+import genesis_prime/data/table/id.{ClassId, Creature2DifficultyId, Spell4BaseId}
+import genesis_prime/shared/item/loadout
+import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/recall_spells
+import genesis_prime/shared/spell/spell_plan
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/set
+import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/spell_tables
@@ -430,5 +440,211 @@ pub fn a_creature_for_a_group_sets_the_quest_aside_before_the_first_press_test()
         assert stop == None as name
       }
     }
+  })
+}
+
+/// The bar of an Exile (faction 167) of this class at this level, over the rows the server's
+/// own load would give the bot (`row_data.rows_over`), its bag the ability book's at the level.
+fn bar_at(
+  class_id class_id: Int,
+  level level: Int,
+) -> #(List(fight_plan.Slotted), Int) {
+  let tables = fixture_tables.shared()
+  let assert Ok(held) =
+    loadout.of(tables:, class_id: ClassId(class_id), faction_id: 167)
+    as "the fixture holds the class's Novice loadout"
+  let bag =
+    list.index_map(ability_book.bag(loadout: held, level:), fn(base, index) {
+      let Spell4BaseId(base) = base
+      #(index, base)
+    })
+  let open =
+    list.length(limited_action_set.open_slots(
+      limited_action_set.unlocks(tables:),
+      level:,
+    ))
+  #(
+    fight_plan.bar(
+      bag:,
+      loadout: held,
+      open:,
+      rows: row_data.rows_over(tables:, aggro_range_metres:),
+    ),
+    open,
+  )
+}
+
+pub fn the_bar_fills_the_open_slots_with_the_level_one_abilities_then_a_heal_then_strikes_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Each row: the class, the level, the slots open at it (`ActionSlotPrereq`, Prerequisite
+  // 8235-8241 and 22215) and the Spell4Base of each ability in slot order (`SpellLevel`).
+  let rows = [
+    #("Medic 3: the level-1 abilities", 4, 3, 3, [38_201, 16_322, 26_543]),
+    #("Medic 6: the heal and then Fissure", 4, 6, 5, [
+      38_201, 16_322, 26_543, 25_530, 26_038,
+    ]),
+    #("Medic 9: the later strikes with a recharge", 4, 9, 7, [
+      38_201, 16_322, 26_543, 25_530, 26_038, 25_692, 47_807,
+    ]),
+    #("Warrior 6: a class with no self-heal", 1, 6, 5, [
+      18_309, 37_968, 38_017, 18_359, 19_778,
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, class_id, level, slots, expected) = row
+    let #(bar, open) = bar_at(class_id:, level:)
+    assert open == slots as { name <> ": the slots open" }
+    assert list.map(bar, fn(held) { held.spell4_base_id }) == expected as name
+  })
+}
+
+pub fn each_fight_state_presses_the_first_matching_ability_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The level 9 Medic's bar: Discharge 38201, Gamma Rays 16322, Paralytic Surge 26543, Mending
+  // Probes 25530, Fissure 26038, Atomize 25692 and Spell4Base 47807. Evidence: Spell4's
+  // spellCoolDown and innateCost0, targetMaxRange, and the cast method of Spell4Base.
+  let #(bar, _) = bar_at(class_id: 4, level: 9)
+  let assert Ok(medic) =
+    class.get(tables: fixture_tables.shared(), id: ClassId(4))
+    as "the fixture holds the Medic's Class row"
+  let pools = fn(actuators: Float, focus: Float) {
+    fight_plan.Pools(
+      slots: dict.from_list([#(1, actuators)]),
+      vitals: class_resource.vitals_of(medic),
+      focus:,
+    )
+  }
+  let full = pools(4.0, 1000.0)
+  let seen =
+    fight_plan.Seen(
+      health: 100,
+      most: 100,
+      pools: full,
+      now_ms: 0,
+      ready_ms: dict.new(),
+      metres: 8.0,
+    )
+  let low = fight_plan.Seen(..seen, health: 40)
+  let recharging = fn(seen: fight_plan.Seen, bases: List(Int)) {
+    fight_plan.Seen(
+      ..seen,
+      ready_ms: dict.from_list(list.map(bases, fn(base) { #(base, 1000) })),
+    )
+  }
+  let strikes_with_recharge = [26_543, 26_038, 25_692, 47_807]
+  let rows = [
+    #("full health: the first strike with a recharge", seen, Some(26_543)),
+    #("below half: the heal", low, Some(25_530)),
+    #("below half, the heal recharging: the stun", recharging(low, [25_530]), {
+      Some(26_543)
+    }),
+    #(
+      "below half, the heal unpaid: the stun",
+      fight_plan.Seen(..low, pools: pools(0.0, 1000.0)),
+      Some(26_543),
+    ),
+    #(
+      "the first strike recharging: the next",
+      recharging(seen, [26_543]),
+      Some(26_038),
+    ),
+    #(
+      "every recharge spent: the paid spender",
+      recharging(seen, strikes_with_recharge),
+      Some(16_322),
+    ),
+    #(
+      "the spender unpaid: the free strike",
+      recharging(
+        fight_plan.Seen(..seen, pools: pools(0.0, 1000.0)),
+        strikes_with_recharge,
+      ),
+      Some(38_201),
+    ),
+    #(
+      "all recharging: wait",
+      recharging(seen, [38_201, 16_322, ..strikes_with_recharge]),
+      None,
+    ),
+    #("out of reach: wait", fight_plan.Seen(..seen, metres: 100.0), None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, seen, expected) = row
+    let pressed =
+      fight_plan.turn(bar:, seen:)
+      |> option.map(fn(held) { held.spell4_base_id })
+    assert pressed == expected as name
+  })
+  // The same bar with its first strike with a recharge made a ChargeRelease ability, which
+  // takes a second press.
+  let charged =
+    list.map(bar, fn(held) {
+      case held.spell4_base_id {
+        26_543 -> fight_plan.Slotted(..held, method: spell_plan.ChargeRelease)
+        _ -> held
+      }
+    })
+  assert fight_plan.turn(bar: charged, seen:)
+    |> option.map(fn(held) { held.spell4_base_id })
+    == Some(26_038)
+    as "a ChargeRelease ability is not pressed"
+}
+
+pub fn the_weakest_creatures_that_count_are_hunted_first_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Each row: the creatures that count, the loaded spawns, what the slay is for and the
+  // groups looked for in order. Creature2Difficulty.rankValue, then Creature2.minLevel.
+  // TargetGroup 3253 holds 9603, 61478 and 10108, 14424 holds 61510 and 24857 among its
+  // members, 5157 holds 24143 to 24146 and 61560.
+  let rows = [
+    #("TargetGroup 3253", [10_108, 61_478, 9603], None, fight_plan.ForQuest, [
+      [9603],
+      [61_478],
+      [10_108],
+    ]),
+    #("TargetGroup 14424", [61_510, 24_857], None, fight_plan.ForQuest, [
+      [24_857],
+      [61_510],
+    ]),
+    #(
+      "TargetGroup 5157",
+      [61_560, 24_146, 24_145, 24_144, 24_143],
+      None,
+      fight_plan.ForQuest,
+      [[24_145], [24_143], [24_144], [24_146], [61_560]],
+    ),
+    #("one creature", [12_526], None, fight_plan.ForQuest, [[12_526]]),
+    #(
+      "no spawn in the lowest rank",
+      [10_108, 61_478, 9603],
+      Some(set.from_list([61_478, 10_108])),
+      fight_plan.ForQuest,
+      [[61_478], [10_108]],
+    ),
+    #(
+      "a creature with no difficulty row goes last",
+      [999_999, 10_108],
+      None,
+      fight_plan.ForQuest,
+      [[10_108], [999_999]],
+    ),
+    #(
+      "a hunt's list is not reordered",
+      [10_108, 9603],
+      None,
+      fight_plan.ForHunt,
+      [[10_108, 9603]],
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, creatures, spawned, slaying, expected) = row
+    assert fight_plan.weakest_first(
+        tables: fixture_tables.shared(),
+        creatures:,
+        spawned:,
+        slaying:,
+      )
+      == expected
+      as { name <> " in " <> string.inspect(expected) }
   })
 }
