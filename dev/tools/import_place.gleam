@@ -22,8 +22,6 @@ import genesis_prime/data/client_folder
 import genesis_prime/data/content/refusal
 import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/map_zone
-import genesis_prime/data/table/map_zone_world_join
 import genesis_prime/data/world/dungeon_rows
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/dungeon as content_dungeon
@@ -41,11 +39,10 @@ import gleam/result
 import gleam/set
 import gleam/string
 import pog
-import shellout
 import simplifile
 import tools/dev_database
 import tools/import_place/client
-import tools/import_place/facts.{type Facts, type Sighting, Facts}
+import tools/import_place/facts.{type Facts, Facts}
 import tools/import_place/goals
 import tools/import_place/grade
 import tools/import_place/migration_text
@@ -55,11 +52,7 @@ import tools/import_place/report
 import tools/import_place/scan
 import tools/jabbithole_location
 import tools/jabbithole_page
-import tools/retail_giver_spawn
 import tools/table_folder
-
-/// The interpreter the repository's scripts are run with.
-const python = "python3.13"
 
 const events_files = [
   "public_event_dungeons.json", "public_event_expeditions.json",
@@ -79,7 +72,7 @@ type Stopped {
   FileFailed(path: String, reason: simplifile.FileError)
   PlaceRefused(refusal: place_file.Refusal)
   NoEvent(ids: List(Int))
-  CommandFailed(command: String, reason: String)
+  ScriptFailed(failure: scan.Failure)
   DatabaseFailed(table: String, failure: dev_database.Failure)
   SpawnsUnread(failure: content_spawn.ReadFailure)
   KindRowsRefused(count: Int)
@@ -107,7 +100,7 @@ fn describe(stopped: Stopped) -> String {
     NoEvent(ids:) ->
       "the events files hold no event of "
       <> string.join(list.map(ids, int.to_string), ", ")
-    CommandFailed(command:, reason:) -> command <> " failed: " <> reason
+    ScriptFailed(failure:) -> scan.describe(failure:)
     DatabaseFailed(table:, failure:) ->
       dev_database.describe(failure:, change: "read " <> table)
     SpawnsUnread(failure:) -> content_spawn.describe_failure(failure:)
@@ -158,8 +151,7 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
   use jabbithole <- result.try(variable("GENESIS_JABBITHOLE_DIR"))
   use #(place, event) <- result.try(read_files(bezgelor, command.slug))
   use commit <- result.try(
-    command_output("git", ["-C", bezgelor, "rev-parse", "--short=9", "HEAD"])
-    |> result.map(string.trim),
+    scan.commit(of: bezgelor) |> result.map_error(ScriptFailed),
   )
   use db <- result.try(
     dev_database.connect()
@@ -209,9 +201,7 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
     migration_text.DryRun, _ -> Ok(said)
     migration_text.ToFile(path), Some(text) -> {
       io.println(said)
-      // The migrator takes every .sql file, so a run cut off must leave none.
-      simplifile.write(path <> ".part", text)
-      |> result.try(fn(_) { simplifile.rename(at: path <> ".part", to: path) })
+      migration_text.write(path:, text:)
       |> result.map(fn(_) { "wrote " <> path })
       |> result.map_error(FileFailed(path, _))
     }
@@ -358,7 +348,7 @@ fn gather(
   use pages <- result.try(
     jabbithole_location.read(record) |> result.map_error(RecordRefused),
   )
-  let sightings = sightings(tables, place.world_id, pages, text)
+  let sightings = client.sightings(tables, place.world_id, pages, text)
   let stands = list.append(place.stands, list.map(place.doors, plan.door_stand))
   use props <- result.try(props(
     place.world_id,
@@ -393,10 +383,13 @@ fn gather(
         named: option.values([options.exit, options.entrance]),
       ),
     )
-  use floors <- result.map(floors(
-    place.world_id,
-    grade.floor_places(stands:, facts:),
-  ))
+  use floors <- result.map(
+    scan.of_world(
+      world_id: place.world_id,
+      places: grade.floor_places(stands:, facts:),
+    )
+    |> result.map_error(ScriptFailed),
+  )
   Facts(..facts, floors: fn(x, z) {
     case dict.get(floors, #(x, z)) {
       Ok(heights) -> heights
@@ -404,67 +397,6 @@ fn gather(
       Error(Nil) -> panic as "a place asked of the floors was not scanned"
     }
   })
-}
-
-/// The sightings on the maps of the world, by plain name.
-fn sightings(
-  tables: table_store.Tables,
-  world_id: Int,
-  pages: List(jabbithole_location.Page),
-  text: fn(Int) -> String,
-) -> Dict(String, List(Sighting)) {
-  let names =
-    list.map(map_zone.all(tables), fn(row) {
-      #(row.id, text(row.localized_text_id_name))
-    })
-    |> dict.from_list
-  let joins =
-    list.map(map_zone_world_join.all(tables), fn(row) {
-      #(row.map_zone_id, row.world_id)
-    })
-  let maps =
-    retail_giver_spawn.map_worlds_of(map_names: names, joins:)
-    |> dict.filter(fn(_, worlds) { set.contains(worlds, world_id) })
-    |> dict.keys
-    |> set.from_list
-  grade.sightings_by_name(pages:, maps:)
-}
-
-fn command_output(
-  run: String,
-  arguments: List(String),
-) -> Result(String, Stopped) {
-  shellout.command(run:, with: arguments, in: ".", opt: [])
-  |> result.map_error(fn(failed) {
-    CommandFailed(
-      run <> " " <> string.join(list.take(arguments, 3), " "),
-      failed.1,
-    )
-  })
-}
-
-fn script(name: String, arguments: List(String)) -> Result(String, Stopped) {
-  command_output(python, ["-I", "scripts/data/" <> name, ..arguments])
-}
-
-fn floors(
-  world_id: Int,
-  places: List(#(Float, Float)),
-) -> Result(Dict(#(Float, Float), List(Float)), Stopped) {
-  case places {
-    [] -> Ok(dict.new())
-    _ -> {
-      use output <- result.try(
-        script("dungeon_scan.py", [
-          "floors",
-          int.to_string(world_id),
-          ..list.map(places, scan.argument)
-        ]),
-      )
-      scan.floors(output:, asked: places)
-      |> result.replace_error(ScriptAnswered("the floor scan", output))
-    }
-  }
 }
 
 /// The model and place of each claimed prop the client's files hold.
@@ -476,11 +408,12 @@ fn props(
     [] -> Ok(dict.new())
     _ -> {
       use output <- result.try(
-        script("place_way.py", [
+        scan.script("place_way.py", [
           "props",
           int.to_string(world_id),
           ..list.map(wanted, int.to_string)
-        ]),
+        ])
+        |> result.map_error(ScriptFailed),
       )
       string.split(output, "\n")
       |> list.filter(fn(line) { line != "" })
@@ -628,11 +561,12 @@ fn walk(
       ),
     ])
   use output <- result.try(
-    script("place_way.py", [
+    scan.script("place_way.py", [
       "way",
       int.to_string(place.world_id),
       json.to_string(request),
-    ]),
+    ])
+    |> result.map_error(ScriptFailed),
   )
   let said = string.split(output, "\n") |> list.filter(fn(line) { line != "" })
   case said {
