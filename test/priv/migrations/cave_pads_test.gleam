@@ -1,5 +1,10 @@
 //// The pads of the hidden caves as migration 0124 writes them, against the client's rows
-//// and the ground. Expected values come from these places.
+//// and the ground, and the stored teleporter pads against the client's rows. Expected values
+//// come from these places.
+//// - `WorldZone.worldLocation2IdExit`: the marker a room is entered at.
+//// - `QuestDirection` entries of quest 8354: the pad to take in each room of the Core.
+//// - The Nursery's pairs and the Conduit's marker 34947: bezgelor's records.
+//// - The pads of Phagelab Levels 2 and 3 and the Nursery hall's rows: this server's guesses.
 //// - `PublicEvent`: the world and the zone of each cave's event.
 //// - `WorldLocation2`: each cave's exit marker and arrival marker (`pad_support.caves`).
 //// - `WorldZone`: the zone above a cave is inside the zone the cave's zone is inside. Those of
@@ -10,9 +15,16 @@
 import data/world/terrain_support
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, PublicEventId, WorldZoneId}
+import genesis_prime/data/table/id.{
+  Creature2Id, PublicEventId, Quest2Id, QuestObjectiveId, WorldLocation2Id,
+  WorldZoneId,
+}
 import genesis_prime/data/table/public_event
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/cave_pads.{Pads}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain
@@ -21,17 +33,20 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/place_count
 import genesis_prime/unit/movement/pad
 import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import support/client_tables
 import support/collect_placement_support
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/portal_support
 import support/quest_plan_support
 import support/route_world_data
 import tools/import_world_data
@@ -83,20 +98,166 @@ fn pads(database database: String) -> List(Pad) {
   })
 }
 
-pub fn the_stored_teleporter_pads_lead_to_each_other_test() -> Nil {
-  use <- owned_test.run(30_000)
+/// The teleporter pads that lead to each other, as WorldLocation2 markers: each pair is
+/// stored both ways.
+const teleporter_pairs = [
+  // The pod under the Bio-Mech Facility, the Divergence and the floors of the Core.
+  #(33_429, 33_438),
+  #(33_437, 33_307),
+  #(33_308, 33_446),
+  #(33_447, 33_358),
+  #(33_366, 33_431),
+  #(33_432, 33_435),
+  // Phagelab Levels 1 to 3.
+  #(33_463, 33_464),
+  #(33_439, 33_440),
+  #(33_441, 33_442),
+  // The Nursery, from its hall to the Genesis Chamber.
+  #(41_219, 41_222),
+  #(41_223, 41_226),
+  #(41_227, 41_229),
+  #(41_244, 41_266),
+  #(41_245, 41_251),
+  #(41_246, 41_252),
+  #(41_247, 41_253),
+  #(41_248, 41_256),
+  #(41_249, 41_255),
+  #(41_250, 41_254),
+  // The two Exo-Lab rooms and the Conduit.
+  #(41_295, 41_302),
+  #(42_417, 42_418),
+  #(34_949, 34_947),
+  #(40_998, 40_996),
+]
+
+/// The Nursery hall's two rows, each stored one way: the Crumbling Floor (40798) leads into
+/// the hall, and the hall's arrival place (41220) leads out to the surface (41221). A way
+/// back onto the floor would carry the player in again.
+const hall_rows = [#(40_798, 41_220), #(41_220, 41_221)]
+
+/// The stored teleporter rows as `#(from, to)`, in the order of the pad's marker.
+fn teleporter_rows() -> List(#(Int, Int)) {
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(rows) =
     cave_entrance.teleporter_rows(content_support.connect(database:))
     as "the load's query runs"
-  let assert Ok(pads) =
-    pad.select_teleporters(rows:, tables: fixture_tables.shared())
-    as "the load takes every row"
-  let pod = quest_plan_support.place_of(33_429)
-  let lab = quest_plan_support.place_of(33_464)
-  assert list.map(pads, fn(teleporter) { #(teleporter.pad, teleporter.landing) })
-    == [#(pod, lab), #(lab, pod)]
-    as "the pod under the Bio-Mech Facility and the arrival place of Phagelab Level 1"
+  list.map(rows, fn(row) {
+    #(row.from_world_location2_id, row.to_world_location2_id)
+  })
+}
+
+fn marker(location_id: Int) -> world_location2.WorldLocation2 {
+  let assert Ok(row) =
+    world_location2.get(
+      tables: fixture_tables.shared(),
+      id: WorldLocation2Id(location_id),
+    )
+    as "the fixture holds the WorldLocation2 row"
+  row
+}
+
+/// Where the stored row of the pad at `from` leads.
+fn landing_of(rows: List(#(Int, Int)), from from: Int) -> Int {
+  let assert Ok(to) = list.key_find(rows, from)
+    as { "a stored pad at WorldLocation2 " <> int.to_string(from) }
+  to
+}
+
+/// Every pair, both ways, and the hall's two rows.
+fn every_teleporter_row() -> List(#(Int, Int)) {
+  list.flat_map(teleporter_pairs, fn(pair) { [pair, #(pair.1, pair.0)] })
+  |> list.append(hall_rows)
+  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+}
+
+pub fn the_stored_teleporter_pads_lead_to_each_other_test() -> Nil {
+  use <- owned_test.run(30_000)
+  assert teleporter_rows() == every_teleporter_row()
+    as "each pair both ways, and the Nursery hall's two rows"
+}
+
+pub fn every_stored_pad_leads_between_two_markers_of_one_world_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let rows = teleporter_rows()
+  assert list.length(rows) == list.length(every_teleporter_row())
+    as "the setup: every pad is stored"
+  list.each(rows, fn(row) {
+    let name = "the pad at " <> int.to_string(row.0)
+    assert marker(row.0).world_id == marker(row.1).world_id as name
+  })
+}
+
+pub fn a_pad_of_the_core_lands_at_its_rooms_exit_marker_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let rows = teleporter_rows()
+  // #(room, the pad that leads in, its WorldZone)
+  let rooms = [
+    #("The Divergence", 33_429, 2299),
+    #("Phagelab Level 1", 33_463, 2336),
+    #("Core Floor 1", 33_437, 2274),
+    #("Core Floor 2", 33_308, 2275),
+    #("Core Floor 3", 33_447, 2276),
+    #("Core Floor 4", 33_366, 2277),
+    #("Inner Core Chamber", 33_432, 2278),
+  ]
+  list.each(rooms, fn(room) {
+    let #(name, pad, zone_id) = room
+    let assert Ok(zone) =
+      world_zone.get(tables: fixture_tables.shared(), id: WorldZoneId(zone_id))
+      as name
+    assert landing_of(rows, from: pad) == zone.world_location2_id_exit as name
+  })
+}
+
+pub fn the_directions_of_a_quest_name_each_pad_on_the_way_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let tables = fixture_tables.shared()
+  let rows = teleporter_rows()
+  // Quest 8354's last objective: its direction names the pad to take in each room.
+  let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(8354))
+  let assert Ok(objective) =
+    quest_objective.get(tables:, id: QuestObjectiveId(quest.objective05))
+  let named =
+    place_count.places(tables:, objective:)
+    |> list.map(fn(place) { place.id })
+  // #(the room the player is in, the pad the direction names there, the room it leads to)
+  let way = [
+    #(2299, 33_437, 2274),
+    #(2274, 33_308, 2275),
+    #(2275, 33_447, 2276),
+    #(2276, 33_366, 2277),
+    #(2277, 33_432, 2278),
+  ]
+  list.each(way, fn(step) {
+    let #(room, pad, next) = step
+    let name = "the pad at " <> int.to_string(pad)
+    assert list.contains(named, pad) as name
+    assert marker(pad).world_zone_id == room as name
+    assert marker(landing_of(rows, from: pad)).world_zone_id == next as name
+  })
+}
+
+pub fn no_landing_is_within_reach_of_another_pad_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pads = pad_support.stored_teleporters()
+  assert list.length(pads.by_place) == list.length(every_teleporter_row())
+    as "the setup: every pad is stored"
+  let player = portal_support.player(level: 22)
+  list.each(pads.by_place, fn(teleporter) {
+    // Every pad but the one at the landing, which leads back.
+    let others =
+      list.filter(pads.by_place, fn(other) { other.pad != teleporter.landing })
+    let from =
+      pad_support.off(place: teleporter.landing, x: 1000.0, y: 0.0, z: 0.0)
+    assert pad.walked(
+        entered: player,
+        pads: Pads(..pads, by_place: others),
+        from:,
+        to: teleporter.landing,
+      )
+      == None
+      as "a player who lands is not carried on at once"
+  })
 }
 
 pub fn every_cave_has_a_pad_in_and_a_pad_out_test() -> Nil {

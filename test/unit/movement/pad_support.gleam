@@ -4,10 +4,13 @@
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/root/content/cave_entrance
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
 import gleam/list
 import support/character_tables
+import support/content_support
+import support/database_support
 import support/fixture_tables
 
 /// `Creature2.37865`: the pad.
@@ -78,6 +81,19 @@ pub fn none() -> Pads {
     pad.select(rows: [], tables: character_tables.content_tables())
     as "no rows select"
   none
+}
+
+/// The teleporter pads of the rows the migrations store, over the client's fixture tables,
+/// with no cave's.
+pub fn stored_teleporters() -> Pads {
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) =
+    cave_entrance.teleporter_rows(content_support.connect(database:))
+    as "the load's query runs"
+  let assert Ok(by_place) =
+    pad.select_teleporters(rows:, tables: fixture_tables.shared())
+    as "the load takes every row"
+  cave_pads.Pads(..none(), by_place:)
 }
 
 /// The pad above event 262's cave, as a place.
