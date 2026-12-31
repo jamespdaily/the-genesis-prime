@@ -1,14 +1,14 @@
-//// The cave_entrance and teleporter_pad tables as the server reads them at start: one query
-//// for every row of each (a cave's with its two pads' spawns), the rows handed to the pure
-//// checks (genesis_prime/unit/movement/pad `select`, `select_teleporters`), and the pads
-//// they make put into one persistent term under the load's key, as the other content tables
-//// are (genesis_prime/root/content/content).
+//// The cave_entrance, teleporter_pad and step_on_spell tables as the server reads them at
+//// start: one query for every row of each (a cave's with its two pads' spawns), the rows
+//// handed to the pure checks (genesis_prime/unit/movement/pad `select`, `select_teleporters`,
+//// `select_step_ons`), and what they make put into one persistent term under the load's key,
+//// as the other content tables are (genesis_prime/root/content/content).
 
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/root/content/sql
 import genesis_prime/unit/movement/pad.{
-  type Row, type TeleporterRow, Row, TeleporterRow,
+  type Row, type StepOnRow, type TeleporterRow, Row, StepOnRow, TeleporterRow,
 }
 import gleam/list
 import gleam/result
@@ -49,6 +49,24 @@ pub fn teleporter_rows(
       TeleporterRow(
         from_world_location2_id: row.from_world_location2_id,
         to_world_location2_id: row.to_world_location2_id,
+      )
+    })
+  })
+}
+
+/// Every row of the step_on_spell table, in the order of the creature, or why the query
+/// failed.
+pub fn step_on_rows(
+  db db: pog.Connection,
+) -> Result(List(StepOnRow), pog.QueryError) {
+  sql.load_step_on_spells(db)
+  |> result.map(fn(returned) {
+    list.map(returned.rows, fn(row) {
+      StepOnRow(
+        creature_id: row.creature_id,
+        spell4_id: row.spell4_id,
+        height: row.height,
+        radius: row.radius,
       )
     })
   })

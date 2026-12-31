@@ -130,6 +130,7 @@ const table_schemas = [
   #("spawn", "content"),
   #("spawn_route", "content"),
   #("spawn_stat", "content"),
+  #("step_on_spell", "content"),
   #("store_category", "content"),
   #("store_group", "content"),
   #("store_offer", "content"),

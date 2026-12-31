@@ -61,6 +61,7 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
+import genesis_prime/unit/movement/step_on
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copy as connection_copy
@@ -531,6 +532,15 @@ fn intended(
           placed(state: sprinting, unit_settings:, now:, place:)
         Some(pad.ToAnotherMap(place:)) ->
           connection_departures.begin(entered: sprinting, to: place)
+        Some(pad.Thrown(unit_id:, place:, throw:)) ->
+          step_on.begin(
+            entered: sprinting,
+            unit_settings:,
+            now:,
+            unit_id:,
+            place:,
+            throw:,
+          )
         None -> #(sprinting, [])
       }
       #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))

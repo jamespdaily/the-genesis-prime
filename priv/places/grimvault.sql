@@ -20,7 +20,7 @@
 -- imported before, until that import runs again.
 --
 -- Gap: whether a player reaches the units of Grimvault's quest 8354, which quest 8356 needs first, by the pads and lifts is not known, as no one has walked it
--- Gap: Grimvault's quests 8042 / 7898 have no way in to their units
+-- Gap: whether a Jumpshroom throws a player onto the ring of a generator hall, and so to the units of Grimvault's quests 8042 / 7898, is not known, as no one has played it
 -- Gap: no unit stands at the map mark of goals 18374 / 18373 (quests 9317 / 9322), 18226 (quest 9541) and 17906 (quest 9400): their creatures 55019 and 58989 stand 1,114 and 149 units from it
 -- Gap: the refrigerators of Grimvault's quests 8848 and 8025 do not stand, and each quest has a hidden item goal that names no creature
 -- Gap: the step of Grimvault's quest 8993 names the client's test group, so it cannot be done (objective 16257)
