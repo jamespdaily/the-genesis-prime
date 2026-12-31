@@ -47,12 +47,17 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store.{type AccountId, AccountId}
 import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_drop as content_creature_drop
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
+import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
+import genesis_prime/root/content/vendor as content_vendor
+import genesis_prime/root/content/zone_welcome as content_zone_welcome
 import genesis_prime/root/server
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_spawn
@@ -1051,6 +1056,11 @@ pub fn with_world_data_added(
             tables: settings.game.settings().tables,
             key:,
           ),
+          server_proxies: content_server_proxy.proxies(key:),
+          zone_welcomes: content_zone_welcome.zone_welcomes(key:),
+          vendors: content_vendor.vendors(key:),
+          drops: content_creature_drop.lists(key:),
+          creature_sets: content_creature_set.sets(key:),
           visibility: content_spawn.visibility(key:),
           reused_unit_objectives: content_spawn.reused_unit_objectives(key:),
           loaded_spawns: content_spawn.loaded_spawns(key:),
