@@ -8,9 +8,10 @@ import genesis_prime/data/gap
 import genesis_prime/data/world/start_place
 import genesis_prime/map/objective_spawn.{
   type Placed, type Skipped, type UnreadLink, CountOverIndexes,
-  EveryReceiverHides, GoalCreatureStored, GroupNotCreatureList, NamesNoCreature,
-  NoCreatureRow, NoMarkerRow, NoObjectiveAtIndex, NoObjectiveRow, NoQuestRow,
-  NoSpawnsInWorld, NotStarted, TestGroup, TurretHasNoKind,
+  EveryReceiverHides, GoalCreatureStored, GroupCreatureStored,
+  GroupNotCreatureList, NamesNoCreature, NoCreatureRow, NoMarkerRow,
+  NoObjectiveAtIndex, NoObjectiveRow, NoQuestRow, NoSpawnsInWorld, NotStarted,
+  TestGroup, TurretHasNoKind,
 }
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -68,6 +69,14 @@ fn describe(noun noun: String, skipped skipped: Skipped) -> String {
       <> ", stored in World "
       <> int.to_string(world_id)
       <> ", counts for"
+    GroupCreatureStored(creature_id:, stored_id:, world_id:) ->
+      objective
+      <> " names Creature2 "
+      <> int.to_string(creature_id)
+      <> ", which is not stood where its group's Creature2 "
+      <> int.to_string(stored_id)
+      <> " is stored in the marker's zone of World "
+      <> int.to_string(world_id)
     CountOverIndexes(count:) ->
       objective
       <> " counts "

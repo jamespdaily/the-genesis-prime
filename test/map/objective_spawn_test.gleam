@@ -80,7 +80,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
 import gleam/set.{type Set}
@@ -401,6 +401,103 @@ pub fn a_creature_that_counts_for_a_dungeon_goal_a_stored_one_counts_for_gets_no
     )
   assert left_out == [#(18_830, why), #(18_842, why)]
     as "the two that only the Veteran serves are reported, and not the two that the stored Selene serves"
+}
+
+/// World 1061, Grimvault, the world of objective 17940's markers 44582 and 46763, whose
+/// zones (4226 and 2754) lie under the top zone 2033.
+const grimvault = 1061
+
+/// Creature2 62223 (Tremgut), a member of TargetGroup 8797, which QuestObjective 17940 of
+/// Dominion Quest2 9414 counts 15 of.
+const tremgut = 62_223
+
+/// Creature2 52781, another member of TargetGroup 8797.
+const tremguts_fellow = 52_781
+
+/// A stored row of the creature in World 1061, in the WorldZone `area_id` and, when `faction`
+/// is given, of that faction in place of its row's.
+fn stored_in_grimvault(
+  tables tables: store.Tables,
+  creature_id creature_id: Int,
+  area_id area_id: Int,
+  faction faction: Option(Int),
+) -> Row {
+  let row = stored(tables:, id: 5, creature_id:, world_id: grimvault)
+  spawn.Row(..row, area_id:, faction_id: option.unwrap(faction, row.faction_id))
+}
+
+pub fn a_kill_group_with_a_member_stored_in_the_zone_gets_no_marker_stand_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let beside = fn(creature_id, area_id, faction) {
+    stored_in_grimvault(tables:, creature_id:, area_id:, faction:)
+  }
+  // WorldZone 4229 is under the top zone 2033, as the markers' zones are; WorldZone 12 is a
+  // top zone of its own. Faction2 166 is the Dominion, the quest's side.
+  [
+    #(beside(tremguts_fellow, 4229, None), False, "a member stored in the zone"),
+    #(beside(filler, 4229, None), True, "no member of the group stored"),
+    #(
+      beside(tremguts_fellow, 12, None),
+      True,
+      "a member stored in another zone",
+    ),
+    #(
+      beside(tremguts_fellow, 4229, Some(166)),
+      True,
+      "a stored member the quest's side cannot attack",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(held, stands, reason) = row
+    let placed =
+      placed_by_the_load(
+        tables:,
+        stored: [held],
+        factions: creature_faction.none(),
+      )
+    assert { of_creatures(placed:, creatures: [tremgut]) != [] } == stands
+      as reason
+  })
+}
+
+pub fn a_member_left_out_for_a_stored_one_is_reported_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let held =
+    stored_in_grimvault(
+      tables:,
+      creature_id: tremguts_fellow,
+      area_id: 4229,
+      faction: None,
+    )
+  let placed =
+    placed_by_the_load(
+      tables:,
+      stored: [held],
+      factions: creature_faction.none(),
+    )
+  let left_out =
+    list.filter(placed.skipped, fn(skipped) {
+      case skipped.why {
+        objective_spawn.GroupCreatureStored(..) ->
+          skipped.objective_id == 17_940
+        _ -> False
+      }
+    })
+  // The fixture holds two members of TargetGroup 8797: the stored one, which its own row
+  // holds, and Tremgut.
+  assert left_out
+    == [
+      objective_spawn.Skipped(
+        objective_id: 17_940,
+        why: objective_spawn.GroupCreatureStored(
+          creature_id: tremgut,
+          stored_id: tremguts_fellow,
+          world_id: grimvault,
+        ),
+      ),
+    ]
 }
 
 pub fn a_stored_turret_row_holds_its_objective_creature_test() -> Nil {
@@ -1913,18 +2010,9 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
     whole_data.client_tables(),
     whole_data.world_database(),
   ])
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder:,
-    )
-    as "the world database imports"
-  let stored = content_support.stored_spawns(database:)
   let tables = client_tables.with_content_tables()
   let factions = spawn_support.the_boss_is_given_233(tables:)
+  let stored = the_world_databases_spawns()
   let placed = placed_by_the_load(tables:, stored:, factions:)
   // The world of the plots holds the plot's exit pad and no objective's creature.
   let worlds =
@@ -1941,17 +2029,19 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
       && quest_row.marker_ids(objective:) != []
     })
   // Each pair of an objective and a stored world one of its markers is in has a
-  // stored spawn of every creature there or the objective's count of its own
-  // placed creatures standing in its own markers' circles; what is left out is
-  // named in the report.
+  // stored spawn of every creature there, the objective's count of its own
+  // placed creatures standing in its own markers' circles, or a stored member of
+  // its group that serves it; what is left out is named in the report.
   let pairs =
     list.flat_map(kill_objectives, fn(objective) {
       one_objective(tables:, placed:, worlds:, held:, objective:)
     })
   assert list.length(pairs) == 619
     as "the pairs of a kill objective and a stored world its markers are in"
-  assert list.count(pairs, fn(pair) { pair.1 }) == 347
+  assert list.count(pairs, fn(pair) { pair.1 == AllStored }) == 347
     as "the pairs whose creatures are all stored there, 4 of them Selene's, for whom the stored Normal one stands"
+  assert list.count(pairs, fn(pair) { pair.1 == MemberServes }) == 164
+    as "the pairs a stored member of the group serves, with fewer than the count stood"
   assert list.all(placed.rows, fn(row: Row) {
     set.contains(worlds, row.world_id)
   })
@@ -1971,16 +2061,73 @@ pub fn every_kill_objective_with_a_marker_places_or_has_a_spawn_test() -> Nil {
     as "a placed row that the checks refuse would stop the server's start"
 }
 
+/// The stored spawns of a database of the test's own that holds the world database and the
+/// migrations' rows.
+fn the_world_databases_spawns() -> List(Row) {
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw the variable"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  content_support.stored_spawns(database:)
+}
+
+pub fn no_marker_of_grimvault_holds_a_crowd_of_a_rare_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+  ])
+  let tables = client_tables.with_content_tables()
+  let placed =
+    placed_by_the_load(
+      tables:,
+      stored: the_world_databases_spawns(),
+      factions: spawn_support.the_boss_is_given_233(tables:),
+    )
+  // The creatures of the groups of Grimvault's kill objectives that the world database
+  // gives no place, each a group member beside stored ones.
+  list.each([58_708, 62_223, 62_241, 62_195, 62_202], fn(rare) {
+    assert list.filter(of_creatures(placed:, creatures: [rare]), fn(row) {
+        row.world_id == grimvault
+      })
+      == []
+      as { "no unit of Creature2 " <> int.to_string(rare) <> " stands" }
+    assert list.any(placed.skipped, fn(skipped) {
+      case skipped.why {
+        objective_spawn.GroupCreatureStored(creature_id:, world_id:, ..) ->
+          creature_id == rare && world_id == grimvault
+        _ -> False
+      }
+    })
+      as { "Creature2 " <> int.to_string(rare) <> " is reported as left out" }
+  })
+}
+
+/// How a pair of a kill objective and a world is served.
+type Served {
+  /// Every creature of the objective has a stored spawn there.
+  AllStored
+  /// The objective's count of its creatures with no stored spawn stands in its markers.
+  CountStands
+  /// Fewer stand: a stored member of the objective's group serves it.
+  MemberServes
+}
+
 /// The pairs of one kill objective and a stored world one of its markers is in,
-/// each with whether every creature of the objective has a stored spawn there; the
-/// checks of the objective are asserted.
+/// each with how it is served; the checks of the objective are asserted.
 fn one_objective(
   tables tables: store.Tables,
   placed placed: Placed,
   worlds worlds: Set(Int),
   held held: Set(#(Int, Int)),
   objective objective: quest_objective.QuestObjective,
-) -> List(#(Int, Bool)) {
+) -> List(#(Int, Served)) {
   let creatures = creatures_of(tables:, objective:)
   let with_rows =
     list.filter(creatures, fn(creature_id) {
@@ -2049,7 +2196,21 @@ fn one_objective(
               stands_in(row:, marker: circle.0, units: circle.1)
             })
           })
-        assert free == [] || own_rows >= objective.count
+        let member_serves =
+          list.any(placed.skipped, fn(skipped) {
+            case skipped.why {
+              objective_spawn.GroupCreatureStored(
+                stored_id:,
+                world_id: served_world,
+                ..,
+              ) ->
+                skipped.objective_id == objective.id
+                && served_world == world_id
+                && set.contains(held, #(world_id, stored_id))
+              _ -> False
+            }
+          })
+        assert free == [] || own_rows >= objective.count || member_serves
           as {
             "objective "
             <> int.to_string(objective.id)
@@ -2063,7 +2224,12 @@ fn one_objective(
             <> int.to_string(list.length(free))
             <> " of them"
           }
-        #(world_id, free == [])
+        let served = case free, own_rows >= objective.count {
+          [], _ -> AllStored
+          _, True -> CountStands
+          _, False -> MemberServes
+        }
+        #(world_id, served)
       })
   }
 }
@@ -2301,6 +2467,7 @@ fn reason_of(why: objective_spawn.Why) -> String {
     objective_spawn.CountOverIndexes(..) -> "CountOverIndexes"
     objective_spawn.GroupNotCreatureList(..) -> "GroupNotCreatureList"
     objective_spawn.TestGroup(..) -> "TestGroup"
+    objective_spawn.GroupCreatureStored(..) -> "GroupCreatureStored"
     objective_spawn.EveryReceiverHides(..) -> "EveryReceiverHides"
   }
 }

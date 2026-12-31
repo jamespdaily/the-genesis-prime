@@ -509,6 +509,8 @@ fn step_group_of(why why: Why) -> StepGroup {
       panic as "a talk, use or choice pair is never left out as a turret"
     GoalCreatureStored(..) ->
       panic as "a talk, use or choice pair is never left out for a dungeon's goal"
+    GroupCreatureStored(..) ->
+      panic as "a talk, use or choice pair is never left out for a stored group member"
     EveryReceiverHides(..) ->
       panic as "a talk, use or choice pair is never left out for a quest's receivers"
   }
@@ -608,6 +610,9 @@ pub type Why {
   /// The creature counts for a goal of the dungeon's event that a stored creature of its
   /// world, `stored_id`, counts for already (`goal_doubles`).
   GoalCreatureStored(creature_id: Int, stored_id: Int, world_id: Int)
+  /// A creature of the objective's group, `stored_id`, is stored in the top zone of its marker
+  /// in the world, so the creature is not stood there.
+  GroupCreatureStored(creature_id: Int, stored_id: Int, world_id: Int)
   /// A checklist objective counts more units than a mask has bits.
   CountOverIndexes(count: Int)
   /// A checklist objective's TargetGroup is no list of creatures.
