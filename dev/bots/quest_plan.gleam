@@ -234,10 +234,12 @@ pub type Refusals {
   )
 }
 
-/// Past the landing, the log with the call of each quest of the zone family that rings now
-/// kept as rung: a quest of Quest2 flags 0x400 the log holds no state of, that the bot
-/// could accept and whose call holds (`call_rings`). A check that cannot be made rings
-/// nothing; `offered` names it.
+/// Past the landing, the log with each call that rings now kept as rung: a quest of Quest2
+/// flags 0x400 the log holds no state of, that the bot could accept and whose call holds
+/// (`call_rings`). A quest of any zone is kept, since a call heard in one leg may be of a
+/// quest of the next. A check that cannot be made rings nothing; `offered` names it. It reads
+/// every such quest of the tables, so a caller rings only when a call could start to hold
+/// (`hear_ringing`).
 pub fn ring(sources sources: Sources, log log: Log) -> Log {
   case sources.zone_family {
     Some(family) if log.departed -> ring_over(sources:, family:, log:)
@@ -253,7 +255,6 @@ fn ring_over(
   let waiting =
     list.filter(quest2.all(sources.tables), fn(row) {
       needs_mention(row)
-      && list.contains(family.zones, row.world_zone_id)
       && state_of(log:, quest_id: row.id) == None
       && !set.contains(log.rung, row.id)
     })
@@ -1009,7 +1010,11 @@ pub fn with_character(log log: Log, own own: UnitCreatePlayer) -> Log {
 /// stored progress (of a quest told), and a 0xAD after a `Depart` was sent is the
 /// departure's arrival.
 pub fn hear(log log: Log, frames frames: List(Frame)) -> Log {
-  let log = list.fold(frames, log, hear_frame)
+  counted_read(list.fold(frames, log, hear_frame))
+}
+
+/// The log with one more read counted.
+fn counted_read(log log: Log) -> Log {
   Log(
     ..log,
     reads_since_sent: log.reads_since_sent + 1,
@@ -1018,14 +1023,32 @@ pub fn hear(log log: Log, frames frames: List(Frame)) -> Log {
 }
 
 /// The log after one read of these frames (`hear`) by a bot at this level, with the calls
-/// that ring kept (`ring`).
+/// that ring kept (`ring`): after each frame that tells a quest's state or a slot's progress,
+/// so a state that starts and ends within the read is heard, and after the read when it
+/// changed the level or landed the departure.
 pub fn hear_ringing(
   sources sources: Sources,
   log log: Log,
   frames frames: List(Frame),
   level level: Int,
 ) -> Log {
-  ring(sources:, log: with_level(log: hear(log:, frames:), level:))
+  let heard =
+    list.fold(frames, log, fn(log, frame) {
+      let heard = hear_frame(log:, frame:)
+      case
+        frame.message_id == quest_state.message_id
+        || frame.message_id == quest_objective_progress.message_id
+      {
+        True -> ring(sources:, log: heard)
+        False -> heard
+      }
+    })
+    |> counted_read
+    |> with_level(level:)
+  case heard.level == log.level && heard.departed == log.departed {
+    True -> heard
+    False -> ring(sources:, log: heard)
+  }
 }
 
 fn hear_frame(log log: Log, frame frame: Frame) -> Log {

@@ -150,6 +150,9 @@ pub type Env {
     /// Called with the frames of each read the bot takes in, and the quests it has set aside
     /// so far.
     heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
+    /// Called when the bot waited this many milliseconds for a unit of one of these
+    /// creatures to respawn.
+    respawn_waited: fn(List(Int), Int) -> Nil,
   )
 }
 
@@ -786,6 +789,8 @@ pub opaque type Bot {
     /// The units used up for each slot of each quest: a unit used for one objective still
     /// counts for another, and still takes a turn-in.
     used: Dict(#(Int, Option(Int)), Set(Int)),
+    /// The used units whose respawn the bot has waited for: each is waited for once.
+    waited: Set(Int),
     /// The quest and slot the action being carried out works on, none for a hunt.
     working: Option(#(Int, Option(Int))),
     /// The leg's zone, while the last report names a zone the bot visited for a goal.
@@ -1036,6 +1041,8 @@ pub fn play_route(
     Prepared(level:) -> {
       let log =
         bot.log |> quest_plan.in_the_zone |> quest_plan.with_level(level:)
+      // No frame says this character is in its zone, so the calls that hold are rung here.
+      let log = quest_plan.ring(sources: bot.env.sources, log:)
       use bot <- step(
         Bot(..bot, log:, landed: True),
         "the ability of the entry",
@@ -1277,12 +1284,13 @@ fn after_a_respawn(
   again again: fn(Bot) -> Result(found, Halt),
 ) -> Result(found, Halt) {
   case first {
-    Error(Stopped(bot: empty, stop: NoUnitStands(..))) -> {
+    Error(Stopped(bot: empty, stop: NoUnitStands(creature_ids:))) -> {
       use <- bool.guard(
         when: is_dead(bot: empty) || !waits(empty),
         return: first,
       )
       empty.env.advance(corpse_respawn_ms)
+      empty.env.respawn_waited(creature_ids, corpse_respawn_ms)
       again(empty)
     }
     _ -> first
@@ -1294,7 +1302,8 @@ fn after_a_respawn(
 const failed_hunts_limit = 3
 
 /// One kill of a creature of these, the money of it taken. With no unit at any of their places
-/// the bot waits one respawn and looks once more.
+/// the bot waits one respawn and looks once more; a wait its first look made for a unit it
+/// had used up is that one.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   let bot =
     Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
@@ -1305,9 +1314,11 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
     slay(bot:, creatures:, kills: 1, slaying: fight_plan.ForHunt)
   }
   let hunted =
-    after_a_respawn(slain(bot), waits: fn(_) { True }, again: fn(empty) {
-      slain(settle(empty))
-    })
+    after_a_respawn(
+      slain(bot),
+      waits: fn(empty) { empty.waited == bot.waited },
+      again: fn(empty) { slain(settle(empty)) },
+    )
   case hunted {
     Ok(bot) -> {
       game_client.loot_vacuum(game: bot.game)
@@ -2556,6 +2567,7 @@ fn at_the_entry(
       going: None,
       planned_level: 1,
       used: dict.new(),
+      waited: set.new(),
       working: None,
       visiting_from: None,
       now_world: None,
@@ -2761,6 +2773,9 @@ fn entered_world(
       at: game_client.placed_at(unit: own),
       zone:,
       visiting_from: None,
+      // Unit ids start again in a new world, so an old one would name another unit.
+      used: dict.new(),
+      waited: set.new(),
       pools: pools_after(dict.new(), frames:, own: own.unit_id),
       map_ahead_ms: ahead(
         of: bot.env.now(),
@@ -3373,20 +3388,25 @@ fn find_by_walking(
       Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
     }
   }
-  after_a_respawn(look(bot), waits: used_one_of(_, creatures), again: look)
+  let fresh = set.difference(used_units_of(bot, creatures), bot.waited)
+  after_a_respawn(
+    look(bot),
+    waits: fn(_) { !set.is_empty(fresh) },
+    again: fn(empty) {
+      look(Bot(..empty, waited: set.union(empty.waited, fresh)))
+    },
+  )
 }
 
-/// Whether the bot used up a unit of one of these creatures, which the server may have
-/// removed for a respawn: a route keeps them by quest and slot (`working_on`).
-fn used_one_of(bot: Bot, creatures: List(Int)) -> Bool {
+/// The units of these creatures the bot used up, which the server may have removed for a
+/// respawn: a route keeps them by quest and slot (`working_on`).
+fn used_units_of(bot: Bot, creatures: List(Int)) -> Set(Int) {
   dict.values(bot.used)
-  |> list.any(fn(units) {
-    set.to_list(units)
-    |> list.any(fn(unit_id) {
-      dict.get(bot.units.creatures, unit_id)
-      |> result.map(list.contains(creatures, _))
-      |> result.unwrap(False)
-    })
+  |> list.fold(set.new(), set.union)
+  |> set.filter(fn(unit_id) {
+    dict.get(bot.units.creatures, unit_id)
+    |> result.map(list.contains(creatures, _))
+    |> result.unwrap(False)
   })
 }
 

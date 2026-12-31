@@ -341,22 +341,27 @@ pub fn play(
       game: entered.game,
       have: entered.have,
       entry: entered.entry,
-      env: quest_walk_support.env(
-        world:,
-        rows: row_data.rows(tables: world.tables, settings:),
-        sources: leg_sources(route, entered.first),
-        spawns: entered.spawns,
-        places: entered.places,
-        settled: fn(unit_id) {
-          character_support.creature_settled(
-            settings:,
-            world_id: held(route.now).world_id,
-            unit_id:,
-          )
-        },
-        heard: fn(frames, aside) {
-          arrived(route.now, frames)
-          tell(report.Heard(frames:, aside:))
+      env: tutorial_bot.Env(
+        ..quest_walk_support.env(
+          world:,
+          rows: row_data.rows(tables: world.tables, settings:),
+          sources: leg_sources(route, entered.first),
+          spawns: entered.spawns,
+          places: entered.places,
+          settled: fn(unit_id) {
+            character_support.creature_settled(
+              settings:,
+              world_id: held(route.now).world_id,
+              unit_id:,
+            )
+          },
+          heard: fn(frames, aside) {
+            arrived(route.now, frames)
+            tell(report.Heard(frames:, aside:))
+          },
+        ),
+        respawn_waited: fn(creature_ids, ms) {
+          tell(report.Waited(creature_ids:, ms:))
         },
       ),
       start_zone: entered.start_zone,

@@ -32,6 +32,9 @@ CommunicatorMessages	1373	the call of 3886, rung while 3668 is accepted, in the 
 CommunicatorMessages	2082	the call of 4526 the server starts, in the Exile bot measure	bot_calls
 CommunicatorMessages	1282	the call of 3670, rung once 3673 is completed, in the Exile bot measure	bot_calls
 Quest2	4987	the quest the call of 4826 waits for	bot_calls
+WorldLocation2	20363	the marker of 5867 slot 0, a place goal	bot_calls
+WorldLocation2	20364	the marker of 5867 slot 1, a place goal	bot_calls
+WorldLocation2	20365	the marker of 5867 slot 2, a place goal	bot_calls
 [CommunicatorMessages]
 ID	localizedTextIdMessage	delay	flags	creatureId	worldId	worldZoneId	minLevel	maxLevel	quest00	quest01	quest02	state00	state01	state02	factionId	classId	raceId	factionIdReputation	reputationMin	reputationMax	questIdDelivered	prerequisiteId	displayDuration	communicatorMessagesIdNext	communicatorPortraitPlacementEnum	communicatorOverlayEnum	communicatorBackgroundEnum
 1282	0	1500	0	11063	426	0	0	0	3673	0	0	3	0	0	0	0	0	0	0	0	3670	0	0	0	0	0	0
@@ -95,4 +98,7 @@ ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
 8759	0x3f800000	0x00000000	0xc58a861c	0xc47215e4	0xc41b3fb5	0x00000000	0x00000000	0x00000000	0x3f800000	22	637	1
+20363	0x4096897c	0x00000000	0xc52a9194	0xc485469a	0xc5bc4124	0x00000000	0x00000000	0x00000000	0x3f800000	1387	1306	-1
+20364	0x409c2167	0x00000000	0xc5311d83	0xc485469b	0xc5b67d16	0x00000000	0x00000000	0x00000000	0x3f800000	1387	1306	-1
+20365	0x40bb320c	0x00000000	0xc51e891c	0xc485469b	0xc5b8a52f	0x00000000	0xb2800000	0x00000000	0x3f800000	1387	1306	-1
 27298	0x40a00000	0x00000000	0x458f5c3c	0xc48ab354	0xc57d30d0	0x00000000	0x00000000	0x00000000	0x3f800000	51	2849	-1

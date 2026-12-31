@@ -443,6 +443,7 @@ pub fn env(
     sources:,
     silence: silence.Final,
     heard:,
+    respawn_waited: fn(_, _) { Nil },
   )
 }
 

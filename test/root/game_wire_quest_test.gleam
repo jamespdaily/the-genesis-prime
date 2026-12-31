@@ -177,6 +177,7 @@ fn run_row(
         sources: setup.sources,
         silence: silence.Final,
         heard: fn(_, _) { Nil },
+        respawn_waited: fn(_, _) { Nil },
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
       start_zone: setup.start_zone,
