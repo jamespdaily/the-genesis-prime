@@ -71,6 +71,9 @@
 ////   `ObjectsUnseen` with their ids. The viewer writes a 0x262 for each object
 ////   not shown and not gone, shown then as `ShownObject`, and a 0x355 for each
 ////   shown one, by the rules below. One sender, the map, speaks of these units.
+////   A platform that rides a path (`creature_route_book.platform`) is told the path by a 0x638 after its 0x262
+////   and again at the first terrain-ready report (`frames.platform_frame`), and is kept in `State.platforms`
+////   until it is removed. Only such a unit's model carries the player on it (`opcode.0x637.kind_1`).
 //// - **A creature's unit** reaches a viewer the same way, as news from the
 ////   creature's own process (`CreatureAppeared`, then `Removed`), and is shown,
 ////   removed and marked gone by the same rules: the viewer neither knows nor asks
@@ -228,7 +231,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/dungeon_event
 import genesis_prime/data/world/event_medal
-import genesis_prime/data/world/spawn_id.{type SpawnId}
+import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/generation.{type Generation}
@@ -237,6 +240,7 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now}
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/static_object
@@ -705,6 +709,12 @@ pub fn map_sent(
           !dict.has_key(entered.shown, unit.0)
           && !set.contains(entered.gone, unit.0)
         })
+      let platforms = platforms_of(tables: unit_settings.tables, units: fresh)
+      let entered =
+        unit_state.State(
+          ..entered,
+          platforms: dict.merge(entered.platforms, platforms),
+        )
       #(
         objects_shown(entered:, change: fn(picture) {
           list.fold(fresh, picture, fn(picture, unit) {
@@ -723,9 +733,12 @@ pub fn map_sent(
         }),
         list.append(
           list.map(refused, fn(unit) { refusal_logged(unit_id: unit.0) }),
-          list.map(fresh, fn(unit) {
-            let #(_, #(_, created)) = unit
-            out.Write(connection_frames.object_created_frame(unit: created))
+          list.flat_map(fresh, fn(unit) {
+            let #(unit_id, #(_, created)) = unit
+            [
+              out.Write(connection_frames.object_created_frame(unit: created)),
+              ..path_told(entered:, unit_id:, now:)
+            ]
           }),
         ),
       )
@@ -1657,6 +1670,44 @@ fn names_own_unit(
   unit_id unit_id: Int,
 ) -> Bool {
   unit_id == 0 || unit_id == entered.unit_id
+}
+
+/// The platforms among these objects that ride a path (`creature_route_book.platform`), by unit id. The book is
+/// read for a platform alone, so tables with no content key serve every other object.
+fn platforms_of(
+  tables tables: table_store.Tables,
+  units units: List(#(Int, #(SpawnId, static_object.Created))),
+) -> Dict(Int, creature_route_book.Platform) {
+  list.filter_map(units, fn(unit) {
+    let #(unit_id, #(SpawnId(spawn_id), created)) = unit
+    use <- bool.guard(
+      when: !static_object.is_platform(created:),
+      return: Error(Nil),
+    )
+    creature_route_book.platform(tables:, spawn_id:)
+    |> option.map(fn(platform) { #(unit_id, platform) })
+    |> option.to_result(Nil)
+  })
+  |> dict.from_list
+}
+
+/// The path of a platform that rides, written after its 0x262; nothing for another object.
+fn path_told(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  now now: Now,
+) -> List(Out) {
+  case dict.get(entered.platforms, unit_id) {
+    Ok(platform) -> [
+      out.Write(connection_frames.platform_frame(
+        entered:,
+        unit_id:,
+        platform:,
+        now_ms: now.monotonic_ms,
+      )),
+    ]
+    Error(Nil) -> []
+  }
 }
 
 /// What the picture holds of a static object its 0x262 creates: its spawn, the 0x262's creature,
@@ -2632,6 +2683,7 @@ fn unit_forgotten(
     ),
     buildings: set.delete(entered.buildings, unit_id),
     rides_shown: dict.delete(entered.rides_shown, unit_id),
+    platforms: dict.delete(entered.platforms, unit_id),
     field_units: dict.filter(entered.field_units, fn(_, creature) {
       creature != unit_id
     }),

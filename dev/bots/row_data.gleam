@@ -63,7 +63,7 @@ pub fn rows_over(
   aggro_range_metres aggro_range_metres: Float,
 ) -> fight_plan.Rows {
   fight_plan.Rows(
-    plans: spell_plan.plans(tables:),
+    plans: spell_plan.plans_with_later(tables:),
     areas: spell_area.areas(tables:),
     aggro_range_metres:,
   )

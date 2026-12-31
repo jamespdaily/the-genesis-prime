@@ -18,6 +18,7 @@
 ////   doors, exit and lift console of Skullcano, world 1263. The query reads in world and id
 ////   order, so world 382 comes first, then 1263 and 1271 before world 1336, and world 1336
 ////   before world 3460.
+//// - Migration 0186 (`priv/migrations/0186_lifts.sql`): 20 lifts, entity type 11, of Creature2 43196 in world 1061.
 //// - The design of the world spawns (its section 1):
 ////   a selection's spawns are put once, one term for each world, and read by the
 ////   world's id; a world with none has no term and no spawns.
@@ -50,8 +51,13 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 1219
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, and nothing else"
+  assert list.length(rows) == 1239
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, migration 0186 the 20 lifts of Grimvault, and nothing else"
+  let #(lifts, rows) =
+    list.partition(rows, fn(row) { row.creature_id == 43_196 })
+  assert list.length(lifts) == 20
+    && list.all(lifts, fn(row) { row.entity_type == 11 && row.world_id == 1061 })
+    as "20 platforms of Grimvault"
   let #(cave_pads, rows) =
     list.partition(rows, fn(row) { row.creature_id == 37_865 })
   assert list.length(cave_pads) == 44

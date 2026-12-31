@@ -1295,8 +1295,9 @@ pub fn world_over_content_with(
 
 /// The change of the server's settings `world_over_content_with` passes through: the game
 /// connections take the game numbers `numbers` and the game settings `game` makes of the
-/// tests' own, the tables `tables` and the load's gathering content; with `tutorial`, also the content the load put under
-/// the settings' spawn key (the tutorial's chain, its landings and the objectives' scripts).
+/// tests' own, the tables `tables` and the load's gathering content; with `tutorial`, the tables name the load's
+/// content, and the connections take what the load put under the settings' spawn key (the tutorial's chain, its
+/// landings and the objectives' scripts).
 pub fn game_adjusted(
   tables tables: table_store.Tables,
   tutorial tutorial: Bool,
@@ -1319,7 +1320,8 @@ pub fn game_adjusted(
           True ->
             connection_state.Settings(
               ..held,
-              tables:,
+              // The content of this load, not of a key the tables were made over.
+              tables: table_store.with_content(tables:, key:),
               tutorial_chain: content_tutorial_quest.chain(key:),
               projector_landings: content_projector_landing.landings(key:),
               arrival_objectives: objective_set.read(

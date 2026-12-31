@@ -789,8 +789,7 @@ fn entry_and_return(entry_ms entry_ms: Int) -> List(List(RelayedMovement)) {
   let assert creature_path.Routed(base_ms:, ..) = route_support.path_of(state:)
     as "the started creature walks its route"
   let ready_ms = entry_ms + 1500
-  let rewritten =
-    frames.moving_creatures_framed(entered: unit, now_ms: ready_ms)
+  let rewritten = frames.moving_paths_framed(entered: unit, now_ms: ready_ms)
   let chase_ms = entry_ms + 3000
   let assert Some(chase) =
     frames.path_frame(

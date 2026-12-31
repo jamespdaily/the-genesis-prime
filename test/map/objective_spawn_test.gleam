@@ -545,7 +545,7 @@ pub fn a_stored_row_holds_its_creature_only_when_it_starts_as_a_creature_test() 
 pub fn a_marker_in_a_world_with_no_stored_spawn_is_skipped_and_reported_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  // Rows are stored in World 1387 only; the fixture's markers are in World 3460.
+  // Rows are stored in World 1387 only; the tutorial's markers are in World 3460.
   let elsewhere = [stored(tables:, id: 1, creature_id: filler, world_id: 1387)]
   let placed =
     placed_by_the_load(
@@ -553,8 +553,8 @@ pub fn a_marker_in_a_world_with_no_stored_spawn_is_skipped_and_reported_test() -
       stored: elsewhere,
       factions: creature_faction.none(),
     )
-  assert placed.rows == []
-    as "no marker is in a world the server holds spawns for"
+  assert list.filter(placed.rows, fn(row) { row.world_id == world }) == []
+    as "no creature stands at a marker of a world the server holds no spawns for"
   // Objectives 21296 and 21310 name marker 51744, which is in World 3460.
   assert list.contains(
     placed.skipped,

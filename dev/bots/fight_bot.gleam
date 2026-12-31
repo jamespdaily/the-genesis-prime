@@ -348,6 +348,49 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
   }
 }
 
+/// One press of the ability in the bag slot at whatever the unit faces: every frame read for
+/// it, after `cast_ms` on the clock, and the bytes beyond. Where `answered` does not hold of
+/// them yet, the reads go on as long as the silence waits; the frames are given either way.
+pub fn press_once(
+  bag_index bag_index: Int,
+  cast_ms cast_ms: Int,
+  reading reading: quest_bot.Reading,
+  advance advance: fn(Int) -> Nil,
+  game game: game_client.Game,
+  have have: BitArray,
+  cast_id cast_id: Int,
+  silence silence: Silence,
+  answered answered: fn(List(Frame)) -> Bool,
+  waiting_for waiting_for: String,
+) -> #(List(Frame), BitArray) {
+  game_client.press_ability(
+    game:,
+    client_cast_id: cast_id,
+    bag_index:,
+    target: 0,
+  )
+  let #(taken, have) = game_client.read_until_pong(game:, have:, number: 1)
+  advance(cast_ms)
+  // Every strike of the press has landed once the clock has run its time, and the settled
+  // read gives every frame the server wrote for it, however its processes order them.
+  let #(went, have) = reading(game, have)
+  let pressed = list.append(taken, went)
+  use <- bool.guard(when: answered(pressed), return: #(pressed, have))
+  case
+    waited_for_frames(
+      reading:,
+      game:,
+      have:,
+      silence:,
+      found: fn(more) { answered(list.append(pressed, more)) },
+      waiting_for:,
+    )
+  {
+    Ok(#(more, have)) -> #(list.append(pressed, more), have)
+    Error(Nil) -> #(pressed, have)
+  }
+}
+
 /// The same, at most `presses` presses: the frames read and the bytes beyond, the
 /// target's death among them or not, or the press the server refused.
 ///
@@ -382,18 +425,6 @@ pub fn presses_at_most(
   silence silence: Silence,
 ) -> Result(#(List(Frame), BitArray), Refused) {
   aim(seen)
-  game_client.press_ability(
-    game:,
-    client_cast_id: cast_id,
-    bag_index: ability.bag_index,
-    target: 0,
-  )
-  let #(taken, have) = game_client.read_until_pong(game:, have:, number: 1)
-  advance(ability.cast_ms)
-  // Every strike of the press has landed once the clock has run its time, and the settled
-  // read gives every frame the server wrote for it, however its processes order them.
-  let #(went, have) = reading(game, have)
-  let pressed = list.append(taken, went)
   // Under an open silence the go, the miss or the refusal of the press may come in a later
   // read: the read that holds none of them is pending until the silence's wait ends.
   let answered = fn(frames) {
@@ -407,26 +438,22 @@ pub fn presses_at_most(
     )
     || died_in(frames:, unit: caster)
   }
-  let #(pressed, have) = case answered(pressed) {
-    True -> #(pressed, have)
-    False ->
-      case
-        waited_for_frames(
-          reading:,
-          game:,
-          have:,
-          silence:,
-          found: fn(more) { answered(list.append(pressed, more)) },
-          waiting_for: "a go or miss on unit "
-            <> int.to_string(target)
-            <> " from the press with client cast id "
-            <> int.to_string(cast_id),
-        )
-      {
-        Ok(#(more, have)) -> #(list.append(pressed, more), have)
-        Error(Nil) -> #(pressed, have)
-      }
-  }
+  let #(pressed, have) =
+    press_once(
+      bag_index: ability.bag_index,
+      cast_ms: ability.cast_ms,
+      reading:,
+      advance:,
+      game:,
+      have:,
+      cast_id:,
+      silence:,
+      answered:,
+      waiting_for: "a go or miss on unit "
+        <> int.to_string(target)
+        <> " from the press with client cast id "
+        <> int.to_string(cast_id),
+    )
   let refused = refusals_in(frames: pressed, cast_id:)
   use <- bool.guard(
     when: refused != [],

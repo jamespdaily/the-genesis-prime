@@ -607,7 +607,8 @@ pub fn spawn_route_import_changes_keep_the_row_and_removals_follow_the_spawn_tes
     as "the one route the file holds is left"
   assert content_support.count(
       database:,
-      sql: "select count(*) from spawn_route join spawn on spawn.id = spawn_id where source = 'server_choice'",
+      // Its own row, by the x written above: the migrations add server-choice routes too.
+      sql: "select count(*) from spawn_route join spawn on spawn.id = spawn_id where source = 'server_choice' and x = 424242",
     )
     == 1
     as "the server's own route is left alone"
@@ -698,17 +699,17 @@ fn a_refusal_in_a_later_batch_of_the_route_file_rolls_back_the_earlier_batches()
     )
     <> "\n"
   let database = database_support.new_database(on: database_support.shared())
+  // The migrations add routes of their own, so the count is held to what it was.
+  let written =
+    "select (select count(*) from spawn where source = 'world_database') + (select count(*) from spawn_route)"
+  let before = content_support.count(database:, sql: written)
   assert import_pair_into(database:, text:, routes:)
     == Error(RowRefused(
       constraint: "spawn_route_spline_is_positive",
       source_row: Some(5001),
     ))
     as "refused under the constraint's name, with the row of the route file"
-  assert content_support.count(
-      database:,
-      sql: "select (select count(*) from spawn where source = 'world_database') + (select count(*) from spawn_route)",
-    )
-    == 0
+  assert content_support.count(database:, sql: written) == before
     as "both files rolled back with the one transaction"
 }
 

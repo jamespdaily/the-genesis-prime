@@ -6,6 +6,9 @@
 ////
 //// ```
 //// loadout (bag index ─▶ Spell4Base) + plans + areas + aggro range ─▶ plan ─▶ Plan(killer, interrupter)
+//// bag + the class's loadout + open slots ─▶ bar ─▶ the abilities a route saves
+//// bar + health, resources, ready times, distance ─▶ turn ─▶ the ability to press, or a wait
+//// a slay's creatures + their rows ─▶ weakest_first ─▶ the groups looked for in order
 //// ```
 ////
 //// - **The killer** is the first bag slot, in slot order, whose spell costs nothing, has no
@@ -33,21 +36,28 @@
 //// is `UnknownBase`, a failure of the run's rows and no limit of the script, unless the
 //// caller plans from `planned`, the bases they hold.
 
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
+import gleam/pair
 import gleam/result
+import gleam/set.{type Set}
 
 /// What the rule reads: the server's plans and areas of the abilities, and the ring of the
 /// creatures' aggro (`GameNumbers.aggro_range`).
@@ -153,6 +163,29 @@ pub fn rest(
     Some(last) if health <= last -> HealthStopped(health:, most:)
     Some(_) | None -> RestOn
   }
+}
+
+/// Whether the walker waits on for a fight to end before it saves its bar.
+pub type Calm {
+  Calm
+  CalmOn
+  /// Something still strikes it, or the wait has gone on for long enough: it fights on with
+  /// the bar it has.
+  NoCalm
+}
+
+/// What the walker does before a save: `before` is its health when the wait began and
+/// `tries` the waits it has left. The server refuses a save in a fight, and a fight stays on
+/// the walker for a while after its last blow.
+pub fn calm(
+  in_combat in_combat: Bool,
+  health health: Int,
+  before before: Int,
+  tries tries: Int,
+) -> Calm {
+  use <- bool.guard(when: !in_combat, return: Calm)
+  use <- bool.guard(when: health < before || tries <= 0, return: NoCalm)
+  CalmOn
 }
 
 /// The wanted creature with the fewest other hostile units inside the aggro ring of the
@@ -272,8 +305,8 @@ pub fn killer(
   killer_of(ordered:, held:, rows:)
 }
 
-/// The bag entries whose base the plans hold. A bot whose bag may hold more than the level-1
-/// abilities the plans cover plans its fight from these, and a refusal then names these alone.
+/// The bag entries whose base the plans hold. A bot whose bag may hold an ability the plans
+/// do not plans its fight from these, and a refusal then names these alone.
 pub fn planned(
   bag bag: List(#(Int, Int)),
   rows rows: Rows,
@@ -452,11 +485,7 @@ fn press_of(
   rows rows: Rows,
 ) -> Result(Press, Nil) {
   let cast_ms = first_go_ms(spell:)
-  let alive_ms =
-    int.max(
-      spell.cast_time_ms,
-      option.unwrap(spell_plan.duration_ms(spell:), 0),
-    )
+  let alive_ms = alive_ms(spell:)
   let global_ms = option.unwrap(spell.global_cooldown.starts_for_ms, 0)
   let states_ms =
     spell_plan.tree(spell:, started: fn(_) { True })
@@ -587,4 +616,377 @@ fn strikes_at(found found: spell_area.SpellArea, metres metres: Float) -> Bool {
         != []
     }
   })
+}
+
+/// An ability on the bot's bar, with what the turn rule reads of it.
+pub type Slotted {
+  Slotted(
+    bag_index: Int,
+    spell4_base_id: Int,
+    /// Whether a heal of its tree reaches the caster.
+    heals_caster: Bool,
+    /// Whether a crowd-control state of its tree reaches a unit past the caster.
+    stuns: Bool,
+    /// The nearest and the farthest distance at which a damage of its tree strikes a
+    /// creature, none for an ability that strikes none.
+    reach_metres: Option(#(Float, Float)),
+    /// The most units one go of it strikes, 0 where none holds a count.
+    strikes_most: Int,
+    costs: List(spell_plan.Cost),
+    method: spell_plan.CastMethod,
+    /// How long after the press its answer can be read.
+    lands_ms: Int,
+    /// How long after the press the next press may be made.
+    free_ms: Int,
+    /// Its own recharge (`Spell4.spellCoolDown`).
+    recharge_ms: Int,
+  )
+}
+
+/// What the bot read of its own unit's resources: the value of each resource slot, the vital
+/// each slot names (`Class.vitalEnumResource00` to `07`) and its Focus, 0 with none.
+pub type Pools {
+  Pools(slots: Dict(Int, Float), vitals: List(Int), focus: Float)
+}
+
+/// What the turn rule reads of the fight at one press.
+pub type Seen {
+  Seen(
+    health: Int,
+    most: Int,
+    pools: Pools,
+    now_ms: Int,
+    /// When each Spell4Base of the bar is ready again, by the bot's own presses.
+    ready_ms: Dict(Int, Int),
+    /// The distance to the creature.
+    metres: Float,
+  )
+}
+
+/// What a slay is for: a quest's counts may be met by the weakest creature that counts, a
+/// hunt's by the creatures its route chose.
+pub type Slaying {
+  ForQuest
+  ForHunt
+}
+
+/// The abilities the bar of `open` slots holds, in slot order: the level-1 abilities, the
+/// first later ability that heals the caster, the later abilities that strike on a recharge,
+/// the other healing ones, then the other striking ones, each by the level that gives it.
+/// The abilities are those of the bag the class learns at no AMP's pick whose plan the server
+/// holds.
+pub fn bar(
+  bag bag: List(#(Int, Int)),
+  loadout loadout: Loadout,
+  open open: Int,
+  rows rows: Rows,
+) -> List(Slotted) {
+  let #(first, later) =
+    list.filter_map(bag, fn(entry) {
+      let #(bag_index, base) = entry
+      use level <- result.try(gained_at(loadout:, base:))
+      use held <- result.map(slotted(bag_index:, base:, rows:))
+      #(level, held)
+    })
+    |> list.sort(fn(left, right) {
+      int.compare(left.0, right.0)
+      |> order.break_tie(int.compare(
+        { left.1 }.bag_index,
+        { right.1 }.bag_index,
+      ))
+    })
+    |> list.partition(fn(held) { held.0 == 1 })
+    |> fn(parts) {
+      #(list.map(parts.0, pair.second), list.map(parts.1, pair.second))
+    }
+  let heals = list.filter(later, fn(held) { held.heals_caster })
+  let strikes =
+    list.filter(later, fn(held) { option.is_some(held.reach_metres) })
+  [
+    first,
+    list.take(heals, 1),
+    list.filter(strikes, fn(held) { held.recharge_ms > 0 }),
+    heals,
+    strikes,
+  ]
+  |> list.flatten
+  |> list.unique
+  |> list.take(open)
+}
+
+/// The level the loadout gives the ability at, none for one it gives only by an AMP or not at
+/// all.
+fn gained_at(loadout loadout: Loadout, base base: Int) -> Result(Int, Nil) {
+  let base = Spell4BaseId(base)
+  use <- bool.guard(when: list.contains(loadout.abilities, base), return: Ok(1))
+  list.find_map(loadout.later, fn(unlock) {
+    case unlock.base == base, unlock.gate {
+      True, None -> Ok(unlock.level)
+      _, _ -> Error(Nil)
+    }
+  })
+}
+
+/// What the turn rule reads of the ability in a bag slot, none for one the plans do not hold.
+/// A heal of its tree reaches the caster when it is aimed at it, or at the primary target of a
+/// spell a Proxy casts on the caster. Its strikes are reached from where the caster stands: by
+/// the areas of the spells of its tree the press casts or a Proxy starts on the caster.
+pub fn slotted(
+  bag_index bag_index: Int,
+  base base: Int,
+  rows rows: Rows,
+) -> Result(Slotted, Nil) {
+  use spell <- result.map(spell_plan.in_plans(rows.plans, Spell4BaseId(base)))
+  let tree = spell_plan.tree_started(spell:, started: fn(_) { True })
+  let heals_caster =
+    list.any(tree, fn(member) {
+      list.any(
+        spell_plan.payloads(spell: member.0, as_kind: spell_plan.as_heal),
+        fn(heal) {
+          spell_plan.reaches_caster(aim: heal.aim)
+          || member.1 == spell_plan.Proxied(target: spell_plan.OnCaster)
+          && spell_plan.reaches_primary_target(aim: heal.aim)
+        },
+      )
+    })
+  let stuns =
+    list.any(tree, fn(member) {
+      option.is_some(control_delay_ms(member.0, rows.areas))
+    })
+  let strike_ms =
+    lands_ms(
+      spell:,
+      strike: area_damage_delay_ms,
+      areas: rows.areas,
+      from_ms: 0,
+    )
+  let reaches =
+    list.filter_map(tree, fn(member) {
+      let from_caster = case member.1 {
+        spell_plan.Pressed -> True
+        spell_plan.Proxied(target:) -> target == spell_plan.OnCaster
+        spell_plan.FromProc(..) -> False
+      }
+      case
+        from_caster
+        && option.is_some(area_damage_delay_ms(member.0, rows.areas))
+      {
+        True -> reach_of(spell: member.0, rows:)
+        False -> Error(Nil)
+      }
+    })
+  // With no such area the pressed spell's own gives the reach.
+  let reaches = case reaches {
+    [] -> result.values([reach_of(spell:, rows:)])
+    _ -> reaches
+  }
+  let reach_metres = case strike_ms, reaches {
+    Some(_), [first, ..rest] ->
+      Some(
+        list.fold(rest, #(first.0, first.1), fn(widest, reach) {
+          #(float.min(widest.0, reach.0), float.max(widest.1, reach.1))
+        }),
+      )
+    _, _ -> None
+  }
+  Slotted(
+    bag_index:,
+    spell4_base_id: base,
+    heals_caster:,
+    stuns:,
+    reach_metres:,
+    strikes_most: strikes_most(spell:, areas: rows.areas),
+    costs: spell.costs,
+    method: spell.method,
+    lands_ms: option.unwrap(strike_ms, last_go_ms(spell:)),
+    free_ms: free_ms(spell:),
+    recharge_ms: spell.cooldown_ms,
+  )
+}
+
+/// The life of a cast: its cast time or its duration, whichever is longer.
+fn alive_ms(spell spell: Spell) -> Int {
+  int.max(spell.cast_time_ms, option.unwrap(spell_plan.duration_ms(spell:), 0))
+}
+
+/// How long after a press the server takes the next one: its global cooldown, the life of its
+/// cast and the last of its gos.
+fn free_ms(spell spell: Spell) -> Int {
+  list.fold(
+    [alive_ms(spell:), last_go_ms(spell:)],
+    option.unwrap(spell.global_cooldown.starts_for_ms, 0),
+    int.max,
+  )
+}
+
+/// How long a press that was refused is left alone.
+pub const refused_wait_ms = 3000
+
+/// How many free strikes in a row are refused before the fight is given up: a stun passes in
+/// less, a guess.
+pub const strikes_refused_most = 5
+
+/// Whether a refused press ends the fight, with the free strikes refused in a row so far:
+/// `Ok` with their new number while it goes on. Only the free strike's refusals count, as
+/// nothing is left to press without it.
+pub fn refused(
+  ability ability: Slotted,
+  before before: Int,
+) -> Result(Int, Nil) {
+  let free =
+    ability.costs == []
+    && ability.recharge_ms == 0
+    && option.is_some(ability.reach_metres)
+  case free {
+    False -> Ok(before)
+    True if before + 1 >= strikes_refused_most -> Error(Nil)
+    True -> Ok(before + 1)
+  }
+}
+
+/// The ability of the bar to press now, or none to wait. Below half health it heals, else
+/// stuns; then it strikes with a recharge, then with a cost, then for free. Each is ready and
+/// paid for, and a strike reaches the creature. An ability a second press lets go of
+/// (ChargeRelease, PressHold) is never pressed.
+pub fn turn(bar bar: List(Slotted), seen seen: Seen) -> Option(Slotted) {
+  let usable =
+    list.filter(bar, fn(held) {
+      held.method != spell_plan.ChargeRelease
+      && held.method != spell_plan.PressHold
+      && case dict.get(seen.ready_ms, held.spell4_base_id) {
+        Ok(ready_ms) -> ready_ms <= seen.now_ms
+        Error(Nil) -> True
+      }
+      && list.all(held.costs, paid(_, seen.pools))
+      && case held.reach_metres {
+        Some(#(nearest, farthest)) ->
+          seen.metres >=. nearest -. 0.01 && seen.metres <=. farthest +. 0.01
+        None -> True
+      }
+    })
+  let low = seen.health * 2 < seen.most
+  let strikes = fn(held: Slotted) { option.is_some(held.reach_metres) }
+  [
+    fn(held: Slotted) { low && held.heals_caster },
+    fn(held: Slotted) { low && held.stuns },
+    fn(held: Slotted) { strikes(held) && held.recharge_ms > 0 },
+    fn(held: Slotted) { strikes(held) && held.costs != [] },
+    fn(held: Slotted) { strikes(held) },
+  ]
+  |> list.find_map(list.find(usable, _))
+  |> option.from_result
+}
+
+/// Whether the bot holds what the cost takes, as the server checks it (`unit/cast/cost`): the
+/// whole points of a slot, of a slot that names the class vital (a class with none pays
+/// nothing), or of Focus. A cost no rule of the server holds is never paid.
+fn paid(cost: spell_plan.Cost, pools: Pools) -> Bool {
+  let holds = fn(slot, amount) {
+    float.truncate(result.unwrap(dict.get(pools.slots, slot), 0.0))
+    >= int.absolute_value(amount)
+  }
+  let holds_focus = fn(amount) { float.truncate(pools.focus) >= amount }
+  let holds_vital = fn(vital, amount) {
+    let slots =
+      list.index_map(pools.vitals, fn(named, slot) { #(named, slot) })
+      |> list.key_filter(vital)
+    slots == [] || list.any(slots, holds(_, amount))
+  }
+  case cost {
+    spell_plan.SlotCost(slot:, amount:, ..)
+    | spell_plan.SpendAllCost(slot:, amount:, ..) -> holds(slot, amount)
+    spell_plan.ClassVitalCost(vital:, amount:) -> holds_vital(vital, amount)
+    spell_plan.RowClassCost(vital:, amount:) ->
+      case vital == class_resource.focus_vital {
+        True -> holds_focus(amount)
+        False -> holds_vital(vital, amount)
+      }
+    spell_plan.FocusCost(amount:) -> holds_focus(amount)
+    spell_plan.UnheldCost(..) | spell_plan.UnreadSpendCost(..) -> False
+  }
+}
+
+/// The 12 slots of an action set's Save (0x00B1) with the bar in its open slots, 0 for an empty
+/// one (`opcode.0xb1`).
+pub fn action_set(
+  bar bar: List(Slotted),
+  open_slots open_slots: List(Int),
+) -> List(Int) {
+  let held =
+    list.zip(open_slots, list.map(bar, fn(held) { held.spell4_base_id }))
+    |> dict.from_list
+  list.repeat(Nil, 12)
+  |> list.index_map(fn(_, slot) { result.unwrap(dict.get(held, slot), 0) })
+}
+
+/// The creatures of a slay in the order they are looked for, each group together. A hunt looks
+/// for all at once. A quest's counts are met by any that counts, so it looks for the weakest
+/// first: the lowest `Creature2Difficulty.rankValue`, then the lowest `Creature2.minLevel`, a
+/// creature with neither row last. Those with no loaded spawn are left out, unless none has one.
+pub fn weakest_first(
+  tables tables: table_store.Tables,
+  creatures creatures: List(Int),
+  spawned spawned: Option(Set(Int)),
+  slaying slaying: Slaying,
+) -> List(List(Int)) {
+  case slaying {
+    ForHunt -> [creatures]
+    ForQuest -> {
+      let standing = case spawned {
+        Some(spawned) -> list.filter(creatures, set.contains(spawned, _))
+        None -> creatures
+      }
+      case standing {
+        [] -> [creatures]
+        _ ->
+          list.map(standing, fn(creature) {
+            #(weakness(tables:, creature:), creature)
+          })
+          |> list.sort(fn(left, right) { compare_weakness(left.0, right.0) })
+          |> list.chunk(by: pair.first)
+          |> list.map(list.map(_, pair.second))
+      }
+    }
+  }
+}
+
+/// The rank and level a creature's rows give it, none without them.
+fn weakness(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Option(#(Int, Int)) {
+  creature_rows(tables:, creature:)
+  |> result.map(fn(rows) { #({ rows.1 }.rank_value, { rows.0 }.min_level) })
+  |> option.from_result
+}
+
+/// The rows of a creature and of its difficulty, `Error(Nil)` without both.
+pub fn creature_rows(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(
+  #(creature2.Creature2, creature2_difficulty.Creature2Difficulty),
+  Nil,
+) {
+  use row <- result.try(
+    creature2.get(tables:, id: Creature2Id(creature))
+    |> result.replace_error(Nil),
+  )
+  creature2_difficulty.get(tables:, id: creature2.creature2_difficulty_id(row))
+  |> result.map(fn(difficulty) { #(row, difficulty) })
+  |> result.replace_error(Nil)
+}
+
+fn compare_weakness(
+  left: Option(#(Int, Int)),
+  right: Option(#(Int, Int)),
+) -> order.Order {
+  case left, right {
+    Some(left), Some(right) ->
+      int.compare(left.0, right.0)
+      |> order.break_tie(int.compare(left.1, right.1))
+    Some(_), None -> order.Lt
+    None, Some(_) -> order.Gt
+    None, None -> order.Eq
+  }
 }
