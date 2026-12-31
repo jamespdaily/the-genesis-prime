@@ -124,6 +124,7 @@ import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -136,6 +137,7 @@ import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/held_tier
@@ -994,6 +996,26 @@ pub fn giver_standing_coverage(
   }
 }
 
+/// `render` over the creature sets of the play database's creature_set rows, as the load takes
+/// them, or why the rows cannot be read.
+fn over_stored_sets(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+  what what: String,
+  render render: fn(creature_set.Sets) -> String,
+) -> String {
+  play_row.report(
+    pool:,
+    what:,
+    reads: "read the creature sets",
+    tables: "creature_set table",
+    row: fn(db) {
+      content_creature_set.rows(db)
+      |> result.map(fn(rows) { render(creature_set.taken_of(rows:, tables:)) })
+    },
+  )
+}
+
 /// What the server counts of the type 32 objectives no creature links, over the creatures that
 /// have a stored spawn row in the play database, or why it cannot be measured.
 pub fn virtual_pane_coverage(
@@ -1001,9 +1023,11 @@ pub fn virtual_pane_coverage(
   pool pool: play_row.Pool,
 ) -> String {
   use rows <- over_stored_spawns(pool:, what: "virtual-item measure")
+  use sets <- over_stored_sets(tables:, pool:, what: "virtual-item")
   virtual_class.render(slots: virtual_pane.counted(
     tables:,
     standing: content_spawn.standing(rows),
+    sets:,
   ))
 }
 
@@ -1023,7 +1047,8 @@ pub fn spawn_coverage(
         Error(failure) ->
           "The spawn coverage needs the spawn table (run the migrations and the import on the play database): "
           <> content_spawn.describe_failure(failure)
-        Ok(rows) ->
+        Ok(rows) -> {
+          use sets <- over_stored_sets(tables:, pool:, what: "spawn")
           case
             rating.build(tables:),
             content_creature_faction.rows(db)
@@ -1053,6 +1078,7 @@ pub fn spawn_coverage(
                     db:,
                     tables:,
                     rows:,
+                    sets:,
                     objectives:,
                     factions:,
                     formulas:,
@@ -1065,6 +1091,7 @@ pub fn spawn_coverage(
                 }
               }
           }
+        }
       }
   }
 }
@@ -1075,6 +1102,7 @@ fn spawn_coverage_kinds(
   db db: pog.Connection,
   tables tables: store.Tables,
   rows rows: List(spawn.Row),
+  sets sets: creature_set.Sets,
   objectives objectives: objective_set.Checked,
   factions factions: creature_faction.Factions,
   formulas formulas: rating.Formulas,
@@ -1116,6 +1144,7 @@ fn spawn_coverage_kinds(
           spawn_coverage_text(
             tables:,
             rows:,
+            sets:,
             kills:,
             formulas:,
             kinds:,
@@ -1188,6 +1217,7 @@ pub fn bind_creature_lines(
 fn spawn_coverage_text(
   tables tables: store.Tables,
   rows rows: List(spawn.Row),
+  sets sets: creature_set.Sets,
   kills kills: Set(Int),
   formulas formulas: rating.Formulas,
   kinds kinds: creature_kind.Kinds,
@@ -1221,6 +1251,7 @@ fn spawn_coverage_text(
           tables:,
           stored: content_spawn.standing(rows),
           started: spawn.started_creatures(selection:),
+          sets:,
         ),
       ],
       ["", "Bind creatures and the service-link gap:"],

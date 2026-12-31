@@ -12,6 +12,7 @@
 ////   a creature named in two rows                          ─▶ Refusal for each row
 ////   otherwise ─▶ Sets ─▶ value_of(sets, creature2 id)
 ////                        a spawn's start (spawn.started_in) and the kill credit
+////                      ─▶ the creatures of a virtual item's set pane (virtual_pane)
 //// ```
 ////
 //// - **The value** is what the client compares with each non-zero word of a type 9 group

@@ -204,17 +204,10 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
     )
   assert matching == "1"
     as "spawn has one index on (world_id, id) where retired_by_import is null"
-  let assert Ok(page_query) =
-    simplifile.read("src/genesis_prime/root/content/sql/load_spawn_page.sql")
-    as "the page query file was read"
   // With the other plans switched off, the page after key (21, 48) can only be planned through
   // the index when the index can serve its filter and its order. Which plan is the fastest on
   // 80,000 rows is the measure of the step, not this test's.
-  let page =
-    page_query
-    |> string.replace("$1::int", "21")
-    |> string.replace("$2::int", "48")
-    |> string.replace("$3::int", "5000")
+  let page = page_after_21_48()
   // Postgres passes over an index that was built while another transaction was open, for as long
   // as an older one runs anywhere on the server (`indcheckxmin`). The test databases are copies of
   // one that was migrated beside other runs, so the copy builds the index again, with nobody else
@@ -236,6 +229,58 @@ pub fn the_live_spawn_rows_have_an_index_on_world_and_id_test() -> Nil {
   assert string.contains(plan, "Index Scan using spawn_page on spawn")
     && !string.contains(plan, "Sort")
     as "the page query reads through spawn_page with no sort"
+}
+
+/// The page query (`load_spawn_page.sql`) as the load runs it for the 5000 rows after the key
+/// (world 21, id 48), with the three parameters written in, so that `explain` can plan it.
+fn page_after_21_48() -> String {
+  let assert Ok(page_query) =
+    simplifile.read("src/genesis_prime/root/content/sql/load_spawn_page.sql")
+    as "the page query file was read"
+  page_query
+  |> string.replace("$1::int", "21")
+  |> string.replace("$2::int", "48")
+  |> string.replace("$3::int", "5000")
+}
+
+/// The load runs right after an import, when the planner's statistics can still describe the
+/// tables as they were before it. Here they are taken on 100 spawns that each have a level
+/// (stat 10) and no health (stat 0), and then 5000 spawns with three stats each arrive, with
+/// autovacuum off so that nothing takes them again. A plan that reads all of `spawn_stat` then
+/// does so once for each spawn of the page, and the load passes its time limit.
+pub fn the_spawn_page_reads_no_whole_stat_table_on_old_statistics_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let spawns = fn(creature_id: String, count: String) {
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) select 'server_choice', 0, "
+    <> creature_id
+    <> ", 22, 0, 0, 0, 0, 0, 0, 0, 1, 0, 218, 218, 0, 0 from generate_series(1, "
+    <> count
+    <> "); "
+  }
+  assert database_support.printed(
+      shared:,
+      database:,
+      query: "alter table spawn set (autovacuum_enabled = false); alter table spawn_stat set (autovacuum_enabled = false); "
+        <> spawns("1", "100")
+        <> "insert into spawn_stat select id, 10, 1 from spawn where creature_id = 1; analyze spawn; analyze spawn_stat; "
+        <> spawns("2", "5000")
+        <> "insert into spawn_stat select id, stat, 1 from spawn cross join unnest(array[0, 10, 15]) as stat where creature_id = 2;",
+    )
+    == ""
+    as "the tables were filled, which psql's quiet mode prints nothing for"
+  let plan =
+    database_support.printed(
+      shared:,
+      database:,
+      query: "explain " <> page_after_21_48(),
+    )
+  assert string.contains(plan, "on spawn_stat")
+    && !string.contains(plan, "Seq Scan on spawn_stat")
+    as {
+      "the page reads each row's stats by its key, not all of them: " <> plan
+    }
 }
 
 pub fn spawn_counts_count_rows_per_creature_test() -> Nil {

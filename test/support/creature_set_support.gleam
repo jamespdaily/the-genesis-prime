@@ -41,6 +41,7 @@ pub fn counted(
   quest quest: Int,
   index index: Int,
   objective row: quest_row.Objective,
+  scripts scripts: objective.ScriptRows,
 ) -> Bool {
   objective.counts(
     tables:,
@@ -53,6 +54,6 @@ pub fn counted(
     quest_id: quest,
     index:,
     objective: row,
-    scripts: objective.no_rows(),
+    scripts:,
   )
 }

@@ -4,6 +4,9 @@
 -- A row a run of the quest giver import retired is not read.
 -- The load reads the table page by page (genesis_prime/root/content/spawn), so no query's
 -- time grows with the table. The selection of which rows start runs on the rows, not in SQL.
+-- A row's stats are read by their key, once for each row, so the plan does not depend on the
+-- table statistics: right after an import they still describe the tables as they were.
+-- A row without the stat has no value; squirrel cannot see that, so the column names say it (?).
 select
   spawn.id,
   spawn.entity_type,
@@ -22,13 +25,16 @@ select
   spawn.base_faction_id,
   spawn.active_prop_id,
   spawn.world_socket_id,
-  health.value as health,
-  level.value as level
+  stats.health as "health?",
+  stats.level as "level?"
 from spawn
-left join spawn_stat as health
-  on health.spawn_id = spawn.id and health.stat = 0
-left join spawn_stat as level
-  on level.spawn_id = spawn.id and level.stat = 10
+left join lateral (
+  select
+    max(value) filter (where stat = 0) as health,
+    max(value) filter (where stat = 10) as level
+  from spawn_stat
+  where spawn_id = spawn.id
+) as stats on true
 where (spawn.world_id, spawn.id) > ($1::int, $2::int)
   and spawn.retired_by_import is null
 order by spawn.world_id, spawn.id
