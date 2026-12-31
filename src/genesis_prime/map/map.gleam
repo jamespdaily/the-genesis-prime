@@ -1542,6 +1542,7 @@ fn told_by(
       landing_told(state:, from:, to:, landing:)
     map_message.UsedInCopy(from:, spawn:) ->
       used_in_copy(state:, from:, spawn:, now_ms:)
+    map_message.SoldierPressed(..) -> #(state, Effects([]))
     FromCharacter(told:) -> character_told(state:, told:, now_ms:)
   }
 }

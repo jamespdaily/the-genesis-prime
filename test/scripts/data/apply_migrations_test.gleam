@@ -663,6 +663,54 @@ pub fn a_place_with_no_file_loses_its_rows_test() -> Nil {
     == ["place/b"]
 }
 
+/// A place file with one Soldier event and one attacker of it.
+const soldier_place =
+  "insert into content.soldier_event (event_id, starter_creature_id, pause_ms, source) values
+  (92, 17748, 5000, 'server_choice');
+insert into content.soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source) values
+  (92, 1, 17974, 9, 51, 21, 0, 0, 0, false, 'server_choice');
+"
+
+pub fn places_go_out_before_the_soldier_table_exists_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let next = [#("9999_next", "select 1;")]
+  let stood = fn() {
+    database_support.printed(
+      shared:,
+      database:,
+      query: "select place || ':' || event_id from content.soldier_event_attacker",
+    )
+    |> string.trim
+  }
+  let assert Ok(_) =
+    run_with_places(shared, database, [], [#("a", soldier_place)])
+    as "the place applies"
+  let assert Ok(printed) =
+    run_with_places(shared, database, next, [#("a", soldier_place)])
+    as "a migration run takes the place out and puts it back"
+  assert string.contains(printed, "applying 9999_next") as printed
+  assert stood() == "a:92"
+  // A database from before the tables: the places go out before the migration that makes
+  // them, so the run must not delete from a table that is not there.
+  let before = database_support.new_database(on: shared)
+  let assert Ok(_) =
+    run_with_places(shared, before, [], [#("b", place_file([3]))])
+    as "the places apply"
+  let assert Ok(_) =
+    database_support.psql(with: shared.settings, database: before, arguments: [
+      "-c",
+      "drop table content.soldier_event_attacker, content.soldier_event",
+    ])
+    as "the tables are dropped"
+  let assert Ok(_) =
+    run_with_places(shared, before, next, [#("b", place_file([3]))])
+    as "the run succeeds with no Soldier table"
+  Nil
+}
+
 pub fn a_bad_line_is_named_and_leaves_every_place_as_it_was_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")

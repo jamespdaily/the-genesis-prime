@@ -1,0 +1,160 @@
+//// The stored Soldier holdouts of Algoroc (`priv/places/algoroc_events.sql`), loaded over the
+//// client's rows. Expected values come from these places.
+//// - PathSoldierEvent 92 (quest 4023, level 9), 97 and 98 (quest 4853, level 13) and 99
+////   (quest 4978, level 12), and their PathSoldierEventWave indexes: 1 to 3 for 92, 0 and 1
+////   for 97 and 98, 0 to 2 for 99.
+//// - Their starters are Creature2 17748, 18341, 18342 and 20727, in World 51.
+//// - The quests are the Exiles'.
+//// - A decision of 2026-12-30: one player of the quest's level can win a guessed wave alone.
+
+import genesis_prime/data/content/refusal
+import genesis_prime/data/table/id.{PathSoldierEventId}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_event_wave
+import genesis_prime/data/world/soldier_event.{type Event}
+import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
+import genesis_prime/platform/address/spawn_source
+import genesis_prime/root/content/content
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/spawn
+import gleam/int
+import gleam/list
+import gleam/option.{Some}
+import support/character_tables
+import support/content_support
+import support/database_support
+import support/soldier_event_support as support
+import support/world_content_support
+import tools/owned_test
+import unitest
+
+/// Each event with its quest's level and its starter.
+const events = [
+  #(92, 9, 17_748),
+  #(97, 13, 18_341),
+  #(98, 13, 18_342),
+  #(99, 12, 20_727),
+]
+
+/// The key of the load of a database with the places, loaded once for the run, and the
+/// content tables naming it.
+fn loaded() -> #(table_store.Key, table_store.Tables) {
+  database_support.once("soldier_event_content", fn() {
+    let database =
+      database_support.new_database_with_places(on: database_support.shared())
+    let #(result, key) = content_support.load(database:)
+    assert result == Ok(Nil) as "the places load"
+    #(
+      key,
+      table_store.with_content(tables: character_tables.content_tables(), key:),
+    )
+  })
+}
+
+fn held(tables: table_store.Tables, event_id: Int) -> Event {
+  let assert Ok(event) =
+    soldier_event.of_event(tables:, event_id: PathSoldierEventId(event_id))
+    as { "the load holds event " <> int.to_string(event_id) }
+  event
+}
+
+pub fn every_event_names_a_client_event_and_its_waves_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let #(_, tables) = loaded()
+  list.each(events, fn(one) {
+    let #(event_id, _, starter) = one
+    let event = held(tables, event_id)
+    assert event.starter.value == starter
+    let client =
+      path_soldier_event_wave.all(tables)
+      |> list.filter(fn(row) { row.path_soldier_event_id == event_id })
+      |> list.map(fn(row) { row.wave_index })
+      |> list.unique
+      |> list.sort(int.compare)
+    assert list.map(event.waves, fn(wave) { wave.index }) == client
+    assert list.all(event.waves, fn(wave) { wave.attackers != [] })
+  })
+}
+
+pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let #(key, tables) = loaded()
+  let attackers =
+    list.flat_map(events, fn(one) {
+      list.flat_map(held(tables, one.0).waves, fn(wave) { wave.attackers })
+    })
+  assert list.filter(attackers, fn(attacker) {
+      let assert Ok(built) =
+        spawn.summoned(
+          checks: content_spawn.summon_checks(key),
+          summoned: spawn_source.Summoned(
+            id: SpawnId(-1),
+            creature_id: attacker.creature_id,
+            level: Some(attacker.level),
+            place: attacker.place,
+          ),
+        )
+        as "the load's checks take the attacker"
+      !{ built.combat.fights && built.combat.hostile_to.exile }
+    })
+    == []
+}
+
+pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let database = database_support.new_database(on: database_support.shared())
+  // PathSoldierEvent 4 is a defence (pathSoldierEventType 1), not a holdout.
+  content_support.change(
+    database:,
+    sql: "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (4, 17748, 5000, 'server_choice');",
+  )
+  let #(result, _) = content_support.load(database:)
+  let assert Error(content.Refused(refusals:)) = result
+    as "the load refuses the row"
+  assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
+    |> list.unique
+    == [#("soldier_event", refusal.RowId(4))]
+}
+
+pub fn one_player_of_the_quests_level_can_win_every_event_test() -> Nil {
+  use <- owned_test.run(120_000)
+  let #(key, tables) = loaded()
+  let lost =
+    list.flat_map(events, fn(one) {
+      let #(event_id, level, _) = one
+      support.won_alone(
+        tables:,
+        content: key,
+        event: held(tables, event_id),
+        level:,
+      )
+      |> list.filter(fn(fight) { !support.won(fight) })
+      |> list.map(fn(fight) { #(event_id, fight) })
+    })
+  assert lost == []
+}
+
+pub fn every_starter_stands_test() -> Nil {
+  use <- owned_test.run(600_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(world_content_support.present())
+  let #(_, tables) = loaded()
+  let rows = world_content_support.stored_rows()
+  list.each(events, fn(one) {
+    let #(event_id, _, starter) = one
+    let assert [wave, ..] = held(tables, event_id).waves
+    let assert [attacker, ..] = wave.attackers
+    // Within the 80 m of the event's area of where its first attacker comes.
+    assert list.any(rows, fn(row) {
+      let dx = row.x -. start_place.x(attacker.place)
+      let dz = row.z -. start_place.z(attacker.place)
+      row.creature_id == starter
+      && row.world_id == 51
+      && dx *. dx +. dz *. dz <=. 80.0 *. 80.0
+    })
+      as {
+        "a spawn of Creature2 " <> int.to_string(starter) <> " stands there"
+      }
+  })
+}

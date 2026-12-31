@@ -127,6 +127,8 @@ const table_schemas = [
   #("retail_giver_import", "content"),
   #("retail_record_import", "content"),
   #("server_proxy", "content"),
+  #("soldier_event", "content"),
+  #("soldier_event_attacker", "content"),
   #("spawn", "content"),
   #("spawn_route", "content"),
   #("spawn_stat", "content"),

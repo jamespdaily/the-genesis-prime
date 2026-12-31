@@ -1822,7 +1822,7 @@ fn start_creature_process(
           ),
           numbers: content_game_number.numbers(world.spawns),
           route: route_of_start(world:, wanted:),
-          ground: ground_of_start(world:, wanted:),
+          ground: ground_of_start(spawns: world.spawns, wanted:),
         ),
         reach: creature_reach(world:, reach:, start:),
         directory: service.no_asks,
@@ -1881,16 +1881,13 @@ fn route_of_start(
 
 /// The ground a creature walks on: its world's, as the load put it, for a stored spawn; none for a
 /// run-only spawn (a development command's), which walks straight lines.
-fn ground_of_start(
-  world world: World,
+pub fn ground_of_start(
+  spawns spawns: table_store.Key,
   wanted wanted: step.CreatureStart,
 ) -> Option(terrain.Ground) {
   case wanted.spawn {
     spawn_source.Stored(..) ->
-      Some(content_terrain.world(
-        key: world.spawns,
-        world_id: wanted.map.world_id,
-      ))
+      Some(content_terrain.world(key: spawns, world_id: wanted.map.world_id))
     spawn_source.RunOnly(..) -> None
   }
 }

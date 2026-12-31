@@ -95,6 +95,7 @@ fn object_notices(
       | map_message.Noticed(notice: map_message.ChairInUse(..))
       | map_message.Noticed(notice: map_message.DoorStands(..))
       | map_message.Noticed(notice: map_message.Duel(..))
+      | map_message.Noticed(notice: map_message.SoldierEvent(..))
       | map_message.Noticed(notice: map_message.ForCharacter(..))
       | map_message.Noticed(notice: map_message.PlugsStood(..))
       | map_message.Noticed(notice: map_message.PublicEvent(..))
