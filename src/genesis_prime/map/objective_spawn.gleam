@@ -2100,9 +2100,13 @@ fn receiver_stands(
   Receivers(held:, added:, skipped:)
 }
 
+/// The farthest apart two circles' centres are for one creature's stands to count as copies:
+/// the server's guess, which holds Quest2 4696's two stands (9.4 m apart) as one.
+const widest_copy_reach = 15.0
+
 /// `added` without each creature that a stand of `standing` has in the same world within the
-/// radius of either stand's circle: it is there to be handed to, and a second one beside it
-/// would be a copy (the stand it has keeps its place and id).
+/// radius of either stand's circle, and at most `widest_copy_reach`: it is there to be handed
+/// to, and a second one beside it would be a copy (the stand it has keeps its place and id).
 fn beside_none(
   added added: List(ClickStand),
   standing standing: List(ClickStand),
@@ -2119,6 +2123,7 @@ fn beside_none(
             -. start_place.z(stand.marker.place)
           let reach =
             float.max(other.marker.row.radius, stand.marker.row.radius)
+            |> float.min(widest_copy_reach)
           other.marker.row.world_id == stand.marker.row.world_id
           && dx *. dx +. dz *. dz <=. reach *. reach
           && list.any(other.wants, fn(held) {
