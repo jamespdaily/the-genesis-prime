@@ -124,7 +124,11 @@ pub fn payloads(unit_id unit_id: Int) -> List(#(String, map_message.Inbound)) {
     map_message.ModifierStarts(source: source(), modifier: modifier()),
     map_message.ModifierEnds(source: source()),
     map_message.Thrown(throw: world_watch_support.throw()),
-    map_message.Despawn(delay_ms: 500, went_at_ms: 6000),
+    map_message.Despawn(
+      delay_ms: 500,
+      went_at_ms: 6000,
+      end: map_message.Leaves,
+    ),
     map_message.UnitStates(rows: rows(), went_at_ms: 6000),
     map_message.CastViewSet(view: view()),
     map_message.CastViewEnds(cast_id: 1),
