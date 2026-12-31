@@ -83,15 +83,22 @@ pub fn none() -> Pads {
   none
 }
 
-/// The teleporter pads of the rows the migrations store, over the client's fixture tables,
-/// with no cave's.
-pub fn stored_teleporters() -> Pads {
+/// The teleporter rows the migrations store, as the load's query reads them.
+pub fn stored_teleporter_rows() -> List(pad.TeleporterRow) {
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(rows) =
     cave_entrance.teleporter_rows(content_support.connect(database:))
     as "the load's query runs"
+  rows
+}
+
+/// The teleporter pads of the stored rows over the client's fixture tables, with no cave's.
+pub fn stored_teleporters() -> Pads {
   let assert Ok(by_place) =
-    pad.select_teleporters(rows:, tables: fixture_tables.shared())
+    pad.select_teleporters(
+      rows: stored_teleporter_rows(),
+      tables: fixture_tables.shared(),
+    )
     as "the load takes every row"
   cave_pads.Pads(..none(), by_place:)
 }

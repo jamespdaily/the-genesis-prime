@@ -137,11 +137,7 @@ const hall_rows = [#(40_798, 41_220), #(41_220, 41_221)]
 
 /// The stored teleporter rows as `#(from, to)`, in the order of the pad's marker.
 fn teleporter_rows() -> List(#(Int, Int)) {
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(rows) =
-    cave_entrance.teleporter_rows(content_support.connect(database:))
-    as "the load's query runs"
-  list.map(rows, fn(row) {
+  list.map(pad_support.stored_teleporter_rows(), fn(row) {
     #(row.from_world_location2_id, row.to_world_location2_id)
   })
 }
