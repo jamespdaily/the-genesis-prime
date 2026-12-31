@@ -517,14 +517,7 @@ fn turned_in(
       facts: facts_support.none(),
     )
   let #(state, outs) =
-    driver.steps(state: run.character, rules:, messages: [message])
-  let #(state, outs) = case outs {
-    [character_out.Draw(count:)] ->
-      driver.steps(state:, rules:, messages: [
-        character_message.Drawn(entropy: dorian_support.zeros(count:)),
-      ])
-    _ -> #(state, outs)
-  }
+    dorian_support.asked_and_drawn(state: run.character, rules:, message:)
   #(Run(..run, character: state), outs)
 }
 
