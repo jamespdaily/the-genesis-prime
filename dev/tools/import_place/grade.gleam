@@ -362,7 +362,7 @@ fn nearest_to(floors: List(Float), heights: List(Float)) -> Option(Float) {
 }
 
 /// The distance on the ground from a point to (x, z).
-fn ground(at: Point, x: Float, z: Float) -> Float {
+pub fn ground(at: Point, x: Float, z: Float) -> Float {
   let east = at.x -. x
   let south = at.z -. z
   float.square_root(east *. east +. south *. south) |> result.unwrap(0.0)

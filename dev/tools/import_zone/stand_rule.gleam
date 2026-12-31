@@ -304,13 +304,6 @@ fn judge(
   }
 }
 
-/// The distance on the ground.
-fn ground(a: Point, b: Point) -> Float {
-  let east = a.x -. b.x
-  let south = a.z -. b.z
-  float.square_root(east *. east +. south *. south) |> result.unwrap(0.0)
-}
-
 /// Line 4.
 fn people_once(standing: List(Standing), zone: Zone) -> Line {
   let counted =
@@ -332,7 +325,7 @@ fn people_once(standing: List(Standing), zone: Zone) -> Line {
         |> result.try(fn(one) { dict.get(zone.people, id(one)) })
         |> result.unwrap([])
       let away = fn(one: Standing) {
-        list.map(circles, ground(one.at, _))
+        list.map(circles, fn(at) { grade.ground(one.at, at.x, at.z) })
         |> list.sort(float.compare)
         |> list.first
         |> result.unwrap(0.0)
@@ -436,7 +429,7 @@ fn one_of_a_name(standing: List(Standing), zone: Zone) -> Line {
 /// Whether two rows of a name stand at one place where one player sees both.
 fn together(one: Standing, other: Standing) -> Bool {
   let up = one.at.y -. other.at.y
-  let across = ground(one.at, other.at)
+  let across = grade.ground(one.at, other.at.x, other.at.z)
   let apart =
     one.known.hidden_by != 0
     && other.known.hidden_by != 0
@@ -502,7 +495,8 @@ fn keep_circles(standing: List(Standing), zone: Zone) -> Line {
 /// Whether the stand is within `near_circle` of one of the circles.
 fn near(one: Standing, circles: List(Circle)) -> Bool {
   list.any(circles, fn(circle) {
-    ground(one.at, circle.at) -. circle.radius <=. near_circle
+    grade.ground(one.at, circle.at.x, circle.at.z) -. circle.radius
+    <=. near_circle
   })
 }
 
@@ -512,10 +506,7 @@ fn place(one: Standing, zone: Zone) -> grade.Placed {
   let seen =
     zone.facts.sightings(name(one))
     |> list.map(fn(sighting) {
-      #(
-        ground(stand.at, place_file.Point(sighting.x, 0.0, sighting.z)),
-        sighting,
-      )
+      #(grade.ground(stand.at, sighting.x, sighting.z), sighting)
     })
     |> list.sort(fn(a, b) { float.compare(a.0, b.0) })
     |> list.first
@@ -563,14 +554,6 @@ fn levels(standing: List(Standing), zone: Zone) -> List(#(Int, Int)) {
 /// The report's lines: how many rows, how many of each source and reason, and every
 /// step, person and namesake the rule changed.
 pub fn report(ruled ruled: Ruled) -> List(String) {
-  let counted = fn(start, words: List(String)) {
-    list.group(words, fn(word) { word })
-    |> dict.to_list
-    |> list.sort(fn(a, b) { string.compare(a.0, b.0) })
-    |> list.map(fn(entry) {
-      start <> entry.0 <> ": " <> int.to_string(list.length(entry.1))
-    })
-  }
   list.flatten([
     [
       "rows "
@@ -588,10 +571,39 @@ pub fn report(ruled ruled: Ruled) -> List(String) {
       "left out ",
       list.map(ruled.left_out, fn(left) { reason_word(left.reason) }),
     ),
-    swap_lines(ruled.changed),
+    // The stands a namesake took, and those a person lost.
+    counted("namesake stands, ", list.filter_map(ruled.changed, swap_word)),
     list.filter_map(ruled.changed, change_line),
-    people_lines(ruled.left_out),
+    counted(
+      "stands left out of person ",
+      list.filter_map(ruled.left_out, person_word),
+    ),
   ])
+}
+
+/// A line for each different word, with how often it is there.
+fn counted(start: String, words: List(String)) -> List(String) {
+  list.group(words, fn(word) { word })
+  |> dict.to_list
+  |> list.sort(fn(a, b) { string.compare(a.0, b.0) })
+  |> list.map(fn(entry) {
+    start <> entry.0 <> ": " <> int.to_string(list.length(entry.1))
+  })
+}
+
+fn swap_word(changed: Changed) -> Result(String, Nil) {
+  case changed {
+    Swapped(from:, to:, ..) ->
+      Ok(int.to_string(to) <> " for " <> int.to_string(from))
+    _ -> Error(Nil)
+  }
+}
+
+fn person_word(left: LeftOut) -> Result(String, Nil) {
+  case left.reason, left.row.stand.creature_id {
+    PersonStandsElsewhere, Some(creature) -> Ok(int.to_string(creature))
+    _, _ -> Error(Nil)
+  }
 }
 
 fn reason_word(reason: Reason) -> String {
@@ -609,7 +621,7 @@ fn change_line(changed: Changed) -> Result(String, Nil) {
   let number = int.to_string
   let numbers = fn(ids) { string.join(list.map(ids, number), ", ") }
   case changed {
-    // `swap_lines` counts them.
+    // `swap_word` counts them.
     Swapped(..) -> Error(Nil)
     QuestNames(creature:) ->
       Ok(
@@ -654,47 +666,4 @@ fn change_line(changed: Changed) -> Result(String, Nil) {
         <> " do not stand",
       )
   }
-}
-
-/// A line for each creature another row of its name stands for, with how many stands.
-fn swap_lines(changed: List(Changed)) -> List(String) {
-  list.filter_map(changed, fn(one) {
-    case one {
-      Swapped(from:, to:, ..) -> Ok(#(from, to))
-      _ -> Error(Nil)
-    }
-  })
-  |> list.group(fn(pair) { pair })
-  |> dict.to_list
-  |> list.sort(fn(a, b) { int.compare(a.0.0, b.0.0) })
-  |> list.map(fn(entry) {
-    let #(#(from, to), stands) = entry
-    "namesake: "
-    <> int.to_string(to)
-    <> " stands and not "
-    <> int.to_string(from)
-    <> " at "
-    <> int.to_string(list.length(stands))
-    <> " stands"
-  })
-}
-
-/// A line for each person some stand of whom was left out.
-fn people_lines(left_out: List(LeftOut)) -> List(String) {
-  list.filter_map(left_out, fn(left) {
-    case left.reason, left.row.stand.creature_id {
-      PersonStandsElsewhere, Some(creature) -> Ok(creature)
-      _, _ -> Error(Nil)
-    }
-  })
-  |> list.group(fn(creature) { creature })
-  |> dict.to_list
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
-  |> list.map(fn(entry) {
-    "person "
-    <> int.to_string(entry.0)
-    <> ": "
-    <> int.to_string(list.length(entry.1))
-    <> " stands left out"
-  })
 }

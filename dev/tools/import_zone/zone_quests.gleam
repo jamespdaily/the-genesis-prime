@@ -51,32 +51,31 @@ pub fn asked(
   kills kills: Set(Int),
   clicks clicks: Set(Int),
 ) -> List(Asked) {
-  list.flat_map(quest2.all(tables), fn(row) {
-    case quest_row.quest_of(tables:, id: row.id) {
-      Error(_) -> []
-      Ok(quest) ->
-        list.index_map(quest.objectives, fn(objective, index) {
-          #(objective, index)
-        })
-        |> list.filter_map(fn(entry) {
-          let #(objective, index) = entry
-          use #(ask, creatures) <- result.try(
-            wanted(tables, kills, clicks, quest.id, index, objective)
-            |> option.to_result(Nil),
-          )
-          use found <- result.map(quest_objective.get(
-            tables:,
-            id: QuestObjectiveId(objective.objective_id),
-          ))
-          Asked(
-            quest_id: quest.id,
-            objective_id: objective.objective_id,
-            ask:,
-            creatures: list.unique(creatures),
-            markers: quest_row.marker_ids(objective: found),
-          )
-        })
-    }
+  list.filter_map(quest2.all(tables), fn(row) {
+    quest_row.quest_of(tables:, id: row.id)
+  })
+  |> list.flat_map(fn(quest) {
+    list.index_map(quest.objectives, fn(objective, index) {
+      #(objective, index)
+    })
+    |> list.filter_map(fn(entry) {
+      let #(objective, index) = entry
+      use #(ask, creatures) <- result.try(
+        wanted(tables, kills, clicks, quest.id, index, objective)
+        |> option.to_result(Nil),
+      )
+      use found <- result.map(quest_objective.get(
+        tables:,
+        id: QuestObjectiveId(objective.objective_id),
+      ))
+      Asked(
+        quest_id: quest.id,
+        objective_id: objective.objective_id,
+        ask:,
+        creatures: list.unique(creatures),
+        markers: quest_row.marker_ids(objective: found),
+      )
+    })
   })
 }
 
