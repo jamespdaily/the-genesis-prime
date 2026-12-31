@@ -94,6 +94,7 @@ import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
@@ -9360,6 +9361,99 @@ pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Ni
     })
   assert reports == [#(648, 2548), #(2548, 648)]
     as string.inspect(#(reports, played.aside))
+}
+
+pub fn the_bot_is_heard_after_a_teleporter_moved_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server answers a step onto a teleporter with a 0x636 and drops the player's moves
+  // until the 0x635 of its echo value (`unit/movement/movement_step`, `opcode.0x635`).
+  // Quest2 8804 slot 0 is a ride from WorldLocation2 21761 into zone 2569; the next goal's
+  // unit (quest 8986's) stands where the player started, so the bot moves again.
+  let hillside = quest_plan_support.place_of(location_id: 21_761)
+  let door =
+    cave_pads.PlacePad(
+      pad: hillside,
+      landing: quest_plan_support.place_of(location_id: 21_763),
+    )
+  let onto_the_door = moved_to_x(sent: _, x: start_place.x(hillside))
+  let reported = fn(sent) {
+    list.any(sent, fn(frame: Frame) {
+      frame.message_id == world_zone_changed.message_id
+      && result.map(world_zone_changed.decode(frame.body), fn(report) {
+        report.new_world_zone_id
+      })
+      == Ok(2569)
+    })
+  }
+  // #(when the 0x636 is read, what of the bot's frames the peer writes it after)
+  let rows = [
+    #("with the move's answer", onto_the_door),
+    #("only after the zone's report", reported),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, granted_after) = row
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let #(run, _) =
+      route_run(
+        peer:,
+        entry: ready_entry(
+          list.flatten([
+            [quest_plan_support.told(quest: 8804, state: 1)],
+            tutorial_bot_support.standing_beside_the_player(
+              unit_id: 0x2700,
+              creature_id: 51_673,
+            ),
+            [quest_plan_support.told(quest: 8986, state: 1)],
+          ]),
+        ),
+        sources: quest_plan.Sources(
+          ..quest_plan_support.in_world(
+            sources: wilds_sources([51_673]),
+            world_id: 990,
+          ),
+          teleporters: [door],
+        ),
+        turn: quests_only,
+        watching: Watching(
+          ..unwatched(),
+          places: dict.from_list([#(51_673, [#(4600.65, -7.571, 494.996)])]),
+        ),
+        answer: fn(sent) {
+          list.flatten([
+            case granted_after(sent) {
+              True -> [control(unit_id: 1, echo_value: 31)]
+              False -> []
+            },
+            case reported(sent), presses_at(sent:, unit: 0x2700) {
+              True, _ -> [
+                quest_plan_support.credited(quest: 8804, slot: 0, progress: 1),
+                quest_plan_support.told(quest: 8804, state: 3),
+              ]
+              False, [client_cast_id, ..] -> [
+                confirmed_press(client_cast_id:, spell4_id: 42_386),
+                quest_plan_support.told(quest: 8986, state: 3),
+              ]
+              False, [] -> []
+            },
+          ])
+        },
+      )
+    let assert Played(played) = run.ended as string.inspect(run.ended)
+    assert played.stopped == None as name
+    let after_the_ride =
+      list.drop_while(run.sent, fn(frame) { !onto_the_door([frame]) })
+      |> list.drop(1)
+    let #(before_the_next_move, next_move) =
+      list.split_while(after_the_ride, fn(frame) { frame.message_id != 0x0637 })
+    assert next_move != [] as name
+    assert list.any(before_the_next_move, fn(frame) {
+      frame.message_id == client_control_echoed.message_id
+      && client_control_echoed.decode(frame.body)
+      |> result.map(fn(echoed) { echoed.echo_value })
+      == Ok(31)
+    })
+      as name
+  })
 }
 
 pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> Nil {

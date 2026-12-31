@@ -1,0 +1,59 @@
+[roots]
+table	id	name	used_by
+WorldLocation2	21761	the hillside door of Exo-Lab 71	the teleporter pad and plan tests
+WorldLocation2	21763	the exit marker of Exo-Lab 71	the teleporter pad and plan tests
+WorldZone	1477	Exo-Lab 71: The Arboretum	the teleporter pad and plan tests
+WorldZone	2569	the zone of the lab's exit marker	the teleporter pad tests
+QuestDirection	600	the way through Exo-Lab 71	the directions of a quest test
+Quest2	8804	The Arboretum, the Aurin's and others'	the plan tests
+Quest2	7499	The Arboretum, the Mordesh's	the plan tests
+Quest2	7540	the quest that waits for 6305 and 6306	the plan tests
+Quest2	6303	the quest before 6305	the plan tests
+Quest2	6304	the quest before 6306	the plan tests
+Quest2	6305	a quest 7540 has finished	the plan tests
+Quest2	6306	a quest 7540 has finished	the plan tests
+Creature2	27725	the giver of 6303 and 6305	the plan tests
+QuestObjective	15806	enter Exo-Lab 71, quest 8804	the pad and plan tests
+QuestObjective	13594	enter Exo-Lab 71, quest 7499	the pad and plan tests
+QuestObjective	15807	the goal after the door, quest 8804	the directions of a quest test
+[Item2]
+ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+16304	3	4	0	3	0	0	1	1	6	95	77	0	0	0	4	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	255908	0		Icon_ItemArmorHands_UI_Item_Arcane_Glove_001	0
+16305	3	4	0	3	0	0	1	2	9	3849	77	0	0	0	4	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	255911	0		Icon_ItemArmorLegs_pants_0001	0
+16311	3	4	0	3	0	0	1	3	19	3707	77	0	0	0	4	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	255922	0		Icon_ItemArmorFeet_UI_Item_Battle_Boot_001	0
+29615	0	0	0	3	0	0	5	88	134	0	0	0	0	0	5	0	0	0	0	4	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x00000000	458901	458902		Icon_ItemMisc_UI_Item_Bag_002	0
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+11405	0	2	0	0	2	0	0	0	0	0	16	0	0	0
+14130	0	6	0	0	1	0	0	7540	0	0	1	0	0	0
+[Quest2]
+ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+6303	242662	243267	8	4	0	1	0	6302	0	0	0	0	0	1414	243262	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9684	0	0	0	0	0	243268	0	243271	243272	243269	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	243506	243507	21026	0	0	0	0	0	0	0	0	0	245657	0	466527	3	0	14130	1	-1	243263	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	31	243270	0	1	0	0	0
+6304	242664	243192	8	4	0	1	0	6302	0	0	0	0	0	1414	243184	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9678	0	0	0	0	0	243194	254708	243197	243198	243195	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	243199	243200	22215	0	0	0	0	0	0	0	0	0	243193	0	466522	3	0	14130	1	-1	243185	13	326909	757642	0	0	0	326910	757643	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	31	243196	0	1	0	0	0
+7499	326904	328718	0	3	0	1	0	6296	0	0	0	0	0	1414	328707	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13594	13660	16119	16167	0	0	328711	424867	328717	328716	328715	329358	0	0	0	0	0	0	0	0	false	false	false	0	0	0	328709	328712	21026	0	0	0	0	0	0	0	0	0	328724	466538	466539	3	0	11250	1	-1	328708	0	329353	329355	421275	426723	0	329354	329356	421276	426724	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	31	329357	0	1	0	0	0
+8804	426751	426752	0	3	0	1	0	6296	0	0	0	0	0	1414	426771	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15806	15807	16120	15808	0	0	426762	426763	426766	426767	426764	426768	0	0	0	0	0	0	0	0	false	false	false	0	0	0	426769	426770	21026	0	0	0	0	0	0	0	0	0	426753	466547	466546	3	0	11405	1	-1	426772	0	426754	426756	426758	426760	0	426755	426757	426759	426761	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	31	426765	0	1	0	0	0
+[Quest2Reward]
+ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
+3274	6303	1	16311	1	1
+3275	6303	1	16305	1	1
+4777	6304	1	81917	1	0
+4782	6304	1	29615	1	0
+4783	6303	1	16304	1	1
+[QuestObjective]
+ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+9678	12	4	28092	5	243186	40698	0	0	0	0	243187	0	37
+9684	32	0	88	5	243259	21430	0	0	0	0	243260	6829	37
+13594	17	0	1477	1	326962	21761	0	0	0	0	326963	0	0
+13660	32	7	383	8	328679	28380	0	0	0	0	328680	4432	600
+15806	17	0	1477	1	426773	21761	0	0	0	0	426774	0	0
+15807	32	7	383	8	426775	28380	0	0	0	0	426776	4432	600
+15808	3	3	27730	1	426799	21025	0	0	0	0	426800	0	0
+16119	22	3	6250	1	463359	40439	0	0	0	0	463360	0	0
+16120	22	3	6250	1	463367	40439	0	0	0	0	463368	0	0
+16167	3	3	27730	1	469973	21025	0	0	0	0	469974	0	0
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+4119	0	1	27449	27451	27452	27453	27539	27541	0
+4432	0	1	36254	36173	0	0	0	0	0
+6828	0	1	27539	46647	46648	46649	0	0	0
+6829	0	11	4119	6828	0	0	0	0	0

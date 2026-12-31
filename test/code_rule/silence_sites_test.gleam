@@ -98,7 +98,7 @@ fn tutorial_rows() -> List(Row) {
     Row("cooled", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("press_button", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("played_press", ClassB(["press_answered"]), no_counts),
-    Row("visit_zone", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("visit_zone", ClassA, [0, 1, 0, 0, 0, 0]),
     Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
     Row("press_answered", ClassB(["waited_for"]), no_counts),
     Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
