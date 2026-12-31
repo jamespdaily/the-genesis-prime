@@ -19,7 +19,10 @@
 ////   arrival place.
 //// - `WorldLocation2` 41245 to 41250 and 41251 to 41256: the Transfusion Chamber's pads and
 ////   the six chambers of quest 9016 (bezgelor).
+//// - `WorldLocation2` 33436 and 33753: the Inner Core Chamber's pad, which QuestDirection
+////   489 names, in World 1061, and The Core's exit marker (`WorldZone` 2306), in World 1982.
 
+import genesis_prime/character/message as character_message
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_control_echoed
@@ -28,6 +31,7 @@ import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/cave_pads.{type Pads, Pads}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/top_zone
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
@@ -38,7 +42,7 @@ import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import root/unit_take_support
 import support/fixture_tables
 import support/portal_support
@@ -93,6 +97,11 @@ fn take(
   )
 }
 
+/// A carry to `place` inside the player's map.
+fn here(place: Place) -> Option(pad.Carry) {
+  Some(pad.WithinTheMap(place:))
+}
+
 /// The unit after the client's move to `to` with event 262's pads, and what it did.
 fn walked(
   unit unit: unit_state.State,
@@ -133,15 +142,15 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
   let at = fn(x, y) { pad_support.off(place: pad, x:, y:, z: 0.0) }
   // #(case, unit, from, to, where it is moved)
   let rows = [
-    #("from outside", unit, at(6.0, 0.0), at(1.0, 0.0), Some(arrival)),
-    #("across its edge", unit, at(4.1, 0.0), at(3.9, 0.0), Some(arrival)),
+    #("from outside", unit, at(6.0, 0.0), at(1.0, 0.0), here(arrival)),
+    #("across its edge", unit, at(4.1, 0.0), at(3.9, 0.0), here(arrival)),
     #("short of its edge", unit, at(6.0, 0.0), at(4.1, 0.0), None),
     #("already inside", unit, at(1.0, 0.0), at(2.0, 0.0), None),
     #("out again", unit, at(1.0, 0.0), at(6.0, 0.0), None),
-    #("and in again", unit, at(6.0, 0.0), at(1.0, 0.0), Some(arrival)),
+    #("and in again", unit, at(6.0, 0.0), at(1.0, 0.0), here(arrival)),
     #("above it", unit, at(6.0, 9.0), at(0.0, 9.0), None),
     #("below it", unit, at(6.0, -9.0), at(0.0, -9.0), None),
-    #("just above it", unit, at(6.0, 7.9), at(0.0, 7.9), Some(arrival)),
+    #("just above it", unit, at(6.0, 7.9), at(0.0, 7.9), here(arrival)),
     #("dead", dead, at(6.0, 0.0), at(1.0, 0.0), None),
     #("already leaving the map", leaving, at(6.0, 0.0), at(1.0, 0.0), None),
     #("a unit that is no pad", other, at(6.0, 0.0), at(1.0, 0.0), None),
@@ -293,7 +302,7 @@ pub fn a_pad_row_leads_from_its_marker_to_its_landing_test() -> Nil {
     )
     as "World 51 is a world"
   let outside = pad_support.off(place: elsewhere, x: 6.0, y: 0.0, z: 0.0)
-  let carried = Some(landing)
+  let carried = here(landing)
   // #(case, unit, from, to, where it is moved)
   let rows = [
     #("from off to on", unit, at(6.0), at(1.0), carried),
@@ -383,14 +392,14 @@ pub fn the_way_into_each_chamber_of_9016_test() -> Nil {
         from: at(6.0),
         to: at(1.0),
       )
-      == Some(quest_plan_support.place_of(landing_marker))
+      == here(quest_plan_support.place_of(landing_marker))
       as name
   })
 }
 
 pub fn a_wrong_pad_row_is_refused_by_the_load_test() -> Nil {
   use <- owned_test.run(30_000)
-  // #(case, row). WorldLocation2 44765 is in World 51, the pod in World 1061.
+  // #(case, row).
   let rows = [
     #(
       "no such marker to step on",
@@ -399,10 +408,6 @@ pub fn a_wrong_pad_row_is_refused_by_the_load_test() -> Nil {
     #(
       "no such marker to land at",
       pad.TeleporterRow(..pod_row, to_world_location2_id: 999_999),
-    ),
-    #(
-      "two markers of different worlds",
-      pad.TeleporterRow(..pod_row, to_world_location2_id: 44_765),
     ),
   ]
   list.each(rows, fn(row) {
@@ -455,4 +460,94 @@ pub fn landing_on_the_lab_pad_moves_nobody_until_a_step_off_test() -> Nil {
   assert list.length(pad_support.placements(outs)) == 1
     && movement.place(state: back.movement) == pod
     as "the step back on leads to the pod"
+}
+
+/// The unit after its departures timer fired, and what it did.
+fn departed(unit: unit_state.State) -> #(unit_state.State, List(Out)) {
+  take(unit:, input: unit_input.TimerFired(timer: unit_input.DeparturesTimer))
+}
+
+/// A player in the ring off the pad at WorldLocation2 `marker`, and the step onto it.
+fn stepping_onto(marker: Int) -> #(unit_state.State, Place) {
+  let on = quest_plan_support.place_of(marker)
+  let at = fn(x) { pad_support.off(place: on, x:, y: 0.0, z: 0.0) }
+  #(player_at(at(6.0)), at(1.0))
+}
+
+pub fn a_pad_to_another_world_starts_a_change_of_map_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pads = pad_support.stored_teleporters()
+  // #(case, the pad stepped on, the marker the player comes out at)
+  let rows = [
+    #("into The Core", 33_436, 33_753),
+    #("and out of it", 33_753, 33_436),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, pad_marker, landing_marker) = row
+    let landing = quest_plan_support.place_of(landing_marker)
+    let #(unit, onto) = stepping_onto(pad_marker)
+    let #(leaving, outs) = stepped(pads:, unit:, to: onto)
+    assert leaving.departing == Some(landing) as name
+    assert list.contains(
+      outs,
+      out.StartTimer(timer: departures.timer, after_ms: 0),
+    )
+      as "the departures timer starts the move"
+    assert pad_support.placements(outs) == []
+      as "the client is not placed inside the map it leaves"
+    let #(_, outs) = departed(leaving)
+    let assert [out.ToCharacter(character_message.MapChange(move:, ..))] = outs
+      as name
+    assert move.place == landing as name
+    assert move.kind == character_message.Landing as name
+  })
+}
+
+pub fn a_dead_or_leaving_player_takes_no_pad_to_another_world_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pads = pad_support.stored_teleporters()
+  let landing = quest_plan_support.place_of(33_753)
+  let #(unit, onto) = stepping_onto(33_436)
+  let dead = unit_state.State(..unit, life: player_life_support.dead())
+  let leaving =
+    unit_state.State(..unit, departing: Some(pad_support.surface_place()))
+  // #(case, unit, where it is carried)
+  let rows = [
+    #("alive and staying", unit, Some(pad.ToAnotherMap(landing))),
+    #("dead", dead, None),
+    #("already leaving the map", leaving, None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, unit, expected) = row
+    assert pad.walked(
+        entered: unit,
+        pads:,
+        from: movement.place(state: unit.movement),
+        to: onto,
+      )
+      == expected
+      as name
+  })
+  // A player who dies between the step and the timer goes nowhere.
+  let #(stepped_on, _) = stepped(pads:, unit:, to: onto)
+  assert stepped_on.departing == Some(landing)
+  let #(stayed, outs) =
+    departed(unit_state.State(..stepped_on, life: player_life_support.dead()))
+  assert stayed.departing == None as "the landing is dropped"
+  assert outs == [] as "and no map change is asked"
+}
+
+pub fn a_player_who_lands_in_the_core_stays_until_a_step_off_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pads = pad_support.stored_teleporters()
+  let landing = quest_plan_support.place_of(33_753)
+  let at = fn(x) { pad_support.off(place: landing, x:, y: 0.0, z: 0.0) }
+  // The player as the next map's entry puts them: on the pad that leads back.
+  let #(still_on, _) = stepped(pads:, unit: player_at(landing), to: at(1.0))
+  assert still_on.departing == None as "a move on the pad moves nobody"
+  let #(off, _) = stepped(pads:, unit: still_on, to: at(6.0))
+  assert off.departing == None as "the step off moves nobody"
+  let #(back, _) = stepped(pads:, unit: off, to: at(1.0))
+  assert back.departing == Some(quest_plan_support.place_of(33_436))
+    as "the step back on leads to the Inner Core Chamber"
 }

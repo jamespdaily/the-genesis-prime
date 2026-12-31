@@ -3,7 +3,8 @@
 //// come from these places.
 //// - `WorldZone.worldLocation2IdExit`: the marker a room is entered at.
 //// - `QuestDirection` entries of quest 8354: the pad to take in each room of the Core.
-//// - The Nursery's pairs and the Conduit's marker 34947: bezgelor's records.
+//// - The Nursery's pairs and the Conduit's marker 34947: bezgelor's records, as is the way
+////   back from The Core.
 //// - The ways back of the Core's and the Phagelabs' pads and the Nursery hall's rows: this
 ////   server's guesses.
 //// - `PublicEvent`: the world and the zone of each cave's event.
@@ -102,6 +103,8 @@ const teleporter_pairs = [
   #(33_447, 33_358),
   #(33_366, 33_431),
   #(33_432, 33_435),
+  // The Inner Core Chamber and The Core, in World 1982.
+  #(33_436, 33_753),
   // Phagelab Levels 1 to 3.
   #(33_463, 33_464),
   #(33_439, 33_440),
@@ -163,15 +166,17 @@ pub fn the_stored_teleporter_pads_lead_to_each_other_test() -> Nil {
     as "each pair both ways, and the Nursery hall's two rows"
 }
 
-pub fn every_stored_pad_leads_between_two_markers_of_one_world_test() -> Nil {
+// The Core is a world of its own (WorldLocation2 33753 is in World 1982), so its pair is
+// the one that changes the map.
+pub fn only_the_pads_of_the_core_lead_between_two_worlds_test() -> Nil {
   use <- owned_test.run(30_000)
   let rows = teleporter_rows()
   assert list.length(rows) == list.length(every_teleporter_row())
     as "the setup: every pad is stored"
-  list.each(rows, fn(row) {
-    let name = "the pad at " <> int.to_string(row.0)
-    assert marker(row.0).world_id == marker(row.1).world_id as name
-  })
+  assert list.filter(rows, fn(row) {
+      marker(row.0).world_id != marker(row.1).world_id
+    })
+    == [#(33_436, 33_753), #(33_753, 33_436)]
 }
 
 pub fn a_pad_of_the_core_lands_at_its_rooms_exit_marker_test() -> Nil {
@@ -186,6 +191,7 @@ pub fn a_pad_of_the_core_lands_at_its_rooms_exit_marker_test() -> Nil {
     #("Core Floor 3", 33_447, 2276),
     #("Core Floor 4", 33_366, 2277),
     #("Inner Core Chamber", 33_432, 2278),
+    #("The Core", 33_436, 2306),
   ]
   list.each(rooms, fn(room) {
     let #(name, pad, zone_id) = room

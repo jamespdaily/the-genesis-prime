@@ -102,6 +102,14 @@ pub type TeleporterRow {
   TeleporterRow(from_world_location2_id: Int, to_world_location2_id: Int)
 }
 
+/// Where a step onto a pad takes the player, by what the move there asks of the server.
+pub type Carry {
+  /// Another spot of the player's own map.
+  WithinTheMap(place: Place)
+  /// A place of another world, which the player leaves its map for.
+  ToAnotherMap(place: Place)
+}
+
 /// The teleporter pads the rows make, or every row the load refuses.
 pub fn select_teleporters(
   rows rows: List(TeleporterRow),
@@ -233,14 +241,14 @@ fn ends_of(
   ])
 }
 
-/// Where the player's move from `from` to `to` puts them: by the shown cave pad or the
+/// Where the player's move from `from` to `to` takes them: by the shown cave pad or the
 /// teleporter pad the move stepped onto.
 pub fn walked(
   entered entered: unit_state.State,
   pads pads: Pads,
   from from: Place,
   to to: Place,
-) -> Option(Place) {
+) -> Option(Carry) {
   use <- bool.guard(
     player_life.state(life: entered.life) == player_life.Dead
       || entered.departing != None
@@ -249,6 +257,7 @@ pub fn walked(
   )
   cave_end(entered:, pads:, from:, to:)
   |> result.lazy_or(fn() { teleporter_landing(pads:, from:, to:) })
+  |> result.map(WithinTheMap)
   |> option.from_result
 }
 
