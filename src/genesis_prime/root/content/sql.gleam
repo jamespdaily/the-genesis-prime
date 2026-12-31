@@ -927,6 +927,52 @@ order by world_id, creature_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_dungeon_quest_goals` query
+/// defined in `./src/genesis_prime/root/content/sql/load_dungeon_quest_goals.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadDungeonQuestGoalsRow {
+  LoadDungeonQuestGoalsRow(
+    quest2_id: Int,
+    objective_id: Int,
+    event_id: Int,
+    opens_goal_id: Option(Int),
+  )
+}
+
+/// The quest goals the moments of the dungeons' events do.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_dungeon_quest_goals(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadDungeonQuestGoalsRow), pog.QueryError) {
+  let decoder = {
+    use quest2_id <- decode.field(0, decode.int)
+    use objective_id <- decode.field(1, decode.int)
+    use event_id <- decode.field(2, decode.int)
+    use opens_goal_id <- decode.field(3, decode.optional(decode.int))
+    decode.success(LoadDungeonQuestGoalsRow(
+      quest2_id:,
+      objective_id:,
+      event_id:,
+      opens_goal_id:,
+    ))
+  }
+
+  "-- The quest goals the moments of the dungeons' events do.
+select quest2_id, objective_id, event_id, opens_goal_id
+from content.dungeon_quest_goal
+order by quest2_id, objective_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_dungeon_walk_ambushes` query
 /// defined in `./src/genesis_prime/root/content/sql/load_dungeon_walk_ambushes.sql`.
 ///
@@ -1956,6 +2002,58 @@ from spawn_route
 join spawn on spawn.id = spawn_route.spawn_id
 where spawn.retired_by_import is null
 order by spawn_route.spawn_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_step_on_spells` query
+/// defined in `./src/genesis_prime/root/content/sql/load_step_on_spells.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStepOnSpellsRow {
+  LoadStepOnSpellsRow(
+    creature_id: Int,
+    spell4_id: Int,
+    height: Float,
+    radius: Float,
+  )
+}
+
+/// Every row of the step_on_spell table, in the order of the creature: the one query the load
+/// makes of the table at start (genesis_prime/root/content/cave_entrance).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_step_on_spells(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStepOnSpellsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use spell4_id <- decode.field(1, decode.int)
+    use height <- decode.field(2, decode.float)
+    use radius <- decode.field(3, decode.float)
+    decode.success(LoadStepOnSpellsRow(
+      creature_id:,
+      spell4_id:,
+      height:,
+      radius:,
+    ))
+  }
+
+  "-- Every row of the step_on_spell table, in the order of the creature: the one query the load
+-- makes of the table at start (genesis_prime/root/content/cave_entrance).
+select
+  step_on_spell.creature_id,
+  step_on_spell.spell4_id,
+  step_on_spell.height,
+  step_on_spell.radius
+from step_on_spell
+order by step_on_spell.creature_id;
 "
   |> pog.query
   |> pog.returning(decoder)

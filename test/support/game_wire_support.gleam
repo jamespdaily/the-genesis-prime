@@ -41,6 +41,7 @@ import genesis_prime/platform/address/map_id.{type MapId, MapId}
 import genesis_prime/platform/game_settings.{type GameSettings}
 import genesis_prime/platform/hand_off.{Holder, Put, SessionKey}
 import genesis_prime/platform/login/guid
+import genesis_prime/platform/migration
 import genesis_prime/platform/readiness
 import genesis_prime/platform/service/service
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -1016,6 +1017,29 @@ pub fn with_world_data_added(
   add add: fn(pog.Connection) -> Nil,
   adjusted adjusted: fn(server.Settings) -> server.Settings,
 ) -> fn(server.Settings) -> server.Settings {
+  with_database_filled(
+    fill: fn(db, _database) {
+      let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
+        as "the planted world-database file imports"
+      add(db)
+    },
+    recorded: genesis_prime.load_migrations(),
+    content:,
+    terrain:,
+    adjusted:,
+  )
+}
+
+/// As `with_world_data_added`, with `fill` run on the server's database, given with its name,
+/// in place of the import of a folder: all the content load finds beside the migrations is what
+/// it writes. `recorded` is what the database must have recorded once filled.
+pub fn with_database_filled(
+  fill fill: fn(pog.Connection, String) -> Nil,
+  recorded recorded: List(migration.Migration),
+  content content: table_store.Tables,
+  terrain terrain: content_terrain.Reader,
+  adjusted adjusted: fn(server.Settings) -> server.Settings,
+) -> fn(server.Settings) -> server.Settings {
   fn(settings: server.Settings) {
     let pool =
       pog.Config(
@@ -1024,15 +1048,13 @@ pub fn with_world_data_added(
         pool_size: 1,
       )
     let db = content_support.connect_with(config: pool)
-    let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
-      as "the planted world-database file imports"
-    add(db)
+    fill(db, settings.pool.database)
     let key = owned_key.new_fixture_key()
     let assert Ok(Nil) =
       language_file_support.with_no_texts(fn(file) {
         content.load(
           tables: content,
-          migrations: genesis_prime.load_migrations(),
+          migrations: recorded,
           pool: pog.Config(..pool, pool_name: process.new_name("load_pool")),
           ask: readiness.Settings(
             within_ms: ask_support.beyond_the_test_ms,

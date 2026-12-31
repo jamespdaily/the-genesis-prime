@@ -10,7 +10,9 @@
 //// - `Creature2.prerequisiteIdVisibility` hides a row from a player, so two rows of a name
 ////   that hide from each other are not seen together.
 ////
-//// - A zone is the top WorldZone over the areas of its file's stands. Its world may
+//// - A zone is the top WorldZone over the areas of its file's stands. Files may share one
+////   in worlds of their own, as The Core lies under Grimvault's: a step is met by the units
+////   of any of them. A file's world may
 ////   hold other zones and stored stands of the world database, so the tests read one
 ////   database with the places and the world database (`GENESIS_WORLD_DATA`) and run
 ////   where `GENESIS_WHOLE_DATA` is 1: in `./check part spawn-counts`, all in one run.
@@ -264,19 +266,20 @@ fn by_creature(units: List(Row)) -> dict.Dict(Int, List(Row)) {
   list.group(units, fn(row) { row.creature_id })
 }
 
-/// The steps whose count the units do not reach, each by its objective.
+/// The steps whose count the units do not reach in the world of any file of the zone's top
+/// WorldZone, each by its objective.
 fn unmet(read: Read, zone: Zone) -> List(Int) {
-  let units = by_creature(zone.units)
-  list.filter(steps(read, zone), fn(asked) { !met(read, units, asked) })
+  let worlds =
+    list.filter(read.zones, fn(other) { other.root == zone.root })
+    |> list.map(fn(other) { by_creature(other.units) })
+  list.filter(steps(read, zone), fn(asked) {
+    !list.any(worlds, met(read, _, asked))
+  })
   |> list.map(fn(asked) { asked.objective_id })
 }
 
 /// The steps no unit can do, and why.
 const unmet_steps: List(#(Int, String)) = [
-  #(
-    15_195,
-    "Quest2 8356 uses the Defiled Console (Creature2 42552), which QuestDirection 489 places in World 1982, not in Grimvault",
-  ),
   #(
     16_136,
     "Quest2 8848 uses a Medical Refrigerator (Creature2 51176) with no row in bezgelor's files, and a hidden item goal (QuestObjective 16147) names no creature",

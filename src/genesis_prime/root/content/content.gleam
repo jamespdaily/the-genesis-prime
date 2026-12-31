@@ -126,6 +126,9 @@
 ////   rows (genesis_prime/unit/movement/pad): a cave whose event or arrival marker the tables
 ////   lack, or whose pads and marker are not in the event's world, is refused. A teleporter
 ////   pad whose two WorldLocation2 rows are missing or of different worlds is refused too.
+////   So is a creature a player steps on whose Creature2 or Spell4 row is missing, whose
+////   spell throws nobody or changes no property for a time, or whose change the server
+////   cannot read.
 //// - **The vendors** are checked against the client's Creature2 and Item2 rows
 ////   (genesis_prime/character/vendor/vendor): a vendor naming a creature, an item naming an Item2 row
 ////   the tables lack, or an item of a creature with no vendor row is refused.
@@ -501,6 +504,10 @@ fn read(
     content_cave_entrance.teleporter_rows(db)
     |> result.map_error(query_failed(pad.teleporter_table)),
   )
+  use step_on_rows <- result.try(
+    content_cave_entrance.step_on_rows(db)
+    |> result.map_error(query_failed(pad.step_on_table)),
+  )
   use vendor_rows <- result.try(
     content_vendor.vendor_rows(db)
     |> result.map_error(fn(error) {
@@ -589,9 +596,12 @@ fn read(
   let exits = zone_exit.select(rows: exit_rows, tables:)
   let exit_refusals = result.unwrap_error(exits, or: [])
   let cave_pads =
-    pad.with_teleporters(
-      caves: pad.select(rows: cave_rows, tables:),
-      teleporters: pad.select_teleporters(rows: teleporter_rows, tables:),
+    pad.with_step_ons(
+      pads: pad.with_teleporters(
+        caves: pad.select(rows: cave_rows, tables:),
+        teleporters: pad.select_teleporters(rows: teleporter_rows, tables:),
+      ),
+      step_ons: pad.select_step_ons(rows: step_on_rows, tables:),
     )
   let cave_refusals = result.unwrap_error(cave_pads, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)

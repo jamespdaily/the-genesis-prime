@@ -4,7 +4,9 @@
 //// visible one that no creature links by a stand-in or, for a listed place, by arrival
 //// (`objective.script_of`), except the ones only an instance run or a PvP match could
 //// complete; no client table or code says which those are, so each is a row the table
-//// states as a server choice.
+//// states as a server choice. A held goal of a built dungeon's run that a quest goal row
+//// names (`dungeon_event.QuestGoal`) stays held, and the run's news advances it
+//// (genesis_prime/unit/sight/viewers).
 ////
 //// ```
 //// content.load: ids ─▶ select(ids, tables) ─▶ Set(objective id) | refusals (the load stops)
@@ -55,7 +57,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Quest objectives",
-      missing: "a held objective, a visible script that only an instance run, a PvP match or a store purchase could complete, stays open: the server has no event for any of the three; the client's tables mark most of them, by the objective's flag 0x400 or the quest's content-finder type, and the rest only by the objective's text",
+      missing: "a held objective, a visible script that only an instance run, a PvP match or a store purchase could complete, stays open unless the news of a built dungeon's run finishes it: the server has no other event for any of the three; the client's tables mark most of them, by the objective's flag 0x400 or the quest's content-finder type, and the rest only by the objective's text",
     ),
   ]
 }
