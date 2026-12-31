@@ -2136,6 +2136,50 @@ order by offer_id
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_teleporter_pads` query
+/// defined in `./src/genesis_prime/root/content/sql/load_teleporter_pads.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadTeleporterPadsRow {
+  LoadTeleporterPadsRow(
+    from_world_location2_id: Int,
+    to_world_location2_id: Int,
+  )
+}
+
+/// Every row of the teleporter_pad table, in the order of the pad's marker: the one query the
+/// load makes of the table at start (genesis_prime/root/content/cave_entrance).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_teleporter_pads(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadTeleporterPadsRow), pog.QueryError) {
+  let decoder = {
+    use from_world_location2_id <- decode.field(0, decode.int)
+    use to_world_location2_id <- decode.field(1, decode.int)
+    decode.success(LoadTeleporterPadsRow(
+      from_world_location2_id:,
+      to_world_location2_id:,
+    ))
+  }
+
+  "-- Every row of the teleporter_pad table, in the order of the pad's marker: the one query the
+-- load makes of the table at start (genesis_prime/root/content/cave_entrance).
+select
+  teleporter_pad.from_world_location2_id,
+  teleporter_pad.to_world_location2_id
+from teleporter_pad
+order by teleporter_pad.from_world_location2_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_tutorial_quests` query
 /// defined in `./src/genesis_prime/root/content/sql/load_tutorial_quests.sql`.
 ///

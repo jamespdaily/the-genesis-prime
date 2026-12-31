@@ -860,3 +860,47 @@ fn struck_children(caster caster: Caster) -> List(#(Int, Int)) {
     },
   )
 }
+
+// ---- the player at the turn-in, of whom only the quest's state is known ----
+
+/// Every row that passes, fails or stays unread for a player known only to have achieved the
+/// quest (`of_achieved_quest`), as a visibility check: state 2 is that quest's, state 0 is not.
+/// Row 1 has `flags` (0 all, 1 either) and may nest row 2 (type 11, comparison 2 negates).
+pub fn an_achieved_quest_alone_reads_either_and_nested_rows_test() -> Nil {
+  use <- owned_test.run(5000)
+  let quest = quest_support.weekly
+  let state = fn(value) { #(6, 1, quest, value) }
+  // Type 43 reads the quest log, which this player is not known to hold: the verdict of a
+  // condition this player does not read carries type 0.
+  let unread = #(43, 1, quest, 0)
+  let nested = fn(comparison) { #(11, comparison, 2, 0) }
+  let verdict_of = fn(flags, conditions, below) {
+    let assert Ok(row) =
+      prerequisite_support.load_with(
+        id: 1,
+        rows: [
+          prerequisite_support.row(id: 1, flags:, conditions:),
+          prerequisite_support.row(id: 2, flags: 0, conditions: below),
+        ],
+        arcs: [],
+        quests: prerequisite.table_quests(tables: character_tables.shared()),
+      )
+      as "the rows held in memory load"
+    prerequisite.check_for_visibility(
+      prerequisite: row,
+      subject: prerequisite.of_achieved_quest(quest_id: quest),
+    )
+  }
+  use #(flags, conditions, below, expected, reason) <- list.each([
+    #(1, [state(0), unread], [], NotRead(0), "either: one fails, one unread"),
+    #(1, [state(0), state(1)], [], Fails, "either: both fail"),
+    #(1, [unread, state(2)], [], Passes, "either: one passes"),
+    #(0, [state(2), unread], [], NotRead(0), "all: one unread"),
+    #(0, [state(0), unread], [], Fails, "all: one fails"),
+    #(0, [nested(1)], [state(0)], Fails, "a nested row that fails"),
+    #(0, [nested(2)], [state(0)], Passes, "a nested row negated"),
+    #(0, [nested(1)], [unread], NotRead(0), "a nested row unread"),
+    #(1, [state(0), nested(1)], [state(2)], Passes, "either over a nested row"),
+  ])
+  assert verdict_of(flags, conditions, below) == expected as reason
+}

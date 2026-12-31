@@ -845,6 +845,10 @@ pub type Seen {
   /// No unit: the world difficulty is decided, a nested row by its own conditions, and every
   /// other condition is not read.
   WorldAlone
+  /// Only that the quest `quest_id` is achieved: a condition of that quest's state (type 6) is
+  /// decided, a nested row by its own conditions, and every other condition is not read, one
+  /// of another quest included.
+  AchievedQuestAlone(quest_id: Int)
 }
 
 /// The subject of a unit the caster struck, for a target-side check (a Proxy's target apply
@@ -1087,6 +1091,26 @@ pub fn bare_subject() -> Subject {
     goals: goals.none(),
     open_interactions: None,
   )
+}
+
+/// A subject of which only this is known: the quest is achieved (`AchievedQuestAlone`), as
+/// for the player who hands it in.
+pub fn of_achieved_quest(quest_id quest_id: Int) -> Subject {
+  Subject(..bare_subject(), seen: AchievedQuestAlone(quest_id:))
+}
+
+/// What a type 6 condition asks of this quest's state; `Error(Nil)` for any other
+/// condition.
+fn state_asked(
+  condition condition: Condition,
+  quest_id quest_id: Int,
+) -> Result(#(Comparison, Int), Nil) {
+  case condition {
+    QuestState(comparison:, value:, quest: Some(quest))
+      if quest.id == quest_id
+    -> Ok(#(comparison, value))
+    _ -> Error(Nil)
+  }
 }
 
 /// The difficulty the client compares for a creature of Creature2Difficulty id
@@ -2922,6 +2946,24 @@ fn evaluated(
   )
 }
 
+/// A type 6 condition's verdict on a quest's state.
+fn state_verdict(
+  comparison comparison: Comparison,
+  value value: Int,
+  state state: Int,
+) -> Verdict {
+  // The client counts the states 4 to 7 as 0 (Unknown).
+  let counted = case state > 3 {
+    True -> 0
+    False -> state
+  }
+  case comparison {
+    Found -> verdict_of(counted == unsigned(value))
+    NotFound -> verdict_of(counted != unsigned(value))
+    OtherComparison(..) -> Fails
+  }
+}
+
 /// One condition's verdict, and the rolls left after it. A subject known by its place alone
 /// gives `NotRead` for a condition that reads what else the unit holds, and takes no roll.
 fn condition_check(
@@ -2951,6 +2993,24 @@ fn condition_check(
           rolls,
           NotRead(prerequisite_type: 0),
         )
+      }
+    AchievedQuestAlone(quest_id:), _ ->
+      case state_asked(condition:, quest_id:), reading_of(condition:) {
+        Ok(#(comparison, value)), _ -> #(
+          rolls,
+          state_verdict(comparison:, value:, state: quest_view.achieved_state),
+        )
+        Error(Nil), NestedRow(..) ->
+          condition_decided(condition:, subject:, rolls:, purpose:)
+        Error(Nil), OwnState(..)
+        | Error(Nil), UnitDeath
+        | Error(Nil), UnitHeldState
+        | Error(Nil), MovementFlags
+        | Error(Nil), WhoItIs
+        | Error(Nil), CastsHeld(..)
+        | Error(Nil), World
+        | Error(Nil), ReadElsewhere
+        -> #(rolls, NotRead(prerequisite_type: 0))
       }
     PlaceOnly, None | PlaceAndHealth, None | WholeUnit, _ ->
       condition_decided(condition:, subject:, rolls:, purpose:)
@@ -3311,16 +3371,7 @@ fn condition_decided(
           Some(quest) -> quest_view.state(view:, quest:)
           None -> 0
         }
-        // The client counts the states 4 to 7 as 0 (Unknown).
-        let counted = case state > 3 {
-          True -> 0
-          False -> state
-        }
-        case comparison {
-          Found -> verdict_of(counted == unsigned(value))
-          NotFound -> verdict_of(counted != unsigned(value))
-          OtherComparison(..) -> Fails
-        }
+        state_verdict(comparison:, value:, state:)
       }),
     )
     ObjectiveDone(comparison:, index:, quest:) -> #(
