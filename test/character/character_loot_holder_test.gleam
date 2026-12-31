@@ -40,7 +40,7 @@ import genesis_prime/data/message/loot_remove
 import genesis_prime/data/message/start_movement
 import genesis_prime/data/message/unit_create_pinata.{type UnitCreatePinata}
 import genesis_prime/data/message/unit_destroyed
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/platform/address/unit_address
 import genesis_prime/platform/step/step.{type Now, Now}
 import genesis_prime/shared/combat/kill_credit.{Credit}
@@ -115,16 +115,15 @@ fn a_kill(
   character_message.Event(
     from:,
     facts: facts_support.none(),
-    event: character_message.Killed(credit: Credit(
-      unit_id:,
-      creature_id: Creature2Id(creature),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms:,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )),
+    event: character_message.Killed(
+      credit: Credit(
+        ..kill_credit_support.credit(),
+        unit_id:,
+        creature_id: Creature2Id(creature),
+        level: 1,
+        corpse_for_ms:,
+      ),
+    ),
   )
 }
 
@@ -652,16 +651,13 @@ pub fn a_full_kill_owes_money_after_its_item_test() -> Nil {
     character_message.Event(
       from: unit,
       facts: facts_support.none(),
-      event: character_message.Killed(credit: Credit(
-        unit_id: 7,
-        creature_id: Creature2Id(ranked),
-        faction_id: Faction2Id(0),
-        level: 1,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit.QuestOnly,
-        checklist_index: 0,
-      )),
+      event: character_message.Killed(
+        credit: Credit(
+          ..kill_credit_support.credit(),
+          creature_id: Creature2Id(ranked),
+          share: kill_credit.QuestOnly,
+        ),
+      ),
     )
   list.each(
     [
@@ -710,16 +706,13 @@ pub fn held_money_is_sent_as_cash_test() -> Nil {
     character_message.Event(
       from: entered.unit.address,
       facts: facts_support.none(),
-      event: character_message.Killed(credit: Credit(
-        unit_id: 7,
-        creature_id: Creature2Id(4148),
-        faction_id: Faction2Id(0),
-        level: 20,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
-      )),
+      event: character_message.Killed(
+        credit: Credit(
+          ..kill_credit_support.credit(),
+          creature_id: Creature2Id(4148),
+          level: 20,
+        ),
+      ),
     )
   let #(state, outs) =
     run(state: entered.character, rules:, at_ms: 0, messages: [

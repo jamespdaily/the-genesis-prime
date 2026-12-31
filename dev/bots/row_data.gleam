@@ -24,6 +24,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/target_group
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/spawn as content_spawn
@@ -86,6 +87,7 @@ pub fn sources(
       held: settings.game.settings().held_objectives,
       rows: settings.game.settings().script_rows,
     ),
+    reused: settings.game.settings().reused_unit_objectives,
   )
 }
 
@@ -145,6 +147,39 @@ pub fn places_of(
       list.append(option.unwrap(held, []), entry.1)
     })
   })
+}
+
+/// The units the spawns the server loaded in a world are to a TargetGroup, each once.
+pub fn units_in(
+  tables tables: table_store.Tables,
+  settings settings: server.Settings,
+  world_id world_id: Int,
+) -> List(target_group.Unit) {
+  units_of(
+    tables:,
+    world: content_spawn.world(key: settings.world.spawns, world_id:),
+  )
+}
+
+/// The units a world's spawns are to a TargetGroup, each once: its creatures with their
+/// faction and creature set, and its static objects with their faction.
+pub fn units_of(
+  tables tables: table_store.Tables,
+  world world: WorldSpawns,
+) -> List(target_group.Unit) {
+  let unit = fn(creature_id, faction_id, set_id) {
+    let creature = spawn.row_of_spawned(tables:, creature_id:)
+    target_group.Unit(..spawn.shown_unit(creature:, faction_id:), set_id:)
+  }
+  list.append(
+    list.map(dict.values(world.by_id), fn(spawn) {
+      unit(spawn.creature_id, spawn.faction_id, spawn.set_id)
+    }),
+    list.map(dict.values(world.objects), fn(object) {
+      unit(object.creature_id, object.faction_id, 0)
+    }),
+  )
+  |> list.unique
 }
 
 /// The customisation labels a row's create request asks for, in the order the server
@@ -234,6 +269,7 @@ pub fn setup(
     quest_plan.Family(
       zones: top_zone.chain_or_zone(tables:, world_zone_id: landing_zone),
       spawned: in_the_landing_world,
+      units: units_in(tables:, settings:, world_id: landing_world),
       race_id: creation_table.race_id(creation),
       class_id: ClassId(row.class_id),
       path: 1,

@@ -1454,16 +1454,13 @@ fn kills_told(
           character_message.Event(
             from: entered.unit.address,
             facts: facts_support.none(),
-            event: character_message.Killed(credit: Credit(
-              unit_id: 7,
-              creature_id: Creature2Id(kill.0),
-              faction_id: id.Faction2Id(kill.1),
-              level: 1,
-              place: place_support.live_character_place(),
-              corpse_for_ms: 60_000,
-              share: kill_credit_support.paid_in_full(),
-              checklist_index: 0,
-            )),
+            event: character_message.Killed(
+              credit: Credit(
+                ..kill_credit_support.credit(),
+                creature_id: Creature2Id(kill.0),
+                faction_id: id.Faction2Id(kill.1),
+              ),
+            ),
           ),
         ])
       #(

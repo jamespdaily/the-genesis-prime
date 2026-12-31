@@ -14,7 +14,7 @@ import genesis_prime/character/chat/custom_channels
 import genesis_prime/character/mail/mail
 import genesis_prime/character/message as character_message
 import genesis_prime/character/seat.{Seat}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/channels/channels_rule
 import genesis_prime/platform/groups/finder_rule
@@ -34,7 +34,6 @@ import support/facts_support
 import support/friendship_support
 import support/kill_credit_support
 import support/out_line_support
-import support/place_support
 import support/quest_support
 import tools/owned_test
 
@@ -209,16 +208,14 @@ fn a_corpses_drops_run_out() -> List(Out) {
     character_message.Event(
       from: player.unit.address,
       facts: facts_support.none(),
-      event: character_message.Killed(credit: Credit(
-        unit_id:,
-        creature_id: Creature2Id(chompy),
-        faction_id: Faction2Id(0),
-        level: 1,
-        place: place_support.live_character_place(),
-        corpse_for_ms: 60_000,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
-      )),
+      event: character_message.Killed(
+        credit: Credit(
+          ..kill_credit_support.credit(),
+          unit_id:,
+          creature_id: Creature2Id(chompy),
+          corpse_for_ms: 60_000,
+        ),
+      ),
     )
   }
   let held =

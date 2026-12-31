@@ -66,7 +66,7 @@ const no_counts = [0, 0, 0, 0, 0, 0]
 
 /// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
 /// The two calls of `quest_bot.went` are one, in `went`, and `press`, `interacted` and
-/// `use_tool` call it; the class B rows are decisions 1 to 7, and the shared waits they
+/// `played_press` call it; the class B rows are decisions 1 to 7, and the shared waits they
 /// stand on. The shared wait's `settle_answering_controls` is handed to
 /// `fight_bot.waited_out` as its `read`, which calls it: `waited_out_since` holds no call
 /// of its own.
@@ -95,13 +95,18 @@ fn tutorial_rows() -> List(Row) {
     Row("gone", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("went", ClassB(["quest_bot.went"]), [0, 0, 0, 1, 1, 0]),
     Row("interacted", ClassB(["went"]), [0, 0, 0, 1, 0, 0]),
-    Row("use_tool", ClassB(["press_answered"]), [1, 0, 0, 1, 0, 0]),
+    Row("cooled", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("press_button", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("played_press", ClassB(["press_answered"]), no_counts),
+    Row("visit_zone", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
     Row("press_answered", ClassB(["waited_for"]), no_counts),
     Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("echoed_and_settled", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
+    Row("yes_to_exit", ClassB(["waited_out_since"]), [0, 0, 0, 1, 0, 0]),
+    Row("timers_fired", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("slay_since", ClassA, [2, 0, 0, 0, 0, 1]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),

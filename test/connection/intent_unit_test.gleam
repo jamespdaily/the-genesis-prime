@@ -4,7 +4,8 @@
 //// places.
 //// - The intent of each row is the one the routing table (`genesis_prime/link/routing`)
 ////   gives the message's feature: the table's ids of the unit are exactly the
-////   rows here, and the table's feature names the kind of message.
+////   rows here, but those of the messages the schema gives to their feature, and
+////   the table's feature names the kind of message.
 //// - Each body is the generated encoder's of the row's record, whose layouts
 ////   `wire_client_message_test` checks against the bytes the client sent
 ////   (every message the client sent in the recordings encodes back to its body);
@@ -39,10 +40,6 @@ import genesis_prime/data/message/combat_log_flag.{CombatLogFlag}
 import genesis_prime/data/message/combat_log_kinds.{CombatLogKinds}
 import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
-import genesis_prime/data/message/duel_accept.{DuelAccept}
-import genesis_prime/data/message/duel_decline.{DuelDecline}
-import genesis_prime/data/message/duel_forfeit.{DuelForfeit}
-import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/impact_severity.{ImpactSeverity}
 import genesis_prime/data/message/innate_index_chosen.{InnateIndexChosen}
@@ -58,9 +55,6 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse}
 import genesis_prime/data/message/leave_ride_request.{LeaveRideRequest}
 import genesis_prime/data/message/move_speed_setting.{MoveSpeedSetting}
-import genesis_prime/data/message/pet_button_pressed.{PetButtonPressed}
-import genesis_prime/data/message/pet_command_pressed.{PetCommandPressed}
-import genesis_prime/data/message/pet_stance_chosen.{PetStanceChosen}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/recall_action.{RecallBind}
@@ -82,6 +76,7 @@ import genesis_prime/unit/intent/unit
 import gleam/int
 import gleam/list
 import gleam/result
+import support/routed_message
 import tools/owned_test
 
 /// What the body cut one byte short gives.
@@ -306,9 +301,8 @@ fn rows() -> List(Row) {
       expected: unit.Casting(unit.PressedAtPoint(placed)),
       why: "0x009B is the press of an ability at a point on the ground",
     ),
-    // The pet bar's messages: the client writes them and the server only reads them, so
-    // their bodies are written here by the widths of `opcode.0x96`, `opcode.0x73`,
-    // `opcode.0x68a` and `opcode.0x68e`.
+    // The pet bar's press of a slot: the client writes it and the server only reads it, so its
+    // body is written here by the widths of `opcode.0x96`.
     row(
       message_id: 0x0096,
       encoded: Ok(<<3, 0, 0, 0, 0x13, 0:size(128)>>),
@@ -330,54 +324,12 @@ fn rows() -> List(Row) {
       why: "0x01AF is the ask to get off a mount, with no field",
     ),
     row(
-      message_id: 0x00EC,
-      encoded: duel_request.encode(DuelRequest),
-      expected: unit.DuelRequested,
-      why: "0x00EC is the challenge of the player's target to a duel, with no field",
-    ),
-    row(
-      message_id: 0x00E9,
-      encoded: duel_decline.encode(DuelDecline),
-      expected: unit.DuelDeclined,
-      why: "0x00E9 is the no to a challenge, with no field",
-    ),
-    row(
-      message_id: 0x00E8,
-      encoded: duel_accept.encode(DuelAccept),
-      expected: unit.DuelAccepted,
-      why: "0x00E8 is the yes to a challenge, with no field",
-    ),
-    row(
-      message_id: 0x00EA,
-      encoded: duel_forfeit.encode(DuelForfeit),
-      expected: unit.DuelForfeited,
-      why: "0x00EA is the give-up of a duel, with no field",
-    ),
-    row(
       message_id: 0x082F,
       encoded: vanity_pet_request.encode(VanityPetRequest(
         spell4_base_id: 54_313,
       )),
       expected: unit.PetAsked(request: VanityPetRequest(spell4_base_id: 54_313)),
       why: "0x082F asks for the vanity pet of a Spell4Base, or its dismissal",
-    ),
-    row(
-      message_id: 0x0073,
-      encoded: Ok(<<1:32-little, 2:32-little>>),
-      expected: unit.PetCommanded(PetCommandPressed(bar: 1, slot: 2)),
-      why: "0x0073 is the press of a pet command button",
-    ),
-    row(
-      message_id: 0x068A,
-      encoded: Ok(<<2:32-little, 0:32-little>>),
-      expected: unit.PetButtonUsed(PetButtonPressed(bar: 2, slot: 0)),
-      why: "0x068A is the press of one pet's own button",
-    ),
-    row(
-      message_id: 0x068E,
-      encoded: Ok(<<9:32-little, 0x10>>),
-      expected: unit.PetStancePicked(PetStanceChosen(unit_id: 9, stance: 0x10)),
-      why: "0x068E is a stance picked for a pet",
     ),
     row(
       message_id: 0x04DB,
@@ -584,7 +536,9 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
     }
   })
   // The rows are the table's rows of the unit, no more and no fewer; a message
-  // with two bodies (0x0185 names a unit, or 0 for none) has two rows.
+  // with two bodies (0x0185 names a unit, or 0 for none) has two rows. A message
+  // whose entry in the schema names its feature needs none: `client_request_test`
+  // reads each.
   let owned =
     routing.message_ids(arrival: InsideWorldMessage)
     |> list.filter(fn(message_id) {
@@ -595,10 +549,16 @@ pub fn every_row_of_the_routing_table_the_unit_owns_decodes_to_its_intent_or_is_
       == Ok(routing.Unit)
     })
     |> list.sort(int.compare)
-  assert owned
-    == list.map(rows(), fn(row) { row.message_id })
+  let written =
+    list.map(rows(), fn(row) { row.message_id })
     |> list.unique
     |> list.sort(int.compare)
+  assert routed_message.needing_an_entry(
+      required: owned,
+      written:,
+      message_id: fn(id) { id },
+    )
+    == written
     as "the unit's rows of the routing table are the rows of this test (a message with two bodies has two rows here and one in the table)"
 }
 

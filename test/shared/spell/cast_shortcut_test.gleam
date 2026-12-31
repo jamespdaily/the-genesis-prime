@@ -201,6 +201,7 @@ fn target_of(scene scene: Scene) -> fn(Int) -> Target {
               as "the creature is a root of the fixture"
             Usable(
               spawn_id: SpawnId(1),
+              faction_id: unit.faction_id,
               creature_id: unit.creature_id,
               creature: activate.creature_of(row:),
               checklist_index: 0,
@@ -1157,7 +1158,7 @@ fn rows_with_a_type_44_target_cast(
   rows
 }
 
-pub fn a_target_cast_gate_of_type_44_on_a_creature_group_refuses_281_for_a_creature_outside_it_and_a_faction_group_is_not_built_test() -> Nil {
+pub fn a_target_cast_gate_of_type_44_judges_the_pressed_creature_by_its_creature2_id_or_its_faction_test() -> Nil {
   use <- owned_test.run(10_000)
   // Spell4 76099's TargetCast, Prerequisite 36982, holds type 44 rows nested in an any-of with
   // type 15 conditions (`table_rows -- Prerequisite 36982 36980 36981 36983`), and no spell a
@@ -1202,27 +1203,81 @@ pub fn a_target_cast_gate_of_type_44_on_a_creature_group_refuses_281_for_a_creat
   assert support.warning_lines(effects: outside) == []
     as "the condition is read, so no warning about an unread condition is written"
   // The same condition on a type 3 group naming Faction2 876 and 994 (the shape of Prerequisite
-  // 35898, the TargetCast of Spell4 35736) tests the pressed creature's current faction, which
-  // the connection holds no record of: it is refused as not built, naming the type.
+  // 35898, the TargetCast of Spell4 35736) tests the pressed creature's current faction, the
+  // one its 0x262 gave.
   use factions <- fixture_tables.on_rows(
     rows: rows_with_a_type_44_target_cast(group_type: 3, words: [876, 994]),
     reaching: [],
   )
-  let #(_, unjudged) =
+  let shortcuts = shortcut_spell.shortcuts(tables: factions)
+  let scene =
+    Scene(..nothing_shown(), units: [
+      Unit(..unit(id: 910, of: 30_233, at: 3.0), faction_id: 876),
+      Unit(..unit(id: 911, of: 41_884, at: 3.0), faction_id: 167),
+    ])
+  let #(_, of_the_group) =
     press_at_with(
-      shortcuts: shortcut_spell.shortcuts(tables: factions),
+      shortcuts:,
       scene:,
       state: cast_state.new(),
       spell4_id: 77_268,
       target: 910,
       at: 1000,
     )
-  assert support.refusal_results(effects: unjudged)
+  assert support.refusal_results(effects: of_the_group) == []
+    && confirmed_targets(effects: of_the_group) == [910]
+    as "a press at a creature of Faction2 876, which the group names, passes the gate: the cast starts"
+  let #(_, of_another) =
+    press_at_with(
+      shortcuts:,
+      scene:,
+      state: cast_state.new(),
+      spell4_id: 77_268,
+      target: 911,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: of_another)
     == [code(cast_result.PrereqTargetCast)]
-    as "a faction group is tested on a faction the press does not hold: refused 281"
-  let assert [line] = support.warning_lines(effects: unjudged)
-  assert string.contains(line, "77268") && string.contains(line, "44")
-    as "the log names the spell and the type"
+    as "a press at a creature of Faction2 167, which the group does not name, fails the gate: refused 281"
+  assert support.warning_lines(effects: of_another) == []
+    as "the condition is read, so no warning about an unread condition is written"
+}
+
+pub fn a_target_check_on_a_faction_judges_the_pressed_creatures_own_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 30873, the tool of objective 8389, has TargetCast Prerequisite 22552: one
+  // condition of type 4, comparison 2, value 306, so the pressed creature's current faction
+  // must not be Faction2 306, "Dawngrazer Aggressive" (`Prerequisite.prerequisiteTypeId.4`).
+  // Creature2 24248, the Gentle Dawngrazer, is of Faction2 307, "Dawngrazer Neutral".
+  let dawngrazer = fn(faction_id) {
+    Scene(..nothing_shown(), units: [
+      Unit(..unit(id: 920, of: 24_248, at: 3.0), faction_id:),
+    ])
+  }
+  let #(_, neutral) =
+    press_at(
+      scene: dawngrazer(307),
+      state: cast_state.new(),
+      spell4_id: 30_873,
+      target: 920,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: neutral) == []
+    as "a Dawngrazer shown with the neutral faction passes the gate"
+  assert confirmed_targets(effects: neutral) == [920] as "the cast starts"
+  let #(_, aggressive) =
+    press_at(
+      scene: dawngrazer(306),
+      state: cast_state.new(),
+      spell4_id: 30_873,
+      target: 920,
+      at: 1000,
+    )
+  assert support.refusal_results(effects: aggressive)
+    == [code(cast_result.PrereqTargetCast)]
+    as "a Dawngrazer shown with the aggressive faction fails the gate: refused 281"
+  assert support.warning_lines(effects: aggressive) == []
+    as "the condition is read, so no warning about an unread condition is written"
 }
 
 pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -> Nil {

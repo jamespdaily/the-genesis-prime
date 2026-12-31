@@ -576,23 +576,20 @@ fn asked_module(feature: String, messages: List(Message)) -> String {
 }
 
 /// The module that gives a decoded message of the client as its feature's and
-/// lists who takes each. Every message that names a feature comes in the one
-/// variant `AfterUnit`, so a message or feature that joins adds no arm to the
-/// server's list of who takes what; each message that names none has a variant
-/// of its own.
+/// lists who takes each. Every message of a feature of the character comes in the
+/// one variant `AfterUnit`, and every one of a feature of the unit in `ForUnit`,
+/// so a message or feature that joins adds no arm to the server's lists of who
+/// takes what; each message that names no feature has a variant of its own.
 fn client_request_module(messages: List(Message)) -> String {
   let sent = sent_by(messages, ClientSends)
-  let features = features(sent)
+  let after_unit = features(of_process(sent, message_schema.CharacterProcess))
+  let for_unit = features(of_process(sent, message_schema.UnitProcess))
   let bare = list.filter(sent, fn(message) { message.route == None })
-  let after_unit = case features {
-    [] -> []
-    [_, ..] -> ["  AfterUnit(request: AfterUnit)"]
-  }
   lines_to_text(
     list.flatten([
       header(wrap(
         "////",
-        "A message of the client as the server takes it: `AfterUnit` for one whose entry in `schema.toml` names its feature, given as its feature's, and a variant of its own for each other. `after_unit` lists, for each message that names its feature, the feature's module and the unit facts it reads.",
+        "A message of the client as the server takes it: `AfterUnit` for one whose entry in `schema.toml` names a feature of the character and `ForUnit` for one of a feature of the unit, each given as its feature's, and a variant of its own for each other. `routes` lists, for each message that names its feature, the process that takes it, the feature's module and the unit facts it reads.",
       )),
       sorted_message_imports(
         bit_stream: [],
@@ -603,7 +600,7 @@ fn client_request_module(messages: List(Message)) -> String {
               type_import(module: "client_message", type_name: "ClientMessage"),
             ),
           ],
-          list.map(features, fn(feature) {
+          list.map(features(sent), fn(feature) {
             let module = asked_module_name(feature.0)
             #(
               module,
@@ -616,31 +613,30 @@ fn client_request_module(messages: List(Message)) -> String {
       [""],
       ["/// A message of the client, as the server takes it."],
       ["pub type ClientRequest {"],
-      after_unit,
+      request_variant("AfterUnit", after_unit),
+      request_variant("ForUnit", for_unit),
       list.map(bare, holding_variant),
       ["}", ""],
-      after_unit_type(features),
+      features_type(
+        name: "AfterUnit",
+        doc: "A message the character takes after its unit, as its feature's.",
+        features: after_unit,
+      ),
+      case after_unit {
+        [] -> []
+        [_, ..] -> own_facts_function(after_unit)
+      },
+      features_type(
+        name: "ForUnit",
+        doc: "A message the player's unit takes, as its feature's.",
+        features: for_unit,
+      ),
       route_types(messages),
       ["/// The message as the server takes it."],
       ["pub fn of(message: ClientMessage) -> ClientRequest {"],
       ["  case message {"],
-      list.flat_map(features, fn(feature) {
-        list.flat_map(feature.1, fn(message) {
-          let name = message_schema.type_name(message.name)
-          case_arm(
-            pattern: "client_message." <> name <> "(message:)",
-            head: "AfterUnit",
-            arguments: [
-              message_schema.type_name(feature.0)
-              <> "("
-              <> asked_module_name(feature.0)
-              <> "."
-              <> name
-              <> "(message:))",
-            ],
-          )
-        })
-      }),
+      feature_arms("AfterUnit", after_unit),
+      feature_arms("ForUnit", for_unit),
       list.flat_map(bare, fn(message) {
         let name = message_schema.type_name(message.name)
         case_arm(
@@ -654,19 +650,44 @@ fn client_request_module(messages: List(Message)) -> String {
   )
 }
 
-/// The type of a message that names its feature, a variant for each feature, and
-/// the function that says which of them the unit sends without its picture. None
-/// for a schema with no feature.
-fn after_unit_type(features: List(#(String, List(Message)))) -> List(String) {
+/// The messages that name a feature of this process.
+fn of_process(
+  messages: List(Message),
+  process: message_schema.Process,
+) -> List(Message) {
+  list.filter(messages, fn(message) {
+    case message.route {
+      Some(route) -> route.process == process
+      None -> False
+    }
+  })
+}
+
+/// The variant of the request that holds the features of one process, none when
+/// the process has no feature.
+fn request_variant(
+  name: String,
+  features: List(#(String, List(Message))),
+) -> List(String) {
+  case features {
+    [] -> []
+    [_, ..] -> ["  " <> name <> "(request: " <> name <> ")"]
+  }
+}
+
+/// The type of the features of one process, a variant for each. None when the
+/// process has no feature.
+fn features_type(
+  name name: String,
+  doc doc: String,
+  features features: List(#(String, List(Message))),
+) -> List(String) {
   case features {
     [] -> []
     [_, ..] ->
       list.flatten([
-        wrap(
-          "///",
-          "A message the character takes after its unit, as its feature's.",
-        ),
-        ["pub type AfterUnit {"],
+        wrap("///", doc),
+        ["pub type " <> name <> " {"],
         list.map(features, fn(feature) {
           "  "
           <> message_schema.type_name(feature.0)
@@ -675,9 +696,32 @@ fn after_unit_type(features: List(#(String, List(Message)))) -> List(String) {
           <> ")"
         }),
         ["}", ""],
-        own_facts_function(features),
       ])
   }
+}
+
+/// The arms that give each message of one process's features inside `variant`.
+fn feature_arms(
+  variant: String,
+  features: List(#(String, List(Message))),
+) -> List(String) {
+  list.flat_map(features, fn(feature) {
+    list.flat_map(feature.1, fn(message) {
+      let name = message_schema.type_name(message.name)
+      case_arm(
+        pattern: "client_message." <> name <> "(message:)",
+        head: variant,
+        arguments: [
+          message_schema.type_name(feature.0)
+          <> "("
+          <> asked_module_name(feature.0)
+          <> "."
+          <> name
+          <> "(message:))",
+        ],
+      )
+    })
+  })
 }
 
 /// The function that says which messages the unit sends with the player's own
@@ -731,9 +775,9 @@ fn fact_list(reads: List(Fact)) -> String {
   "[" <> string.join(list.map(reads, fact_name), ", ") <> "]"
 }
 
-/// The unit facts and, for each message that names its feature, its number, the
-/// feature's module and the facts it reads. `process` takes one word, so the
-/// messages are one list, of those the character takes after its unit.
+/// The unit facts, the processes and, for each message that names its feature,
+/// its number, the process that takes it, the feature's module and the facts it
+/// reads.
 fn route_types(messages: List(Message)) -> List(String) {
   list.flatten([
     ["/// A fact about the unit that a rule of the character reads."],
@@ -742,21 +786,28 @@ fn route_types(messages: List(Message)) -> List(String) {
       list.append(wrap("  ///", fact.1), ["  " <> fact_name(fact.0)])
     }),
     ["}", ""],
+    ["/// The process whose feature takes a message."],
+    ["pub type Process {"],
+    ["  /// The player's unit takes it."],
+    ["  " <> process_name(message_schema.UnitProcess)],
+    ["  /// The character takes it, after its unit."],
+    ["  " <> process_name(message_schema.CharacterProcess)],
+    ["}", ""],
     wrap(
       "///",
-      "One message, the path of its feature's module under `src/genesis_prime/` and the unit facts it reads.",
+      "One message, the process that takes it, the path of its feature's module under `src/genesis_prime/` and the unit facts it reads.",
     ),
     [
       "pub type Route {",
-      "  Route(message_id: Int, module: String, reads: List(Fact))",
+      "  Route(message_id: Int, process: Process, module: String, reads: List(Fact))",
       "}",
       "",
     ],
     wrap(
       "///",
-      "The messages the character takes after its unit, which arrive inside 0x038C with the player in the world, in the schema's order.",
+      "The messages that name their feature, which arrive inside 0x038C with the player in the world, in the schema's order.",
     ),
-    ["pub const after_unit = ["],
+    ["pub const routes = ["],
     list.flat_map(messages, fn(message) {
       case message.route {
         Some(route) ->
@@ -765,6 +816,7 @@ fn route_types(messages: List(Message)) -> List(String) {
             head: "Route",
             arguments: [
               hex_id(message.id),
+              process_name(route.process),
               string_literal(route.module),
               fact_list(route.reads),
             ],
@@ -775,6 +827,14 @@ fn route_types(messages: List(Message)) -> List(String) {
     }),
     ["]", ""],
   ])
+}
+
+/// The generated name of a process.
+fn process_name(process: message_schema.Process) -> String {
+  case process {
+    message_schema.UnitProcess -> "UnitProcess"
+    message_schema.CharacterProcess -> "CharacterProcess"
+  }
 }
 
 /// The unit facts, each with what its variant says of it.

@@ -11,8 +11,8 @@
 //// ```
 ////
 //// A message added to the client's set is a compile error in `taken` until its
-//// owner is named, unless its entry in the message schema names a feature, whose
-//// one arm takes it. No other place names a message's owner: each owner's module
+//// owner is named, unless its entry in the message schema names a feature: one arm takes
+//// every message of the unit's features and one those of the character's. No other place names a message's owner: each owner's module
 //// holds its intent types, not a list of the others' messages.
 
 import genesis_prime/character/chat/chat
@@ -124,8 +124,8 @@ fn read(
   }
 }
 
-/// The one list. Every message whose entry in the message schema names its feature comes in
-/// one arm; every other has an arm of its own.
+/// The one list. A message whose entry in the message schema names its feature comes in the
+/// one arm of the process that takes the feature; every other has an arm of its own.
 fn taken(message message: ClientMessage) -> Taken {
   case client_request.of(message) {
     client_request.GameHelloReply(message: reply) ->
@@ -158,6 +158,7 @@ fn taken(message message: ClientMessage) -> Taken {
       ByLink(link.Dropped(dropped.Scanbot(request:)))
     client_request.AfterUnit(request:) ->
       ByCharacter(character.AfterUnit(request:))
+    client_request.ForUnit(request:) -> ByUnit(unit.Asked(request:))
     client_request.GroupInvite(message: invite) ->
       ByCharacter(character.Group(asked: group.Invites(invite:)))
     client_request.GroupRequestJoin(message: request) ->
@@ -217,16 +218,6 @@ fn taken(message message: ClientMessage) -> Taken {
     client_request.VanityPetRequest(message: request) ->
       ByUnit(unit.PetAsked(request:))
     client_request.LeaveRideRequest(message: _) -> ByUnit(unit.RideLeaveAsked)
-    client_request.DuelRequest(message: _) -> ByUnit(unit.DuelRequested)
-    client_request.DuelDecline(message: _) -> ByUnit(unit.DuelDeclined)
-    client_request.DuelAccept(message: _) -> ByUnit(unit.DuelAccepted)
-    client_request.DuelForfeit(message: _) -> ByUnit(unit.DuelForfeited)
-    client_request.PetStanceChosen(message: choice) ->
-      ByUnit(unit.PetStancePicked(choice:))
-    client_request.PetCommandPressed(message: press) ->
-      ByUnit(unit.PetCommanded(press:))
-    client_request.PetButtonPressed(message: press) ->
-      ByUnit(unit.PetButtonUsed(press:))
     client_request.ClientActivateUnit(message: activation) ->
       ByUnit(unit.UnitActivated(activation:))
     client_request.ClientSetTarget(message: chosen) ->
