@@ -286,10 +286,7 @@ fn stepped(
   portal_support.walked_under(
     unit:,
     to:,
-    unit_settings: UnitSettings(
-      ..unit_take_support.the_unit_settings(),
-      cave_pads: lab_pads(),
-    ),
+    unit_settings: UnitSettings(..settings(), cave_pads: lab_pads()),
   )
 }
 

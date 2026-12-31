@@ -108,11 +108,18 @@ pub fn select_teleporters(
   rows rows: List(TeleporterRow),
   tables tables: table_store.Tables,
 ) -> Result(List(PlacePad), List(refusal.Refusal)) {
-  let #(pads, refusals) =
-    list.map(rows, fn(row) { teleporter_of(row:, tables:) }) |> result.partition
+  all_or_refused(rows:, of: fn(row) { teleporter_of(row:, tables:) })
+}
+
+/// What every row makes, or the refusals of the rows that make nothing, in row order.
+fn all_or_refused(
+  rows rows: List(row),
+  of of: fn(row) -> Result(made, refusal.Refusal),
+) -> Result(List(made), List(refusal.Refusal)) {
+  let #(made, refusals) = list.map(rows, of) |> result.partition
   case refusals {
     [_, ..] -> Error(list.reverse(refusals))
-    [] -> Ok(pads)
+    [] -> Ok(made)
   }
 }
 
@@ -163,12 +170,10 @@ pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
 ) -> Result(Pads, List(refusal.Refusal)) {
-  let #(ends, refusals) =
-    list.map(rows, fn(row) { ends_of(row:, tables:) }) |> result.partition
-  case refusals {
-    [_, ..] -> Error(list.reverse(refusals))
-    [] -> Ok(Pads(by_spawn: dict.from_list(list.flatten(ends)), by_place: []))
-  }
+  all_or_refused(rows:, of: fn(row) { ends_of(row:, tables:) })
+  |> result.map(fn(ends) {
+    Pads(by_spawn: dict.from_list(list.flatten(ends)), by_place: [])
+  })
 }
 
 /// Each pad of the row with the place it leads to, or the refusal of the rule the row
