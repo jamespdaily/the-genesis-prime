@@ -25,6 +25,7 @@ import genesis_prime/data/kind/spline_kind
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/data/table/spline2.{type Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node}
+import genesis_prime/data/world/start_place.{type Facing}
 import genesis_prime/shared/creature/creature_route.{type Route}
 import gleam/dict.{type Dict}
 import gleam/int
@@ -148,6 +149,24 @@ fn held_by(key key: RouteKey) -> Held {
     Ok(held) -> held
     Error(Nil) -> panic as "a route key names a spawn the book holds"
   }
+}
+
+/// Whether a platform on a route moves, or why it stands still.
+pub type PlatformTravel {
+  /// It moves, facing the way its path does.
+  Rides(facing: Facing)
+  /// Its path turns it.
+  TurnsAlongItsPath
+  /// The row walks its path one way.
+  RunsOneWay
+}
+
+/// Whether the platform of a spawn moves, or `Error` for a spawn with no route.
+pub fn platform_travel(
+  book _book: RouteBook,
+  spawn_id _spawn_id: Int,
+) -> Result(PlatformTravel, Nil) {
+  Error(Nil)
 }
 
 /// How many spawns have a route.

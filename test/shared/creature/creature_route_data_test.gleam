@@ -27,6 +27,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import support/owned_key
 import support/route_notice_support as notice
@@ -522,4 +523,53 @@ pub fn no_one_way_spawn_route_jumps_and_the_open_loops_are_counted_test() -> Nil
       <> " open loops (data modes 2 and 5 with a join of 1 unit or more), the gap states "
       <> int.to_string(creature_route.jumping_open_loops)
     }
+}
+
+/// Of the platforms (entity type 11) the world database stores with a path, 76 keep one facing on a path that comes
+/// back, 17 are turned by their path and 3 more run one way: counted over the client's Spline2Node rows.
+pub fn the_stored_platforms_that_ride_are_counted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.route_data()])
+  let spawns = route_world_data.spawns()
+  let platforms =
+    route_world_data.lines_of(file: "spawn.tsv")
+    |> list.filter_map(fn(fields) {
+      case fields {
+        [id, "11", ..] -> Ok(route_world_data.whole(id))
+        _ -> Error(Nil)
+      }
+    })
+    |> set.from_list
+  let routes =
+    route_world_data.spawn_routes(spawns:)
+    |> list.filter(fn(route) { set.contains(platforms, route.spawn_id) })
+  let book =
+    route_world_data.route_book_of(
+      tables: route_world_data.tables(),
+      spawns:,
+      routes:,
+    )
+  let travels =
+    list.map(routes, fn(route) {
+      creature_route_book.platform_travel(book:, spawn_id: route.spawn_id)
+    })
+  let rides = fn(travel) {
+    case travel {
+      Ok(creature_route_book.Rides(..)) -> True
+      _ -> False
+    }
+  }
+  assert list.length(routes) == 96 as "96 stored platforms have a path"
+  assert list.count(travels, rides) == 76 as "76 of them ride"
+  assert list.count(travels, fn(travel) {
+      travel == Ok(creature_route_book.TurnsAlongItsPath)
+    })
+    == 17
+    as "17 are turned by their path"
+  assert list.count(travels, fn(travel) {
+      travel == Ok(creature_route_book.RunsOneWay)
+    })
+    == 3
+    as "3 more run one way"
 }
