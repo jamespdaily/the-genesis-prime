@@ -5300,6 +5300,76 @@ pub fn a_short_checklist_with_no_direction_stands_the_rest_on_its_markers_ring_t
     as "each at its own place of the ring"
 }
 
+/// A stored unit of QuestObjective 18202 `east` and `south` metres off the centre of the place
+/// `circle_id` (world 1061), as the world database stands it.
+fn unit_off_its_place(
+  tables tables: store.Tables,
+  creature_id creature_id: Int,
+  circle_id circle_id: Int,
+  east east: Float,
+  south south: Float,
+) -> Row {
+  let row =
+    at_circle(
+      tables:,
+      row: stored(tables:, id: creature_id, creature_id:, world_id: 1061),
+      circle_id:,
+    )
+  spawn.Row(..row, x: row.x +. east, z: row.z +. south)
+}
+
+pub fn a_stored_unit_just_off_its_place_leaves_that_place_taken_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // QuestObjective 18202 (type 14, Quest2 9537) asks for 6 units of TargetGroup 10229, Creature2
+  // 51952 to 51957, at the places of QuestDirection 2132, circles of 1 m. The world database
+  // stores four, up to 3.6 m off their places: 46061, 46058, 46062 and 46057. So the two it
+  // lacks, 51955 and 51956, belong at 46059 and 46060.
+  let stored = [
+    unit_off_its_place(
+      tables:,
+      creature_id: 51_952,
+      circle_id: 46_061,
+      east: -2.98,
+      south: -2.06,
+    ),
+    unit_off_its_place(
+      tables:,
+      creature_id: 51_953,
+      circle_id: 46_058,
+      east: -0.21,
+      south: 1.04,
+    ),
+    unit_off_its_place(
+      tables:,
+      creature_id: 51_954,
+      circle_id: 46_062,
+      east: -2.55,
+      south: -1.62,
+    ),
+    unit_off_its_place(
+      tables:,
+      creature_id: 51_957,
+      circle_id: 46_057,
+      east: 0.12,
+      south: 0.08,
+    ),
+  ]
+  let placed = collect.placed_over(tables:, stored:)
+  assert at_the_centres(
+    tables:,
+    rows: collect.checklist_units(placed:, creature: 51_955),
+    circle_ids: [46_059],
+  )
+    as "51955 stands at the first place with no stored unit of its own"
+  assert at_the_centres(
+    tables:,
+    rows: collect.checklist_units(placed:, creature: 51_956),
+    circle_ids: [46_060],
+  )
+    as "51956 stands at the next"
+}
+
 pub fn a_checklist_with_enough_stored_units_stands_none_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
