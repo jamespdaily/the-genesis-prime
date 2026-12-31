@@ -1,20 +1,24 @@
-//// The pads that move a player for stepping on them, by the unit's own rule. A pad at a
+//// The things that move a player for stepping on them, by the unit's own rule. A pad at a
 //// hidden cave of an open-world event places the player at the cave's other end: the client
 //// offers no use of Creature2 37865 (no activate spell, no portal), so the server moves
 //// them. A teleporter pad of the client's map, keyed by its WorldLocation2 marker, takes the
-//// player to another marker, of its own world or of another.
+//// player to another marker, of its own world or of another. A Jumpshroom, which has no
+//// activate spell either, throws the player by its spell.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Pads | refusals (the load stops)
 //// a move from off a pad to on it ─▶ walked (genesis_prime/unit/take carries it out)
 ////   ├ WithinTheMap ─▶ the current cast stopped, then projector_step.placed_at
-////   └ ToAnotherMap ─▶ departures.begin (genesis_prime/unit/movement/departures)
+////   ├ ToAnotherMap ─▶ departures.begin (genesis_prime/unit/movement/departures)
+////   └ Thrown       ─▶ step_on.begin (genesis_prime/unit/movement/step_on)
 //// pad above ─▶ the cave's arrival marker      pad in the cave ─▶ 2 above the pad above
 //// ```
 ////
 //// - **On a pad** is within 4 m of it on the ground and 8 m above or below it: a marked
 ////   guess, bezgelor's `teleporters.ex` values. The height covers the arrival markers, 2 to
 ////   5 above their pads.
+//// - **On a Jumpshroom** is within a sphere round a point above the unit, the middle of its
+////   cap, sizes by creature from the step_on_spell table (bezgelor's).
 //// - **It fires on the step in.** A player who arrives on the other end's pad is already on
 ////   it, so it moves nobody until the player walks off and back. Off is past the same 4 m:
 ////   this server's own guess, where bezgelor waits for 2 m more.
@@ -45,20 +49,30 @@
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
 //// | A player lands on the other end's pad | Nothing: only a step from off a pad fires | `walked` |
 //// | The player dies between a step onto a pad to another world and the move | Nobody is moved, and the landing is dropped | `departures.due` |
+//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw or no change that lasts, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
 
 import genesis_prime/data/content/refusal
 import genesis_prime/data/gap
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, PublicEventId, WorldLocation2Id,
+  type Creature2Id, Creature2Id, PublicEventId, Spell4EffectsId, Spell4Id,
+  WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
+import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/cave_pads.{
-  type Pads, type PlacePad, type StepOn, Pads, PlacePad,
+  type Pads, type PlacePad, type StepOn, Pads, PlacePad, StepOn,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/combat/forced_move
+import genesis_prime/shared/creature/creature_route
+import genesis_prime/shared/spell/effect_kind
+import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/sight/shown
@@ -131,10 +145,125 @@ pub type Carry {
 
 /// The throws the rows make, by creature, or every row the load refuses.
 pub fn select_step_ons(
-  rows _rows: List(StepOnRow),
-  tables _tables: table_store.Tables,
+  rows rows: List(StepOnRow),
+  tables tables: table_store.Tables,
 ) -> Result(Dict(Creature2Id, StepOn), List(refusal.Refusal)) {
-  Ok(dict.new())
+  let effects = spell_plan.effects_by_spell(tables:)
+  all_or_refused(rows:, of: fn(row) { step_on_of(row:, tables:, effects:) })
+  |> result.map(dict.from_list)
+}
+
+/// The row's creature with its throw, or the refusal of the rule the row breaks. `effects`
+/// holds each spell's Spell4Effects rows in the order they take effect
+/// (`spell_plan.effects_by_spell`).
+fn step_on_of(
+  row row: StepOnRow,
+  tables tables: table_store.Tables,
+  effects effects: Dict(Int, List(spell4_effects.Spell4Effects)),
+) -> Result(#(Creature2Id, StepOn), refusal.Refusal) {
+  let refused = fn(rule) {
+    refusal.Refusal(
+      table: step_on_table,
+      row: refusal.RowId(row.creature_id),
+      rule:,
+    )
+  }
+  let spell = int.to_string(row.spell4_id)
+  use _ <- result.try(
+    creature2.get(tables:, id: Creature2Id(row.creature_id))
+    |> result.replace_error(refused(
+      "the client's Creature2 table has no such row",
+    )),
+  )
+  use _ <- result.try(
+    spell4.get(tables:, id: Spell4Id(row.spell4_id))
+    |> result.replace_error(refused(
+      "the client's Spell4 table has no row " <> spell,
+    )),
+  )
+  let rows = dict.get(effects, row.spell4_id) |> result.unwrap([])
+  let of_kind = fn(effect: spell4_effects.Spell4Effects, kind) {
+    effect_kind.kind_of(effect_type: effect.effect_type) == kind
+  }
+  let throws = fn(effect) {
+    of_kind(effect, effect_kind.ForcedMove)
+    && case forced_move.of_row(row: effect) {
+      Ok(move) -> move.mover == forced_move.Launch
+      Error(_) -> False
+    }
+  }
+  let changes = list.filter(rows, of_kind(_, effect_kind.PropertyModifier))
+  use <- bool.guard(
+    !list.any(rows, throws),
+    Error(refused(
+      "Spell4 "
+      <> spell
+      <> " has no ForcedMove row that throws (kinds 11 to 15)",
+    )),
+  )
+  use _ <- result.try(
+    list.try_map(changes, fn(effect) {
+      change_of(tables:, spell4_id: row.spell4_id, effect:)
+    })
+    |> result.map_error(refused),
+  )
+  let lasts_ms =
+    list.fold(changes, 0, fn(longest, effect) {
+      int.max(longest, effect.duration_time)
+    })
+  use <- bool.guard(
+    lasts_ms <= 0,
+    Error(refused("Spell4 " <> spell <> " changes no property for a time")),
+  )
+  let id_of = fn(effect: spell4_effects.Spell4Effects) {
+    Spell4EffectsId(effect.id)
+  }
+  Ok(#(
+    Creature2Id(row.creature_id),
+    StepOn(
+      spell4_id: Spell4Id(row.spell4_id),
+      height: row.height,
+      radius: row.radius,
+      effects: list.filter(rows, fn(effect) {
+        throws(effect) || of_kind(effect, effect_kind.PropertyModifier)
+      })
+        |> list.map(id_of),
+      changes: list.map(changes, id_of),
+      lasts_ms:,
+    ),
+  ))
+}
+
+/// What a UnitPropertyModifier row of a throw's spell changes on the thrown player, or why
+/// the server cannot apply it: the load asks it of every such row, and a throw asks it
+/// again of the rows the load took.
+pub fn change_of(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(unit_properties.Modifier, String) {
+  case
+    spell_plan.modifier_of(
+      tables:,
+      spell4_id:,
+      effect:,
+      condition: spell_plan.Always,
+    )
+  {
+    Error(error) -> Error(spell_plan.describe(error:))
+    Ok(modifier) ->
+      case modifier.factor, modifier.change {
+        None, spell_plan.PropertyChange(modifier:)
+        | None, spell_plan.StruckChange(modifier:, ..)
+        -> Ok(modifier)
+        _, _ ->
+          Error(
+            "Spell4Effects "
+            <> int.to_string(effect.id)
+            <> " holds a change a throw cannot apply",
+          )
+      }
+  }
 }
 
 /// The teleporter pads the rows make, or every row the load refuses.
@@ -163,10 +292,32 @@ pub fn with_teleporters(
   caves caves: Result(Pads, List(refusal.Refusal)),
   teleporters teleporters: Result(List(PlacePad), List(refusal.Refusal)),
 ) -> Result(Pads, List(refusal.Refusal)) {
-  case caves, teleporters {
-    Ok(pads), Ok(by_place) -> Ok(Pads(..pads, by_place:))
+  both(first: caves, second: teleporters, of: fn(pads, by_place) {
+    Pads(..pads, by_place:)
+  })
+}
+
+/// The pads with the throws beside them, or every row either selection refused.
+pub fn with_step_ons(
+  pads pads: Result(Pads, List(refusal.Refusal)),
+  step_ons step_ons: Result(Dict(Creature2Id, StepOn), List(refusal.Refusal)),
+) -> Result(Pads, List(refusal.Refusal)) {
+  both(first: pads, second: step_ons, of: fn(pads, by_creature) {
+    Pads(..pads, by_creature:)
+  })
+}
+
+/// What two selections make together, or the refusals of both.
+fn both(
+  first first: Result(a, List(refusal.Refusal)),
+  second second: Result(b, List(refusal.Refusal)),
+  of of: fn(a, b) -> c,
+) -> Result(c, List(refusal.Refusal)) {
+  case first, second {
+    Ok(first), Ok(second) -> Ok(of(first, second))
     Error(first), Error(second) -> Error(list.append(first, second))
-    Error(refusals), Ok(_) | Ok(_), Error(refusals) -> Error(refusals)
+    Error(refusals), Ok(_) -> Error(refusals)
+    Ok(_), Error(refusals) -> Error(refusals)
   }
 }
 
@@ -268,8 +419,8 @@ fn ends_of(
   ])
 }
 
-/// Where the player's move from `from` to `to` takes them: by the shown cave pad or the
-/// teleporter pad the move stepped onto.
+/// Where the player's move from `from` to `to` takes them: by the shown cave pad or
+/// Jumpshroom, or by the teleporter pad, that the move stepped onto.
 pub fn walked(
   entered entered: unit_state.State,
   pads pads: Pads,
@@ -282,35 +433,52 @@ pub fn walked(
       || from == to,
     None,
   )
-  cave_end(entered:, pads:, from:, to:)
-  |> result.lazy_or(fn() { teleporter_landing(pads:, from:, to:) })
-  |> result.map(fn(place) {
-    case start_place.world_id(place) == start_place.world_id(to) {
-      True -> WithinTheMap(place:)
-      False -> ToAnotherMap(place:)
-    }
+  shown_step(entered:, pads:, from:, to:)
+  |> result.lazy_or(fn() {
+    teleporter_landing(pads:, from:, to:) |> result.map(carried(_, to:))
   })
   |> option.from_result
 }
 
-/// The other end of the shown cave pad the move stepped onto.
-fn cave_end(
+/// The move to `place` for a player who is in the world of `to`.
+fn carried(place place: Place, to to: Place) -> Carry {
+  case start_place.world_id(place) == start_place.world_id(to) {
+    True -> WithinTheMap(place:)
+    False -> ToAnotherMap(place:)
+  }
+}
+
+/// What the move stepped onto among the units the player is shown: the other end of a
+/// cave's pad, or the throw of a Jumpshroom.
+fn shown_step(
   entered entered: unit_state.State,
   pads pads: Pads,
   from from: Place,
   to to: Place,
-) -> Result(Place, Nil) {
-  dict.values(entered.shown)
-  |> list.find_map(fn(picture) {
-    case picture {
-      shown.ShownObject(spawn_id:, place:, ..) ->
-        case dict.get(pads.by_spawn, spawn_id) {
-          Ok(other_end) ->
-            case stepped_onto(pad: place, reach: cave_reach, from:, to:) {
-              True -> Ok(other_end)
+) -> Result(Carry, Nil) {
+  dict.to_list(entered.shown)
+  |> list.find_map(fn(entry) {
+    case entry {
+      #(unit_id, shown.ShownObject(spawn_id:, creature_id:, place:, ..)) ->
+        case
+          dict.get(pads.by_spawn, spawn_id),
+          dict.get(pads.by_creature, creature_id)
+        {
+          Ok(other_end), _ ->
+            case
+              stepped_onto(pad: place, reach: Cylinder(cave_reach), from:, to:)
+            {
+              True -> Ok(carried(place: other_end, to:))
               False -> Error(Nil)
             }
-          Error(Nil) -> Error(Nil)
+          Error(Nil), Ok(throw) -> {
+            let cap = Sphere(radius: throw.radius, height: throw.height)
+            case stepped_onto(pad: place, reach: cap, from:, to:) {
+              True -> Ok(Thrown(unit_id:, place:, throw:))
+              False -> Error(Nil)
+            }
+          }
+          Error(Nil), Error(Nil) -> Error(Nil)
         }
       _ -> Error(Nil)
     }
@@ -327,7 +495,12 @@ fn teleporter_landing(
     let same_world =
       start_place.world_id(teleporter.pad) == start_place.world_id(to)
     let stepped_on =
-      stepped_onto(pad: teleporter.pad, reach: teleporter_reach, from:, to:)
+      stepped_onto(
+        pad: teleporter.pad,
+        reach: Cylinder(teleporter_reach),
+        from:,
+        to:,
+      )
     case same_world && stepped_on {
       True -> Ok(teleporter.landing)
       False -> Error(Nil)
@@ -335,18 +508,35 @@ fn teleporter_landing(
   })
 }
 
+/// The space round a pad in which a player stands on it.
+type Reach {
+  /// Within `radius` of the pad on the ground and `half_height` above or below it.
+  Cylinder(radius: Float)
+  /// Within `radius` of the point `height` above the unit.
+  Sphere(radius: Float, height: Float)
+}
+
 /// Whether the move went from off the pad to on it.
 fn stepped_onto(
   pad pad: Place,
-  reach reach: Float,
+  reach reach: Reach,
   from from: Place,
   to to: Place,
 ) -> Bool {
   !on(pad:, reach:, place: from) && on(pad:, reach:, place: to)
 }
 
-fn on(pad pad: Place, reach reach: Float, place place: Place) -> Bool {
-  portal.within(centre: pad, place:, radius: reach, half_height:)
+fn on(pad pad: Place, reach reach: Reach, place place: Place) -> Bool {
+  case reach {
+    Cylinder(radius:) ->
+      portal.within(centre: pad, place:, radius:, half_height:)
+    Sphere(radius:, height:) ->
+      creature_route.distance(
+        #(start_place.x(pad), start_place.y(pad) +. height, start_place.z(pad)),
+        #(start_place.x(place), start_place.y(place), start_place.z(place)),
+      )
+      <=. radius
+  }
 }
 
 /// What the server does not know of the teleporter pads, for the coverage measure.

@@ -182,6 +182,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into teleporter_pad (from_world_location2_id, to_world_location2_id, source) values (1, 2, 'server_choice')",
     ),
     Row(
+      "step_on_spell",
+      "insert into step_on_spell (creature_id, spell4_id, height, radius, source) values (1, 2, 1, 1, 'server_choice')",
+    ),
+    Row(
       "public_event_run",
       "insert into public_event_run (public_event_id, start_kind, world_zone_id, rest_ms, source, reward_type, reward_source) values (1, 'zone', 1, 1, 'server_choice', 0, 'server_choice')",
     ),

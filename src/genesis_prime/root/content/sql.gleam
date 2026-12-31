@@ -1962,6 +1962,58 @@ order by spawn_route.spawn_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_step_on_spells` query
+/// defined in `./src/genesis_prime/root/content/sql/load_step_on_spells.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStepOnSpellsRow {
+  LoadStepOnSpellsRow(
+    creature_id: Int,
+    spell4_id: Int,
+    height: Float,
+    radius: Float,
+  )
+}
+
+/// Every row of the step_on_spell table, in the order of the creature: the one query the load
+/// makes of the table at start (genesis_prime/root/content/cave_entrance).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_step_on_spells(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStepOnSpellsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use spell4_id <- decode.field(1, decode.int)
+    use height <- decode.field(2, decode.float)
+    use radius <- decode.field(3, decode.float)
+    decode.success(LoadStepOnSpellsRow(
+      creature_id:,
+      spell4_id:,
+      height:,
+      radius:,
+    ))
+  }
+
+  "-- Every row of the step_on_spell table, in the order of the creature: the one query the load
+-- makes of the table at start (genesis_prime/root/content/cave_entrance).
+select
+  step_on_spell.creature_id,
+  step_on_spell.spell4_id,
+  step_on_spell.height,
+  step_on_spell.radius
+from step_on_spell
+order by step_on_spell.creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_store_categories` query
 /// defined in `./src/genesis_prime/root/content/sql/load_store_categories.sql`.
 ///
