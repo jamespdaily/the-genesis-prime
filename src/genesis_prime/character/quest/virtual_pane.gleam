@@ -24,10 +24,10 @@
 ////   of its words (`TargetGroup.type.9`).
 //// - **A slot is stopped** when it has no reward pane (`NoPane`), its pane has no creature
 ////   (`PaneListsNoCreature`: a test of a faction, a race or a creature set no creature
-////   carries), none of them stands (`NoPaneCreatureStands`: a stored `spawn` row of any world), no creature that
-////   stands is one the server fights (`NotFought`: creation type 0), or a spell effect
-////   advances it (`NamedByCast`, so a kill would count it twice). An item that names the
-////   slot does not stop it: using such an item does nothing in the client
+////   carries), none of them stands (`NoPaneCreatureStands`: a stored `spawn` row of any
+////   world), no creature that stands is one the server fights (`NotFought`: creation type 0),
+////   or a spell effect advances it (`NamedByCast`, so a kill would count it twice). An item
+////   that names the slot does not stop it: using such an item does nothing in the client
 ////   (`Item2.questObjectiveActivationRequired.type_32`).
 
 import genesis_prime/character/quest/kill_objective
