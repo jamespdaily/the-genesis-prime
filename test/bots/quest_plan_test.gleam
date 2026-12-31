@@ -8,12 +8,12 @@ import bots/aside_kind
 import bots/quest_plan.{
   type Action, type Aside, type ChecklistClass, Accept, Accepted, Achieved,
   Aside, AwaitUpdate, Completed, Depart, DestroyTurret, Exhausted, Finished,
-  GatedByPrerequisite, Grant, LinkOnly, NeedsRide, NeverOffered, NoChecklistWay,
-  NoCollectSource, NoCreatureInGroup, NoGiver, NoGroupMember, NoNextQuest,
-  NoReceiver, NoReceiverStands, NoTerminal, NoToolUnit, NoVirtualWay, Pass,
-  Press, PressOneOf, Project, ReadAgain, SetNotCounted, Slay, StateOf, Stop,
-  Talk, TurnIn, UnhandledObjective, UseTool, UseToolAlone, UseUnit, Visit,
-  VisitZone, WaitsOnQuest, Way,
+  GatedByPrerequisite, Grant, LinkOnly, NeedsRide, NeverOffered, NoCastPlace,
+  NoChecklistWay, NoCollectSource, NoCreatureInGroup, NoGiver, NoGroupMember,
+  NoNextQuest, NoReceiver, NoReceiverStands, NoTerminal, NoToolUnit,
+  NoVirtualWay, Pass, Press, PressOneOf, Project, ReadAgain, SetNotCounted, Slay,
+  StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool, UseToolAlone,
+  UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
@@ -3609,6 +3609,16 @@ pub fn a_cast_goal_that_names_no_spell_is_an_unhandled_stop_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 5126 slot 2, QuestObjective 7378: type 11, data 0.
   assert plan_at(quest: 5126, slot: 2) == Stop(UnhandledObjective(5126, 2, 11))
+}
+
+pub fn a_cast_goal_with_no_pane_and_no_marker_is_a_stop_that_says_so_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 3915 slot 3, QuestObjective 5197 (type 11, data Spell4 25306): no reward pane and
+  // every worldLocationsIdIndicator 0.
+  let assert Stop(NoCastPlace(3915, 3) as reason) =
+    plan_at(quest: 3915, slot: 3)
+  assert string.contains(quest_plan.describe(reason:), "no marker")
 }
 
 pub fn types_35_and_36_are_planned_as_a_cast_test() -> Nil {

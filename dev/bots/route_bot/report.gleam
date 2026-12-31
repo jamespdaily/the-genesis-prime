@@ -439,7 +439,8 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoCollectSource
     | aside_kind.NoChecklistWay
     | aside_kind.NoVirtualWay
-    | aside_kind.WaitsOnQuest -> NotSettled
+    | aside_kind.WaitsOnQuest
+    | aside_kind.NoCastPlace -> NotSettled
   }
 }
 

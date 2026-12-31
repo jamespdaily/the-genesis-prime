@@ -617,6 +617,8 @@ pub type Reason {
   /// A talk goal whose TargetGroup names a creature set, which the server does not count: the
   /// unit it talks to carries no set (`spawn.shown_unit`).
   SetNotCounted(quest_id: Int, slot: Int, group: Int)
+  /// A cast goal with no reward pane and no marker: the tables name no place to press it.
+  NoCastPlace(quest_id: Int, slot: Int)
   /// The server's accept checks could not be made for this quest: a table row is missing.
   UnreadableCheck(why: String)
 }
@@ -1020,6 +1022,8 @@ fn set_aside_at(
       Some(#(quest_id, Some(slot), aside_kind.NoSpawnRow))
     SetNotCounted(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.SetNotCounted))
+    NoCastPlace(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoCastPlace))
     NoNextQuest | UnreadableCheck(..) -> None
   }
 }
@@ -1166,6 +1170,12 @@ pub fn describe(reason reason: Reason) -> String {
       <> " talks to TargetGroup "
       <> int.to_string(group)
       <> " by creature set, which the server does not count: a unit it talks to carries no set"
+    NoCastPlace(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a cast goal with no reward pane and no marker: there is no place to press it"
     NoNextQuest -> "no quest is open, granted or eligible"
   }
 }
@@ -1843,18 +1853,18 @@ fn tool_press(
   creatures creatures: List(Int),
   unhandled unhandled: Action,
 ) -> Action {
-  case tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane) {
-    Ok(link) ->
-      button_press(
-        tables:,
-        quest_id:,
-        slot:,
-        spell4_id: link.spell4_id,
-        creatures:,
-        unhandled:,
-      )
-    Error(_) -> unhandled
-  }
+  tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane)
+  |> result.map(fn(link) {
+    button_press(
+      tables:,
+      quest_id:,
+      slot:,
+      spell4_id: link.spell4_id,
+      creatures:,
+      unhandled:,
+    )
+  })
+  |> result.unwrap(or: unhandled)
 }
 
 /// The press of the spell's button at a unit of these creatures, with the spell's cast time

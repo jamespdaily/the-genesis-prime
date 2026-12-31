@@ -3337,12 +3337,21 @@ fn the_killing_blow(own own: Int) -> List(Frame) {
 
 /// The 0x7fc that refuses a press with result 57, as a dead unit's press is refused.
 fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
+  refused_with(client_cast_id:, spell4_id: 1817, result: 57)
+}
+
+/// The 0x7fc that refuses a press of the spell with this result.
+fn refused_with(
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  result result: Int,
+) -> Frame {
   message_support.encoded_frame(
     0x07FC,
     spell_cast_refused.encode(SpellCastRefused(
       client_cast_id:,
-      spell4_id: 1817,
-      result: cast_result.from_value(57),
+      spell4_id:,
+      result: cast_result.from_value(result),
     )),
   )
 }
@@ -8844,4 +8853,25 @@ pub fn a_zone_visit_reports_the_zone_after_the_move_test() -> Nil {
     as "one report of a zone after the move to the marker"
   let assert Ok(report) = world_zone_changed.decode(report.body)
   assert report.new_world_zone_id == 2548
+}
+
+pub fn a_refused_press_with_no_target_sets_its_quest_aside_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 6805 slot 0 (type 11, Spell4 35424, no reward pane). A spell that needs a target is
+  // refused with result 91 (NoTarget): the quest is set aside and the route goes on.
+  let run =
+    goal_route(quest: 6805, held: [], units: [], reused: [], answer: fn(sent) {
+      case tool_presses_in(sent:) {
+        [client_cast_id, ..] -> [
+          refused_with(client_cast_id:, spell4_id: 35_424, result: 91),
+        ]
+        [] -> []
+      }
+    })
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as string.inspect(played.stopped)
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.slot) })
+    == [#(6805, Some(0))]
+    as string.inspect(played.aside)
+  assert list.length(tool_presses_in(sent: run.sent)) == 1
 }

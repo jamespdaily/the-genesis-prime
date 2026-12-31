@@ -52,6 +52,8 @@ pub type Kind {
   WaitsOnQuest
   /// A talk goal by creature set, which the server does not count.
   SetNotCounted
+  /// A cast goal with no unit to aim at and no marker to press it at.
+  NoCastPlace
 }
 
 /// Every kind, once.
@@ -75,6 +77,7 @@ pub fn all() -> List(Kind) {
     NeedsRide,
     WaitsOnQuest,
     SetNotCounted,
+    NoCastPlace,
   ]
 }
 
@@ -99,6 +102,7 @@ pub fn name(kind kind: Kind) -> String {
     NeedsRide -> "needs_ride"
     WaitsOnQuest -> "waits_on_quest"
     SetNotCounted -> "set_not_counted"
+    NoCastPlace -> "no_cast_place"
   }
 }
 
