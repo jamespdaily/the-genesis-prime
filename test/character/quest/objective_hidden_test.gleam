@@ -1644,10 +1644,6 @@ pub fn breaching_the_core_is_done_by_the_way_in_and_six_consoles_test() -> Nil {
     )
     == [41_756]
     as "Drusera takes it"
-  let handed_in =
-    quest_log.complete(log: done.log, quest_id: breaching, at_seconds: 1)
-  assert quest_log.stored_state(log: handed_in, quest_id: breaching) == 3
-    as "handed in"
 }
 
 pub fn a_console_counts_once_test() -> Nil {

@@ -168,16 +168,12 @@ pub fn start_whole_with(
 fn adjusted_for_bots(
   tables tables: table_store.Tables,
 ) -> fn(server.Settings) -> server.Settings {
-  fn(settings: server.Settings) {
-    let adjusted =
-      game_wire_support.game_adjusted(
-        tables: table_store.with_content(tables:, key: settings.world.spawns),
-        tutorial: True,
-        numbers: function.identity,
-        game: with_dev_commands,
-      )
-    adjusted(settings)
-  }
+  game_wire_support.game_adjusted(
+    tables:,
+    tutorial: True,
+    numbers: function.identity,
+    game: with_dev_commands,
+  )
 }
 
 fn with_dev_commands(held: GameSettings) -> GameSettings {

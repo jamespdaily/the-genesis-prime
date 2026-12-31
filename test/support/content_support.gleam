@@ -396,10 +396,10 @@ pub fn list_of(creature creature: Int) -> String {
   <> ")"
 }
 
-/// The creatures whose drop lists `priv/migrations/0183_quest_start_drops.sql` writes by hand,
-/// as the items of an SQL list.
+/// The creatures whose drop lists `priv/migrations/0183_quest_start_drops.sql` and
+/// `0188_skeech_hag_drops.sql` write by hand, as the items of an SQL list.
 pub const start_drop_creatures =
-  "21534, 24878, 30321, 35991, 39644, 25989, 27358"
+  "21534, 24878, 30321, 35991, 39644, 25989, 27358, 26620"
 
 /// Removes the drop lists of `start_drop_creatures`, which a migrated database holds, so that
 /// the lists a test reads or counts are its own.

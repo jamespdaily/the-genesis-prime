@@ -106,6 +106,7 @@ const table_schemas = [
   #("dungeon_event", "content"),
   #("dungeon_goal", "content"),
   #("dungeon_pad", "content"),
+  #("dungeon_quest_goal", "content"),
   #("dungeon_walk", "content"),
   #("dungeon_walk_ambush", "content"),
   #("dungeon_walk_part", "content"),

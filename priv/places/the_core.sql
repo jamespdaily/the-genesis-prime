@@ -10,7 +10,6 @@
 -- Gap: the Entity (Creature2 51017), its shades at the consoles and the scene in which Drusera drives it out are not shown, so goal 16146 of quest 8356 is done as soon as it opens
 -- Gap: the two portals of The Core (Creature2 51458 and 51459) do not stand, so the way out is the pad at its entrance
 -- Gap: the Defiled Probes of The Core do not stand, and no goal needs them
--- Gap: whether each of several players in The Core at once sees a console as usable has not been checked
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values

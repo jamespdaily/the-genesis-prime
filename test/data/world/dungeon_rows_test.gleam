@@ -16,8 +16,8 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/dungeon_rows.{
   type Rows, type Selected, AmbushRow, DoorGoalRow, DoorRow, DungeonRow,
-  EntranceRow, EventRow, GoalRow, PadRow, PartRow, Rows, Selected, WalkRow,
-  WindowRow,
+  EntranceRow, EventRow, GoalRow, PadRow, PartRow, QuestGoalRow, Rows, Selected,
+  WalkRow, WindowRow,
 }
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/start_place
@@ -50,6 +50,7 @@ fn no_rows() -> Rows {
     parts: [],
     ambushes: [],
     windows: [],
+    quest_goals: [],
   )
 }
 
@@ -176,6 +177,7 @@ fn base() -> Rows {
     ],
     ambushes: [AmbushRow(680, 68_886, 1, 1, [69_062], 90_000)],
     windows: [WindowRow(680, 67_961, None, Some(4655))],
+    quest_goals: [],
   )
 }
 
@@ -1074,6 +1076,68 @@ fn goal_insert(columns: String, values: String) -> String {
   <> ") values (10, 1, 'server_choice', "
   <> values
   <> ")"
+}
+
+/// An insert of one quest goal of quest 10125.
+fn quest_goal_insert(values: String) -> String {
+  "insert into dungeon_quest_goal (quest2_id, objective_id, event_id, opens_goal_id, source) values (10125, "
+  <> values
+  <> ", 'server_choice')"
+}
+
+pub fn a_quest_goal_row_the_tables_deny_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The load: QuestObjective 19343 is Outpost M-13's, which Quest2 10126 does not list, and
+  // a player who arrives after the win is told of no goal beside the steps, such as 4416.
+  assert dungeon_rows.select(
+      rows: Rows(..base(), quest_goals: [
+        QuestGoalRow(10_126, 19_343, 680, None),
+        QuestGoalRow(10_126, 19_344, 680, Some(4416)),
+        QuestGoalRow(10_126, 19_344, 680, Some(4425)),
+      ]),
+      tables: fixture_tables.shared(),
+    )
+    == Error([
+      Refusal(
+        "dungeon_quest_goal",
+        RowName("10126/19343"),
+        "Quest2 10126 does not list QuestObjective 19343",
+      ),
+      Refusal(
+        "dungeon_quest_goal",
+        RowName("10126/19344"),
+        "PublicEventObjective 4416 is a goal of no step",
+      ),
+    ])
+  // The database: 19343 is held (migration 0039), objective 1 is not, goal 2 is event 2's.
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: scene)
+  [
+    #(
+      "an event that is not stored",
+      quest_goal_insert("19343, 999, null"),
+      "dungeon_quest_goal_event_is_stored",
+    ),
+    #(
+      "another event's goal",
+      quest_goal_insert("19343, 1, 2"),
+      "dungeon_quest_goal_opens_with_a_goal_of_its_event",
+    ),
+    #(
+      "an objective that is not held",
+      quest_goal_insert("1, 1, null"),
+      "dungeon_quest_goal_objective_is_held",
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(why, sql, constraint) = row
+    assert string.contains(
+      content_support.refused(database:, statement: sql),
+      constraint,
+    )
+      as why
+  })
+  content_support.change(database:, sql: quest_goal_insert("19343, 1, 1"))
 }
 
 pub fn the_dungeon_tables_refuse_a_row_that_breaks_their_shape_test() -> Nil {
