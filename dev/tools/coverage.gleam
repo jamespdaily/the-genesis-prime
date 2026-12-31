@@ -1004,22 +1004,16 @@ fn over_stored_sets(
   what what: String,
   render render: fn(creature_set.Sets) -> String,
 ) -> String {
-  case pool {
-    Error(failure) ->
-      "The "
-      <> what
-      <> " needs the play database: "
-      <> dev_database.describe(failure, "read the creature sets")
-    Ok(db) ->
-      case content_creature_set.rows(db) {
-        Error(error) ->
-          "The "
-          <> what
-          <> " needs the creature_set table: "
-          <> worker.describe_query_error(error)
-        Ok(rows) -> render(creature_set.taken_of(rows:, tables:))
-      }
-  }
+  play_row.report(
+    pool:,
+    what:,
+    reads: "read the creature sets",
+    tables: "creature_set table",
+    row: fn(db) {
+      content_creature_set.rows(db)
+      |> result.map(fn(rows) { render(creature_set.taken_of(rows:, tables:)) })
+    },
+  )
 }
 
 /// What the server counts of the type 32 objectives no creature links, over the creatures that
@@ -1028,9 +1022,8 @@ pub fn virtual_pane_coverage(
   tables tables: store.Tables,
   pool pool: play_row.Pool,
 ) -> String {
-  let what = "virtual-item measure"
-  use rows <- over_stored_spawns(pool:, what:)
-  use sets <- over_stored_sets(tables:, pool:, what:)
+  use rows <- over_stored_spawns(pool:, what: "virtual-item measure")
+  use sets <- over_stored_sets(tables:, pool:, what: "virtual-item")
   virtual_class.render(slots: virtual_pane.counted(
     tables:,
     standing: content_spawn.standing(rows),
@@ -1055,7 +1048,7 @@ pub fn spawn_coverage(
           "The spawn coverage needs the spawn table (run the migrations and the import on the play database): "
           <> content_spawn.describe_failure(failure)
         Ok(rows) -> {
-          use sets <- over_stored_sets(tables:, pool:, what: "spawn coverage")
+          use sets <- over_stored_sets(tables:, pool:, what: "spawn")
           case
             rating.build(tables:),
             content_creature_faction.rows(db)
