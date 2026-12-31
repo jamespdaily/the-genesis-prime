@@ -20,6 +20,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/checklist_index
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -110,17 +111,9 @@ pub fn listed_objectives(
 }
 
 /// The objectives of the quest, in the order of its six slots, left out where a
-/// slot is empty (0).
+/// slot is empty (`checklist_index.objective_ids`).
 pub fn objective_ids(quest quest: Quest2) -> List(Int) {
-  [
-    quest.objective0,
-    quest.objective01,
-    quest.objective02,
-    quest.objective03,
-    quest.objective04,
-    quest.objective05,
-  ]
-  |> list.filter(fn(objective) { objective != 0 })
+  checklist_index.objective_ids(quest:)
 }
 
 /// The WorldLocation2 ids of the objective's marker: its worldLocationsIdIndicator00

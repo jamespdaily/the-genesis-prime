@@ -169,6 +169,13 @@ values
   (1915, 446, 14, 2, 'used', '{}', null, null, null, null, null, null, null, null, null, null, null, null, 'bezgelor_guess'),
   (2001, 446, null, 1, 'used', '{}', null, null, null, null, null, null, null, null, null, null, null, null, 'bezgelor_guess');
 
+-- The quest goals of The Gauntlet's expedition (Quest2 10132): the first counts when goal 1837,
+-- "Activate Switches", opens, the second at the win.
+insert into content.dungeon_quest_goal (quest2_id, objective_id, event_id, opens_goal_id, source)
+values
+  (10132, 19357, 446, 1837, 'server_choice'),
+  (10132, 19358, 446, null, 'bezgelor_guess');
+
 insert into content.dungeon_door (event_id, creature_id, prop, source)
 values
   (446, 22494, 1859723859200, 'bezgelor'),

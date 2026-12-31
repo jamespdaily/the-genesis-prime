@@ -10,6 +10,10 @@
 ////   PublicEventObjective row's: the walk reads both and states no creature, count or place
 ////   of its own.
 ////
+//// - The Core (World 1982): quest 8356's consoles stand at the markers its QuestDirection
+////   489 names in WorldZone 2306, and Drusera at its receiver marker (WorldLocation2 33902),
+////   each facing as the marker does.
+////
 //// - A door is unit type 4 (`opcode.0x262.type_data`), which stays shut with no rule.
 ////
 //// The walk goes over the steps alone, so it takes no bonus goal. It does not follow a goal
@@ -25,16 +29,22 @@ import genesis_prime/data/gap.{Entry}
 import genesis_prime/data/message/public_event_objective_status.{
   Active, Succeeded,
 }
-import genesis_prime/data/table/id.{PublicEventObjectiveId}
+import genesis_prime/data/table/id.{
+  PublicEventObjectiveId, Quest2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event as event_table
 import genesis_prime/data/table/public_event_objective
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/dungeon_event.{
   type DungeonEvent, type Goal, AfterGoals, AfterUse, Arrived, Counted, Named,
   PropDoor, Unhit, Used, UsedOf, Walked,
 }
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/map/public_event.{type State, Dead, UsedUnit} as events
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -44,11 +54,14 @@ import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/public_event/news.{type News}
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/unit/faction_level
 import gleam/erlang/process
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/pair
 import gleam/set.{type Set}
 import gleam/string
 import simplifile
@@ -56,6 +69,7 @@ import support/client_tables
 import support/content_support
 import support/database_support.{type Shared}
 import support/dungeon_walk_support as walk
+import support/fixture_tables
 import support/owned_key
 import support/place_support
 import support/public_event_support as news_of
@@ -120,6 +134,78 @@ fn content_rows(shared: Shared, database: String) -> String {
   )
 }
 
+pub fn the_six_consoles_stand_at_their_directions_markers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = fixture_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let assert Ok(goal) =
+    quest_objective.get(tables:, id: QuestObjectiveId(15_195))
+  // Direction 489 names the pads on the way too, so the consoles' are those in The Core.
+  let markers =
+    place_count.places(tables:, objective: goal)
+    |> list.filter(fn(marker) { marker.world_zone_id == 2306 })
+  assert list.length(markers) == 6 as "the setup: the direction's six consoles"
+  let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(8356))
+  let assert Ok(receiver) =
+    world_location2.get(
+      tables:,
+      id: WorldLocation2Id(quest.world_location2_id_receiver),
+    )
+  let expected =
+    list.append(list.map(markers, pair.new(42_552, _)), [#(41_756, receiver)])
+    |> list.map(fn(one) {
+      let #(creature_id, marker) = one
+      let assert Ok(place) = start_place.of_row(row: marker)
+      stand(
+        creature_id:,
+        world_id: marker.world_id,
+        area_id: marker.world_zone_id,
+        x: start_place.x(place),
+        y: start_place.y(place),
+        z: start_place.z(place),
+        yaw: start_place.facing(place).yaw,
+      )
+    })
+  let stood =
+    content_support.stored_spawns(database:)
+    |> list.filter(fn(row) { row.world_id == receiver.world_id })
+    |> list.map(fn(row) {
+      stand(
+        creature_id: row.creature_id,
+        world_id: row.world_id,
+        area_id: row.area_id,
+        x: row.x,
+        y: row.y,
+        z: row.z,
+        yaw: row.rotation_x,
+      )
+    })
+  assert list.sort(stood, string.compare) == list.sort(expected, string.compare)
+}
+
+/// A stand as one line, its place to the decimetre and its facing to a hundredth.
+fn stand(
+  creature_id creature_id: Int,
+  world_id world_id: Int,
+  area_id area_id: Int,
+  x x: Float,
+  y y: Float,
+  z z: Float,
+  yaw yaw: Float,
+) -> String {
+  string.join(
+    list.append(list.map([creature_id, world_id, area_id], int.to_string), [
+      int.to_string(float.round(x *. 10.0)),
+      int.to_string(float.round(y *. 10.0)),
+      int.to_string(float.round(z *. 10.0)),
+      int.to_string(float.round(yaw *. 100.0)),
+    ]),
+    " ",
+  )
+}
+
 pub fn every_place_loads_over_the_clients_tables_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
@@ -153,6 +239,26 @@ pub fn every_place_loads_over_the_clients_tables_test() -> Nil {
       )
       == Ok(Nil)
   })
+}
+
+pub fn the_gauntlet_and_outpost_m13_hold_their_quest_goals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  // QuestObjective 19343 (Quest2 10125), 19357 and 19358 (10132); a row with no opening goal
+  // counts at the win, and each event is the one of its place's own dungeon.
+  assert content_support.psql(
+      database:,
+      sql: "select d.place, q.quest2_id, q.objective_id, q.event_id, coalesce(q.opens_goal_id::text, 'win') from content.dungeon_quest_goal q join content.dungeon_event e using (event_id) join content.dungeon d using (world_id) where q.quest2_id in (10125, 10132) order by 1, 2, 3",
+    )
+    == string.join(
+      [
+        "outpost_m13|10125|19343|108|win",
+        "the_gauntlet|10132|19357|446|1837",
+        "the_gauntlet|10132|19358|446|win",
+      ],
+      "\n",
+    )
 }
 
 /// The places whose stands the database holds, by name.

@@ -149,14 +149,24 @@ pub fn turn_in_of_asked(
   facts facts: unit_facts.Facts,
   quest_id quest_id: Int,
 ) -> #(State, List(Out)) {
-  let #(state, outs) =
-    driver.steps(state: entered.character, rules:, messages: [
-      character_message.Forwarded(
-        seq: 1,
-        intent: character_intent_support.turn_in_of(quest_id:),
-        facts:,
-      ),
-    ])
+  asked_and_drawn(
+    state: entered.character,
+    rules:,
+    message: character_message.Forwarded(
+      seq: 1,
+      intent: character_intent_support.turn_in_of(quest_id:),
+      facts:,
+    ),
+  )
+}
+
+/// The character after a turn-in's ask and the draw it may ask for first.
+pub fn asked_and_drawn(
+  state state: State,
+  rules rules: Rules,
+  message message: character_message.Message,
+) -> #(State, List(Out)) {
+  let #(state, outs) = driver.steps(state:, rules:, messages: [message])
   case outs {
     [character_out.Draw(count:)] ->
       driver.steps(state:, rules:, messages: [
