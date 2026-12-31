@@ -21,6 +21,7 @@
 
 import argv
 import envoy
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
@@ -332,6 +333,8 @@ fn gather(
     },
     steps: steps(asked, at_world),
     people:,
+    path_named: set.new(),
+    made: set.new(),
   )
 }
 
@@ -409,6 +412,7 @@ fn creatures(
           min_level: row.min_level,
           max_level: row.max_level,
           hidden_by: row.prerequisite_id_visibility,
+          non_player: kill_objective.fights(tables:, creature_id: row.id),
         ),
       )
     })

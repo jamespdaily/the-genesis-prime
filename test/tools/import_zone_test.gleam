@@ -11,6 +11,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import simplifile
 import support/fixture_tables
@@ -19,9 +20,9 @@ import tools/import_place/grade
 import tools/import_place/place_file.{type Point, Point, Stand}
 import tools/import_zone/stand_rule.{
   type Changed, type Known, type Reason, type Ruled, type Zone, AnyLevel,
-  BothStand, Circle, CircleKeeps, Known, Mark, NoCreatureRow,
-  PersonStandsElsewhere, QuestNames, SameName, SeveralFit, Step,
-  StepKeepsCircles, Swapped, UnderFloors, Zone,
+  BothStand, Circle, CircleKeeps, Known, MadeUnit, Mark, MissionNames,
+  NoCreatureRow, NoneFits, PersonStandsElsewhere, QuestNames, SameName,
+  SeveralFit, Step, StepKeepsCircles, Swapped, UnderFloors, Zone,
 }
 import tools/import_zone/zone_file.{type Row, Captured, Designed, Row}
 import tools/owned_test
@@ -110,7 +111,8 @@ pub fn a_zone_file_is_read_whole_or_refused_by_name_test() -> Nil {
 // ---------------------------------------------------------------------------
 // The scene the rule tests share
 
-/// A Creature2 row: its name, faction, level range and `prerequisiteIdVisibility`.
+/// A Creature2 row of `CreationTypeEnum` 0: its name, faction, level range and
+/// `prerequisiteIdVisibility`.
 fn known(
   id: Int,
   name: String,
@@ -134,8 +136,14 @@ fn known(
       min_level: min,
       max_level: max,
       hidden_by:,
+      non_player: True,
     ),
   )
+}
+
+/// A row of another creation type: an object (10 for each one here).
+fn object(entry: #(Int, Known)) -> #(Int, Known) {
+  #(entry.0, Known(..entry.1, non_player: False))
 }
 
 /// Client rows of the creatures the rows below stand.
@@ -145,26 +153,33 @@ fn creatures() -> List(#(Int, Known)) {
     known(50_803, "Kezrek Warbringer", 978, 34, 34, 0),
     known(27_957, "Kezrek Warbringer", 170, 50, 50, 10_528),
     known(38_249, "Jungle Drifter", 316, 29, 32, 0),
-    known(29_487, "Repellent Emitter", 219, 1, 1, 0),
-    known(26_293, "Broken Banner", 170, 1, 1, 0),
-    known(26_306, "Broken Banner", 171, 1, 1, 0),
-    known(26_311, "Broken Banner", 170, 1, 1, 0),
-    known(67_615, "Broken Banner", 219, 1, 1, 0),
+    object(known(29_487, "Repellent Emitter", 219, 1, 1, 0)),
+    object(known(26_293, "Broken Banner", 170, 1, 1, 0)),
+    object(known(26_306, "Broken Banner", 171, 1, 1, 0)),
+    object(known(26_311, "Broken Banner", 170, 1, 1, 0)),
+    object(known(67_615, "Broken Banner", 219, 1, 1, 0)),
     known(16_790, "Dust Devil", 168, 1, 1, 0),
     known(32_859, "Dust Devil", 219, 45, 50, 0),
     known(35_343, "Dust Devil", 219, 1, 1, 0),
     known(27_368, "Specialist Smallgrove", 171, 33, 33, 0),
     known(37_916, "The Caretaker", 171, 30, 30, 0),
     known(37_917, "The Caretaker", 170, 30, 30, 0),
-    known(39_465, "FIRSTSTRIKE: Desert Egg Crackin'", 171, 1, 1, 19),
-    known(39_466, "FIRSTSTRIKE: Desert Egg Crackin'", 170, 1, 1, 18),
-    known(27_979, "SHIPMENT: 018J", 219, 1, 1, 0),
+    object(known(39_465, "FIRSTSTRIKE: Desert Egg Crackin'", 171, 1, 1, 19)),
+    object(known(39_466, "FIRSTSTRIKE: Desert Egg Crackin'", 170, 1, 1, 18)),
+    object(known(27_979, "SHIPMENT: 018J", 219, 1, 1, 0)),
     known(28_943, "one of TargetGroup 3340", 219, 30, 32, 0),
     known(27_569, "one of TargetGroup 3097", 219, 30, 32, 0),
-    known(44_567, "Power Drill", 219, 45, 45, 0),
-    known(38_508, "Tanglevine Cage Door", 219, 1, 1, 0),
-    known(38_221, "Destroyed Scanbot", 170, 1, 1, 0),
-    known(43_925, "Destroyed Scanbot", 219, 1, 1, 0),
+    object(known(44_567, "Power Drill", 219, 45, 45, 0)),
+    object(known(38_508, "Tanglevine Cage Door", 219, 1, 1, 0)),
+    object(known(38_221, "Destroyed Scanbot", 170, 1, 1, 0)),
+    object(known(43_925, "Destroyed Scanbot", 219, 1, 1, 0)),
+    object(known(16_341, "Beneficial Invis Unit for fields", 219, 1, 1, 0)),
+    object(known(27_935, "Expedition Supplies", 219, 33, 33, 0)),
+    object(known(28_905, "ASSASSINATION: Silo Exterminator", 219, 1, 1, 19)),
+    object(known(28_906, "ASSASSINATION: Silo Exterminator", 170, 1, 1, 18)),
+    known(14_515, "Rusty", 171, 12, 12, 0),
+    known(38_532, "Rusty", 171, 50, 50, 0),
+    known(27_369, "Corporal Harlock", 171, 33, 33, 0),
   ]
 }
 
@@ -202,6 +217,8 @@ fn zone() -> Zone {
     },
     steps: [],
     people: dict.new(),
+    path_named: set.new(),
+    made: set.new(),
   )
 }
 
@@ -301,6 +318,10 @@ pub fn a_stand_takes_the_first_line_of_the_rule_that_fits_test() -> Nil {
   let at = fn(id, creature, x, y, z) {
     row(Captured, id, creature, Point(x, y, z))
   }
+  let beacons = [
+    seen_row("a", 28_905, 4476.0, -7217.0),
+    seen_row("b", 28_906, 4476.0, -7217.0),
+  ]
   let smallgrove_circle = Point(4004.06, -659.08, -6405.37)
   let smallgrove =
     Zone(
@@ -419,12 +440,10 @@ pub fn a_stand_takes_the_first_line_of_the_rule_that_fits_test() -> Nil {
       stands: [#("a", Stands(38_221, 0.0))],
       changed: [QuestNames(38_221)],
     ),
-    // It gives Quest2 7732 and QuestObjective 14114 counts 8 of it.
+    // The cage door 38508 gives Quest2 7732: it is an object.
     Case(
-      why: "a giver that a checklist counts keeps every stand",
-      zone: Zone(..base, people: dict.from_list([#(38_508, [])]), steps: [
-        Step(14_114, [38_508], [], count: Some(2)),
-      ]),
+      why: "an object that gives a quest keeps every stand",
+      zone: Zone(..base, people: dict.from_list([#(38_508, [])])),
       rows: [
         seen_row("a", 38_508, 0.0, 0.0),
         seen_row("b", 38_508, 10.0, 0.0),
@@ -478,6 +497,95 @@ pub fn a_stand_takes_the_first_line_of_the_rule_that_fits_test() -> Nil {
         row(Designed, "b", 39_466, Point(3971.0, 0.0, -1628.0)),
       ],
       stands: [#("a", Stands(39_465, 0.0)), #("b", Stands(39_466, 0.0))],
+      changed: [],
+    ),
+    // 28905 and 28906 are the two beacons of PathMission 1573, on one spot.
+    Case(
+      why: "a creature a path mission names keeps its row though a namesake agrees",
+      zone: Zone(
+        ..marked("ASSASSINATION: Silo Exterminator"),
+        path_named: set.from_list([28_905, 28_906]),
+      ),
+      rows: beacons,
+      stands: [#("a", Stands(28_905, 0.0)), #("b", Stands(28_906, 0.0))],
+      changed: [MissionNames(28_906)],
+    ),
+    Case(
+      why: "a row a visibility prerequisite hides is not swapped for one hidden from others",
+      zone: marked("ASSASSINATION: Silo Exterminator"),
+      rows: beacons,
+      stands: [#("a", Stands(28_905, 0.0)), #("b", Stands(28_906, 0.0))],
+      changed: [NoneFits(28_906)],
+    ),
+    Case(
+      why: "two creatures of a name 3.2 apart are one, two objects 3.2 apart are two",
+      zone: base,
+      rows: [
+        seen_row("a", 14_515, 1791.0, -1216.0),
+        seen_row("b", 14_515, 1900.0, -1216.0),
+        row(Designed, "c", 38_532, Point(1794.153, 0.0, -1216.709)),
+        seen_row("d", 26_293, 0.0, 0.0),
+        row(Designed, "e", 26_306, Point(3.2, 0.0, 0.0)),
+      ],
+      stands: [
+        #("a", Out(SameName(38_532))),
+        #("b", Stands(14_515, 0.0)),
+        #("c", Stands(38_532, 0.0)),
+        #("d", Stands(26_293, 0.0)),
+        #("e", Stands(26_306, 0.0)),
+      ],
+      changed: [],
+    ),
+    // Corporal Harlock's three places in one camp on an area border, and one far off.
+    Case(
+      why: "a person's stand within 150 of a kept one is left out, in another area too",
+      zone: Zone(
+        ..with_facts(
+          base,
+          areas([
+            #(1, Point(4009.0, 0.0, -6404.0), 1430),
+            #(2, Point(4072.0, 0.0, -6408.0), 1431),
+            #(3, Point(4085.0, 0.0, -6368.0), 1432),
+            #(4, Point(4400.0, 0.0, -6404.0), 1433),
+          ]),
+        ),
+        people: dict.from_list([#(27_369, [])]),
+      ),
+      rows: [
+        seen_row("a", 27_369, 4009.0, -6404.0),
+        seen_row("b", 27_369, 4072.0, -6408.0),
+        seen_row("c", 27_369, 4085.0, -6368.0),
+        seen_row("d", 27_369, 4400.0, -6404.0),
+      ],
+      stands: [
+        #("a", Stands(27_369, 0.0)),
+        #("b", Out(PersonStandsElsewhere)),
+        #("c", Out(PersonStandsElsewhere)),
+        #("d", Stands(27_369, 0.0)),
+      ],
+      changed: [],
+    ),
+    // Expedition Supplies 27935 is of CreationTypeEnum 10 and gives Quest2 6155.
+    Case(
+      why: "an object that gives a quest does not walk: each of its places stands",
+      zone: Zone(..base, people: dict.from_list([#(27_935, [])])),
+      rows: [
+        seen_row("a", 27_935, 4609.0, -6708.0),
+        seen_row("b", 27_935, 4620.0, -6708.0),
+        seen_row("c", 27_935, 5200.0, -6708.0),
+      ],
+      stands: [
+        #("a", Stands(27_935, 0.0)),
+        #("b", Stands(27_935, 0.0)),
+        #("c", Stands(27_935, 0.0)),
+      ],
+      changed: [],
+    ),
+    Case(
+      why: "a unit an ability or a drop makes is left out",
+      zone: Zone(..base, made: set.from_list([16_341])),
+      rows: [seen_row("a", 16_341, 3877.0, -6445.0)],
+      stands: [#("a", Out(MadeUnit))],
       changed: [],
     ),
   ])

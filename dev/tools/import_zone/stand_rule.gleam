@@ -48,7 +48,15 @@ import tools/import_zone/zone_file.{type Row, Designed}
 /// What the zone asks of one Creature2 row. `hidden_by` is its
 /// `prerequisiteIdVisibility`, 0 for none.
 pub type Known {
-  Known(creature: Creature, min_level: Int, max_level: Int, hidden_by: Int)
+  Known(
+    creature: Creature,
+    min_level: Int,
+    max_level: Int,
+    hidden_by: Int,
+    /// Whether its `CreationTypeEnum` is 0: a creature that fights and moves, not an
+    /// object.
+    non_player: Bool,
+  )
 }
 
 /// What a record's page says of one side: the player faction, and whether the creature
@@ -91,12 +99,17 @@ pub type Zone {
     /// Each creature that gives, receives or is talked to in a quest, with its own
     /// circles in the zone's world.
     people: Dict(Int, List(Point)),
+    /// The creatures a path mission names.
+    path_named: Set(Int),
+    /// The creatures that are units an ability or a drop makes.
+    made: Set(Int),
   )
 }
 
 pub type Reason {
   NoCreatureRow
   AnyLevel
+  MadeUnit
   UnderFloors(nearest: Option(Float))
   PersonStandsElsewhere
   SameName(kept: Int)
@@ -111,6 +124,7 @@ pub type LeftOut {
 pub type Changed {
   Swapped(stand: String, from: Int, to: Int)
   QuestNames(creature: Int)
+  MissionNames(creature: Int)
   NoneFits(creature: Int)
   SeveralFit(creature: Int, fits: List(Int))
   BothStand(first: Int, second: Int)
@@ -610,6 +624,7 @@ fn reason_word(reason: Reason) -> String {
   case reason {
     NoCreatureRow -> "no Creature2 row"
     AnyLevel -> "levels 1 to 99"
+    MadeUnit -> "an ability or a drop makes the unit"
     UnderFloors(_) -> "under every floor"
     PersonStandsElsewhere -> "a person stands once in an area"
     SameName(_) -> "a row of its name stands there"
@@ -623,6 +638,12 @@ fn change_line(changed: Changed) -> Result(String, Nil) {
   case changed {
     // `swap_word` counts them.
     Swapped(..) -> Error(Nil)
+    MissionNames(creature:) ->
+      Ok(
+        "namesake: "
+        <> number(creature)
+        <> " does not agree with its page, and stands as a path mission names it",
+      )
     QuestNames(creature:) ->
       Ok(
         "namesake: "

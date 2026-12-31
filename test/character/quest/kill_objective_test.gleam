@@ -58,7 +58,7 @@ const blood_for_blood = 15_996
 /// The objectives the migrations and the place files list.
 const kill_ids = [
   8010, 8249, 8281, 8537, 8866, 8867, 9252, 9382, 9474, 9516, 9902, 9969, 10_055,
-  10_075, 10_114, 14_676, 14_681, 15_996, 17_801,
+  10_075, 10_114, 14_676, 14_681, 15_996,
 ]
 
 /// What a row of the table does to the load.
@@ -354,6 +354,7 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
       0,
       Condition("Insult them before killing, an emote first"),
     ),
+    Stay(17_801, 9313, 0, Condition("Taunt and kill, a taunt first")),
     Stay(8282, 5536, 0, NoPane),
     Stay(8538, 5723, 0, NoPane),
     Stay(7515, 5101, 1, StaticPane),

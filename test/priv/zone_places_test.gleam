@@ -10,6 +10,10 @@
 //// - `Creature2.prerequisiteIdVisibility` hides a row from a player, so two rows of a name
 ////   that hide from each other are not seen together.
 ////
+//// The tests hold only a zone that is the one zone of its world and whose world holds
+//// no stored stand but the place file's: a second WorldZone in the world fails them,
+//// and a stand stored before the file is not compared with it.
+////
 //// An entry of a list below is a case the client's data leaves unmet, with its reason; the
 //// test fails when the list and the data disagree, so it cannot go stale.
 
@@ -283,7 +287,9 @@ pub fn no_giver_or_receiver_of_a_zone_can_be_attacked_by_its_quests_side_test() 
   assert wrong == []
 }
 
-/// Two creature rows that stand within 3 units of each other and that one player sees.
+/// Two creature rows of a name that stand too near each other and that one player sees:
+/// within 4 units where both fight (`CreationTypeEnum` 0), else within 3. A creature
+/// stored twice at one point is a pair with itself.
 fn doubles(
   read: Read,
   zone: Zone,
@@ -295,15 +301,32 @@ fn doubles(
     row.prerequisite_id_visibility
   }
   let by_name = list.group(zone.units, fn(row) { name(row.creature_id) })
+  let fights = fn(creature) {
+    kill_objective.fights(tables: read.tables, creature_id: creature)
+  }
+  let squared = fn(one: Row, other: Row) {
+    let east = one.x -. other.x
+    let up = one.y -. other.y
+    let south = one.z -. other.z
+    east *. east +. up *. up +. south *. south
+  }
+  let twice =
+    list.group(zone.stands, fn(row) { row.creature_id })
+    |> dict.values
+    |> list.flat_map(fn(stands) {
+      list.combination_pairs(stands)
+      |> list.filter(fn(pair) { squared(pair.0, pair.1) <=. 0.01 })
+      |> list.map(fn(pair) { #(pair.0.creature_id, pair.0.creature_id) })
+    })
   list.flat_map(zone.stands, fn(stand) {
     let assert Ok(others) = dict.get(by_name, name(stand.creature_id))
     list.filter_map(others, fn(other) {
-      let near = {
-        let east = stand.x -. other.x
-        let up = stand.y -. other.y
-        let south = stand.z -. other.z
-        east *. east +. up *. up +. south *. south <=. 9.0
-      }
+      let near =
+        squared(stand, other)
+        <=. case fights(stand.creature_id) && fights(other.creature_id) {
+          True -> 16.0
+          False -> 9.0
+        }
       let apart =
         hidden(stand.creature_id) != 0
         && hidden(other.creature_id) != 0
@@ -318,6 +341,7 @@ fn doubles(
       }
     })
   })
+  |> list.append(twice)
   |> list.unique
 }
 
