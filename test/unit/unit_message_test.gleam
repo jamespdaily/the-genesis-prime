@@ -21,7 +21,7 @@ import genesis_prime/character/message as character_message
 import genesis_prime/character/world_entry
 import genesis_prime/data/message/camp_finished.{CampFinished}
 import genesis_prime/data/message/disconnect_reason.{LostUserServer}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/random
 import genesis_prime/platform/step/step.{LogDebug}
@@ -62,7 +62,6 @@ import map/map_support
 import root/unit_take_support
 import support/character_tables
 import support/kill_credit_support
-import support/place_support
 import support/quest_support
 import tools/owned_test
 import unit/life/player_life_support
@@ -223,14 +222,9 @@ pub fn a_kill_credit_while_entering_reads_the_loaded_quest_view_and_the_login_do
     as "a type 10 objective that names a group reads the units of the picture"
   let credit =
     Credit(
+      ..kill_credit_support.credit(),
       unit_id: 9,
       creature_id: Creature2Id(1),
-      faction_id: Faction2Id(1),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
     )
   // A kill taken while the unit is entering carries the units of the picture only when the view
   // it holds reads them.

@@ -40,6 +40,7 @@ fn right_clicked(
       target_of: fn(_) {
         Usable(
           spawn_id: SpawnId(1),
+          faction_id: 0,
           creature_id:,
           creature:,
           checklist_index: 0,

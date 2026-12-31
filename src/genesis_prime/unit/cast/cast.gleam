@@ -70,7 +70,6 @@ import genesis_prime/data/table/bind_point.{type BindPoint}
 import genesis_prime/data/table/id.{
   type Item2Id, type Spell4BaseId, type Spell4EffectsId, type Spell4Id, Spell4Id,
 }
-import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{
@@ -1016,7 +1015,6 @@ pub fn use_item(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
-  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -1033,7 +1031,6 @@ pub fn use_item(
     late_check:,
     activations:,
     shortcuts:,
-    tables:,
     item_cast_of:,
     target_of:,
     in_cast_group:,
@@ -1105,7 +1102,6 @@ fn item_used(
     Result(Nil, cast_result.CastResult),
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
-  tables tables: table_store.Tables,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
   target_of target_of: fn(Int) -> activate.Target,
   in_cast_group in_cast_group: fn(Int, Int) -> Bool,
@@ -1167,7 +1163,6 @@ fn item_used(
             target:,
             activations:,
             shortcuts:,
-            tables:,
             item:,
             place: press.item,
             item_cast_of:,
@@ -1264,7 +1259,6 @@ fn item_spell_cast(
   target target: activate.Target,
   activations activations: activate.Activations,
   shortcuts shortcuts: shortcut_spell.Shortcuts,
-  tables tables: table_store.Tables,
   item item: Item2Id,
   place place: ItemPlace,
   item_cast_of item_cast_of: fn(Item2Id) -> PressedFrom,
@@ -1334,15 +1328,7 @@ fn item_spell_cast(
       |> result.map(fn(checked) { #(checked, gives) })
     shortcut_spell.PlayedAtAUnit(spell:) ->
       case
-        tool_press.judged(
-          cast:,
-          caster:,
-          spell:,
-          place:,
-          unit_id:,
-          target:,
-          tables:,
-        )
+        tool_press.judged(cast:, caster:, spell:, place:, unit_id:, target:)
       {
         Error(tool_press.NotInToolSlot) ->
           Ok(
@@ -1813,6 +1799,7 @@ fn aimed_shortcut(
     False,
       activate.Usable(
         creature_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         body:,
@@ -1827,6 +1814,7 @@ fn aimed_shortcut(
       aimed_at_a_creature(
         press: AimedPress(..press, held:, unit_states:),
         creature_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         target_body: body,
@@ -1845,6 +1833,7 @@ fn aimed_shortcut(
 fn aimed_at_a_creature(
   press press: AimedPress,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   creature creature: activate.Creature,
   checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
@@ -1863,6 +1852,7 @@ fn aimed_at_a_creature(
       aimed_in_group(
         press:,
         creature_id:,
+        faction_id:,
         creature:,
         checklist_index:,
         target_body:,
@@ -1876,6 +1866,7 @@ fn aimed_at_a_creature(
 fn aimed_in_group(
   press press: AimedPress,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   creature creature: activate.Creature,
   checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
@@ -1899,6 +1890,7 @@ fn aimed_in_group(
       aimed_in_range(
         press:,
         creature_id:,
+        faction_id:,
         checklist_index:,
         target_body:,
         alive:,
@@ -1954,6 +1946,7 @@ fn cast_group_of(
 fn aimed_in_range(
   press press: AimedPress,
   creature_id creature_id: Int,
+  faction_id faction_id: Int,
   checklist_index checklist_index: Int,
   target_body target_body: activate.Body,
   alive alive: Bool,
@@ -1993,6 +1986,7 @@ fn aimed_in_range(
           caster: press.caster,
           unit_id: press.unit_id,
           creature_id:,
+          faction_id:,
           checklist_index:,
           in_combat:,
           dead: !alive,

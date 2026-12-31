@@ -256,6 +256,7 @@ fn activated(
       target_of: fn(_) {
         activate.Usable(
           spawn_id: SpawnId(1),
+          faction_id: 0,
           creature_id: 26_462,
           creature: activate.Creature(
             columns: [activate.Column(prerequisite_id: 0, spell4_id:)],
@@ -598,6 +599,7 @@ fn pressed_with(
       target_of: fn(_) {
         activate.Usable(
           spawn_id: SpawnId(1),
+          faction_id: 0,
           creature_id: 26_462,
           creature: activate.Creature(
             columns: [activate.Column(prerequisite_id: 0, spell4_id: 1817)],

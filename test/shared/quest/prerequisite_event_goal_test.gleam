@@ -205,6 +205,7 @@ pub fn a_check_on_a_creature_reads_the_casters_goals_test() -> Nil {
       caster:,
       unit_id: 20,
       creature_id: 22_493,
+      faction_id: 0,
       checklist_index: index,
       in_combat: False,
       dead: False,

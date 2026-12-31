@@ -36,9 +36,7 @@ import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/quest_state.{QuestState}
 import genesis_prime/data/message/relayed_movement
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/data/table/id.{
-  Creature2Id, Faction2Id, Spell4BaseId, Spell4Id,
-}
+import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4Id}
 import genesis_prime/map/message.{Left}
 import genesis_prime/platform/account_session.{Claimed}
 import genesis_prime/platform/address/map_id.{MapId}
@@ -68,7 +66,6 @@ import support/connection_rule_support as support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/kill_credit_support
-import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
 import support/quest_walker_support
@@ -86,16 +83,13 @@ fn kill_of(
 ) -> Event(ConnectionEvent(Message, Answer)) {
   connection_support.for_unit(
     address:,
-    sent: SentByKill(Credit(
-      unit_id:,
-      creature_id: Creature2Id(beast),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )),
+    sent: SentByKill(
+      Credit(
+        ..kill_credit_support.credit(),
+        unit_id:,
+        creature_id: Creature2Id(beast),
+      ),
+    ),
   )
 }
 
