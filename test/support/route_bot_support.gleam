@@ -148,7 +148,6 @@ pub fn play(
   )
   // The world the character entered in: the tutorial's for one played from its creation.
   arrived(route.now, entered.entry)
-  tell(report.Heard(frames: entered.entry, aside: []))
   let played =
     tutorial_bot.play_route(
       game: entered.game,

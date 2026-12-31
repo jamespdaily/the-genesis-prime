@@ -7925,6 +7925,86 @@ pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
     ]
 }
 
+/// The kills and deaths a hunt's bounds count are those of the leg the bot is in.
+pub fn a_moved_on_routes_hunt_begins_with_no_kill_and_no_death_of_the_leg_before_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot dies at its first two presses, kills at the third, moves on at the same level and
+  // dies at its fourth: one death in the new leg, where the hunt goes on.
+  let own = exile_unit()
+  let presses = process.new_subject()
+  let left = #(4600.0, tutorial_bot_support.line_y, tutorial_bot_support.line_z)
+  let beast = fn(unit_id, x) {
+    tutorial_bot_support.standing_at(unit_id:, creature_id: 11_070, x:)
+  }
+  let onward =
+    tutorial_bot.Onward(
+      zone: 35,
+      sources: wilds_sources([]),
+      spawns: None,
+      places: dict.new(),
+    )
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 4)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(list.append(
+        beast(0x2400, 4600.65),
+        beast(0x2401, 4590.0),
+      )),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.leg, standing.kills_in_leg, count(of: presses) {
+          0, 0, _ | 1, _, 3 -> tutorial_bot.HuntOne([11_070])
+          0, _, _ -> tutorial_bot.WalkTo(place: left, onward:)
+          _, _, _ -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(sent) {
+        let chose =
+          list.any(sent, fn(frame) {
+            frame.message_id == choose_resurrection.message_id
+          })
+        case chose, pressed_killer(sent) {
+          True, _ -> coming_back(own:)
+          False, True -> {
+            let before = count(of: presses)
+            process.send(presses, Nil)
+            case before {
+              2 ->
+                list.append(
+                  [
+                    go_of(cast_id: 90, units: [0x2400, 0x2401]),
+                    death(unit_id: 0x2400, dead: 1),
+                    death(unit_id: 0x2401, dead: 1),
+                  ],
+                  beast(0x2402, 4600.65),
+                )
+              // The press of a dead unit is refused, which ends the bot's presses.
+              _ ->
+                list.flatten([
+                  the_killing_blow(own:),
+                  dying(own:, cooldown_ms: 0),
+                  list.map(killer_cast_ids(sent), refused_as_dead),
+                ])
+            }
+          }
+          False, False -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  let kills =
+    list.map(stood, fn(standing) { #(standing.leg, standing.kills_at_level) })
+  assert list.unique(kills) == [#(0, 0), #(0, 2), #(1, 0)]
+    as string.inspect(kills)
+  assert list.all(stood, fn(standing) { standing.hunt_over == None })
+    as "one death in the new leg ends no hunt"
+}
+
 pub fn a_hunt_waits_one_respawn_before_it_finds_no_prey_test() -> Nil {
   use <- owned_test.run(60_000)
   // No unit of the prey ever stands: the bot lets a corpse's respawn pass (60 s of the
@@ -8543,6 +8623,79 @@ pub fn an_interrupted_ride_cast_is_tried_once_more_test() -> Nil {
             }
           }
           [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as "the route ends in a played run"
+  assert played.stopped == None
+  assert list.length(list.unique(rides(run.sent))) == 2
+    as "asked twice, each with its own cast id"
+  assert list.map(stood, fn(standing) { standing.leg }) == [0, 1]
+}
+
+pub fn a_ride_cast_a_fight_interrupts_is_tried_again_once_the_fight_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first cast is interrupted (0x7f9) by a fight the player is still in (0x89a). The
+  // fight ends once the bot has waited, and the second cast goes off (0x7f4).
+  let own = exile_unit()
+  let asked = process.new_subject()
+  let rested = process.new_subject()
+  let entry = ready_entry([rich()])
+  let assert Ok(player) =
+    list.find(entry, fn(frame) { frame.message_id == 0x0262 })
+    as "the entry holds the player"
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let confirmed = fn(client_cast_id, cast_id) {
+    cast_frame.confirmed_frame(
+      client_cast_id:,
+      start: started(cast_id:, spell4_id: 82_922, root: 82_922, caster: own),
+    )
+  }
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry:,
+      sources: wilds_sources([]),
+      turn: riding,
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms, count(of: asked) {
+          1000, 1 -> process.send(rested, Nil)
+          _, _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        case rides(sent), count(of: asked) {
+          [client_cast_id, ..], 0 -> {
+            process.send(asked, Nil)
+            [
+              confirmed(client_cast_id, 70),
+              combat(unit_id: own, in_combat: 1),
+              cast_frame.interrupted_frame(cast_id: 70, unit_id: own),
+              cast_frame.finished_frame(cast_id: 70),
+            ]
+          }
+          [client_cast_id, ..], _ -> {
+            process.send(asked, Nil)
+            tutorial_bot_support.write_frames(
+              peer:,
+              frames: list.flatten([
+                [
+                  go_of(cast_id: 71, units: [own]),
+                  cast_frame.finished_frame(cast_id: 71),
+                  quest_plan_support.entered_world(),
+                  player,
+                  control(unit_id: own, echo_value: 9),
+                ],
+                list.map(chat_channel.joined(), chat.joined_frame),
+              ]),
+            )
+            [confirmed(client_cast_id, 71)]
+          }
+          [], _ ->
+            case count(of: rested) {
+              0 -> []
+              _ -> [combat(unit_id: own, in_combat: 0)]
+            }
         }
       },
     )

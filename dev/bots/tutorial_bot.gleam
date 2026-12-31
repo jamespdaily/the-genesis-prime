@@ -1033,7 +1033,7 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         PlayQuest | EndRoute -> Ok(played(bot))
         HuntOne(creatures:) -> step(bot, "the hunt", hunt(_, creatures:), roam)
         RideTo(node_id:, onward:) ->
-          step(bot, "the ride", ride(_, node_id:, onward:), roam)
+          step(bot, "the ride", ride(_, node_id:, onward:, tries: 2), roam)
         WalkTo(place:, onward:) ->
           step(bot, "the move to the next zone", walk(_, place:, onward:), roam)
         AskCredits(total:) -> {
@@ -1370,12 +1370,21 @@ fn arrived(
         ..going,
         leg: going.leg + 1,
         kills_in_leg: 0,
+        level_kills: #(0, 0),
         hunt_over: None,
         failed_hunts: 0,
       )
     })
+  let deaths =
+    dict.filter(bot.deaths, fn(died, _) {
+      case died {
+        Hunting(..) -> False
+        OnStep(..) -> True
+      }
+    })
   Bot(
     ..bot,
+    deaths:,
     env: Env(
       ..bot.env,
       sources: onward.sources,
@@ -1448,11 +1457,12 @@ fn cast_of(
 /// A rapid transport to the node and on in the next zone. The bot waits out a fight, makes the
 /// client's checks of the ride itself and names the one that fails, presses, waits the cast
 /// out and reads until the next world's entry. A refusal stops the route; an interrupted cast
-/// is tried once more.
+/// is tried again from the start while `tries` are left.
 fn ride(
   bot: Bot,
   node_id node_id: Int,
   onward onward: Onward,
+  tries tries: Int,
 ) -> Result(Bot, Halt) {
   use bot <- result.try(out_of_combat(bot, node_id:, tries: approach_tries))
   // The transport is a cast, which the global cooldown of the last press holds (0x7fc,
@@ -1460,7 +1470,7 @@ fn ride(
   let press_ms =
     result.map(bot.plan, fn(plan) { plan.killer.wait_ms }) |> result.unwrap(0)
   bot.env.advance(int.max(press_ms, bot.held_ms))
-  cast_ride(settle(Bot(..bot, held_ms: 0)), node_id:, onward:, tries: 2)
+  cast_ride(settle(Bot(..bot, held_ms: 0)), node_id:, onward:, tries:)
 }
 
 fn not_ridden(bot bot: Bot, node_id node_id: Int, why why: String) -> Halt {
@@ -1632,7 +1642,7 @@ fn cast_ride(
           <> "; the bot read the node open, the distance kept, no fight and the fare held",
       ))
     Interrupted if tries > 1 ->
-      cast_ride(heard_since(bot:, began:), node_id:, onward:, tries: tries - 1)
+      ride(heard_since(bot:, began:), node_id:, onward:, tries: tries - 1)
     Interrupted | Running ->
       Error(not_ridden(
         bot: heard_since(bot:, began:),

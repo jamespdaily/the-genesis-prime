@@ -110,19 +110,18 @@ pub fn main() -> Nil {
       None -> ""
     }
   envoy.set(fixed_seed.test_variable, name)
-  let world = case retail_giver_support.jabbithole_present() {
+  let retail_stands = retail_giver_support.jabbithole_present()
+  let world = case retail_stands {
     True ->
       quest_walk_support.start_whole_with(
         folder:,
         add: retail_giver_support.write_the_real_record_on,
       )
-    False -> {
-      io.println_error("route_world: no retail record, so no retail stand")
-      quest_walk_support.start_whole(folder:)
-    }
+    False -> quest_walk_support.start_whole(folder:)
   }
   let #(gathered, ending) =
     report.collected(
+      hooks: report.real_hooks(),
       limit_ms: asked.minutes * 60_000 + grace_ms,
       work: fn(tell) {
         route_bot_support.play(
@@ -145,6 +144,10 @@ pub fn main() -> Nil {
       },
     )
   io.println("route_world: seed name " <> name)
+  io.println(case retail_stands {
+    True -> "route_world: the retail record's quest givers stand"
+    False -> "route_world: no retail record, so no quest giver of it stands"
+  })
   io.println(report.render(tables: world.tables, gathered:, ending:))
   dev_exit.halt(0)
 }
