@@ -86,6 +86,7 @@ pub fn sources(
       held: settings.game.settings().held_objectives,
       rows: settings.game.settings().script_rows,
     ),
+    reused: set.new(),
   )
 }
 
@@ -234,6 +235,7 @@ pub fn setup(
     quest_plan.Family(
       zones: top_zone.chain_or_zone(tables:, world_zone_id: landing_zone),
       spawned: in_the_landing_world,
+      units: [],
       race_id: creation_table.race_id(creation),
       class_id: ClassId(row.class_id),
       path: 1,

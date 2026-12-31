@@ -127,6 +127,8 @@ pub type Sources {
     zone_family: Option(Family),
     /// The server's own sets that choose the rule of a type 5 slot.
     scripts: Scripts,
+    /// The QuestObjective ids whose unit the server counts again (`objective_units.reused`).
+    reused: Set(Int),
   )
 }
 
@@ -153,6 +155,9 @@ pub type Family {
   Family(
     zones: List(Int),
     spawned: Set(Int),
+    /// The units the landing world's spawns are to a TargetGroup, each with its faction and
+    /// its creature set.
+    units: List(target_group.Unit),
     race_id: RaceId,
     class_id: ClassId,
     path: Int,
@@ -269,6 +274,17 @@ fn offered_to(
     },
   )
   let givers = givers_of(tables: sources.tables, quest_id:)
+  // Not planned: a giver with any visibility check counts as hidden.
+  use <- bool.guard(
+    when: list.any(givers, fn(giver) {
+      creature2.get(tables: sources.tables, id: Creature2Id(giver))
+      |> result.map(fn(row) {
+        creature2.prerequisite_id_visibility(row).value != 0
+      })
+      |> result.unwrap(or: False)
+    }),
+    return: Error(GiverNotSpawned(quest_id:, givers: [])),
+  )
   case list.any(givers, set.contains(family.spawned, _)) {
     True -> Ok(Nil)
     False -> Error(GiverNotSpawned(quest_id:, givers:))
@@ -528,6 +544,13 @@ pub type Reason {
   NoReceiverStands(quest_id: Int, receivers: List(Int))
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
+  /// A zone goal whose marker does not lie in the zone: reaching it takes a ride.
+  NeedsRide(quest_id: Int, slot: Int)
+  /// A slot that waits on another quest (`on`), which the bot neither holds nor is offered.
+  WaitsOnQuest(quest_id: Int, slot: Int, on: Int)
+  /// A kill or talk goal whose TargetGroup lists no creature, and no unit of the landing
+  /// world is in it.
+  NoGroupMember(quest_id: Int, slot: Int, group: Int)
   /// The server's accept checks could not be made for this quest: a table row is missing.
   UnreadableCheck(why: String)
 }
@@ -581,6 +604,17 @@ pub type Action {
     cast_ms: Int,
     limits: spell_plan.Limits,
   )
+  /// Press the button of the spell of a cast goal with no reward pane, with no target,
+  /// standing at the objective's marker.
+  UseToolAlone(
+    quest_id: Int,
+    slot: Int,
+    spell4_id: Int,
+    place: Place,
+    cast_ms: Int,
+  )
+  /// Walk to the marker of a zone goal and report its zone (0x63A).
+  VisitZone(quest_id: Int, slot: Int, place: Place, world_zone_id: Int)
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
@@ -779,6 +813,8 @@ fn is_departure(action action: Action) -> Bool {
     | Press(..)
     | PressOneOf(..)
     | UseTool(..)
+    | UseToolAlone(..)
+    | VisitZone(..)
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
@@ -910,6 +946,12 @@ fn set_aside_at(
       Some(#(quest_id, Some(slot), aside_kind.NoVirtualWay))
     NoChecklistWay(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.NoChecklistWay))
+    NeedsRide(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.NeedsRide))
+    WaitsOnQuest(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.WaitsOnQuest))
+    NoGroupMember(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoSpawnRow))
     NoNextQuest | UnreadableCheck(..) -> None
   }
 }
@@ -931,6 +973,8 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
     | UseTool(quest_id:, slot:, ..)
+    | UseToolAlone(quest_id:, slot:, ..)
+    | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
@@ -1024,6 +1068,28 @@ pub fn describe(reason reason: Reason) -> String {
         GatedByPrerequisite ->
           " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast, or passes only to a spell with no Activate effect"
       }
+    NeedsRide(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a zone objective whose marker lies outside its zone: it needs a ride"
+    WaitsOnQuest(quest_id:, slot:, on:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " waits on quest "
+      <> int.to_string(on)
+      <> ", which the bot neither holds nor is offered"
+    NoGroupMember(quest_id:, slot:, group:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " names TargetGroup "
+      <> int.to_string(group)
+      <> ", and no unit of the landing world is in it"
     NoNextQuest -> "no quest is open, granted or eligible"
   }
 }
@@ -1287,6 +1353,8 @@ fn unplayable(
           | Press(..)
           | PressOneOf(..)
           | UseTool(..)
+          | UseToolAlone(..)
+          | VisitZone(..)
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
@@ -1442,9 +1510,10 @@ pub fn slot_action(
       departure(sources:, quest_id:, slot:, group: target_group_id.value)
     objective_kind.CollectItem(..) ->
       collect(sources:, quest_id:, slot:, objective:)
+    // Not planned: a cast goal waits for its quest's state.
+    objective_kind.CastSpell(..) -> AwaitUpdate(StateOf(quest_id:))
     objective_kind.Unconditional
     | objective_kind.ServerChecklist
-    | objective_kind.CastSpell(..)
     | objective_kind.KillByCluster(..)
     | objective_kind.FinishQuest(..)
     | objective_kind.ChecklistActivate(..)
@@ -2246,6 +2315,8 @@ fn brought(
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
     | UseTool(quest_id:, slot:, ..)
+    | UseToolAlone(quest_id:, slot:, ..)
+    | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
@@ -2329,6 +2400,7 @@ fn family_of(
   Family(
     zones: [],
     spawned: set.new(),
+    units: [],
     race_id: RaceId(own.race_id),
     class_id:,
     path: 0,

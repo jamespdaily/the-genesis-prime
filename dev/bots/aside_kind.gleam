@@ -46,6 +46,10 @@ pub type Kind {
   GroupCreature
   /// The bot's unit died too often on the quest.
   RepeatedDeath
+  /// A zone goal that only a ride reaches.
+  NeedsRide
+  /// A slot waits on a quest the bot neither holds nor is offered.
+  WaitsOnQuest
 }
 
 /// Every kind, once.
@@ -66,6 +70,8 @@ pub fn all() -> List(Kind) {
     StuckAfterTheLanding,
     GroupCreature,
     RepeatedDeath,
+    NeedsRide,
+    WaitsOnQuest,
   ]
 }
 
@@ -87,6 +93,8 @@ pub fn name(kind kind: Kind) -> String {
     StuckAfterTheLanding -> "stuck_after_the_landing"
     GroupCreature -> "group_creature"
     RepeatedDeath -> "repeated_death"
+    NeedsRide -> "needs_ride"
+    WaitsOnQuest -> "waits_on_quest"
   }
 }
 

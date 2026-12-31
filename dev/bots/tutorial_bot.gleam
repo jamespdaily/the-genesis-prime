@@ -2012,6 +2012,19 @@ fn name_of(action action: quest_plan.Action) -> String {
           <> creatures_named(creatures)
           <> slot(at),
       )
+    quest_plan.UseToolAlone(quest_id:, slot: at, spell4_id:, ..) ->
+      quest(
+        quest_id,
+        "press spell "
+          <> int.to_string(spell4_id)
+          <> " with no target"
+          <> slot(at),
+      )
+    quest_plan.VisitZone(quest_id:, slot: at, world_zone_id:, ..) ->
+      quest(
+        quest_id,
+        "report zone " <> int.to_string(world_zone_id) <> slot(at),
+      )
     quest_plan.Project(quest_id:, slot: at, creature: pressed, ..) ->
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
@@ -2067,6 +2080,8 @@ fn carry_out(
     quest_plan.PressOneOf(ways:, ..) -> press(bot:, ways:)
     quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, ..) ->
       use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:)
+    quest_plan.UseToolAlone(..) | quest_plan.VisitZone(..) ->
+      Error(Blocked(bot:, reason: "the bot does not carry this action out"))
     quest_plan.Project(creature:, place:, cast_ms:, ..) ->
       project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) -> slay(bot:, creatures:, kills: 1)
@@ -2319,6 +2334,8 @@ fn exhausted(
     | quest_plan.Press(..)
     | quest_plan.PressOneOf(..)
     | quest_plan.UseTool(..)
+    | quest_plan.UseToolAlone(..)
+    | quest_plan.VisitZone(..)
     | quest_plan.Project(..)
     | quest_plan.Slay(..)
     | quest_plan.DestroyTurret(..)

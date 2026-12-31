@@ -302,3 +302,12 @@ pub fn a_crashed_or_overdue_bot_still_gives_a_report_test() -> Nil {
   assert ending == report.Overdue(500) as string.inspect(ending)
   assert report.reached(kept) == 3 as "what was heard before the limit"
 }
+
+pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -> Nil {
+  use <- owned_test.run(5000)
+  let plan = fn(reason) { report.BotStopped(tutorial_bot.Unplayable(reason)) }
+  // A ride is a server step of its own; why a named quest is not offered is not settled.
+  assert report.tag(ending: plan(quest_plan.NeedsRide(1, 0))) == Some(Server)
+  assert report.tag(ending: plan(quest_plan.WaitsOnQuest(1, 0, 2)))
+    == Some(NotSettled)
+}
