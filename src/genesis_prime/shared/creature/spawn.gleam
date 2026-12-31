@@ -800,7 +800,7 @@ pub fn select_routed(
       )
     })
   let #(judged, loaded) = visibility_judged(tables:, judged: judged_by_checks)
-  let indexes = checklist_indexes(tables:, judged:)
+  let indexes = checklist_indexes(tables:, judged:, sets:)
   let started = started_in(judged:, indexes:, sets:)
   let objects = sent_in(judged:, indexes:)
   Selection(
@@ -1064,6 +1064,7 @@ pub fn plan_routed(
                   world_id: row.world_id,
                   creature:,
                   faction_id:,
+                  sets:,
                 ),
                 ..candidates
               ],
@@ -1298,6 +1299,7 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
 fn checklist_indexes(
   tables tables: table_store.Tables,
   judged judged: List(Judged),
+  sets sets: Sets,
 ) -> Dict(SpawnId, Int) {
   let candidate = fn(spawn_id, place, creature_id: Creature2Id, faction_id) {
     creature2.get(tables, creature_id)
@@ -1307,6 +1309,7 @@ fn checklist_indexes(
         world_id: start_place.world_id(place),
         creature:,
         faction_id:,
+        sets:,
       )
     })
   }
@@ -1338,6 +1341,7 @@ pub fn checklist_candidate(
   world_id world_id: Int,
   creature creature: Creature2,
   faction_id faction_id: Int,
+  sets _sets: Sets,
 ) -> checklist_index.Candidate {
   checklist_index.Candidate(
     spawn: spawn_id,

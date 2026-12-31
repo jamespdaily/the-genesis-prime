@@ -14,10 +14,14 @@
 ////   here by hand as the first list and computed from the schemas as the second; a
 ////   QuestObjective's data of a group kind and a Prerequisite's value of type 44
 ////   (`Prerequisite.prerequisiteTypeId.44`) are the two untyped ones.
+//// - QuestObjectives 8895 (quest 5853), 11515 and 11516 (quest 6671) are type 18, a talk to a
+////   member of their group, so their creatures are counted with a talk. Creature2 34846 has no
+////   spawn in the world database; its spawns are a migration's.
 //// - QuestObjective 7911 (quest 5348, type 32) holds the pane group 6209, which holds the
 ////   set 22680 of the two Toxic creatures; type 32 counts no kill, so a kill of either does
 ////   not advance it.
 
+import genesis_prime/character/quest/objective
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/loader/tbl_file
@@ -27,13 +31,16 @@ import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/quest_row
 import gleam/bool
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
+import support/content_support
 import support/creature_set_support
+import support/database_support
 import support/route_world_data
 import support/whole_data
 import tools/owned_test
@@ -42,9 +49,11 @@ import tools/table_generator/reference
 import tools/table_rows
 import unitest
 
-/// A seeded creature, the objective it counts for and the quest that holds the objective.
+/// A seeded creature, the objective it counts for and the quest that holds the objective: an
+/// objective a kill counts for, or one a talk does.
 type Seeded {
   Seeded(quest: Int, objective: Int, creature: Int)
+  Talked(quest: Int, objective: Int, creature: Int)
 }
 
 const seeded = [
@@ -70,6 +79,11 @@ const seeded = [
   Seeded(quest: 9426, objective: 17_983, creature: 23_427),
   Seeded(quest: 9475, objective: 18_095, creature: 59_015),
   Seeded(quest: 9475, objective: 18_095, creature: 59_017),
+  Talked(quest: 5853, objective: 8895, creature: 34_846),
+  Talked(quest: 6671, objective: 11_515, creature: 31_523),
+  Talked(quest: 6671, objective: 11_515, creature: 31_524),
+  Talked(quest: 6671, objective: 11_516, creature: 31_525),
+  Talked(quest: 6671, objective: 11_516, creature: 31_526),
 ]
 
 /// The columns the brief names as the places a TargetGroup is read from: file, table and
@@ -141,28 +155,36 @@ pub fn every_seeded_creature_counts_for_its_objective_and_for_no_other_of_its_qu
         as "a spawn row has its columns"
       route_world_data.whole(creature_id)
     })
+    |> list.append(
+      content_support.stored_spawns(
+        database: database_support.new_database(on: database_support.shared()),
+      )
+      |> list.map(fn(row) { row.creature_id }),
+    )
     |> set.from_list
   list.each(seeded, fn(entry) {
-    let Seeded(quest:, objective: own, creature:) = entry
+    let #(quest, own, creature) = #(
+      entry.quest,
+      entry.objective,
+      entry.creature,
+    )
+    let counted = case entry {
+      Seeded(..) -> creature_set_support.counted
+      Talked(..) -> creature_set_support.talk_counted
+    }
     let value = creature_set.value_of(sets:, creature2_id: creature)
     assert value != 0 as "the creature carries a set"
     assert set.contains(stored, creature)
-      as "the world database stores a spawn of the creature"
+      as "the world database or a migration stores a spawn of the creature"
     let unit = creature_set_support.unit_of(tables:, creature:, set_id: value)
     let objectives = objectives_of(tables:, quest:)
     let counting =
       list.filter(objectives, fn(pair) {
-        creature_set_support.counted(
-          tables:,
-          unit:,
-          quest:,
-          index: pair.0,
-          objective: pair.1,
-        )
+        counted(tables, unit, quest, pair.0, pair.1)
       })
       |> list.map(fn(pair) { { pair.1 }.objective_id })
     assert counting == [own]
-      as "a kill of the creature counts for its own objective and for no other of its quest"
+      as "a kill of the creature, or a talk to it, counts for its own objective and for no other of its quest"
     let assert Ok(objective) =
       list.find(objectives, fn(pair) { { pair.1 }.objective_id == own })
       as "the quest holds the objective"
@@ -297,8 +319,8 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
     })
     |> dict.from_list
   let seeded_values = set.from_list(dict.keys(owner_of))
-  assert dict.size(owner_of) == 6
-    as "the six objectives each have one set value"
+  assert dict.size(owner_of) == 9
+    as "the nine objectives each have one set value"
   let words_of = fn(group) {
     set.from_list(target_group.set_words_of(tables:, group:))
   }
@@ -352,6 +374,65 @@ pub fn a_seeded_creature_is_in_no_type_9_group_a_consumer_reads_but_its_own_test
     )
       as "a kill of a Toxic creature does not advance 7911, whose type counts no kill"
   })
+}
+
+/// The goals that name a set of which no creature is known, as `objective`'s gap of short
+/// checklists names them.
+const without_a_member = [6218, 6298]
+
+/// The type 14 and 18 QuestObjectives whose group reaches a creature set, each with its group.
+fn goals_by_set(tables tables: table_store.Tables) -> List(#(Int, Int)) {
+  list.filter_map(rows_of("QuestObjective"), fn(cells) {
+    let type_number = number(cells, "type")
+    let group = number(cells, "data")
+    case
+      { type_number == 14 || type_number == 18 }
+      && target_group.set_words_of(tables:, group:) != []
+    {
+      True -> Ok(#(id_of(cells), group))
+      False -> Error(Nil)
+    }
+  })
+}
+
+pub fn every_talk_or_use_goal_that_names_a_set_has_a_member_or_is_named_in_the_gap_test() -> Nil {
+  // deadline: the client's whole tables and a migrated database are read once
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let tables = client_tables.shared()
+  let rows = creature_set_support.migrated_rows()
+  let sets = creature_set.taken_of(rows:, tables:)
+  let members =
+    list.map(dict.keys(sets.by_creature), fn(creature) {
+      creature_set_support.unit_of(
+        tables:,
+        creature:,
+        set_id: creature_set.value_of(sets:, creature2_id: creature),
+      )
+    })
+  let goals = goals_by_set(tables:)
+  let memberless =
+    list.filter_map(goals, fn(goal) {
+      let #(objective_id, group) = goal
+      let tree = target_group.load(group:, rows: target_group.rows_of(tables:))
+      case list.any(members, target_group.holds(tree, _)) {
+        True -> Error(Nil)
+        False -> Ok(objective_id)
+      }
+    })
+    |> list.sort(int.compare)
+  assert memberless == without_a_member
+    as "every other talk or use goal by set has a member in the creature_set table"
+  assert list.all(without_a_member, list.contains(
+    objective.short_checklist_objectives,
+    _,
+  ))
+    as "the ones with no member are named in the gap of short checklists"
+  assert list.all([8895, 11_515, 11_516], fn(objective_id) {
+    list.any(goals, fn(goal) { goal.0 == objective_id })
+  })
+    as "the walk reads the three talk goals by set"
 }
 
 fn compare_consumers(

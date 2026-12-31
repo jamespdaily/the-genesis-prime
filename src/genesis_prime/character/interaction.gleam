@@ -193,6 +193,7 @@ import genesis_prime/platform/store/store.{type HeldTradeskill}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/unit/interaction_player
@@ -519,6 +520,7 @@ pub fn take(
   player player: interaction_player.Player,
   facts facts: Facts,
   tables tables: table_store.Tables,
+  sets _sets: Sets,
   vendors vendors: Vendors,
   offers offers: fn(Creature2) -> Offer,
   talk_targets talk_targets: fn(Unit, Int) -> Bool,

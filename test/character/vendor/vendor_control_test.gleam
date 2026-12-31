@@ -23,6 +23,7 @@ import genesis_prime/data/message/vendor_sale as vendor_sale_message
 import genesis_prime/data/message/vendor_sell_junk
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/platform/store/store.{type HeldItem}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/item/buyback.{Buyback, BuybackEntry}
 import genesis_prime/shared/unit/interaction_player.{type Player, Player}
 import genesis_prime/shared/unit/player_faction
@@ -230,6 +231,7 @@ fn opened(scene scene: Scene) -> List(Int) {
       player: player(),
       facts: facts(scene:),
       tables: character_tables.shared(),
+      sets: creature_set.none(),
       vendors: vendor_support.stocking(creature_ids: [74_812]),
       offers: fn(_) { interaction.Offered },
       talk_targets: fn(_, _) { False },

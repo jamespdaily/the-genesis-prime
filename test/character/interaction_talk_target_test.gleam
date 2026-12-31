@@ -42,11 +42,14 @@ import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/platform/store/store.{type QuestRow}
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/creature/creature_path
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/unit/sight/shown
 import gleam/dict
+import gleam/int
+import gleam/list
 import gleam/option
 import gleam/set
 import gleam/string
@@ -149,6 +152,17 @@ fn taken_in(
   picture picture: shown.Picture,
   offer offer: interaction.Offer,
 ) -> interaction.Taken {
+  taken_with(tables:, sets: creature_set.none(), log:, picture:, offer:)
+}
+
+/// The same with these creature sets.
+fn taken_with(
+  tables tables: table_store.Tables,
+  sets sets: creature_set.Sets,
+  log log: quest_log.QuestLog,
+  picture picture: shown.Picture,
+  offer offer: interaction.Offer,
+) -> interaction.Taken {
   interaction.take(
     asked: interaction.RequestAsked(InteractionRequest(unit_id: unit, kind: 37)),
     player: interaction_player.Player(
@@ -159,6 +173,7 @@ fn taken_in(
     ),
     facts: facts_support.at(picture:, now_ms: 0),
     tables:,
+    sets:,
     vendors: vendor_support.stocking(creature_ids: []),
     offers: fn(_) { offer },
     talk_targets: objective.talk_targets(log:, tables:),
@@ -574,4 +589,113 @@ pub fn a_simple_unit_beyond_reach_is_refused_test() -> Nil {
       ),
     ]
     as "the same unit 8.5 from the player's edge"
+}
+
+/// The talk goals by creature set (type 18, each over a type 9 group of one set word): the
+/// quest, the goal's slot, a creature that is a member and the group's word, all from the
+/// client's Quest2, QuestObjective and TargetGroup rows. 34846 is the chanter the text of
+/// objective 8895 names; 31523 and 31525 are Trapped Aurin of the two trees (Creature2 text
+/// "Embertree 1" and "Embertree 2").
+const chanter =
+  SetGoal(quest_id: 5853, slot: 1, creature_id: 34_846, word: 25_575)
+
+const west_aurin =
+  SetGoal(quest_id: 6671, slot: 1, creature_id: 31_523, word: 30_923)
+
+const east_aurin =
+  SetGoal(quest_id: 6671, slot: 3, creature_id: 31_525, word: 30_924)
+
+type SetGoal {
+  SetGoal(quest_id: Int, slot: Int, creature_id: Int, word: Int)
+}
+
+/// The sets that give each goal's creature its group's word.
+fn sets_of(goals goals: List(SetGoal)) -> creature_set.Sets {
+  creature_set.Sets(
+    by_creature: list.map(goals, fn(goal) { #(goal.creature_id, goal.word) })
+    |> dict.from_list,
+  )
+}
+
+/// What the rule answers a talk to the goal's creature with, for a log that holds its quest
+/// with these progress values, under these sets.
+fn talk_by_set(
+  goal goal: SetGoal,
+  progress progress: List(Int),
+  sets sets: creature_set.Sets,
+) -> interaction.Taken {
+  let tables = character_tables.shared()
+  taken_with(
+    tables:,
+    sets:,
+    log: quest_support.log_of(rows: [
+      quest_support.accepted(quest_id: goal.quest_id, progress:),
+    ]),
+    picture: picture_with(creature_id: goal.creature_id, gap: 1.0),
+    offer: interaction.NothingToOffer,
+  )
+}
+
+/// No objective of the goal's quest has progress.
+fn untouched(goal goal: SetGoal) -> List(Int) {
+  list.repeat(0, quest_support.objective_count(quest_id: goal.quest_id))
+}
+
+/// The talk opens the dialog and counts, for a unit that carries the goal's set word.
+fn assert_counted(taken taken: interaction.Taken, goal goal: SetGoal) -> Nil {
+  let target =
+    unit_of(tables: character_tables.shared(), creature: goal.creature_id)
+  assert taken.effects
+    == [
+      OpenDialog(unit_id: unit),
+      TalkedTo(
+        target: target_group.Unit(..target, set_id: goal.word),
+        checklist_index: 0,
+      ),
+    ]
+    as { "a talk to " <> int.to_string(goal.creature_id) <> " counts" }
+}
+
+pub fn a_talk_to_a_creature_whose_set_is_a_word_of_the_goals_group_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+
+  list.each([chanter, west_aurin, east_aurin], fn(goal) {
+    talk_by_set(goal:, progress: untouched(goal:), sets: sets_of([goal]))
+    |> assert_counted(goal:)
+  })
+}
+
+pub fn a_talk_to_a_creature_with_no_set_row_does_not_count_for_a_goal_by_set_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let talk = fn(sets) {
+    talk_by_set(goal: chanter, progress: untouched(chanter), sets:)
+  }
+
+  assert_declined(
+    taken: talk(creature_set.none()),
+    words: "no quest",
+    what: "a talk to a chanter with no set row",
+  )
+  // The same talk with the row counts, so it is the row that was missing.
+  assert_counted(taken: talk(sets_of([chanter])), goal: chanter)
+}
+
+pub fn a_trapped_aurin_of_one_tree_does_not_count_for_the_other_trees_goal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The western tree's goal, slot 1, is full, so only the eastern tree's is open.
+  let western_done = [0, 1, 0, 0, 0, 0]
+  let talk = fn(goal) {
+    talk_by_set(
+      goal:,
+      progress: western_done,
+      sets: sets_of([west_aurin, east_aurin]),
+    )
+  }
+
+  assert_declined(
+    taken: talk(west_aurin),
+    words: "no quest",
+    what: "a western Trapped Aurin when the western goal is full",
+  )
+  assert_counted(taken: talk(east_aurin), goal: east_aurin)
 }

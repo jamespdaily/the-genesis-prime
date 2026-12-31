@@ -1040,6 +1040,17 @@ pub fn started_with_sets(
   kinds kinds: Kinds,
   sets sets: creature_set.Sets,
 ) -> List(Spawn) {
+  started_in_world(world_id: 3460, tables:, rows:, kinds:, sets:)
+}
+
+/// The same for rows of the world `world_id`.
+pub fn started_in_world(
+  world_id world_id: Int,
+  tables tables: table_store.Tables,
+  rows rows: List(Row),
+  kinds kinds: Kinds,
+  sets sets: creature_set.Sets,
+) -> List(Spawn) {
   let selection =
     spawn.select_routed(
       kills: set.new(),
@@ -1053,8 +1064,8 @@ pub fn started_with_sets(
       bound_of: spawn.no_bound,
       grounds: dict.new(),
     )
-  let assert Ok(world) = dict.get(selection.worlds, 3460)
-    as "the rows are in World 3460"
+  let assert Ok(world) = dict.get(selection.worlds, world_id)
+    as "the rows are in the world"
   dict.values(world.by_id)
   |> list.sort(fn(first, second) {
     let SpawnId(first_number) = first.id
