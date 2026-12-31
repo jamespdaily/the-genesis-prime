@@ -93,7 +93,6 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
 import gleam/string
 import pog
 import simplifile
@@ -1013,7 +1012,9 @@ fn game_connection_settings(
       clicks: objective_set.read(key: spawns, table: click_objective.table),
       tools: objective_set.read(key: spawns, table: tool_objective.table),
       virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
-      uncountable_hidden: set.new(),
+      uncountable_hidden: content_spawn.uncountable_hidden_objectives(
+        key: spawns,
+      ),
     ),
   )
 }

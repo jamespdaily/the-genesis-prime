@@ -38,6 +38,9 @@
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
 ////   (`stand_in_scripts`, a server choice); a held one stays open.
+//// - A hidden type 5 objective that has no marker and whose linking creatures stand nowhere
+////   stands in with the quest, as an unlinked one does (`uncountable_hidden`, a temporary
+////   guess: no creature can count it).
 //// - A type 12 objective whose data is 0 names no creature: a use of a creature that links
 ////   it counts, as for a type 5, and so does a use of a unit of its reward pane, as the
 ////   client counts it (`0x140550c50`).
@@ -1184,13 +1187,33 @@ pub fn no_rows() -> ScriptRows {
   )
 }
 
-/// The hidden type 5 objectives without a marker that creatures link, none of them in
-/// `standing` (the Creature2 ids that stand in some world).
+/// The hidden type 5 objectives no creature can count: they have no marker to place one at,
+/// and creatures link them of which none is in `standing` (the Creature2 ids with a spawn,
+/// stored or placed, in some world). The quest would stay Accepted for ever, so the server
+/// completes such a one with the quest (`script_of`), as a temporary guess.
 pub fn uncountable_hidden(
-  tables _tables: table_store.Tables,
-  standing _standing: Set(Int),
+  tables tables: table_store.Tables,
+  standing standing: Set(Int),
 ) -> Set(Int) {
-  set.new()
+  list.fold(quest_log.quests(tables:), set.new(), fn(found, quest) {
+    list.index_fold(quest.objectives, found, fn(found, objective, index) {
+      let hidden_and_unmarked =
+        objective.kind == objective_kind.Scripted
+        && int.bitwise_and(objective.flags, hidden_flag) != 0
+        && !objective.marked
+      use <- bool.guard(!hidden_and_unmarked, found)
+      let linking =
+        objective_link.creatures_linked(tables:, quest_id: quest.id, index:)
+      let one_stands =
+        list.any(linking, fn(creature) {
+          set.contains(standing, creature.value)
+        })
+      case linking != [] && !one_stands {
+        True -> set.insert(found, objective.objective_id)
+        False -> found
+      }
+    })
+  })
 }
 
 /// How the rules treat an objective of a quest, decided in one place so no objective falls
@@ -1198,7 +1221,8 @@ pub fn uncountable_hidden(
 pub type Script {
   /// Not a type 5 objective: the stand-in and place rules leave it alone.
   NotScripted
-  /// A creature's row links it, so a use of that creature counts it (`counts`).
+  /// A creature's row links it, so a use of that creature counts it (`counts`); not one
+  /// that no creature can count (`ScriptRows.uncountable_hidden`).
   UsedByCreature
   /// Visible and optional (flag 0x20): the quest does not wait for it, and nothing here
   /// completes it.
@@ -1228,7 +1252,7 @@ pub type Script {
 
 /// The `Script` of the objective at `index` of the quest. A type 5 objective
 /// (`QuestObjective.type.5`, done only by the server's 0x361) that a creature links is the
-/// use rule's. Of the others, a hidden one (flag 8, `QuestObjective.flags.8`, which shows no
+/// use rule's, unless no creature can count it (`uncountable_hidden`). Of the others, a hidden one (flag 8, `QuestObjective.flags.8`, which shows no
 /// marker) waits for the quest, with its data whatever it is and optional or not; a visible
 /// optional one (flag 0x20) is left alone because the quest's Achieved rule skips it
 /// (`0x1405fbc40`). A visible required one without a marker waits for the quest (a
@@ -1247,7 +1271,8 @@ pub fn script_of(
 ) -> Script {
   use <- bool.guard(objective.kind != objective_kind.Scripted, NotScripted)
   use <- bool.guard(
-    objective_link.is_linked(tables:, quest_id:, index:),
+    objective_link.is_linked(tables:, quest_id:, index:)
+      && !set.contains(scripts.uncountable_hidden, objective.objective_id),
     UsedByCreature,
   )
   use <- bool.guard(
@@ -2014,6 +2039,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest objectives",
       missing: "a count of 0 for an objective of a kind other than a script or a visit: the client's done test is the value at least the count, which a count of 0 meets at once, and the server checks that only for those two kinds",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the trigger of a hidden script that no creature can count, which is one objective (QuestObjective 8565 of quest 5633, Into the Wild): the one creature that links it has no spawn and the objective has no marker, so the server completes it once the quest's other required objectives are done, as a temporary guess",
     ),
     gap.Entry(
       area: "Quest objectives",
