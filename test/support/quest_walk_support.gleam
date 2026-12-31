@@ -25,6 +25,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/server
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
@@ -43,6 +44,7 @@ import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/planted_table
+import support/zone_exit_support
 
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
@@ -82,12 +84,7 @@ pub fn start_adding(
         content:,
         terrain: terrain_support.flat_reader(),
         add:,
-        adjusted: game_wire_support.game_adjusted(
-          tables:,
-          tutorial: True,
-          numbers: function.identity,
-          game: with_dev_commands,
-        ),
+        adjusted: adjusted_for_bots(tables:),
       ),
     )
   World(
@@ -137,12 +134,7 @@ pub fn start_whole_with(
         content:,
         terrain: content_terrain.folder_reader(terrain_support.real_folder()),
         add:,
-        adjusted: game_wire_support.game_adjusted(
-          tables:,
-          tutorial: True,
-          numbers: function.identity,
-          game: with_dev_commands,
-        ),
+        adjusted: adjusted_for_bots(tables:),
       ),
     )
   World(
@@ -152,6 +144,19 @@ pub fn start_whole_with(
     // content rows, and `every_table` holds the client's whole tables.
     tables: table_store.merge(tables:, more: content),
     spawned: spawned_in(started:, content:),
+  )
+}
+
+/// The settings a bot's server adds to the load's: the dev commands, and the client's whole
+/// tables with the zone exits of the migration's rows, which `tables` holds none of.
+fn adjusted_for_bots(
+  tables tables: table_store.Tables,
+) -> fn(server.Settings) -> server.Settings {
+  game_wire_support.game_adjusted(
+    tables: zone_exit_support.migrated(tables:),
+    tutorial: True,
+    numbers: function.identity,
+    game: with_dev_commands,
   )
 }
 

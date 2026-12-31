@@ -3,7 +3,7 @@
 //// needs to go there.
 ////
 //// ```
-//// Facts + Limits ── next ──▶ Quest | Hunt | Travel(leg, grant) | Stop(reason)
+//// Facts + Limits ── next ──▶ Quest | Hunt | Leave(exit) | Travel(leg, grant) | Stop(reason)
 //// ```
 ////
 //// The first row that matches wins:
@@ -11,12 +11,19 @@
 //// - level 50: stop, reached;
 //// - the quest or minute bound is spent: stop, that bound;
 //// - one leg is played and the next one's entry level is reached: stop, leg done;
+//// - the leg has an exit and the plan has a quest action: quest, which may be the exit's own
+////   press (quest 3963);
+//// - the leg's exit is open and not yet tried: leave by it, at any level;
 //// - the next leg's entry level is reached and its fare is held: travel;
 //// - the plan has a quest action: quest;
 //// - there is prey, the hunt is not over and its kill bound is not spent: hunt;
 //// - the next leg's entry level is reached, so the fare is short: stop, fare short, or grant
 ////   the rest and travel where the limits say so;
 //// - otherwise: stop, level short, with why no hunt is left.
+////
+//// A start leg's exit opens on the achievement of its zone's last boss (Prerequisite 12979,
+//// 11752, 10053 and 19674). The bot reads the achievement alone: Everstar Grove's exit also
+//// opens while quest 6844 is open, which the bot does not leave by.
 ////
 //// The entry level of a leg with a taxi node is the node's `recommendedMinLevel` (TaxiNode),
 //// and its world and zone are those of the node's WorldLocation2. The fares are what a ride
@@ -194,17 +201,30 @@ pub fn lone_legs(side side: Side) -> List(Leg) {
 
 /// The start zones' legs, each the tutorial's landing of some races.
 pub fn start_legs(side side: Side) -> List(Leg) {
-  let leg = fn(zone, name, world) {
-    Leg(side:, zone:, name:, world:, level: 1, node: None, fare: 0, exit: None)
+  let lands = list.append(legs(side:), lone_legs(side:))
+  let leg = fn(zone, name, world, creature, achievement, lands_zone) {
+    let assert Ok(lands_in) =
+      list.find(lands, fn(leg: Leg) { leg.zone == lands_zone })
+      as "an exit lands in a leg of its side"
+    Leg(
+      side:,
+      zone:,
+      name:,
+      world:,
+      level: 1,
+      node: None,
+      fare: 0,
+      exit: Some(Exit(creature:, achievement:, lands_in:)),
+    )
   }
   case side {
     Exile -> [
-      leg(35, "Northern Wilds", 426),
-      leg(1414, "Everstar Grove", 990),
+      leg(35, "Northern Wilds", 426, 27_196, 1296, 13),
+      leg(1414, "Everstar Grove", 990, 32_269, 1724, 248),
     ]
     Dominion -> [
-      leg(1304, "Levian Bay", 1387),
-      leg(622, "Crimson Isle", 870),
+      leg(1304, "Levian Bay", 1387, 46_980, 1523, 37),
+      leg(622, "Crimson Isle", 870, 39_962, 1730, 483),
     ]
   }
 }
@@ -236,11 +256,14 @@ fn within_the_minutes(facts facts: Facts, limits limits: Limits) -> Order {
         False -> None
       }
     })
-  case ready {
-    Some(next) if limits.one_leg -> Stop(LegDone(next_level: next.level))
-    Some(next) if facts.credits >= next.fare -> Travel(to: next, grant: 0)
-    _ if facts.has_quest -> Quest
-    _ ->
+  let quests_first = option.is_some(facts.leg.exit) && facts.has_quest
+  case ready, facts.open_exit {
+    Some(next), _ if limits.one_leg -> Stop(LegDone(next_level: next.level))
+    _, _ if quests_first -> Quest
+    _, Some(exit) -> Leave(by: exit)
+    Some(next), None if facts.credits >= next.fare -> Travel(to: next, grant: 0)
+    _, None if facts.has_quest -> Quest
+    _, None ->
       case no_hunt(facts:), ready {
         None, _ -> Hunt
         Some(_), Some(next) ->

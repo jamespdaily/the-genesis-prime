@@ -18,7 +18,6 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/player_faction
 import gleam/int
@@ -410,28 +409,27 @@ pub fn a_start_leg_leaves_by_its_exit_once_it_is_open_and_no_quest_is_left_test(
   })
 }
 
-/// The achievement the first condition of a Prerequisite asks (type 7).
-fn asked_achievements(
+/// The achievement the client's click gate of the creature asks: the first condition (type 7)
+/// of the Prerequisite in its `prerequisiteIdAnimState`.
+fn asked_achievement(
   tables: table_store.Tables,
   creature_id: Int,
-) -> List(Int) {
+) -> Result(Int, Nil) {
   let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(creature_id))
     as "the exit's Creature2 row is in the tables"
-  list.filter_map(activate.creature_of(row: creature).columns, fn(column) {
-    use row <- result.try(prerequisite_table.get(
-      tables:,
-      id: PrerequisiteId(column.prerequisite_id),
-    ))
-    case row.prerequisite_type_id0 {
-      7 -> Ok(row.object_id0)
-      _ -> Error(Nil)
-    }
-  })
+  use gate <- result.try(prerequisite_table.get(
+    tables:,
+    id: PrerequisiteId(creature.prerequisite_id_anim_state),
+  ))
+  case gate.prerequisite_type_id0 {
+    7 -> Ok(gate.object_id0)
+    _ -> Error(Nil)
+  }
 }
 
 /// Each start leg's exit is the object the stored `content.zone_exit` rows name
 /// (`0177_zone_exits.sql`), its achievement is the one the object's activate spell asks
-/// (Prerequisite), and the row's landing (WorldLocation2) is in the world and zone of the leg
+/// (its click gate's Prerequisite), and the row's landing (WorldLocation2) is in the world and zone of the leg
 /// it lands in.
 pub fn each_start_legs_exit_agrees_with_the_stored_exit_and_the_clients_gate_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -457,7 +455,7 @@ pub fn each_start_legs_exit_agrees_with_the_stored_exit_and_the_clients_gate_tes
     assert leg.exit
       == Some(Exit(creature:, achievement:, lands_in: landing_leg))
       as name
-    assert asked_achievements(tables, creature) == [achievement] as name
+    assert asked_achievement(tables, creature) == Ok(achievement) as name
     let assert Ok(exit) =
       list.find(stored, fn(exit) { exit.creature_id == creature })
       as name
