@@ -45,9 +45,12 @@ pub fn read(text text: String) -> Result(List(Page), Refusal) {
   })
 }
 
-/// Whether a line of the record holds nothing but space.
+/// Whether a line of the record holds nothing but space. It looks from the front only:
+/// `string.trim` also walks the line to each space inside it to find where its end begins,
+/// which was most of an import's time. A line that is not blank is parsed as it stands, since
+/// JSON allows space around its value.
 pub fn blank(line line: String) -> Bool {
-  string.trim(line) == ""
+  string.trim_start(line) == ""
 }
 
 /// Parses the file's text with `decoder`, which gives a line's page and whether the line is a
@@ -63,9 +66,9 @@ pub fn read_pages(
   |> list.index_map(fn(line, index) { #(index + 1, line) })
   |> list.try_fold([], fn(pages, numbered) {
     let #(number, line) = numbered
-    case line {
-      "" -> Ok(pages)
-      line ->
+    case blank(line:) {
+      True -> Ok(pages)
+      False ->
         case json.parse(line, decoder) {
           Error(error) -> Error(Refusal(line: number, why: why(error)))
           Ok(#(page, None)) ->

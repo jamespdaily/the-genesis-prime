@@ -126,13 +126,13 @@ pub fn read(text text: String) -> Result(Reading, Refusal) {
   })
 }
 
-/// Adds one line to the reading; an empty line adds nothing.
+/// Adds one line to the reading; a blank line adds nothing.
 fn read_line(
   reading reading: Reading,
   number number: Int,
   line line: String,
 ) -> Result(Reading, Refusal) {
-  use <- bool.guard(when: line == "", return: Ok(reading))
+  use <- bool.guard(when: jabbithole_page.blank(line:), return: Ok(reading))
   let refused = fn(why) { Refusal(line: number, why: why_text(why)) }
   use raw <- result.try(
     json.parse(line, raw_decoder())

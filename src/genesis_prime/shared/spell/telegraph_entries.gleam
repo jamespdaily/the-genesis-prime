@@ -50,6 +50,7 @@ import genesis_prime/shared/spell/spell_effect
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam_community/maths
 
 /// The role bit of the caster in a row's `targetTypeFlags` and in an entry's flags byte.
@@ -133,29 +134,51 @@ pub fn draws_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Spell4Id,
 ) -> List(Draw) {
+  links_of(tables:, spell4_id: spell4_id.value) |> draws_from(tables:)
+}
+
+/// The key of the derived links: `links_by_spell` of the loaded tables.
+const links_key: table_store.DerivedKey(
+  Dict(Int, List(spell4_telegraph.Spell4Telegraph)),
+) = table_store.DerivedKey("TelegraphLinksBySpell")
+
+/// The Spell4Telegraph rows of each spell that has one, in table order.
+pub fn links_by_spell(
+  tables tables: table_store.Tables,
+) -> Dict(Int, List(spell4_telegraph.Spell4Telegraph)) {
   spell4_telegraph.all(tables)
-  |> list.filter(fn(link) { link.spell4_id == spell4_id.value })
-  |> draws_from(tables:)
+  |> list.group(fn(link) { link.spell4_id })
+  // `list.group` lists each group's rows last first.
+  |> dict.map_values(fn(_, links) { list.reverse(links) })
+}
+
+/// `links_by_spell` built once when the tables load, which `links_of` reads: a read of one
+/// spell's rows that scans the whole table is too costly for the content load, which reads
+/// them for every attack of every creature.
+pub fn links_derivation() -> table_store.Derivation {
+  table_store.derivation(key: links_key, build: fn(tables) {
+    Ok(links_by_spell(tables:))
+  })
 }
 
 /// The Spell4Telegraph rows of the spell, in table order; none for a spell with no row.
 pub fn links_of(
-  tables _tables: table_store.Tables,
-  spell4_id _spell4_id: Int,
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
 ) -> List(spell4_telegraph.Spell4Telegraph) {
-  panic as "links_of is not written"
+  table_store.derived(tables:, key: links_key)
+  |> dict.get(spell4_id)
+  |> result.unwrap([])
 }
 
 /// The draws of every spell that has a Spell4Telegraph row, by the spell's id, each the draws
-/// `draws_of` gives that spell: the links are grouped once, where a `draws_of` for each of
-/// many spells reads all the links for each.
+/// `draws_of` gives that spell. It groups the links itself, so it also reads tables loaded
+/// without `links_derivation`.
 pub fn draws_by_spell(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(Draw)) {
-  spell4_telegraph.all(tables)
-  |> list.group(fn(link) { link.spell4_id })
-  // `list.group` lists each group's links last first.
-  |> dict.map_values(fn(_, links) { draws_from(list.reverse(links), tables:) })
+  links_by_spell(tables:)
+  |> dict.map_values(fn(_, links) { draws_from(links, tables:) })
 }
 
 /// The draws of a spell's Spell4Telegraph rows, in their order.
