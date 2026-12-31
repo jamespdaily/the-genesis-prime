@@ -41,6 +41,7 @@ pub fn counted(
   quest quest: Int,
   index index: Int,
   objective row: quest_row.Objective,
+  scripts scripts: objective.ScriptRows,
 ) -> Bool {
   counted_by(
     tables:,
@@ -53,6 +54,7 @@ pub fn counted(
     quest:,
     index:,
     objective: row,
+    scripts:,
   )
 }
 
@@ -70,6 +72,7 @@ pub fn talk_counted(
     quest:,
     index:,
     objective: row,
+    scripts: objective.no_rows(),
   )
 }
 
@@ -79,6 +82,7 @@ fn counted_by(
   quest quest: Int,
   index index: Int,
   objective row: quest_row.Objective,
+  scripts scripts: objective.ScriptRows,
 ) -> Bool {
   objective.counts(
     tables:,
@@ -86,6 +90,6 @@ fn counted_by(
     quest_id: quest,
     index:,
     objective: row,
-    scripts: objective.no_rows(),
+    scripts:,
   )
 }

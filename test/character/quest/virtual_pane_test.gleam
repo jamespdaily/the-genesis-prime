@@ -18,6 +18,10 @@
 //// - Quest 5444: objective 8010 (slot 1) is type 5 with the pane 2451, a type 11 union of
 ////   2452 (Creature2 9633, 9634, 15756, 23427, 23588) and 9152 (61532); the edit makes it a
 ////   type 32 slot to show that a pane listed through a sub-group counts.
+//// - Quest 5348: objective 7911 (slot 0) is type 32, count 10, with the reward pane
+////   TargetGroup 6209, a type 9 group of the sets 22680 and 22681; no creature links it.
+////   Creature2 23301 (Toxic Fraz, creation type 0) carries 22680 in the creature_set rows.
+////   TargetGroup 1584 is type 9 too and holds 16040, which 6209 does not.
 //// - TargetGroup 959 is type 9, 847 type 3 and 1160 type 11 (a union of the type 9 groups 1159
 ////   and 959): they list no creature.
 //// - Spell4Effects 89873 is an effectType 42 row (`dataBits00` a quest, `dataBits01` an
@@ -32,6 +36,8 @@ import genesis_prime/character/quest/virtual_pane.{
   PaneListsNoCreature, QuestHasAStoppedSlot, Stopped,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/creature/creature_set.{type Sets, Sets}
+import gleam/dict
 import gleam/list
 import gleam/set
 import support/fixture_tables
@@ -64,11 +70,12 @@ fn pane_of(
 fn class_of(
   tables tables: table_store.Tables,
   standing standing: List(Int),
+  sets sets: Sets,
   quest_id quest_id: Int,
   objective_id objective_id: Int,
 ) -> Result(Class, Nil) {
   let found =
-    virtual_pane.counted(tables:, standing: set.from_list(standing))
+    virtual_pane.counted(tables:, standing: set.from_list(standing), sets:)
     |> list.find(fn(slot) {
       slot.quest_id == quest_id && slot.objective_id == objective_id
     })
@@ -79,6 +86,60 @@ fn class_of(
 }
 
 const crystal_guardian = 11_925
+
+const toxic_fraz = 23_301
+
+/// The sets of one creature of the value.
+fn one_member(creature creature: Int, value value: Int) -> Sets {
+  Sets(by_creature: dict.from_list([#(creature, value)]))
+}
+
+/// The class of quest 5348's slot, whose pane 6209 is a creature set.
+fn neurotoxin_class(
+  standing standing: List(Int),
+  sets sets: Sets,
+) -> Result(Class, Nil) {
+  class_of(
+    tables: fixture_tables.shared(),
+    standing:,
+    sets:,
+    quest_id: 5348,
+    objective_id: 7911,
+  )
+}
+
+pub fn a_pane_that_is_a_creature_set_is_counted_when_a_member_stands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert neurotoxin_class(
+      standing: [toxic_fraz],
+      sets: one_member(creature: toxic_fraz, value: 22_680),
+    )
+    == Ok(Counted)
+    as "a creature that carries a word of the pane stands and is fought"
+}
+
+pub fn a_pane_that_is_a_creature_set_with_no_member_is_stopped_as_listing_no_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert neurotoxin_class(standing: [toxic_fraz], sets: creature_set.none())
+    == Ok(Stopped(PaneListsNoCreature))
+    as "no creature has a set, so the pane has no member"
+  assert neurotoxin_class(
+      standing: [toxic_fraz],
+      sets: one_member(creature: toxic_fraz, value: 16_040),
+    )
+    == Ok(Stopped(PaneListsNoCreature))
+    as "a set the pane does not hold makes its creature no member"
+}
+
+pub fn a_pane_that_is_a_creature_set_whose_members_stand_nowhere_is_stopped_for_that_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert neurotoxin_class(
+      standing: [crystal_guardian],
+      sets: one_member(creature: toxic_fraz, value: 22_680),
+    )
+    == Ok(Stopped(NoPaneCreatureStands))
+    as "the pane has a member and no member stands"
+}
 
 pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of_its_quest_has_a_standing_creature_the_server_fights_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -262,6 +323,7 @@ pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of
     assert class_of(
         tables:,
         standing: scene.standing,
+        sets: creature_set.none(),
         quest_id: scene.quest_id,
         objective_id: scene.objective_id,
       )

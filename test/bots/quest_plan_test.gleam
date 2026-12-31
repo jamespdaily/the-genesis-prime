@@ -3677,6 +3677,35 @@ pub fn a_kill_goal_by_faction_names_the_standing_creatures_its_group_holds_test(
     == Slay(4536, 0, [16_632])
 }
 
+pub fn a_virtual_item_whose_pane_is_a_creature_set_is_a_kill_of_its_standing_members_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 5348 slot 0, QuestObjective 7911 (type 32, count 10, reward pane TargetGroup 6209:
+  // type 9, set value 22680, so it lists no creature). Migration 0063 gives Creature2 23301 and
+  // 23302 that value; 16632 has another.
+  let planned = fn(units) {
+    quest_plan.next(
+      sources: quest_plan_support.counting(sources: with_units(units), panes: [
+        7911,
+      ]),
+      log: quest_plan_support.heard(
+        frames: quest_plan_support.holding(quest: 5348, credits: []),
+      ),
+    )
+  }
+  assert planned([#(16_632, 16_040), #(23_302, 22_680), #(23_301, 22_680)])
+    == Slay(5348, 0, [23_301, 23_302])
+  let action = planned([#(16_632, 16_040)])
+  let assert Stop(
+    NoVirtualWay(5348, 0, virtual_pane.PaneListsNoCreature) as reason,
+  ) = action
+    as string.inspect(action)
+  assert string.contains(
+    quest_plan.describe(reason:),
+    "none of the bot's world's units carries",
+  )
+}
+
 pub fn a_group_goal_with_no_standing_member_is_a_stop_that_names_the_group_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)

@@ -13,6 +13,7 @@
 ////   otherwise ─▶ Sets ─▶ value_of(sets, creature2 id)
 ////                        a spawn's start (spawn.started_in), the kill credit, a quest's
 ////                        talk and the checklist index (killed_unit.of)
+////                      ─▶ the creatures of a virtual item's set pane (virtual_pane)
 //// ```
 ////
 //// - **The value** is what the client compares with each non-zero word of a type 9 group

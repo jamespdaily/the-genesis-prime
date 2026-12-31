@@ -5,9 +5,84 @@ WorldLocation2	33464	the arrival place of Phagelab Level 1	the teleporter pad te
 WorldZone	2336	Phagelab Level 1	the teleporter pad tests
 WorldZone	2819	the zone quest 8164 asks for	the teleporter pad tests
 Quest2	8164	Down into the Phagelabs	the teleporter pad tests
+WorldLocation2	33438	the Divergence's exit marker	the teleporter pad tests
+WorldLocation2	33463	the Divergence's pad to Level 1	the teleporter pad tests
+WorldLocation2	33437	the Divergence's pad to Core Floor 1	the teleporter pad tests
+WorldLocation2	33307	Core Floor 1	the teleporter pad tests
+WorldLocation2	33308	Core Floor 1's pad on	the teleporter pad tests
+WorldLocation2	33446	Core Floor 2	the teleporter pad tests
+WorldLocation2	33447	Core Floor 2's pad on	the teleporter pad tests
+WorldLocation2	33358	Core Floor 3	the teleporter pad tests
+WorldLocation2	33366	Core Floor 3's pad on	the teleporter pad tests
+WorldLocation2	33431	Core Floor 4	the teleporter pad tests
+WorldLocation2	33432	Core Floor 4's pad on	the teleporter pad tests
+WorldLocation2	33435	the Inner Core Chamber	the teleporter pad tests
+WorldLocation2	33439	Phagelab Level 1's pad on	the teleporter pad tests
+WorldLocation2	33440	Phagelab Level 2	the teleporter pad tests
+WorldLocation2	33441	Phagelab Level 2's pad on	the teleporter pad tests
+WorldLocation2	33442	Phagelab Level 3	the teleporter pad tests
+WorldLocation2	40798	the Crumbling Floor	the teleporter pad tests
+WorldLocation2	41220	the Nursery hall's arrival place	the teleporter pad tests
+WorldLocation2	41221	the surface above the Nursery	the teleporter pad tests
+WorldLocation2	41219	the hall's pad	the teleporter pad tests
+WorldLocation2	41222	Nursery Checkpoint	the teleporter pad tests
+WorldLocation2	41223	the checkpoint's pad on	the teleporter pad tests
+WorldLocation2	41226	Observation Rooms	the teleporter pad tests
+WorldLocation2	41227	the Observation Rooms' pad on	the teleporter pad tests
+WorldLocation2	41229	Transfusion Chamber	the teleporter pad tests
+WorldLocation2	41245	the pad to Primal Fire	the teleporter pad tests
+WorldLocation2	41251	Primal Fire	the teleporter pad tests
+WorldLocation2	41246	the pad to Primal Air	the teleporter pad tests
+WorldLocation2	41252	Primal Air	the teleporter pad tests
+WorldLocation2	41247	the pad to Primal Logic	the teleporter pad tests
+WorldLocation2	41253	Primal Logic	the teleporter pad tests
+WorldLocation2	41250	the pad to Primal Water	the teleporter pad tests
+WorldLocation2	41254	Primal Water	the teleporter pad tests
+WorldLocation2	41249	the pad to Primal Earth	the teleporter pad tests
+WorldLocation2	41255	Primal Earth	the teleporter pad tests
+WorldLocation2	41248	the pad to Primal Life	the teleporter pad tests
+WorldLocation2	41256	Primal Life	the teleporter pad tests
+WorldLocation2	41244	the pad to the Genesis Chamber	the teleporter pad tests
+WorldLocation2	41266	the Genesis Chamber	the teleporter pad tests
+WorldLocation2	41295	the pad to the Decontamination Room	the teleporter pad tests
+WorldLocation2	41302	the Decontamination Room	the teleporter pad tests
+WorldLocation2	42417	the pad to the Recontamination Room	the teleporter pad tests
+WorldLocation2	42418	the Recontamination Room	the teleporter pad tests
+WorldLocation2	34949	Facility Beta's pad	the teleporter pad tests
+WorldLocation2	34947	the Conduit from Beta	the teleporter pad tests
+WorldLocation2	40998	Facility Gamma's pad	the teleporter pad tests
+WorldLocation2	40996	the Conduit from Gamma	the teleporter pad tests
+WorldZone	2299	The Divergence	the teleporter pad tests
+WorldZone	2274	Core Floor 1	the teleporter pad tests
+WorldZone	2275	Core Floor 2	the teleporter pad tests
+WorldZone	2276	Core Floor 3	the teleporter pad tests
+WorldZone	2277	Core Floor 4	the teleporter pad tests
+WorldZone	2278	Inner Core Chamber	the teleporter pad tests
+QuestObjective	16181	quest 8159's way out through the Divergence	the teleporter pad tests
+Quest2	8354	the quest whose directions lead through the Core	the teleporter pad tests
 [Quest2]
 ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
 8164	392912	397084	2097164	49	11	46	0	0	0	0	0	0	2	2121	395511	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15231	0	0	0	0	0	395378	0	395387	395416	395381	395417	0	0	0	0	0	0	0	0	false	false	false	0	0	0	395405	395408	33429	0	0	0	0	0	0	0	0	0	397100	0	563387	6	0	0	1	-1	395512	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	793	0	0	0x00000000	0x00000000	48	395383	0	1	0	0	0
+8354	381325	396730	12	49	0	46	0	0	0	0	0	0	2	2121	382666	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14906	14907	14908	14909	14910	14911	396550	0	396574	396584	396568	396586	0	0	0	0	0	0	0	0	false	false	false	0	0	0	396569	396585	0	0	0	0	0	0	0	0	0	0	396735	0	563846	5	0	0	1	-1	382667	0	486554	0	0	0	0	486555	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	913	925	0x00000000	0x00000000	48	396571	0	1	0	0	0
 [QuestObjective]
 ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+14906	32	0	571	1	383758	0	0	0	0	0	383759	5385	461
+14907	32	0	572	1	383870	0	0	0	0	0	383871	5386	462
+14908	32	0	573	1	383872	0	0	0	0	0	383873	5387	463
+14909	32	0	574	1	383874	0	0	0	0	0	383875	5388	464
+14910	32	0	575	1	383876	0	0	0	0	0	383877	5389	465
+14911	32	0	576	1	383878	0	0	0	0	0	383879	5390	466
 15231	17	0	2819	1	392914	33429	0	0	0	0	392915	0	492
+16181	5	3	2299	1	473048	33429	0	0	0	0	473049	0	797
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+5385	0	1	41867	0	0	0	0	0	0
+5386	0	1	41874	0	0	0	0	0	0
+5387	0	1	41875	0	0	0	0	0	0
+5388	0	1	41876	0	0	0	0	0	0
+5389	0	1	41877	0	0	0	0	0	0
+5390	0	1	41878	0	0	0	0	0	0
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+34947	0x3f800000	0x00000000	0xc486cf36	0xc433d560	0xc577d595	0x00000000	0xbe19511d	0x00000000	0x3f7d1d46	1061	2956	-1
+41221	0x3f800001	0x00000000	0x4512a9f7	0xc466a747	0xc5c707d6	0x27000000	0xbf5c4c2e	0x27a00000	0x3f02673a	1061	2857	-1

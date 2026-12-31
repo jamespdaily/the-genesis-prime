@@ -14,6 +14,7 @@
 import genesis_prime/character/quest/virtual_pane.{
   type Slot, Counted, NoPaneCreatureStands, Slot, Stopped,
 }
+import genesis_prime/shared/creature/creature_set
 import gleam/int
 import gleam/list
 import gleam/set
@@ -32,7 +33,8 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
   let tables = fixture_tables.shared()
   // A Crystal Guardian stands: quest 3486's slot counts, and the print counts it.
   let standing = set.from_list([11_925])
-  let given = virtual_pane.counted(tables:, standing:)
+  let given =
+    virtual_pane.counted(tables:, standing:, sets: creature_set.none())
   assert list.contains(
     given,
     Slot(quest_id: 3486, index: 1, objective_id: 4485, class: Counted),
@@ -43,7 +45,12 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
     as "the print counts a slot where a Crystal Guardian stands"
   // Nothing stands: no slot counts, and the print puts quest 3486's slot 1 under the one stop
   // only the spawns decide.
-  let none = virtual_pane.counted(tables:, standing: set.new())
+  let none =
+    virtual_pane.counted(
+      tables:,
+      standing: set.new(),
+      sets: creature_set.none(),
+    )
   assert list.contains(
     none,
     Slot(
@@ -67,7 +74,8 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
     as "the print stops at least quest 3486's slot 1 for want of a standing creature"
   // The print states the rule's numbers, for both inputs.
   list.each([standing, set.new()], fn(standing) {
-    let given = virtual_pane.counted(tables:, standing:)
+    let given =
+      virtual_pane.counted(tables:, standing:, sets: creature_set.none())
     let counted = list.filter(given, fn(slot) { slot.class == Counted })
     let printed = virtual_class.render(slots: given)
     assert string.contains(

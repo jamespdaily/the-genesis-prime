@@ -14,8 +14,17 @@
 //// - Jim's decision of 2026-12-06 on the issue: a slot counts only where every unlinked type 32
 ////   slot of its quest has a pane creature that stands and that the server fights (creation
 ////   type 0), and a slot a spell effect advances stays with the cast.
+//// - A pane that is a type 9 group lists no creature; the creatures whose creature_set value
+////   is one of its words are its members (`TargetGroup.type.9`, `0x1403b4a20`). The set rows
+////   are the migrated ones.
+//// - Quest 7896 objective 14171 and quest 8040 objective 14538 (type 32, pane 7090, a type 9
+////   group): Jabbithole's pages of Creature2 56489, 56490, 38079, 38082 and 38083 name the
+////   quest "Xenophobia" among their quests (retail record, 2017).
+//// - The goal texts of 7911, 14171 and 14538 name their prey (texts 192562, 354601, 369206),
+////   and these three are the slots of the 11 whose pane lists no creature that a set row opens.
 //// Skipped where `GENESIS_NO_CLIENT=1`.
 
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/virtual_pane.{
   type Class, type Slot, Counted, NamedByCast, NoPane, NoPaneCreatureStands,
@@ -28,12 +37,14 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/int
 import gleam/list
 import gleam/set
 import support/client_tables
+import support/creature_set_support
 import support/quest_plan_support
 import tools/owned_test
 import unitest
@@ -114,7 +125,8 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   // Every creature stands, so no slot stops for want of a standing creature: each slot's class
   // follows from its pane and from whether a spell effect advances it.
   let everyone = quest_plan_support.everyone_spawned(tables:)
-  let given = virtual_pane.counted(tables:, standing: everyone)
+  let given =
+    virtual_pane.counted(tables:, standing: everyone, sets: creature_set.none())
   assert list.length(given) == 380
     as "the rule classes each of the 380 slots, no more and no fewer"
   let no_pane = list.filter(slots, fn(slot) { slot.pane == 0 })
@@ -209,13 +221,21 @@ pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_w
   assert target_group.listed_creatures(tables:, group: 4985) == [11_924, 11_925]
     as "pane 4985 lists Creature2 11924 and 11925"
   assert class_in(
-      slots: virtual_pane.counted(tables:, standing: set.new()),
+      slots: virtual_pane.counted(
+        tables:,
+        standing: set.new(),
+        sets: creature_set.none(),
+      ),
       found: slot_1,
     )
     == Ok(Stopped(NoPaneCreatureStands))
     as "no creature stands: the slot is stopped for it"
   assert class_in(
-      slots: virtual_pane.counted(tables:, standing: set.from_list([11_925])),
+      slots: virtual_pane.counted(
+        tables:,
+        standing: set.from_list([11_925]),
+        sets: creature_set.none(),
+      ),
       found: slot_1,
     )
     == Ok(Counted)
@@ -251,7 +271,8 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
     ],
     fn(planted) {
       let standing = set.from_list(planted.1)
-      let given = virtual_pane.counted(tables:, standing:)
+      let given =
+        virtual_pane.counted(tables:, standing:, sets: creature_set.none())
       let counted_found =
         list.filter(slots, fn(slot) {
           class_in(slots: given, found: slot) == Ok(Counted)
@@ -302,4 +323,91 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
       })
     },
   )
+}
+
+pub fn a_kill_of_each_creature_the_retail_pages_name_counts_for_xenophobia_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let sets =
+    creature_set.taken_of(rows: creature_set_support.migrated_rows(), tables:)
+  let named = [56_489, 56_490, 38_079, 38_082, 38_083]
+  let scripts =
+    objective.ScriptRows(
+      ..objective.no_rows(),
+      virtual_panes: virtual_pane.objectives(slots: virtual_pane.counted(
+        tables:,
+        standing: set.from_list(named),
+        sets:,
+      )),
+    )
+  list.each([#(7896, 14_171), #(8040, 14_538)], fn(goal) {
+    let #(quest_id, objective_id) = goal
+    let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+      as "the client's Quest2 holds the quest"
+    let assert [slot] = quest.objectives as "the quest is its one collect goal"
+    assert slot.objective_id == objective_id as "the goal is the one named"
+    list.each(named, fn(creature) {
+      let unit =
+        creature_set_support.unit_of(
+          tables:,
+          creature:,
+          set_id: creature_set.value_of(sets:, creature2_id: creature),
+        )
+      assert creature_set_support.counted(
+        tables:,
+        unit:,
+        quest: quest_id,
+        index: 0,
+        objective: slot,
+        scripts:,
+      )
+        as {
+          "a kill of Creature2 "
+          <> int.to_string(creature)
+          <> " counts for objective "
+          <> int.to_string(objective_id)
+        }
+    })
+  })
+}
+
+pub fn the_goals_whose_pane_lists_no_creature_are_opened_only_by_a_set_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.every_table()
+  let sets =
+    creature_set.taken_of(rows: creature_set_support.migrated_rows(), tables:)
+  let everyone = quest_plan_support.everyone_spawned(tables:)
+  let lists_none =
+    list.filter(unlinked(tables:), fn(slot) {
+      slot.pane != 0
+      && target_group.listed_creatures(tables:, group: slot.pane) == []
+    })
+  assert list.length(lists_none) == 11
+    as "11 slots have a pane that lists no creature"
+  let without =
+    virtual_pane.counted(tables:, standing: everyone, sets: creature_set.none())
+  list.each(lists_none, fn(slot) {
+    assert class_in(slots: without, found: slot) != Ok(Counted)
+      as "with no set row none of them is counted"
+  })
+  let with_rows = virtual_pane.counted(tables:, standing: everyone, sets:)
+  let #(opened, kept) =
+    list.partition(lists_none, fn(slot) {
+      class_in(slots: with_rows, found: slot) == Ok(Counted)
+    })
+  assert list.map(opened, fn(slot) { slot.objective_id })
+    |> list.sort(int.compare)
+    == [7911, 14_171, 14_538]
+    as "the set rows open the three goals whose text names their prey"
+  assert list.map(kept, fn(slot) { slot.quest_id })
+    |> list.sort(int.compare)
+    == [7992, 8016, 8065, 8066, 9284, 10_063, 10_064, 10_104]
+    as "the other eight are not opened"
+  list.each(kept, fn(slot) {
+    assert class_in(slots: with_rows, found: slot)
+      == class_in(slots: without, found: slot)
+      as "each stays stopped with the same reason"
+  })
 }
