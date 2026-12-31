@@ -125,11 +125,11 @@ insert into creature_drop (list_id, kills, source, item2_id, drops) values ("
     == [
       Refusal(
         table: "creature_drop_list",
-        row: RowId(9),
+        row: RowId(10),
         rule: "Creature2 200001 has no row in the client's table",
       ),
     ]
-    as "the refusal names the table, the list (id 9: the migrated hand-written lists took ids 1 to 8) and the rule"
+    as "the refusal names the table, the list (id 10: the migrated hand-written lists took ids 1 to 9) and the rule"
   // the coverage row
   let measured = database_support.new_database(on: database_support.shared())
   support.plant_spawns(database: measured, spawns: [
