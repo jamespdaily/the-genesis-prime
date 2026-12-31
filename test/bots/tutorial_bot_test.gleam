@@ -8966,7 +8966,7 @@ pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Ni
   // The server settles a zone goal by the last zone the client reported (0x63A), so a bot
   // that walks on from the zone it visited (2548) reports its leg's zone (648) again: else a
   // later quest of the visited zone is done at its accept. The next goal is quest 8986's,
-  // whose unit stands beside the player.
+  // whose unit stands where the player started, far from the marker.
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let #(run, _) =
     route_run(
@@ -8986,7 +8986,10 @@ pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Ni
         world_id: 51,
       ),
       turn: quests_only,
-      watching: unwatched(),
+      watching: Watching(
+        ..unwatched(),
+        places: dict.from_list([#(51_673, [#(4600.65, -7.571, 494.996)])]),
+      ),
       answer: fn(sent) {
         let reported =
           list.any(sent, fn(frame) {
@@ -9015,7 +9018,8 @@ pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Ni
       })
       |> result.replace_error(Nil)
     })
-  assert reports == [#(648, 2548), #(2548, 648)] as string.inspect(reports)
+  assert reports == [#(648, 2548), #(2548, 648)]
+    as string.inspect(#(reports, played.aside))
 }
 
 pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> Nil {

@@ -770,6 +770,8 @@ pub opaque type Bot {
     used: Dict(#(Int, Option(Int)), Set(Int)),
     /// The quest and slot the action being carried out works on, none for a hunt.
     working: Option(#(Int, Option(Int))),
+    /// The leg's zone, while the last report names a zone the bot visited for a goal.
+    visiting_from: Option(Int),
     /// The World of the last 0xAD read, none when none was.
     now_world: Option(Int),
     /// The last 0x636 read.
@@ -778,8 +780,6 @@ pub opaque type Bot {
     health: Option(Int),
     /// The credits the server last told (0x919, or the entry's 0x25E).
     credits: Int,
-    /// The achievements the server told it completed (`completed_after`).
-    achievements: Set(Int),
     kept: Kept,
   )
 }
@@ -789,6 +789,8 @@ pub opaque type Bot {
 type Died {
   OnStep(quest_id: Option(Int))
   Hunting(level: Int)
+  /// At the exit of a start zone.
+  AtExit
 }
 
 /// What the bot goes on reading of the frames it dropped: the messages its loadout is read
@@ -1080,7 +1082,7 @@ fn standing(
     leg: going.leg,
     world: option.unwrap(bot.now_world, 0),
     at: bot.at,
-    achievements: bot.achievements,
+    achievements: quest_plan.achievements(bot.log),
     exit_tried: going.exit_tried,
   )
 }
@@ -1269,9 +1271,7 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
     }
     Error(halt) -> {
       let halt = heard_by_halt(halt:, began:)
-      let halted = case halt {
-        Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
-      }
+      let halted = halted_bot(halt)
       case is_dead(bot: halted), halt {
         True, _ -> died_hunting(halted, halt)
         False, Stopped(stop: NoUnitStands(..), ..) ->
@@ -1329,10 +1329,25 @@ fn hunt_failed(bot: Bot, words: String) -> Bot {
 
 /// The bot brought back from a death in a hunt: the third at one level ends that level's hunt.
 fn died_hunting(bot: Bot, halt: Halt) -> Result(Bot, Halt) {
-  let died = Hunting(level: quest_plan.level(log: bot.log))
+  answered_up_to_the_limit(
+    bot:,
+    died: Hunting(level: quest_plan.level(log: bot.log)),
+    halt:,
+    at_the_limit: hunt_ended(_, DiedTooOften),
+  )
+}
+
+/// The bot brought back from a death that is no quest's: at the limit of them, what it died
+/// at is given up.
+fn answered_up_to_the_limit(
+  bot bot: Bot,
+  died died: Died,
+  halt halt: Halt,
+  at_the_limit at_the_limit: fn(Bot) -> Bot,
+) -> Result(Bot, Halt) {
   use bot <- result.map(answer_the_death(bot:, died:, halt:))
   case times_died(bot:, died:) >= death_limit {
-    True -> hunt_ended(bot, DiedTooOften)
+    True -> at_the_limit(bot)
     False -> bot
   }
 }
@@ -1348,59 +1363,72 @@ fn walk(
   place place: Point,
   onward onward: Onward,
 ) -> Result(Bot, Halt) {
-  let from = bot.zone
   let bot = move(bot, to: place)
-  game_client.report_zone(game: bot.game, old: from, new: onward.zone)
+  game_client.report_zone(game: bot.game, old: bot.zone, new: onward.zone)
   load_terrain(bot, zone: onward.zone)
   let refusals = left_behind(bot)
   Ok(arrived(heard_all(Bot(..bot, zone: onward.zone)), onward:, refusals:))
 }
 
-/// Presses the exit, says yes (0x805 with result 1) and looks for the move (0xAD). A press
-/// the server refuses, or a yes that moves nobody (`zone_exit.StepsUndone`), leaves the
-/// exit tried for this zone. Where the silence is `Open` the move is looked for until the
-/// wait runs out.
+/// Leaves by the exit, with the units used for the goals before it free again. A death there
+/// is answered as a hunt's is, and the third leaves the exit tried for this zone, as does
+/// every other way of not moving: no unit stands, no answer, a refused press, a cast that
+/// opens no question, a yes that moves nobody (`zone_exit.StepsUndone`).
 fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  case pressed(Bot(..bot, working: None), creatures: [creature]) {
-    Error(Stopped(bot:, stop: PressRefused(..))) -> Ok(exit_tried(bot))
-    Error(halt) -> Error(halt)
-    Ok(#(bot, cast_id, _)) -> {
-      use spell4_base_id <- result.map(
-        quest_plan.cast_interaction_base(
-          sources: bot.env.sources,
-          log: bot.log,
-          creature:,
-        )
-        |> result.replace_error(Blocked(
-          bot:,
-          reason: "the exit's cast opens no question",
-        )),
+  let bot =
+    Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
+  let began = list.length(bot.chunks)
+  let #(bot, halt) = case yes_to_exit(bot, creature:) {
+    Ok(bot) -> #(bot, Blocked(bot:, reason: "the bot's unit died at the exit"))
+    Error(halt) -> #(halted_bot(halt), halt)
+  }
+  use <- bool.guard(when: moved_on(bot:), return: Ok(bot))
+  case is_dead(bot:) {
+    False -> Ok(exit_tried(bot))
+    True ->
+      answered_up_to_the_limit(
+        bot:,
+        died: AtExit,
+        halt: heard_by_halt(halt:, began:),
+        at_the_limit: exit_tried,
       )
-      let #(answered, have) =
-        quest_bot.answer_window(
-          game: bot.game,
-          have: bot.have,
-          read: bot.env.reading,
-          cast_id:,
-          spell4_base_id:,
-          result: interaction_result.Succeeded,
-        )
-      let bot = timers_fired(took(bot:, frames: answered.frames, have:))
-      let looked =
-        waited_out_since(
-          bot:,
-          since: silence.clock(silence: bot.env.silence),
-          found: moved_on,
-        )
-      let bot = case looked {
-        Ok(bot) -> bot
-        Error(unfound) -> unfound.state
-      }
-      case moved_on(bot:) {
-        True -> bot
-        False -> exit_tried(bot)
-      }
-    }
+  }
+}
+
+/// Presses the exit, says yes (0x805 with result 1) and looks for the move (0xAD). Where the
+/// silence is `Open` the move is looked for until the wait runs out.
+fn yes_to_exit(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
+  use #(bot, cast_id, _) <- result.try(pressed(bot, creatures: [creature]))
+  use spell4_base_id <- result.map(
+    quest_plan.cast_interaction_base(
+      sources: bot.env.sources,
+      log: bot.log,
+      creature:,
+    )
+    |> result.replace_error(Blocked(
+      bot:,
+      reason: "the exit's cast opens no question",
+    )),
+  )
+  let #(answered, have) =
+    quest_bot.answer_window(
+      game: bot.game,
+      have: bot.have,
+      read: bot.env.reading,
+      cast_id:,
+      spell4_base_id:,
+      result: interaction_result.Succeeded,
+    )
+  let bot = timers_fired(took(bot:, frames: answered.frames, have:))
+  case
+    waited_out_since(
+      bot:,
+      since: silence.clock(silence: bot.env.silence),
+      found: moved_on,
+    )
+  {
+    Ok(bot) -> bot
+    Error(unfound) -> unfound.state
   }
 }
 
@@ -1447,7 +1475,7 @@ fn arrived(
   let deaths =
     dict.filter(bot.deaths, fn(died, _) {
       case died {
-        Hunting(..) -> False
+        Hunting(..) | AtExit -> False
         OnStep(..) -> True
       }
     })
@@ -1744,9 +1772,7 @@ fn carry_out_or_set_aside(
     carry_out(bot:, action:)
   })
   use halt <- result.try_recover(carry_out(bot:, action:))
-  let halted = case halt {
-    Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
-  }
+  let halted = halted_bot(halt)
   use <- bool.lazy_guard(when: is_dead(bot: halted), return: fn() {
     let quest = option.map(quest_plan.named(action:), fn(at) { at.0 })
     let died = OnStep(quest_id: quest)
@@ -1786,7 +1812,7 @@ fn given_up(
   use <- bool.guard(when: !too_often, return: bot)
   let quest_id = case died {
     OnStep(quest_id:) -> quest_id
-    Hunting(..) -> None
+    Hunting(..) | AtExit -> None
   }
   let reason =
     describe(stop: RepeatedDeath(quest_id:, deaths:, killer: killer_of(bot:)))
@@ -1848,7 +1874,7 @@ fn answering(
           stop: RepeatedDeath(
             quest_id: case died {
               OnStep(quest_id:) -> quest_id
-              Hunting(..) -> None
+              Hunting(..) | AtExit -> None
             },
             deaths:,
             killer: killer_of(bot:),
@@ -2202,6 +2228,13 @@ fn heard_by_halt(halt halt: Halt, began began: Int) -> Halt {
   in_halt(halt:, change: heard_since(_, began:))
 }
 
+/// The bot the halt carries.
+fn halted_bot(halt: Halt) -> Bot {
+  case halt {
+    Blocked(bot:, ..) | Stopped(bot:, ..) -> bot
+  }
+}
+
 /// The halt with the bot it carries changed.
 fn in_halt(halt halt: Halt, change change: fn(Bot) -> Bot) -> Halt {
   case halt {
@@ -2468,11 +2501,11 @@ fn at_the_entry(
       planned_level: 1,
       used: dict.new(),
       working: None,
+      visiting_from: None,
       now_world: None,
       control: None,
       health: None,
       credits: 0,
-      achievements: set.new(),
       kept: Kept(loadout: [], moves: dict.new(), killer: None),
     ),
     frames: entry,
@@ -2663,6 +2696,7 @@ fn entered_world(
       kept: Kept(..bot.kept, moves: dict.new(), killer: None),
       at: game_client.placed_at(unit: own),
       zone:,
+      visiting_from: None,
       map_ahead_ms: ahead(
         of: bot.env.now(),
         held: own.tail.server_time_estimate_start - bot.env.now(),
@@ -2737,7 +2771,13 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
       bot.control,
     ),
     credits: bot_frames.credits_in(frames:, or: bot.credits),
-    achievements: bot_frames.completed_after(bot.achievements, frames:),
+    log: quest_plan.with_achievements(
+      log: bot.log,
+      achievements: bot_frames.completed_after(
+        quest_plan.achievements(bot.log),
+        frames:,
+      ),
+    ),
     offer: case list.last(game_client.offers_in(frames:)) {
       Ok(offer) if offer.dead == 1 -> Some(offer)
       Ok(_) -> None
@@ -3014,7 +3054,7 @@ fn move(bot: Bot, to to: Point) -> Bot {
     y: to.1,
     z: to.2,
   )
-  settle(Bot(..bot, at: to, clock: bot.clock + 100))
+  settle(back_in_the_leg(Bot(..bot, at: to, clock: bot.clock + 100)))
 }
 
 /// The distance, between the bot's place and the unit's, at which the bot presses a
@@ -3048,7 +3088,7 @@ fn visit(bot bot: Bot, place place: Point) -> Result(Bot, Halt) {
     y: place.1,
     z: place.2,
   )
-  Ok(settle(Bot(..bot, at: place, clock: bot.clock + 100)))
+  Ok(settle(back_in_the_leg(Bot(..bot, at: place, clock: bot.clock + 100))))
 }
 
 // Units
@@ -3546,7 +3586,7 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
   let subject =
     quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log)
-  use #(bot, server_cast_id, creature) <- result.try(pressed(
+  use #(bot, server_cast_id, creature) <- result.try(pressed_for_goal(
     bot,
     creatures: list.map(ways, fn(way) { way.creature }),
   ))
@@ -3776,12 +3816,7 @@ fn played_press(
     PressConfirmed(..) -> gone(bot:, cast_ms:)
     PressRefusedWith(results:) -> {
       let stop = refusal(bot:, client_cast_id:, results:)
-      // Past the landing a refused button ends its goal, which sets the quest aside, and not
-      // the run. A dead bot's refusal stays the stop the death is answered from.
-      case bot.landed && !is_dead(bot:) {
-        True -> Error(Blocked(bot:, reason: describe(stop:)))
-        False -> Error(Stopped(bot:, stop:))
-      }
+      Error(ending_the_goal(Stopped(bot:, stop:)))
     }
     PressUnanswered ->
       Error(Blocked(
@@ -3793,6 +3828,29 @@ fn played_press(
   }
 }
 
+/// The halt of a goal's press as the goal takes it: on a route past the landing a refusal
+/// ends the goal, which sets the quest aside, and not the run. A dead bot's refusal is
+/// `PressRefusedDead`, the stop the death is answered from, and a play that is no route ends
+/// with its refusal.
+fn ending_the_goal(halt: Halt) -> Halt {
+  case halt {
+    Stopped(bot:, stop: PressRefused(..) as stop) ->
+      case option.is_some(bot.going) && bot.landed {
+        True -> Blocked(bot:, reason: describe(stop:))
+        False -> halt
+      }
+    Stopped(..) | Blocked(..) -> halt
+  }
+}
+
+/// `pressed` for a goal of a quest (`ending_the_goal`).
+fn pressed_for_goal(
+  bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int, Int), Halt) {
+  pressed(bot, creatures:) |> result.map_error(ending_the_goal)
+}
+
 /// Walks to the marker of a zone goal and reports the zone it entered (0x63A), from the one it
 /// last reported.
 fn visit_zone(
@@ -3802,7 +3860,20 @@ fn visit_zone(
 ) -> Result(Bot, Halt) {
   use bot <- result.map(visit(bot:, place:))
   game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
-  settle(Bot(..bot, zone:))
+  settle(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
+}
+
+/// The bot that moved on from a zone it visited for a goal, its leg's zone reported again:
+/// the server settles a zone goal by the last report, so a later goal of the visited zone
+/// would be done at its accept.
+fn back_in_the_leg(bot: Bot) -> Bot {
+  case bot.visiting_from {
+    None -> bot
+    Some(zone) -> {
+      game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
+      Bot(..bot, zone:, visiting_from: None)
+    }
+  }
 }
 
 /// The server's answer to the press with this client cast id, from the bot's newest read, which
@@ -3924,7 +3995,7 @@ fn project(
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
   let bot = dismounted(bot)
-  use #(bot, _, _) <- result.try(pressed(bot, creatures: [creature]))
+  use #(bot, _, _) <- result.try(pressed_for_goal(bot, creatures: [creature]))
   bot.env.advance(cast_ms)
   let bot =
     read_until(bot, what: "0x636 after the projector's go", found: fn(frames) {
@@ -3972,7 +4043,7 @@ fn depart(
   window_base window_base: Int,
 ) -> Result(Bot, Halt) {
   use #(bot, server_cast_id, _) <- result.try(
-    pressed(bot, creatures: [terminal]),
+    pressed_for_goal(bot, creatures: [terminal]),
   )
   let #(answered, have) =
     quest_bot.answer_window(
