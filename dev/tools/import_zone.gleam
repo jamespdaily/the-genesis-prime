@@ -1,14 +1,25 @@
 //// One command reads bezgelor's two files that hold an open-world zone, checks each
-//// stand against the client's tables and floors and the retail record
-//// (`import_zone/stand_rule`), and writes the zone's place file, with a report of the
-//// stands taken and left out.
+//// stand against the client's tables and floors, the retail record and the stands
+//// already stored (`import_zone/stand_rule`), and writes the zone's place file, with
+//// a report that names every row, taken, changed or left out.
 ////
-//// It takes a zone that is the only zone of its world and whose world holds no stored
-//// stand yet: it writes every row the files give for the world, and it compares none
-//// with a stand stored before.
+////     gleam run -m tools/import_zone -- <world> [--zone <WorldZone>]
+////       (--dry-run | <new file.sql>) [--kill <QuestObjective>,<QuestObjective>]
 ////
-////     gleam run -m tools/import_zone -- <world> (--dry-run | <new file.sql>)
-////       [--kill <QuestObjective>,<QuestObjective>]
+//// A world of one zone needs no `--zone`; a world of several is refused without it.
+//// A row's zone is the top WorldZone of its area. A row with no area, or one under
+//// WorldZone 4189 "Hazardous Area", takes the area of the nearest WorldLocation2 row
+//// that is not under 4189, and its stand is written with that area.
+////
+//// It only reads the database `PGDATABASE` names: a test database with the
+//// migrations, the places and the world database (`tools/import_world_data`), never
+//// the play database, whose stands of a retail import and of circles are not those
+//// the file meets. It compares the rows with the stored stands, leaving out those of
+//// a retail stands import and of the place it writes (the file's name), so a second
+//// run gives the same file; a dry run names no place and compares with every one. It
+//// refuses a named zone that holds no stand of the world database, and a database
+//// with none at all. The file's header names the SHA-256 of the `spawn.tsv` it was
+//// compared with, so a new world database file asks for the file again.
 ////
 //// `--kill` names type 5 objectives that the server is to count as kills, which get a
 //// `kill_objective` row in the file, under its quest and text: the client's data cannot
@@ -39,8 +50,10 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/path_mission_target
 import genesis_prime/data/world/target_group
+import genesis_prime/root/content/sql as content_sql
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/player/path_target
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -61,6 +74,7 @@ import tools/import_place/grade
 import tools/import_place/migration_text
 import tools/import_place/place_file.{Point}
 import tools/import_place/scan
+import tools/import_zone/sql
 import tools/import_zone/stand_rule.{type Known, type Mark, Known, Mark}
 import tools/import_zone/zone_file.{type Row}
 import tools/import_zone/zone_quests.{type Asked}
@@ -89,9 +103,30 @@ const made_units = [
   28_423,
 ]
 
+/// Units of the files that stand in another world than the files put them, each by
+/// what says so. None stands.
+const units_of_another_world = [
+  // "Defiled Console - Q8357 Objective 1": QuestDirection 489 places all six at
+  // WorldLocation2 34637 to 34642, in World 1982 "The Core".
+  42_552,
+]
+
+/// The WorldZone "Hazardous Area", which covers parts of other zones.
+const hazardous_area = 4189
+
+/// How long the read of the stored stands may hold its connection: a world database
+/// holds some 80,000.
+const read_deadline_ms = 120_000
+
 /// The units of the files that do not stand, each with why.
 pub fn unstood() -> Dict(Int, stand_rule.Reason) {
-  list.map(made_units, fn(creature) { #(creature, stand_rule.MadeUnit) })
+  let with = fn(creatures, reason) {
+    list.map(creatures, fn(creature) { #(creature, reason) })
+  }
+  list.append(
+    with(made_units, stand_rule.MadeUnit),
+    with(units_of_another_world, stand_rule.PlacedInAnotherWorld),
+  )
   |> dict.from_list
 }
 
@@ -100,34 +135,96 @@ pub type Refused {
   /// No stand of the world database is where the file's zone is: the database holds
   /// no world database, or not this zone's.
   NoWorldDatabaseStand
-  Unread(error: dev_database.Failure)
+  Unread(failure: dev_database.Failure)
 }
 
-/// The stands the file's rows are compared with.
+/// The stands the file's rows are compared with: every stored stand but those of a
+/// retail stands import and of `place`. Refused where no stand of the world database
+/// is one `holds` takes.
 pub fn compared(
-  db _db: pog.Connection,
-  place _place: String,
-  holds _holds: fn(stand_rule.Stored) -> Bool,
+  db db: pog.Connection,
+  place place: String,
+  holds holds: fn(stand_rule.Stored) -> Bool,
 ) -> Result(List(stand_rule.Stored), Refused) {
-  Ok([])
+  use returned <- result.try(
+    dev_database.transaction(db:, deadline_ms: read_deadline_ms, work: fn(db) {
+      sql.load_stored_stands(db, place)
+      |> result.map_error(dev_database.failure_of)
+    })
+    |> result.map_error(fn(failure) {
+      Unread(dev_database.error_of(failure:, wrap: fn(cause) { cause }))
+    }),
+  )
+  let read =
+    list.map(returned.rows, fn(row) {
+      #(
+        row.source,
+        stand_rule.Stored(
+          creature_id: row.creature_id,
+          world_id: row.world_id,
+          area_id: row.area_id,
+          at: Point(row.x, row.y, row.z),
+        ),
+      )
+    })
+  case list.any(read, fn(one) { one.0 == "world_database" && holds(one.1) }) {
+    True -> Ok(list.map(read, fn(one) { one.1 }))
+    False -> Error(NoWorldDatabaseStand)
+  }
 }
 
-/// The area a row's stand is written with, from the area it carries and its place.
+/// The top zone of an area, the area itself where the table holds no row for it.
+fn top_of(tables: table_store.Tables) -> fn(Int) -> Int {
+  let tops = top_zone.top_zones(tables:)
+  fn(area) {
+    top_zone.of(top_zones: tops, world_zone_id: area) |> result.unwrap(area)
+  }
+}
+
+/// The area a row's stand is written with, from the area the row carries and its
+/// place, over the WorldLocation2 rows of its world.
 pub fn zone_areas(
-  tables _tables: table_store.Tables,
-  locations _locations: Dict(Int, facts.Location),
+  tables tables: table_store.Tables,
+  locations locations: Dict(Int, facts.Location),
 ) -> fn(Option(Int), place_file.Point) -> Int {
-  fn(_, _) { 0 }
+  let top = top_of(tables)
+  let hazard = fn(area) { top(area) == hazardous_area }
+  let clear =
+    dict.filter(locations, fn(_, location) { !hazard(location.area_id) })
+  let world_id =
+    dict.values(clear)
+    |> list.first
+    |> result.map(fn(location) { location.world_id })
+    |> result.unwrap(0)
+  fn(own, at) {
+    case own |> option.map(fn(area) { #(area, hazard(area)) }) {
+      Some(#(area, False)) -> area
+      Some(#(_, True)) | None ->
+        facts.nearest(locations: clear, world_id:, at:)
+        |> result.map(fn(location) { location.area_id })
+        |> result.unwrap(0)
+    }
+  }
 }
 
 /// The zone a run takes: the one named, or none for a world of one top zone. The
 /// error holds the world's top zones.
 pub fn zone_taken(
-  tables _tables: table_store.Tables,
-  locations _locations: Dict(Int, facts.Location),
-  named _named: Option(Int),
+  tables tables: table_store.Tables,
+  locations locations: Dict(Int, facts.Location),
+  named named: Option(Int),
 ) -> Result(Option(Int), List(Int)) {
-  Ok(None)
+  let top = top_of(tables)
+  let tops =
+    dict.values(locations)
+    |> list.map(fn(location) { top(location.area_id) })
+    |> list.unique
+    |> list.sort(int.compare)
+  case named, tops {
+    Some(zone), _ -> Ok(Some(zone))
+    None, [] | None, [_] -> Ok(None)
+    None, several -> Error(several)
+  }
 }
 
 /// Why a run stops.
@@ -142,12 +239,15 @@ type Stopped {
   LanguageUnread(failure: language_file.ReadFailure)
   RecordRefused(refusal: jabbithole_page.Refusal)
   NotAKill(objective_id: Int)
+  SeveralZones(tops: List(Int))
+  NotCompared(refused: Refused)
+  DatabaseFailed(failure: dev_database.Failure)
 }
 
 fn describe(stopped: Stopped) -> String {
   case stopped {
     Usage ->
-      "usage: <world> (--dry-run | <new file.sql>) [--kill <QuestObjectives>]"
+      "usage: <world> [--zone <WorldZone>] (--dry-run | <new file.sql>) [--kill <QuestObjectives>]"
     FileExists(path:) -> path <> " exists: the import writes a new file only"
     NotSet(variable:) -> variable <> " is not set"
     FileFailed(path:, reason:) ->
@@ -163,12 +263,24 @@ fn describe(stopped: Stopped) -> String {
       "QuestObjective "
       <> int.to_string(objective_id)
       <> " is no type 5 objective of a quest with a reward pane"
+    SeveralZones(tops:) ->
+      "the world has several zones, so --zone names one of WorldZone "
+      <> string.join(list.map(tops, int.to_string), ", ")
+    NotCompared(refused: NoWorldDatabaseStand) ->
+      "the database holds no stand of the world database for this zone, or no record of its spawn.tsv: import it first (tools/import_world_data)"
+    NotCompared(refused: Unread(failure:)) | DatabaseFailed(failure:) ->
+      dev_database.describe(failure:, change: "read the stored stands")
   }
 }
 
 /// What the command line asks for.
 type Command {
-  Command(world_id: Int, target: migration_text.Target, kills: Set(Int))
+  Command(
+    world_id: Int,
+    zone: Option(Int),
+    target: migration_text.Target,
+    kills: Set(Int),
+  )
 }
 
 pub fn main() -> Nil {
@@ -179,9 +291,25 @@ pub fn main() -> Nil {
 
 fn parse(arguments: List(String)) -> Result(Command, Stopped) {
   case arguments {
-    [world, target, ..rest] ->
+    [world, "--zone", zone, ..rest] -> parse_from(world, Some(zone), rest)
+    [world, ..rest] -> parse_from(world, None, rest)
+    [] -> Error(Usage)
+  }
+}
+
+fn parse_from(
+  world: String,
+  zone: Option(String),
+  rest: List(String),
+) -> Result(Command, Stopped) {
+  case rest {
+    [target, ..rest] ->
       {
         use world_id <- result.try(int.parse(world))
+        use zone <- result.try(case zone {
+          None -> Ok(None)
+          Some(zone) -> int.parse(zone) |> result.map(Some)
+        })
         use target <- result.try(case target, string.ends_with(target, ".sql") {
           "--dry-run", _ -> Ok(migration_text.DryRun)
           path, True -> Ok(migration_text.ToFile(path))
@@ -192,10 +320,21 @@ fn parse(arguments: List(String)) -> Result(Command, Stopped) {
           ["--kill", ids] -> list.try_map(string.split(ids, ","), int.parse)
           _ -> Error(Nil)
         })
-        Command(world_id:, target:, kills: set.from_list(kills))
+        Command(world_id:, zone:, target:, kills: set.from_list(kills))
       }
       |> result.replace_error(Usage)
-    _ -> Error(Usage)
+    [] -> Error(Usage)
+  }
+}
+
+/// The name of the place a file at the path makes: its name without `.sql`.
+fn place_of(target: migration_text.Target) -> String {
+  case target {
+    migration_text.ToFile(path) ->
+      list.last(string.split(path, "/"))
+      |> result.unwrap(path)
+      |> string.drop_end(4)
+    migration_text.DryRun -> ""
   }
 }
 
@@ -252,17 +391,66 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
     }
   }
   use record <- result.try(read_text(jabbithole <> "/npcs.jsonl"))
-  use zone <- result.try(gather(tables, command, rows, record, text))
+  let locations = locations(tables, command.world_id)
+  use zone_id <- result.try(
+    zone_taken(tables:, locations:, named: command.zone)
+    |> result.map_error(SeveralZones),
+  )
+  let top = top_of(tables)
+  let in_zone = fn(area) {
+    case zone_id {
+      Some(zone) -> top(area) == zone
+      None -> True
+    }
+  }
+  // Each row of the zone with the area its stand is written with, and whether that
+  // is not the row's own.
+  let area = zone_areas(tables:, locations:)
+  let here =
+    list.filter_map(rows, fn(row) {
+      let taken = area(row.area_id, row.stand.at)
+      case in_zone(taken) {
+        True ->
+          Ok(#(
+            zone_file.Row(..row, area_id: Some(taken)),
+            row.area_id != Some(taken),
+          ))
+        False -> Error(Nil)
+      }
+    })
+  let of_world = list.length(rows)
+  let nearest = list.count(here, fn(one) { one.1 })
+  let rows = list.map(here, fn(one) { one.0 })
+  use #(stored, spawn_file) <- result.try(read_stored(command, zone_id, in_zone))
+  use zone <- result.try(gather(
+    tables,
+    command,
+    locations,
+    rows,
+    record,
+    text,
+    stored,
+    in_zone,
+  ))
   use kill_rows <- result.try(kill_rows(tables, command.kills, text))
   let ruled = stand_rule.rule(rows:, zone:)
-  let said = string.join(stand_rule.report(ruled:), "\n")
+  let said =
+    string.join(
+      [
+        "rows of the world "
+          <> int.to_string(of_world)
+          <> ", of the zone "
+          <> int.to_string(list.length(rows))
+          <> ", with the nearest location's area "
+          <> int.to_string(nearest),
+        ..stand_rule.report(ruled:)
+      ],
+      "\n",
+    )
   case command.target {
     migration_text.DryRun -> Ok(said)
     migration_text.ToFile(path) -> {
-      let place =
-        list.last(string.split(path, "/"))
-        |> result.unwrap(path)
-        |> string.drop_end(4)
+      let place = place_of(command.target)
       let statements =
         [
           migration_text.stands(
@@ -276,6 +464,7 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
       let header = [
         "-- gleam run -m tools/import_zone -- " <> string.join(arguments, " "),
         "-- from bezgelor " <> commit,
+        "-- compared with spawn.tsv " <> spawn_file,
       ]
       io.println(said)
       migration_text.write(
@@ -285,6 +474,38 @@ fn run(arguments: List(String)) -> Result(String, Stopped) {
       |> result.map(fn(_) { "wrote " <> path })
       |> result.map_error(FileFailed(path, _))
     }
+  }
+}
+
+/// The stored stands of the database, and the SHA-256 of the `spawn.tsv` its world
+/// database stands are from.
+fn read_stored(
+  command: Command,
+  zone_id: Option(Int),
+  in_zone: fn(Int) -> Bool,
+) -> Result(#(List(stand_rule.Stored), String), Stopped) {
+  use db <- result.try(
+    dev_database.connect() |> result.map_error(DatabaseFailed),
+  )
+  let holds = fn(stand: stand_rule.Stored) {
+    case zone_id {
+      Some(_) -> stand.world_id == command.world_id && in_zone(stand.area_id)
+      None -> True
+    }
+  }
+  use stored <- result.try(
+    compared(db:, place: place_of(command.target), holds:)
+    |> result.map_error(NotCompared),
+  )
+  use record <- result.try(
+    content_sql.load_spawn_import(db)
+    |> result.map_error(fn(error) {
+      DatabaseFailed(dev_database.failure_of(error:))
+    }),
+  )
+  case record.rows {
+    [row, ..] -> Ok(#(stored, row.sha256))
+    [] -> Error(NotCompared(NoWorldDatabaseStand))
   }
 }
 
@@ -329,9 +550,12 @@ fn kill_rows(
 fn gather(
   tables: table_store.Tables,
   command: Command,
+  locations: Dict(Int, facts.Location),
   rows: List(Row),
   record: String,
   text: fn(Int) -> String,
+  stored: List(stand_rule.Stored),
+  in_zone: fn(Int) -> Bool,
 ) -> Result(stand_rule.Zone, Stopped) {
   let world_id = command.world_id
   use pages <- result.try(
@@ -343,7 +567,6 @@ fn gather(
     read_said(record, maps) |> result.map_error(RecordRefused),
   )
   let #(creatures, namesakes) = creatures(tables, rows, text)
-  let locations = locations(tables, world_id)
   let at_world = fn(marker_id) {
     world_location2.get(tables:, id: WorldLocation2Id(marker_id))
     |> result.try(fn(row) {
@@ -401,9 +624,9 @@ fn gather(
     people:,
     path_named: path_named(tables, dict.keys(creatures)),
     unstood: unstood(),
-    stored: [],
-    in_zone: fn(_) { True },
-    used: set.new(),
+    stored:,
+    in_zone:,
+    used: stand_rule.used(asked:, people: dict.keys(people)),
   )
 }
 

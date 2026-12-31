@@ -87,8 +87,9 @@ fn captured_stand_decoder(mark: place_file.Mark) -> Decoder(Row) {
   use creature_id <- decode.field("creature_id", decode.int)
   use at <- decode.field("position", place_file.point())
   use turn <- decode.field("rotation", place_file.point())
+  use area_id <- decode.field("area_id", area())
   decode.success(Row(
-    area_id: None,
+    area_id:,
     origin: Captured,
     stand: stand(
       "captured:" <> int.to_string(id),
@@ -125,23 +126,33 @@ fn designed_stand_decoder() -> Decoder(#(Int, Row)) {
     "display_info", "faction1", "faction2", "level", "respawn_time_ms",
     "quest_id", "role", "keep_height", "active_prop_id", "switch",
     "quest_checklist_idx", "hit_radius", "wander", "stand_state", "stand_in",
-    "patrol_path_id", "patrol_mode", "patrol_speed",
+    "patrol_path_id", "patrol_mode", "patrol_speed", "outfit_info",
   ])
   use world_id <- decode.field("world_id", decode.int)
   use creature_id <- decode.field("creature_id", decode.int)
   use at <- decode.field("position", place_file.point())
   use turn <- decode.field("rotation", place_file.point())
+  use area_id <- decode.field("area_id", area())
   use mark <- decode.field("provenance", place_file.mark())
   use keep_height <- decode.optional_field("keep_height", False, decode.bool)
   use prop <- decode.optional_field("active_prop_id", 0, decode.int)
   decode.success(#(
     world_id,
     Row(
-      area_id: None,
+      area_id:,
       origin: Designed,
       stand: stand("", creature_id, at, turn, mark, keep_height, prop),
     ),
   ))
+}
+
+/// A row's area: 0 is none.
+fn area() -> Decoder(Option(Int)) {
+  use area <- decode.map(decode.int)
+  case area {
+    0 -> None
+    _ -> Some(area)
+  }
 }
 
 /// A stand as `tools/import_place` holds one. A file's `rotation` is `[yaw, pitch,
