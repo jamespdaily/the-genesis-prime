@@ -529,7 +529,9 @@ fn intended(
       {
         Some(pad.WithinTheMap(place:)) ->
           placed(state: sprinting, unit_settings:, now:, place:)
-        Some(pad.ToAnotherMap(..)) | None -> #(sprinting, [])
+        Some(pad.ToAnotherMap(place:)) ->
+          connection_departures.begin(entered: sprinting, to: place)
+        None -> #(sprinting, [])
       }
       #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))
     }

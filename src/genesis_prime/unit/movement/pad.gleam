@@ -1,13 +1,14 @@
 //// The pads that move a player for stepping on them, by the unit's own rule. A pad at a
 //// hidden cave of an open-world event places the player at the cave's other end: the client
 //// offers no use of Creature2 37865 (no activate spell, no portal), so the server moves
-//// them. A teleporter pad of the client's map, keyed by its WorldLocation2 marker, places the
-//// player at another marker of the same world.
+//// them. A teleporter pad of the client's map, keyed by its WorldLocation2 marker, takes the
+//// player to another marker, of its own world or of another.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Pads | refusals (the load stops)
-//// a move from off a pad to on it ─▶ walked ─▶ Some(the other end)
-////   ─▶ the current cast stopped, then projector_step.placed_at (genesis_prime/unit/take)
+//// a move from off a pad to on it ─▶ walked (genesis_prime/unit/take carries it out)
+////   ├ WithinTheMap ─▶ the current cast stopped, then projector_step.placed_at
+////   └ ToAnotherMap ─▶ departures.begin (genesis_prime/unit/movement/departures)
 //// pad above ─▶ the cave's arrival marker      pad in the cave ─▶ 2 above the pad above
 //// ```
 ////
@@ -17,6 +18,10 @@
 //// - **It fires on the step in.** A player who arrives on the other end's pad is already on
 ////   it, so it moves nobody until the player walks off and back. Off is past the same 4 m:
 ////   this server's own guess, where bezgelor waits for 2 m more.
+//// - **A landing in another world is a change of map**, as a zone exit's is: the player
+////   leaves its map and joins the landing's. It asks that the player be alive and not already
+////   leaving, and nothing of combat: no client row names a gate. The Core (World 1982,
+////   WorldZone 2306) is entered this way, from WorldLocation2 33436 to 33753.
 //// - **The arrival above** is 2 m above the pad, as the client's arrival markers lie above
 ////   their exit markers, so the player does not land inside the pad.
 //// - **A teleporter pad's circle is smaller**, 2 m: the units of quest goals stand in a ring
@@ -34,11 +39,12 @@
 //// |---|---|---|
 //// | A row's event or arrival marker has no row in the client's tables | The load stops, naming the row | `select` |
 //// | A row's pads, event and arrival marker are not of one world | The load stops, naming the row | `select` |
-//// | A teleporter row's marker has no row, or its two are not of one world | The load stops, naming the row | `select_teleporters` |
+//// | A teleporter row's marker has no row | The load stops, naming the row | `select_teleporters` |
 //// | The player is dead or already leaving the map | Nobody is moved | `walked` |
 //// | The unit stepped on is no pad | Nobody is moved | `walked` |
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
 //// | A player lands on the other end's pad | Nothing: only a step from off a pad fires | `walked` |
+//// | The player dies between a step onto a pad to another world and the move | Nobody is moved, and the landing is dropped | `departures.due` |
 
 import genesis_prime/data/content/refusal
 import genesis_prime/data/gap
@@ -165,10 +171,6 @@ fn teleporter_of(
   }
   use pad <- result.try(marker(row.from_world_location2_id))
   use landing <- result.try(marker(row.to_world_location2_id))
-  use <- bool.guard(
-    start_place.world_id(pad) != start_place.world_id(landing),
-    Error(refused("the pad and its landing are not of one world")),
-  )
   Ok(PlacePad(pad:, landing:))
 }
 
@@ -257,7 +259,12 @@ pub fn walked(
   )
   cave_end(entered:, pads:, from:, to:)
   |> result.lazy_or(fn() { teleporter_landing(pads:, from:, to:) })
-  |> result.map(WithinTheMap)
+  |> result.map(fn(place) {
+    case start_place.world_id(place) == start_place.world_id(to) {
+      True -> WithinTheMap(place:)
+      False -> ToAnotherMap(place:)
+    }
+  })
   |> option.from_result
 }
 
@@ -285,7 +292,7 @@ fn cave_end(
   })
 }
 
-/// The landing of the teleporter pad the move stepped onto, in the pad's own world.
+/// The landing of the teleporter pad the move stepped onto, a pad of the player's world.
 fn teleporter_landing(
   pads pads: Pads,
   from from: Place,
@@ -326,11 +333,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Teleporter pads",
-      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels and the Core's floors: that each goes both ways is the server's choice.",
-    ),
-    gap.Entry(
-      area: "Teleporter pads",
-      missing: "Core Floor 2 needs two lifts to cross and no platform moves, so Core Floors 3 and 4 and the Inner Core Chamber are not reached on foot.",
+      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels, the Core's floors and The Core: that each goes both ways is the server's choice.",
     ),
     gap.Entry(
       area: "Teleporter pads",
