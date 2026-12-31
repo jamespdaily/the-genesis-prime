@@ -94,8 +94,8 @@ pub fn the_real_ground_answers_the_retail_spawns_of_every_served_world_test() ->
   }
   landing_area_of_world_426(ground_of(426), creatures)
   assert no_layer_by_world(ground_of:, creatures:)
-    == [#(382, 31), #(1232, 20), #(3460, 17)]
-    as "the creatures in a chunk with no layer 0 are the 31 of Stormtalon's Lair (World 382), the 20 of Infestation (World 1232) and 17 in World 3460 (the worlds with none are left out)"
+    == [#(382, 51), #(1232, 20), #(3460, 17)]
+    as "the creatures in a chunk with no layer 0 are the 51 of Stormtalon's Lair (World 382, 20 of them the Pell of its optional goal, migration 0169), the 20 of Infestation (World 1232) and 17 in World 3460 (the worlds with none are left out)"
   list.each([22, 51], fn(world_id) {
     chunk_borders_agree(ground_of(world_id), samples: 100)
   })
