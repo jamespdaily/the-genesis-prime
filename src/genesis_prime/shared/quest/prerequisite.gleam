@@ -4273,7 +4273,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Prerequisites",
-      missing: "a creature's factions (types 4 and 250, and a type 44 TargetGroup by faction) in an item's cast at it: a quest button's and a gathering tool's press hold them and an item's cast does not, so it is refused; of the item spells that is one, Spell4 26688",
+      missing: "the unit an item's cast at a unit names, in the spell's TargetCast: the check reads the player in its place, so a condition on the unit (a faction, types 4 and 250, among them) is judged on the wrong unit; the one item spell known to hold a faction check, Spell4 26688, belongs to a proxy item and is never cast",
     ),
     gap.Entry(
       area: "Prerequisites",

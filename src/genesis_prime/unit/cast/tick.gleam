@@ -75,8 +75,8 @@ import gleam/set.{type Set}
 /// there), and the caster second. The unit is the creature of Creature2 row `creature_id`,
 /// the first unit a type 38 condition of the TargetCast compares, `faction_id` the Faction2
 /// id and `checklist_index` the index its 0x262 carried, which types 94 and 119 read. The
-/// caster's picture holds that one faction, so it is both the current faction (type 4) and the
-/// base faction (type 250).
+/// caster's picture holds that one faction, the current one (type 4), so it stands in for the base
+/// faction (type 250) too, which is wrong for the few stored spawns whose two factions differ.
 pub fn target_subject_of(
   cast cast: State,
   caster caster: Caster,
