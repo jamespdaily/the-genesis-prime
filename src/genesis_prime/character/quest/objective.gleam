@@ -1255,8 +1255,9 @@ pub type Script {
 
 /// The `Script` of the objective at `index` of the quest. A type 5 objective
 /// (`QuestObjective.type.5`, done only by the server's 0x361) that a creature links is the
-/// use rule's, unless no creature can count it (`uncountable_hidden`). Of the others, a hidden one (flag 8, `QuestObjective.flags.8`, which shows no
-/// marker) waits for the quest, with its data whatever it is and optional or not; a visible
+/// use rule's, unless no creature can count it (`uncountable_hidden`). Of the others, a
+/// hidden one (flag 8, `QuestObjective.flags.8`, which shows no marker) waits for the
+/// quest, with its data whatever it is and optional or not; a visible
 /// optional one (flag 0x20) is left alone because the quest's Achieved rule skips it
 /// (`0x1405fbc40`). A visible required one without a marker waits for the quest (a
 /// `worldLocationsIdIndicator` that names no WorldLocation2 row is no marker: no position is
