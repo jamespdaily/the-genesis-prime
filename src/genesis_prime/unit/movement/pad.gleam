@@ -21,8 +21,12 @@
 ////   their exit markers, so the player does not land inside the pad.
 //// - **A teleporter pad's circle is smaller**, 2 m: the units of quest goals stand in a ring
 ////   round the same marker, 2.56 m out at WorldLocation2 33429, and a player who goes to one
-////   of them must not be carried off. The client pairs no pad with a landing: each pair is a
-////   marked guess.
+////   of them must not be carried off.
+//// - **What pairs a teleporter pad with its landing** differs by pad, and each stored row's
+////   source says which: a QuestDirection entry names the pad and
+////   `WorldZone.worldLocation2IdExit` the landing, or the pair or its way back is bezgelor's,
+////   or it is the server's choice. The Nursery's hall is the server's choice both ways: the
+////   Crumbling Floor above it (Creature2 52496) leads in, and the hall's arrival place out.
 ////
 //// Failure table:
 ////
@@ -309,7 +313,23 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Teleporter pads",
-      missing: "The client pairs no teleporter pad of its maps with a landing, so each pair is the server's choice, and only the pod under the Bio-Mech Facility and the arrival place of Phagelab Level 1 (WorldLocation2 33429 and 33464) lead to each other. Every other teleporter pad moves nobody, the floors at WorldLocation2 33438, 33440 and 33442 among them: how a player goes from Level 1 to those is not known.",
+      missing: "Where these teleporter pads of World 1061 lead is not known, so they move nobody: WorldLocation2 33443 on Phagelab Level 3, 33361 and 33367 on Core Floor 3, and the teleporters of the map with no marker (three on Level 1, one on Level 2, one on Core Floor 2 and one in the Bio-Mech Facility).",
+    ),
+    gap.Entry(
+      area: "Teleporter pads",
+      missing: "The pads that lead to Phagelab Levels 2 and 3 (WorldLocation2 33439 and 33441) are chosen by their numbers, a guess.",
+    ),
+    gap.Entry(
+      area: "Teleporter pads",
+      missing: "Core Floor 2 needs two lifts to cross and no platform moves, so Core Floors 3 and 4 and the Inner Core Chamber are not reached on foot.",
+    ),
+    gap.Entry(
+      area: "Teleporter pads",
+      missing: "The Crumbling Floor above the Nursery (WorldLocation2 40798) does not break and the Surface Portal does nothing when pressed: walking onto the floor leads into the hall, and walking onto the hall's arrival place leads out.",
+    ),
+    gap.Entry(
+      area: "Teleporter pads",
+      missing: "The portal that opens after Elyona dies (Creature2 59947) does not stand, so the way out of the Genesis Chamber is back through the pads.",
     ),
   ]
 }
