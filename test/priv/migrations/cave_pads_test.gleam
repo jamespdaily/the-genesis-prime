@@ -16,8 +16,7 @@ import data/world/terrain_support
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, PublicEventId, Quest2Id, QuestObjectiveId, WorldLocation2Id,
-  WorldZoneId,
+  Creature2Id, PublicEventId, Quest2Id, QuestObjectiveId, WorldZoneId,
 }
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/quest2
@@ -143,13 +142,10 @@ fn teleporter_rows() -> List(#(Int, Int)) {
 }
 
 fn marker(location_id: Int) -> world_location2.WorldLocation2 {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location_id),
-    )
-    as "the fixture holds the WorldLocation2 row"
-  row
+  collect_placement_support.circle_of(
+    tables: fixture_tables.shared(),
+    circle_id: location_id,
+  )
 }
 
 /// Where the stored row of the pad at `from` leads.
