@@ -78,7 +78,7 @@
 ////   `WorldLocation2IdReceiver` circle, unless a stored row of any creature that receives the
 ////   quest, of any unit type, is in the circle's world. Its rank block follows the collects'.
 //// - A receiver whose visibility prerequisite fails knowing only that the quest is achieved
-////   counts as none, stored or not (`hidden_receivers`); one that takes its place beyond the
+////   counts as none, stored or not (`quest_receiver.hidden_receivers`); one that takes its place beyond the
 ////   training world moves no other stand (`beside_none`). A quest whose every receiver hides
 ////   is reported.
 //// - A creature stands once for the circles of one world that lie within one circle's radius
@@ -96,11 +96,11 @@ import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{
-  Creature2Id, PrerequisiteId, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
+  Creature2Id, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2.{type Quest2}
+import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
@@ -110,9 +110,9 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/map/quest_receiver
 import genesis_prime/shared/creature/creature_faction.{type Factions}
 import genesis_prime/shared/creature/creature_kind.{type Kinds}
-import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/creature/creature_unit_type.{
   Destructible, Harvest, NonPlayer, Turret,
 }
@@ -120,7 +120,6 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import gleam/bool
@@ -266,7 +265,7 @@ pub type ReceiverOutcome {
     /// Whether the quest also names an alternate receiver circle, which gets no stand.
     has_alternate_circle: Bool,
     /// Whether several creatures that show at the turn-in receive the quest
-    /// (`shown_receivers`), so the one that stands is the server's guess (`receiving_fewest`).
+    /// (`quest_receiver.shown_receivers`), so the one that stands is the server's guess (`quest_receiver.receiving_fewest`).
     guessed: Bool,
   )
 }
@@ -281,9 +280,13 @@ pub fn receiver_outcomes(
 ) -> List(ReceiverOutcome) {
   let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
-  let receivers = receivers_by_quest(tables:)
-  let receiving = quests_with_receivers(tables:, receivers:)
-  let hides = hides_in(hidden: hidden_receivers(tables:, receiving:))
+  let receivers = quest_receiver.receivers_by_quest(tables:)
+  let receiving = quest_receiver.quests_with_receivers(tables:, receivers:)
+  let hides =
+    quest_receiver.hides_in(hidden: quest_receiver.hidden_receivers(
+      tables:,
+      receiving:,
+    ))
   let pairs =
     receiver_pairs(receiving:, stored: held, hides:, circle_in: fn(_) { True })
   let chosen = list.map(pairs, fn(pair) { pair.source_id }) |> set.from_list
@@ -326,7 +329,7 @@ pub fn receiver_outcomes(
         fn(circle_id) { circle_id != 0 },
       ),
       guessed: choosing
-        && list.length(shown_receivers(
+        && list.length(quest_receiver.shown_receivers(
         quest_id: quest.id,
         candidates: result.unwrap(dict.get(receivers, quest.id), []),
         hides:,
@@ -521,8 +524,15 @@ pub fn stand_circles(
   let worlds = served_worlds(stored:)
   let held = stored_creatures(stored:)
   let receiving =
-    quests_with_receivers(tables:, receivers: receivers_by_quest(tables:))
-  let hides = hides_in(hidden: hidden_receivers(tables:, receiving:))
+    quest_receiver.quests_with_receivers(
+      tables:,
+      receivers: quest_receiver.receivers_by_quest(tables:),
+    )
+  let hides =
+    quest_receiver.hides_in(hidden: quest_receiver.hidden_receivers(
+      tables:,
+      receiving:,
+    ))
   let receivers =
     receiver_stands(tables:, receiving:, worlds:, stored: held, hides:)
   let beyond =
@@ -683,9 +693,12 @@ pub fn place(
   let #(click_stands, click_skipped, unread_links) =
     click_stands(tables:, clicks:, worlds:, stored:, quests:, kill_units:)
   let receiving =
-    quests_with_receivers(tables:, receivers: receivers_by_quest(tables:))
-  let hidden = hidden_receivers(tables:, receiving:)
-  let hides = hides_in(hidden:)
+    quest_receiver.quests_with_receivers(
+      tables:,
+      receivers: quest_receiver.receivers_by_quest(tables:),
+    )
+  let hidden = quest_receiver.hidden_receivers(tables:, receiving:)
+  let hides = quest_receiver.hides_in(hidden:)
   let #(talk_stands, talk_skipped) =
     talk_stands(tables:, receiving:, worlds:, stored: held_anywhere, hides:)
   let receivers =
@@ -1087,7 +1100,10 @@ pub fn named_creatures(
     marked_pairs(linked: linked_objectives(tables:, reading: Collecting).0)
     |> list.map(fn(pair) { { pair.1 }.id })
   let receiving =
-    quests_with_receivers(tables:, receivers: receivers_by_quest(tables:))
+    quest_receiver.quests_with_receivers(
+      tables:,
+      receivers: quest_receiver.receivers_by_quest(tables:),
+    )
   let talked =
     list.flatten([
       objective_pairs(tables:).0,
@@ -1095,7 +1111,10 @@ pub fn named_creatures(
       receiver_pairs(
         receiving:,
         stored: set.new(),
-        hides: hides_in(hidden: hidden_receivers(tables:, receiving:)),
+        hides: quest_receiver.hides_in(hidden: quest_receiver.hidden_receivers(
+          tables:,
+          receiving:,
+        )),
         circle_in: fn(world_id) { set.contains(worlds, world_id) },
       ),
     ])
@@ -1188,7 +1207,7 @@ type RankSpace {
 /// dealt as if none hid). What the server reads of a visibility prerequisite decides no rank.
 fn rank_space(
   tables tables: table_store.Tables,
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
 ) -> RankSpace {
   let every_type_5 =
     quest_objective.all(tables)
@@ -1215,7 +1234,12 @@ fn rank_space(
   // The talk, use, choice and receiver stands of the training world, as every pair the tables
   // name there with no stored row to hold its creature: a block of one each, after the clicks'.
   let stand_sizes =
-    talk_pairs(tables:, receiving:, stored: set.new(), hides: hides_none).0
+    talk_pairs(
+      tables:,
+      receiving:,
+      stored: set.new(),
+      hides: quest_receiver.hides_none,
+    ).0
     |> list.map(fn(pair) { #(#(pair.marker_id, pair.creature.id), 1) })
     |> dict.from_list
   let #(kills, kill_ranks) = blocks_from(sizes: kill_sizes, start: 0)
@@ -1240,7 +1264,7 @@ fn rank_space(
       receiving:,
       worlds:,
       stored: set.new(),
-      hides: hides_none,
+      hides: quest_receiver.hides_none,
     ).0
     |> sizes_of
   let #(receivers, receiver_ranks) =
@@ -2035,10 +2059,10 @@ type TalkPair {
 /// objective's creature has no Creature2 row).
 fn talk_stands(
   tables tables: table_store.Tables,
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
-  hides hides: Hides,
+  hides hides: quest_receiver.Hides,
 ) -> #(List(ClickStand), List(Skipped)) {
   pairs_stands(
     tables:,
@@ -2049,7 +2073,7 @@ fn talk_stands(
 }
 
 /// The receiver stands of every world but the training world, and the quests left out: `held`
-/// are the ones the choice with no receiver hidden makes too (`hides_none`), `added` the ones
+/// are the ones the choice with no receiver hidden makes too (`quest_receiver.hides_none`), `added` the ones
 /// that take a hidden receiver's place, which are stood so that no other stand moves
 /// (`beside_none`).
 type Receivers {
@@ -2066,16 +2090,16 @@ type Receivers {
 /// stored spawn, or whose creature is of a unit type the server does not start, are skipped.
 fn receiver_stands(
   tables tables: table_store.Tables,
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
-  hides hides: Hides,
+  hides hides: quest_receiver.Hides,
 ) -> Receivers {
   let circles = fn(hides) {
     receiver_circle_stands(tables:, receiving:, worlds:, stored:, hides:)
   }
   let #(stands, skipped) = circles(hides)
-  let unhidden = circles(hides_none).0 |> sizes_of
+  let unhidden = circles(quest_receiver.hides_none).0 |> sizes_of
   let wants_where = fn(keep: fn(Bool) -> Bool) {
     list.filter_map(stands, fn(stand) {
       let wants =
@@ -2187,10 +2211,10 @@ fn beyond_circle_stands(
 /// for another's nearness: every circle a receiver can stand at, which is the rank space's.
 fn receiver_circle_stands(
   tables tables: table_store.Tables,
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
   worlds worlds: Set(Int),
   stored stored: Set(#(Int, Int)),
-  hides hides: Hides,
+  hides hides: quest_receiver.Hides,
 ) -> #(List(ClickStand), List(Skipped)) {
   let pairs =
     receiver_pairs(receiving:, stored:, hides:, circle_in: fn(world_id) {
@@ -2424,98 +2448,10 @@ fn step_pairs(
   #(pairs, list.unique(no_rows))
 }
 
-/// A quest a creature receives whose `WorldLocation2IdReceiver` has a WorldLocation2 row, with
-/// that circle and the creatures that receive it.
-type Receiving =
-  #(Quest2, WorldLocation2, List(Creature2))
-
-/// Every `Receiving`, `receivers` being the creatures that receive each quest
-/// (`receivers_by_quest`). A placement reads it once and hands it down, since it takes a walk of
-/// every creature.
-fn quests_with_receivers(
-  tables tables: table_store.Tables,
-  receivers receivers: Dict(Int, List(Creature2)),
-) -> List(Receiving) {
-  quest2.all(tables)
-  |> list.filter_map(fn(quest) {
-    use circle <- result.try(world_location2.get(
-      tables:,
-      id: WorldLocation2Id(quest.world_location2_id_receiver),
-    ))
-    use candidates <- result.map(dict.get(receivers, quest.id))
-    #(quest, circle, candidates)
-  })
-}
-
-/// The candidates `hides` does not hide from the player handing the quest in; all of them when
-/// it hides every one, since none is then a better choice than another.
-fn shown_receivers(
-  quest_id quest_id: Int,
-  candidates candidates: List(Creature2),
-  hides hides: Hides,
-) -> List(Creature2) {
-  case list.filter(candidates, fn(one) { !hides(quest_id, one) }) {
-    [] -> candidates
-    shown -> shown
-  }
-}
-
-/// Whether the player handing the quest of this Quest2 id in cannot see the creature.
-type Hides =
-  fn(Int, Creature2) -> Bool
-
-/// The `Hides` under which every creature is seen, as the ranks are dealt (`rank_space`).
-fn hides_none(_quest_id: Int, _creature: Creature2) -> Bool {
-  False
-}
-
-/// The (Quest2 id, Creature2 id) of each receiver a player cannot see at the turn-in: its
-/// visibility prerequisite fails when only the quest's being achieved is known
-/// (`prerequisite.of_achieved_quest`), so a condition the check cannot read, or one that names
-/// another quest, hides nothing.
-fn hidden_receivers(
-  tables tables: table_store.Tables,
-  receiving receiving: List(Receiving),
-) -> Set(#(Int, Int)) {
-  let lookups = prerequisite.lookups_of(tables:)
-  list.flat_map(receiving, fn(entry) {
-    let #(quest, _, candidates) = entry
-    let quest_id = quest.id
-    let subject = prerequisite.of_achieved_quest(quest_id:)
-    list.filter_map(candidates, fn(creature) {
-      use <- bool.guard(
-        when: creature.prerequisite_id_visibility == 0,
-        return: Error(Nil),
-      )
-      let id = PrerequisiteId(creature.prerequisite_id_visibility)
-      let fails = case prerequisite.load(id:, lookups:) {
-        Ok(found) ->
-          prerequisite.check_for_visibility(prerequisite: found, subject:)
-          == prerequisite.Fails
-        // The client fails an id with no row (0x1404a1ca0); any other row the server
-        // cannot load is unread, and hides nothing.
-        Error(error) -> error == prerequisite.NoPrerequisiteRow(id:)
-      }
-      case fails {
-        True -> Ok(#(quest_id, creature.id))
-        False -> Error(Nil)
-      }
-    })
-  })
-  |> set.from_list
-}
-
-/// `hidden_receivers` as the `Hides` the pairs ask.
-fn hides_in(hidden hidden: Set(#(Int, Int))) -> Hides {
-  fn(quest_id, creature: Creature2) {
-    set.contains(hidden, #(quest_id, creature.id))
-  }
-}
-
 /// The quests with a receiver circle whose every receiver hides at the turn-in, in quest id
 /// order.
 fn hidden_receiver_skips(
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
   hidden hidden: Set(#(Int, Int)),
 ) -> List(Skipped) {
   receiving
@@ -2542,15 +2478,15 @@ fn hidden_receiver_skips(
 /// for each quest a creature receives (Creature2 `questIdReceive`) whose circle has a
 /// WorldLocation2 row in a world `circle_in` accepts, with the circle (its marker). A quest has
 /// one receiver stand, the one of the creatures that receive it and that `hides` does not hide
-/// (all of them when it hides every one) that receives the fewest quests (`receiving_fewest`,
+/// (all of them when it hides every one) that receives the fewest quests (`quest_receiver.receiving_fewest`,
 /// the lowest id on a tie), and none when a stored row of any of those is in the circle's world
 /// (`stored`): the client names every receiver and has no rule for which
 /// stands, so the choice is the server's marked guess. A quest's alternate receiver circles
 /// (worldLocation2IdAltReceiver00 to 02) are not read.
 fn receiver_pairs(
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
   stored stored: Set(#(Int, Int)),
-  hides hides: Hides,
+  hides hides: quest_receiver.Hides,
   circle_in circle_in: fn(Int) -> Bool,
 ) -> List(TalkPair) {
   receiving
@@ -2558,14 +2494,15 @@ fn receiver_pairs(
     let #(quest, circle, candidates) = entry
     let marker_id = quest.world_location2_id_receiver
     use <- bool.guard(when: !circle_in(circle.world_id), return: Error(Nil))
-    let shown = shown_receivers(quest_id: quest.id, candidates:, hides:)
+    let shown =
+      quest_receiver.shown_receivers(quest_id: quest.id, candidates:, hides:)
     use <- bool.guard(
       when: list.any(shown, fn(candidate) {
         set.contains(stored, #(circle.world_id, candidate.id))
       }),
       return: Error(Nil),
     )
-    use fewest <- result.map(receiving_fewest(candidates: shown))
+    use fewest <- result.map(quest_receiver.receiving_fewest(candidates: shown))
     TalkPair(source_id: quest.id, creature: fewest, marker_id:)
   })
 }
@@ -2575,9 +2512,9 @@ fn receiver_pairs(
 /// (`receiver_pairs`), and the objectives whose creature has no Creature2 row.
 fn talk_pairs(
   tables tables: table_store.Tables,
-  receiving receiving: List(Receiving),
+  receiving receiving: List(quest_receiver.Receiving),
   stored stored: Set(#(Int, Int)),
-  hides hides: Hides,
+  hides hides: quest_receiver.Hides,
 ) -> #(List(TalkPair), List(Skipped)) {
   let #(objectives, no_rows) = objective_pairs(tables:)
   let receivers =
@@ -2601,32 +2538,6 @@ fn stood_creature_id(objective objective: QuestObjective) -> Result(Int, Nil) {
       |> option.map(fn(terminal) { terminal.value })
       |> option.to_result(Nil)
   }
-}
-
-/// The creatures that receive each quest (Creature2 `questIdReceive00` to 24), by quest id.
-fn receivers_by_quest(
-  tables tables: table_store.Tables,
-) -> Dict(Int, List(Creature2)) {
-  creature_quest.creatures_by_quest(
-    creatures: creature2.all(tables),
-    listed: creature_quest.distinct_received_quest_ids,
-    held: fn(creature) { creature },
-  )
-}
-
-/// The candidate that receives the fewest quests, the lowest id on a tie.
-fn receiving_fewest(
-  candidates candidates: List(Creature2),
-) -> Result(Creature2, Nil) {
-  let received = fn(creature) {
-    list.length(creature_quest.distinct_received_quest_ids(creature))
-  }
-  candidates
-  |> list.sort(fn(a, b) {
-    int.compare(received(a), received(b))
-    |> order.break_tie(int.compare(a.id, b.id))
-  })
-  |> list.first
 }
 
 /// Every (objective, creature, marker) of the click table's objectives: each creature of
