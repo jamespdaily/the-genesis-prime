@@ -2104,17 +2104,13 @@ fn zone_visit(
   }
 }
 
-/// Whether the zone lies in the zone tree of the bot's leg: under the topmost parent of the
-/// family's zone, or that parent itself.
+/// Whether the zone lies in the zone tree of the bot's leg: it has the top zone of the
+/// family's zone.
 fn lies_in_leg(sources sources: Sources, zone zone: Int) -> Bool {
-  let chain = top_zone.chain_or_zone(tables: sources.tables, world_zone_id: _)
+  let top = top_zone.of(top_zone.top_zones(sources.tables), _)
   case sources.zone_family {
     None -> False
-    Some(family) ->
-      case list.last(chain(family.zone)) {
-        Ok(top) -> list.contains(chain(zone), top)
-        Error(Nil) -> False
-      }
+    Some(family) -> result.is_ok(top(zone)) && top(zone) == top(family.zone)
   }
 }
 

@@ -105,7 +105,7 @@ fn tutorial_rows() -> List(Row) {
     Row("echoed_and_settled", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
-    Row("leave", ClassB(["waited_out_since"]), [0, 0, 0, 1, 0, 0]),
+    Row("yes_to_exit", ClassB(["waited_out_since"]), [0, 0, 0, 1, 0, 0]),
     Row("timers_fired", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("slay_since", ClassA, [2, 0, 0, 0, 0, 1]),

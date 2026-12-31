@@ -3054,7 +3054,8 @@ fn move(bot: Bot, to to: Point) -> Bot {
     y: to.1,
     z: to.2,
   )
-  settle(back_in_the_leg(Bot(..bot, at: to, clock: bot.clock + 100)))
+  let bot = back_in_the_leg(Bot(..bot, at: to, clock: bot.clock + 100))
+  settle(bot)
 }
 
 /// The distance, between the bot's place and the unit's, at which the bot presses a
@@ -3088,7 +3089,8 @@ fn visit(bot bot: Bot, place place: Point) -> Result(Bot, Halt) {
     y: place.1,
     z: place.2,
   )
-  Ok(settle(back_in_the_leg(Bot(..bot, at: place, clock: bot.clock + 100))))
+  let bot = back_in_the_leg(Bot(..bot, at: place, clock: bot.clock + 100))
+  Ok(settle(bot))
 }
 
 // Units
