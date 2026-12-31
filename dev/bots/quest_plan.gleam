@@ -1694,11 +1694,13 @@ pub fn taking(
   }
 }
 
-/// The accept of the eligible quest with the lowest level, then id: with no zone family a
-/// quest of the faction, not in the log, whose prerequisites are all completed quests, and
-/// at least one; once the departure came and there is a zone family, a quest `offered` for
-/// the log. None eligible is a stop, or past the landing with a zone family the end of the
-/// zone's quests. The quest taken is `taking`'s.
+/// The accept of the eligible quest with the lowest level, then id, where a quest received
+/// only past the leg's exit comes after every other one, since its goal may be that exit.
+/// Eligible with no zone family is a quest of the faction, not in the log, whose
+/// prerequisites are all completed quests, and at least one; once the departure came and
+/// there is a zone family, a quest `offered` for the log. None eligible is a stop, or past
+/// the landing with a zone family the end of the zone's quests. The quest taken is
+/// `taking`'s.
 fn candidate(
   sources sources: Sources,
   log log: Log,
@@ -1719,6 +1721,12 @@ fn candidate(
         other -> other
       }
     })
+  let #(leading_out, others) =
+    list.partition(eligible, fn(row) {
+      let receivers = receivers_of(tables: sources.tables, quest_id: row.id)
+      receiving(sources:, log:, receivers:) == PastTheExit
+    })
+  let eligible = list.append(others, leading_out)
   case eligible, in_the_zone {
     [], True -> Finished
     [], False -> Stop(NoNextQuest)
