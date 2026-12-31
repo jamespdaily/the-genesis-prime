@@ -469,8 +469,10 @@ fn created(
     body: character_support.create_request_of_row(
       route.play.name,
       creation_id: row.creation_id,
-      labels: row_data.labels(row:),
-      values: [1, 1],
+      // A look of no label, which the server takes for every race: the values of `row_data.labels`
+      // are held by race 1 alone.
+      labels: [],
+      values: [],
     ),
   )
   let made = game_wire_support.created_result(game)
