@@ -44,15 +44,31 @@
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
-////   choice, the terminal a character of its faction and race takes in retail.
+////   choice, the terminal a character of its faction and race takes in retail. A type 23
+////   group that lists anything but terminals is a press of its creatures.
+//// - **Groups with no list.** A kill or talk group that names a faction or a creature set
+////   lists no creature: the creatures are those of the landing world's units the group holds
+////   (`Family.units`). A talk by creature set is a stop, since the server counts none.
+//// - **Cast goals.** A slot of type 11, 35 or 36 presses the button of its spell at a unit of
+////   its reward pane; with no pane, the button with no target at the objective's marker, and
+////   a stop for a goal with neither.
+//// - **Zone goals.** A type 17 slot whose marker lies in the named zone, or in a zone under
+////   it, is a walk to the marker and a report of the marker's own zone; any other needs a
+////   ride.
+//// - **Finish goals.** A type 24 slot waits on the quest it names: an open one is played
+////   first, an offered one is taken, a completed one is waited for, and any other stops the
+////   slot.
+//// - **Visibility.** A giver whose `prerequisiteIdVisibility` fails for the bot's log does not
+////   stand (`visibility.hidden`), and a quest the log holds completed is not offered again.
 //// - **The judgement** of an action reads the folded log only: the slot it was for gained
 ////   progress or its quest changed state, the departure came, or the awaited state or grant
 ////   came. A duplicate or another quest's update is no change; an unchanged action is read
 ////   again `awaiting_reads` times, then is exhausted.
 ////
-//// Gaps: a slot kind with no action (`UnhandledObjective`), a quest with no giver or a
-//// departure with no terminal is a `Stop`; the spawns a creature stands at are the bot's
-//// to check.
+//// Gaps: a slot kind with no action (`UnhandledObjective`), a quest with no giver, a
+//// departure with no terminal, a talk by creature set or a zone goal that needs a ride is a
+//// `Stop`; the spawns a creature stands at are the bot's to check. A press with no target that the server refuses
+//// for want of one ends the slot: the bot guesses no target.
 
 import bots/aside_kind
 import bots/bot_frames
@@ -76,10 +92,11 @@ import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type ClassId, type RaceId, ClassId, Creature2Id, Quest2Id, QuestObjectiveId,
-  RaceId, Spell4BaseId, Spell4Id,
+  type ClassId, type PathSoldierActivateId, type RaceId, ClassId, Creature2Id,
+  Quest2Id, QuestObjectiveId, RaceId, Spell4BaseId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest2_reward
 import genesis_prime/data/table/quest_objective
@@ -93,11 +110,13 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/departures
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/tool_link
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/movement/projector
@@ -127,6 +146,8 @@ pub type Sources {
     zone_family: Option(Family),
     /// The server's own sets that choose the rule of a type 5 slot.
     scripts: Scripts,
+    /// The QuestObjective ids whose unit the server counts again (`objective_units.reused`).
+    reused: Set(Int),
   )
 }
 
@@ -153,6 +174,9 @@ pub type Family {
   Family(
     zones: List(Int),
     spawned: Set(Int),
+    /// The units the landing world's spawns are to a TargetGroup, each with its faction and
+    /// its creature set.
+    units: List(target_group.Unit),
     race_id: RaceId,
     class_id: ClassId,
     path: Int,
@@ -178,8 +202,12 @@ pub type Refusal {
   /// A table row the check needs is missing, or the bot's own log is one the client would
   /// refuse: the plan stops, since no decision was made.
   ChecksUnreadable(why: String)
-  /// No creature that gives the quest has a spawn in the landing world.
+  /// No creature that gives the quest stands in the landing world: none has a spawn there
+  /// that the bot's log does not hide.
   GiverNotSpawned(quest_id: Int, givers: List(Int))
+  /// Every creature that gives the quest and stands in the landing world is hidden from the
+  /// bot: each with the Prerequisite of its `prerequisiteIdVisibility`, which fails.
+  GiverHidden(quest_id: Int, hidden: List(#(Int, Int)))
 }
 
 /// How the server's check stands to every Quest2 quest for one log, each in one group, in the
@@ -245,6 +273,11 @@ fn offered_to(
     when: !list.contains(family.zones, row.world_zone_id),
     return: Error(OutsideFamily(quest_id:)),
   )
+  // A completed quest, a repeatable one too, is not taken again: the refusal of a held one.
+  use <- bool.guard(
+    when: state_of(log:, quest_id:) == Some(Completed),
+    return: Error(Declined(quest_id:, code: already_held_code)),
+  )
   // The log's items are the bot's own fact: a quest with an item the bot holds passes the
   // item check (bit 5), else the server's check answers that it does not read the count.
   let held_item = row.preq_item != 0 && set.contains(log.items, row.preq_item)
@@ -269,9 +302,60 @@ fn offered_to(
     },
   )
   let givers = givers_of(tables: sources.tables, quest_id:)
-  case list.any(givers, set.contains(family.spawned, _)) {
-    True -> Ok(Nil)
-    False -> Error(GiverNotSpawned(quest_id:, givers:))
+  let standing = list.filter(givers, set.contains(family.spawned, _))
+  use checked <- result.try(
+    list.try_map(standing, fn(giver) {
+      hidden_by(tables: sources.tables, family:, asker:, creature: giver)
+    }),
+  )
+  let hidden = option.values(checked)
+  case standing, list.length(hidden) < list.length(standing) {
+    _, True -> Ok(Nil)
+    [], False -> Error(GiverNotSpawned(quest_id:, givers:))
+    _, False -> Error(GiverHidden(quest_id:, hidden:))
+  }
+}
+
+/// The creature and the Prerequisite that hides its unit from the bot, when the server hides
+/// it: the creature's `prerequisiteIdVisibility` fails for the player, factions, quests and
+/// achievements of the asker (`visibility.hidden`, which shows a unit whose check it does not
+/// read).
+fn hidden_by(
+  tables tables: table_store.Tables,
+  family family: Family,
+  asker asker: quest_rule.Asker,
+  creature creature: Int,
+) -> Result(Option(#(Int, Int)), Refusal) {
+  let prerequisite_id =
+    creature2.get(tables:, id: Creature2Id(creature))
+    |> result.map(creature2.prerequisite_id_visibility)
+  case prerequisite_id {
+    Error(Nil) -> Ok(None)
+    Ok(id) if id.value == 0 -> Ok(None)
+    Ok(id) -> {
+      use found <- result.map(
+        prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
+        |> result.replace_error(ChecksUnreadable(
+          why: "the visibility prerequisite "
+          <> int.to_string(id.value)
+          <> " of Creature2 "
+          <> int.to_string(creature)
+          <> " does not load",
+        )),
+      )
+      let subject =
+        prerequisite.Subject(
+          ..prerequisite.bare_subject(),
+          player: Some(asker.player),
+          factions: Some(family.factions),
+          quests: Some(quest_log.view(log: asker.log)),
+          checker: Some(asker.checker),
+        )
+      case set.is_empty(visibility.hidden(prerequisites: [found], subject:)) {
+        True -> None
+        False -> Some(#(creature, id.value))
+      }
+    }
   }
 }
 
@@ -340,13 +424,16 @@ fn offered_rows(
   })
 }
 
+/// The client's code for a quest the log holds, which `refusal_kind` reads as held.
+const already_held_code = 2
+
 /// Every check of `CanAcceptQuest` but the one for a full log (bit 13), which is not the
 /// bot's concern, and the one for a mention (bit 9): a quest that needs a mention is
 /// mentioned by the bot first (`Accept.mention`).
 const accept_checks = 0xffff_ddff
 
 /// What `can_accept` reads of the bot: its wearer's player and checker (`wearer_of`: level, race,
-/// class, path, gender and place; the class's ability bag and a copy of the achievements, as the
+/// class, path, gender and place; the class's ability bag and the completed achievements, as the
 /// connection's asker holds them), its factions (`Family`) and its log as the server's own rows
 /// (each quest in the state the bot was told).
 pub fn asker_of(
@@ -438,6 +525,19 @@ pub fn with_level(log log: Log, level level: Int) -> Log {
   Log(..log, level:)
 }
 
+/// The log of a bot that has completed these achievements.
+pub fn with_achievements(
+  log log: Log,
+  achievements achievements: Set(Int),
+) -> Log {
+  Log(..log, achievements:)
+}
+
+/// The achievements the log's bot has completed.
+pub fn achievements(log log: Log) -> Set(Int) {
+  log.achievements
+}
+
 /// The level the log's bot has.
 pub fn level(log log: Log) -> Int {
   log.level
@@ -469,6 +569,8 @@ pub opaque type Log {
     departed: Bool,
     level: Int,
     items: Set(Int),
+    /// The achievements the server told the bot it completed.
+    achievements: Set(Int),
     aside: List(Aside),
     /// The bot's own player, as the 0x262 of its entry gave it.
     character: Option(UnitCreatePlayer),
@@ -528,6 +630,20 @@ pub type Reason {
   NoReceiverStands(quest_id: Int, receivers: List(Int))
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
+  /// A zone goal whose marker does not lie in the zone: reaching it takes a ride.
+  NeedsRide(quest_id: Int, slot: Int, in_leg: Bool)
+  /// A zone goal that names no marker, so the tables give no place to walk to.
+  NoZoneMarker(quest_id: Int, slot: Int)
+  /// A slot that waits on another quest (`on`), which the bot neither holds nor is offered.
+  WaitsOnQuest(quest_id: Int, slot: Int, on: Int)
+  /// A kill or talk goal whose TargetGroup lists no creature, and no unit of the landing
+  /// world is in it.
+  NoGroupMember(quest_id: Int, slot: Int, group: Int)
+  /// A talk goal whose TargetGroup names a creature set, which the server does not count: the
+  /// unit it talks to carries no set (`spawn.shown_unit`).
+  SetNotCounted(quest_id: Int, slot: Int, group: Int)
+  /// A cast goal with no reward pane and no marker: the tables name no place to press it.
+  NoCastPlace(quest_id: Int, slot: Int)
   /// The server's accept checks could not be made for this quest: a table row is missing.
   UnreadableCheck(why: String)
 }
@@ -581,6 +697,17 @@ pub type Action {
     cast_ms: Int,
     limits: spell_plan.Limits,
   )
+  /// Press the button of the spell of a cast goal with no reward pane, with no target,
+  /// standing at the objective's marker.
+  UseToolAlone(
+    quest_id: Int,
+    slot: Int,
+    spell4_id: Int,
+    place: Place,
+    cast_ms: Int,
+  )
+  /// Walk to the marker of a zone goal and report its zone (0x63A).
+  VisitZone(quest_id: Int, slot: Int, place: Place, world_zone_id: Int)
   /// Press a projector and arrive at its landing.
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
@@ -630,6 +757,7 @@ pub fn new() -> Log {
     departed: False,
     level: 1,
     items: set.new(),
+    achievements: set.new(),
     aside: [],
     character: None,
   )
@@ -779,6 +907,8 @@ fn is_departure(action action: Action) -> Bool {
     | Press(..)
     | PressOneOf(..)
     | UseTool(..)
+    | UseToolAlone(..)
+    | VisitZone(..)
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
@@ -865,7 +995,7 @@ fn open_quest(
     return: Error(Nil),
   )
   case held.state {
-    Accepted -> Ok(work_on(sources:, held:))
+    Accepted -> work_on(sources:, log:, held:)
     Achieved -> Ok(finish(sources:, quest_id: held.quest_id))
     Completed | OtherState(..) -> Error(Nil)
   }
@@ -910,6 +1040,18 @@ fn set_aside_at(
       Some(#(quest_id, Some(slot), aside_kind.NoVirtualWay))
     NoChecklistWay(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.NoChecklistWay))
+    NeedsRide(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NeedsRide))
+    NoZoneMarker(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoZoneMarker))
+    WaitsOnQuest(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.WaitsOnQuest))
+    NoGroupMember(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoSpawnRow))
+    SetNotCounted(quest_id:, slot:, ..) ->
+      Some(#(quest_id, Some(slot), aside_kind.SetNotCounted))
+    NoCastPlace(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoCastPlace))
     NoNextQuest | UnreadableCheck(..) -> None
   }
 }
@@ -931,6 +1073,8 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
     | UseTool(quest_id:, slot:, ..)
+    | UseToolAlone(quest_id:, slot:, ..)
+    | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
@@ -1024,6 +1168,52 @@ pub fn describe(reason reason: Reason) -> String {
         GatedByPrerequisite ->
           " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast, or passes only to a spell with no Activate effect"
       }
+    NeedsRide(quest_id:, slot:, in_leg:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a zone objective whose marker does not lie in its zone in this world: it needs a ride; the zone lies "
+      <> case in_leg {
+        True -> "in the leg"
+        False -> "outside the leg"
+      }
+    NoZoneMarker(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a zone objective with no marker: the tables name no place to walk to"
+    WaitsOnQuest(quest_id:, slot:, on:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " waits on quest "
+      <> int.to_string(on)
+      <> ", which the bot neither holds nor is offered"
+    NoGroupMember(quest_id:, slot:, group:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " names TargetGroup "
+      <> int.to_string(group)
+      <> ", and no unit of the landing world is in it"
+    SetNotCounted(quest_id:, slot:, group:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " talks to TargetGroup "
+      <> int.to_string(group)
+      <> " by creature set, which the server does not count: a unit it talks to carries no set"
+    NoCastPlace(quest_id:, slot:) ->
+      "quest "
+      <> int.to_string(quest_id)
+      <> " slot "
+      <> int.to_string(slot)
+      <> " is a cast goal with no reward pane and no marker: there is no place to press it"
     NoNextQuest -> "no quest is open, granted or eligible"
   }
 }
@@ -1051,16 +1241,21 @@ pub fn stood_in(sources sources: Sources, quest_id quest_id: Int) -> Bool {
   }
 }
 
-/// The action for the first open slot of an accepted quest that is not a stand-in: a
-/// stand-in is done by the server and no work of the bot's brings it, so the bot works on
-/// the other slots first and waits for the credit of the first stand-in once only
-/// stand-ins are open. With none open and reachable, the turn-in when every required slot is
-/// done, which is the state the client reads as Achieved (`0x1405fbc40`) whether or not the
-/// server tells it, and the wait for its state when a required slot is open but not yet
-/// reachable.
-fn work_on(sources sources: Sources, held held: Held) -> Action {
+/// The action for the first open slot of an accepted quest that is not a stand-in and does
+/// not wait on another quest: a stand-in is done by the server and no work of the bot's
+/// brings it, and a finish goal is done by another quest, so the bot works on the other slots
+/// first and waits for these once only they are open. With none open and reachable, the
+/// turn-in when every required slot is done, which is the state the client reads as Achieved
+/// (`0x1405fbc40`) whether or not the server tells it, and the wait for its state when a
+/// required slot is open but not yet reachable. None while the quest it waits on is open in
+/// the log, so that one is played.
+fn work_on(
+  sources sources: Sources,
+  log log: Log,
+  held held: Held,
+) -> Result(Action, Nil) {
   case quest_row.quest_of(tables: sources.tables, id: held.quest_id) {
-    Error(..) -> Stop(UnknownQuest(quest_id: held.quest_id))
+    Error(..) -> Ok(Stop(UnknownQuest(quest_id: held.quest_id)))
     Ok(quest) -> {
       let stored = fn(slot) { result.unwrap(dict.get(held.progress, slot), 0) }
       let done = fn(slot) { slot_done(quest:, slot:, stored: stored(slot)) }
@@ -1076,27 +1271,80 @@ fn work_on(sources sources: Sources, held held: Held) -> Action {
         })
       let to_play =
         list.find(open, fn(entry) {
-          !stands_in(
-            sources:,
-            quest_id: held.quest_id,
-            slot: entry.0,
-            row: entry.1,
-          )
+          let #(slot, row) = entry
+          option.is_none(finish_goal(row))
+          && !stands_in(sources:, quest_id: held.quest_id, slot:, row:)
         })
       case result.lazy_or(to_play, fn() { list.first(open) }) {
-        Ok(#(slot, objective)) ->
-          slot_action(
-            sources:,
-            quest_id: held.quest_id,
-            slot:,
-            objective:,
-            stored: stored(slot),
-          )
+        Ok(#(slot, objective)) -> {
+          let action =
+            slot_action(
+              sources:,
+              quest_id: held.quest_id,
+              slot:,
+              objective:,
+              stored: stored(slot),
+            )
+          case finish_goal(objective) {
+            None -> Ok(action)
+            Some(on) ->
+              case named_quest(sources:, log:, quest_id: on) {
+                Underway -> Error(Nil)
+                Over -> Ok(AwaitUpdate(StandIn(quest_id: held.quest_id, slot:)))
+                Takeable(row:) -> Ok(taking(sources:, log:, row:))
+                Unavailable -> Ok(action)
+              }
+          }
+        }
         Error(Nil) ->
           case quest_row.every_objective_is_done(quest:, done:) {
-            True -> finish(sources:, quest_id: held.quest_id)
-            False -> AwaitUpdate(StateOf(quest_id: held.quest_id))
+            True -> Ok(finish(sources:, quest_id: held.quest_id))
+            False -> Ok(AwaitUpdate(StateOf(quest_id: held.quest_id)))
           }
+      }
+    }
+  }
+}
+
+/// The quest a finish goal names, none for a slot of another kind.
+fn finish_goal(objective: quest_row.Objective) -> Option(Int) {
+  case objective.kind {
+    objective_kind.FinishQuest(quest2_id:) -> Some(quest2_id.value)
+    _ -> None
+  }
+}
+
+/// Where the quest a finish goal names stands for the bot.
+type Named {
+  /// Open in the log and not set aside.
+  Underway
+  /// Completed.
+  Over
+  /// Offered to the bot and not set aside.
+  Takeable(row: quest2.Quest2)
+  /// None of those: the goal waits for what the bot cannot do.
+  Unavailable
+}
+
+fn named_quest(
+  sources sources: Sources,
+  log log: Log,
+  quest_id quest_id: Int,
+) -> Named {
+  let aside = is_set_aside(log:, quest_id:)
+  case state_of(log:, quest_id:) {
+    Some(Completed) -> Over
+    Some(Accepted) | Some(Achieved) if !aside -> Underway
+    Some(Accepted) | Some(Achieved) | Some(OtherState(..)) | None -> {
+      let takeable = {
+        use Nil <- result.try(
+          offered(sources:, log:, quest_id:) |> result.replace_error(Nil),
+        )
+        quest2.get(tables: sources.tables, id: Quest2Id(quest_id))
+      }
+      case takeable {
+        Ok(row) if !aside -> Takeable(row:)
+        Ok(_) | Error(Nil) -> Unavailable
       }
     }
   }
@@ -1183,7 +1431,7 @@ pub fn taking(
     True, [] -> Stop(NoReceiver(quest_id: row.id))
     True, _ -> TurnIn(quest_id: row.id, receivers:)
     False, _ ->
-      case unplayable(sources:, quest_id: row.id) {
+      case unplayable(sources:, log:, quest_id: row.id) {
         Some(stop) -> stop
         None ->
           case givers_of(tables: sources.tables, quest_id: row.id) {
@@ -1258,8 +1506,12 @@ fn completed_successors(
 }
 
 /// The stop of the first required slot of the quest that has no action, none when each has.
+/// A finish goal is one only when the quest it names is set aside: the named quest may be
+/// offered only while this one is held, so whether it is offered is judged once this one is
+/// held and nothing else of it is open (`work_on`).
 fn unplayable(
   sources sources: Sources,
+  log log: Log,
   quest_id quest_id: Int,
 ) -> Option(Action) {
   case quest_row.quest_of(tables: sources.tables, id: quest_id) {
@@ -1279,6 +1531,11 @@ fn unplayable(
             stored: 0,
           )
         {
+          Stop(WaitsOnQuest(on:, ..)) as stop ->
+            case is_set_aside(log:, quest_id: on) {
+              True -> Ok(stop)
+              False -> Error(Nil)
+            }
           Stop(..) as stop -> Ok(stop)
           Accept(..)
           | Visit(..)
@@ -1287,6 +1544,8 @@ fn unplayable(
           | Press(..)
           | PressOneOf(..)
           | UseTool(..)
+          | UseToolAlone(..)
+          | VisitZone(..)
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
@@ -1396,7 +1655,7 @@ pub fn slot_action(
               }
           }
       }
-    objective_kind.VisitZone(..) ->
+    objective_kind.VisitZone(world_zone_id:) ->
       case
         projector.projector_for(
           landings: sources.landings,
@@ -1404,7 +1663,14 @@ pub fn slot_action(
         )
       {
         Ok(projection) -> project(tables:, quest_id:, slot:, projection:)
-        Error(Nil) -> unhandled
+        Error(Nil) ->
+          zone_visit(
+            sources:,
+            quest_id:,
+            slot:,
+            objective_id: objective.objective_id,
+            named: world_zone_id.value,
+          )
       }
     objective_kind.Scripted ->
       scripted_action(sources:, quest_id:, slot:, row: objective, unhandled:)
@@ -1413,12 +1679,7 @@ pub fn slot_action(
     objective_kind.TalkTo(creature2_id:) ->
       Talk(quest_id:, slot:, creatures: [creature2_id.value])
     objective_kind.ChecklistTalk(target_group_id:) ->
-      case
-        target_group.listed_creatures(tables:, group: target_group_id.value)
-      {
-        [] -> unhandled
-        creatures -> Talk(quest_id:, slot:, creatures:)
-      }
+      talk_group(sources:, quest_id:, slot:, group: target_group_id.value)
     objective_kind.KillCreature(creature2_id:) ->
       kill(
         sources:,
@@ -1432,22 +1693,44 @@ pub fn slot_action(
         sources:,
         quest_id:,
         slot:,
-        creatures: target_group.listed_creatures(
+        creatures: group_creatures(
           tables:,
           group: target_group_id.value,
+          units: landing_units(sources),
         ),
-        unhandled:,
+        unhandled: Stop(NoGroupMember(
+          quest_id:,
+          slot:,
+          group: target_group_id.value,
+        )),
       )
-    objective_kind.UseGroup(target_group_id:) ->
-      departure(sources:, quest_id:, slot:, group: target_group_id.value)
+    objective_kind.UseGroup(..) ->
+      use_group(tables:, sources:, quest_id:, slot:, objective:)
     objective_kind.CollectItem(..) ->
       collect(sources:, quest_id:, slot:, objective:)
+    objective_kind.CastSpell(spell4_id:) ->
+      cast_goal(
+        tables:,
+        quest_id:,
+        slot:,
+        objective:,
+        spell4_id: spell4_id.value,
+        unhandled:,
+      )
+    objective_kind.ChecklistActivate(path_soldier_activate_id:) ->
+      cage(
+        tables:,
+        quest_id:,
+        slot:,
+        objective:,
+        path_soldier_activate_id:,
+        unhandled:,
+      )
+    objective_kind.FinishQuest(quest2_id:) ->
+      Stop(WaitsOnQuest(quest_id:, slot:, on: quest2_id.value))
     objective_kind.Unconditional
     | objective_kind.ServerChecklist
-    | objective_kind.CastSpell(..)
     | objective_kind.KillByCluster(..)
-    | objective_kind.FinishQuest(..)
-    | objective_kind.ChecklistActivate(..)
     | objective_kind.Placeholder
     | objective_kind.CraftItem(..)
     | objective_kind.ObtainSchematic(..)
@@ -1600,9 +1883,8 @@ fn scripted_action(
 }
 
 /// The press of a tool slot: the button of the spell the slot is linked to
-/// (`tool_link.link_of`) at a unit of its reward pane, with the spell's cast time; the stop
-/// that names the slot when the pane lists no creature to aim at. A slot with no link or no
-/// Spell4 row is the stop of an unhandled objective.
+/// (`tool_link.link_of`) at a unit of its reward pane (`button_press`). A slot with no link is
+/// the stop of an unhandled objective.
 fn tool_press(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1611,19 +1893,224 @@ fn tool_press(
   creatures creatures: List(Int),
   unhandled unhandled: Action,
 ) -> Action {
-  let tool = {
-    use link <- result.try(
-      tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane)
-      |> result.replace_error(Nil),
+  tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane)
+  |> result.map(fn(link) {
+    button_press(
+      tables:,
+      quest_id:,
+      slot:,
+      spell4_id: link.spell4_id,
+      creatures:,
+      unhandled:,
     )
-    use spell <- result.map(spell4.get(tables:, id: Spell4Id(link.spell4_id)))
-    #(link.spell4_id, spell.cast_time, spell_plan.limits_of(row: spell))
-  }
-  case tool, creatures {
-    Ok(_), [] -> Stop(NoToolUnit(quest_id:, slot:))
-    Ok(#(spell4_id, cast_ms, limits)), _ ->
-      UseTool(quest_id:, slot:, spell4_id:, creatures:, cast_ms:, limits:)
+  })
+  |> result.unwrap(or: unhandled)
+}
+
+/// The press of the spell's button at a unit of these creatures, with the spell's cast time
+/// and range; the stop that names the slot when there is no creature to aim at, and
+/// `unhandled` for a spell with no Spell4 row.
+fn button_press(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  spell4_id spell4_id: Int,
+  creatures creatures: List(Int),
+  unhandled unhandled: Action,
+) -> Action {
+  case spell4.get(tables:, id: Spell4Id(spell4_id)), creatures {
     Error(Nil), _ -> unhandled
+    Ok(_), [] -> Stop(NoToolUnit(quest_id:, slot:))
+    Ok(spell), _ ->
+      UseTool(
+        quest_id:,
+        slot:,
+        spell4_id:,
+        creatures:,
+        cast_ms: spell.cast_time,
+        limits: spell_plan.limits_of(row: spell),
+      )
+  }
+}
+
+/// The action of a cast goal (type 11, 35 or 36): the press of its spell at a unit of its
+/// reward pane, or with no pane the press with no target at its marker, and the stop that says
+/// so for a goal with neither. A goal whose spell the tables lack is `unhandled`.
+fn cast_goal(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  spell4_id spell4_id: Int,
+  unhandled unhandled: Action,
+) -> Action {
+  case objective.reward_pane {
+    0 ->
+      spell4.get(tables:, id: Spell4Id(spell4_id))
+      |> result.map(fn(spell) {
+        first_marker(tables:, objective_id: objective.objective_id)
+        |> result.map(UseToolAlone(
+          quest_id:,
+          slot:,
+          spell4_id:,
+          place: _,
+          cast_ms: spell.cast_time,
+        ))
+        |> result.unwrap(or: Stop(NoCastPlace(quest_id:, slot:)))
+      })
+      |> result.unwrap(or: unhandled)
+    pane ->
+      button_press(
+        tables:,
+        quest_id:,
+        slot:,
+        spell4_id:,
+        creatures: target_group.listed_creatures(tables:, group: pane),
+        unhandled:,
+      )
+  }
+}
+
+/// The action of a cage goal (type 27 or 28): the press of the creature its
+/// PathSoldierActivate row names, when the objective counts a bit a unit.
+fn cage(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  path_soldier_activate_id path_soldier_activate_id: PathSoldierActivateId,
+  unhandled unhandled: Action,
+) -> Action {
+  case
+    objective.checklist,
+    path_soldier_activate.get(tables:, id: path_soldier_activate_id)
+  {
+    True, Ok(row) ->
+      press_or_stop(tables:, quest_id:, slot:, listed: [row.creature2_id])
+    _, _ -> unhandled
+  }
+}
+
+/// The action of a type 23 slot, over the units the server counts a use of
+/// (`objective_units.units_of`, which holds a departures choice to its own terminal): the
+/// departure for a group of terminals, else the press of one of its creatures.
+fn use_group(
+  tables tables: table_store.Tables,
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+) -> Action {
+  let listed = case
+    objective_units.units_of(tables:, quest_id:, index: slot, objective:)
+  {
+    objective_units.Listed(creatures) ->
+      list.map(creatures, fn(creature) { creature.value })
+    objective_units.Unlisted | objective_units.NoUnitEvent -> []
+  }
+  let terminals =
+    listed != []
+    && list.all(listed, fn(creature) {
+      departures.is_terminal(creature_id: Creature2Id(creature))
+    })
+  case terminals {
+    True -> departure(sources:, quest_id:, slot:, terminals: listed)
+    False -> press_or_stop(tables:, quest_id:, slot:, listed:)
+  }
+}
+
+/// The creatures a kill or talk group asks for: those it lists, and for a group that lists
+/// none (it names a faction or a creature set) those of `units` it holds, in id order.
+fn group_creatures(
+  tables tables: table_store.Tables,
+  group group: Int,
+  units units: List(target_group.Unit),
+) -> List(Int) {
+  case target_group.listed_creatures(tables:, group:) {
+    [] -> {
+      let tree = target_group.load(group:, rows: target_group.rows_of(tables:))
+      list.filter(units, target_group.holds(tree, _))
+      |> list.map(fn(unit) { unit.creature_id.value })
+      |> list.unique
+      |> list.sort(int.compare)
+    }
+    listed -> listed
+  }
+}
+
+/// The units of the landing world, none without a zone family.
+fn landing_units(sources: Sources) -> List(target_group.Unit) {
+  option.map(sources.zone_family, fn(family) { family.units })
+  |> option.unwrap(or: [])
+}
+
+/// The talk to a creature of the group. The unit the server talks to carries no creature set
+/// (`spawn.shown_unit`), so a group of sets that lists no creature is one no talk counts.
+fn talk_group(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  group group: Int,
+) -> Action {
+  let tables = sources.tables
+  let units =
+    list.map(landing_units(sources), fn(unit) {
+      target_group.Unit(..unit, set_id: 0)
+    })
+  case
+    group_creatures(tables:, group:, units:),
+    target_group.set_words_of(tables:, group:)
+  {
+    [], [] -> Stop(NoGroupMember(quest_id:, slot:, group:))
+    [], [_, ..] -> Stop(SetNotCounted(quest_id:, slot:, group:))
+    creatures, _ -> Talk(quest_id:, slot:, creatures:)
+  }
+}
+
+/// The walk to the marker of a zone goal and the report of the marker's own zone, when the
+/// marker is in the world the bot stands in and the named zone is the marker's zone or one of
+/// its parents; else the goal needs a ride. A goal with no marker is a stop of its own. The
+/// bot never reports a zone it has not walked into.
+fn zone_visit(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective_id objective_id: Int,
+  named named: Int,
+) -> Action {
+  let tables = sources.tables
+  case first_marker(tables:, objective_id:) {
+    Error(Nil) -> Stop(NoZoneMarker(quest_id:, slot:))
+    Ok(place) -> {
+      let marked = start_place.world_zone_id(place)
+      let in_the_world =
+        option.map(sources.zone_family, fn(family) { family.world_id })
+        == Some(start_place.world_id(place))
+      let in_the_zone =
+        list.contains(
+          top_zone.chain_or_zone(tables:, world_zone_id: marked),
+          named,
+        )
+      case in_the_world && in_the_zone {
+        True -> VisitZone(quest_id:, slot:, place:, world_zone_id: marked)
+        False ->
+          Stop(NeedsRide(
+            quest_id:,
+            slot:,
+            in_leg: lies_in_leg(sources:, zone: named),
+          ))
+      }
+    }
+  }
+}
+
+/// Whether the zone lies in the zone tree of the bot's leg: it has the top zone of the
+/// family's zone.
+fn lies_in_leg(sources sources: Sources, zone zone: Int) -> Bool {
+  let top = top_zone.of(top_zone.top_zones(sources.tables), _)
+  case sources.zone_family {
+    None -> False
+    Some(family) -> result.is_ok(top(zone)) && top(zone) == top(family.zone)
   }
 }
 
@@ -1653,7 +2140,13 @@ pub fn checklist_action(
           counted: quest_row.set_bits(of: stored),
         )
         |> result.map(Visit(quest_id:, slot:, place: _))
-      False -> Ok(press_or_stop(tables:, quest_id:, slot:, group: group.value))
+      False ->
+        Ok(press_or_stop(
+          tables:,
+          quest_id:,
+          slot:,
+          listed: target_group.listed_creatures(tables:, group: group.value),
+        ))
     }
   }
   result.unwrap(
@@ -1666,16 +2159,15 @@ pub fn checklist_action(
   )
 }
 
-/// The press of the creatures of a checklist's group that the server counts a press of, each
+/// The press of the creatures a goal lists that the server counts a press of, each
 /// with its own cast time: those whose column is one a player under no cast is given
 /// (`way_of`). With none, the stop that says why.
 fn press_or_stop(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
   slot slot: Int,
-  group group: Int,
+  listed listed: List(Int),
 ) -> Action {
-  let listed = target_group.listed_creatures(tables:, group:)
   case list.filter_map(listed, way_of(tables:, creature: _)) {
     [_, ..] as ways -> PressOneOf(quest_id:, slot:, ways:)
     [] ->
@@ -2103,7 +2595,7 @@ fn kill(
   }
 }
 
-/// The use of the terminal of the group whose landing is the bot's Veteran landing
+/// The use of the terminal of these whose landing is the bot's Veteran landing
 /// (`Sources.veteran_landing`: the Veteran start of its faction and race, so it leaves by the
 /// terminal a character of its race takes in retail; `departures` knows each terminal's
 /// landing and the client offers every terminal to every race), with the base of the spell
@@ -2112,7 +2604,7 @@ fn departure(
   sources sources: Sources,
   quest_id quest_id: Int,
   slot slot: Int,
-  group group: Int,
+  terminals terminals: List(Int),
 ) -> Action {
   let tables = sources.tables
   let found = {
@@ -2122,7 +2614,7 @@ fn departure(
     )
     let view = quest_log.view(log:)
     use terminal <- result.try(
-      list.find(target_group.listed_creatures(tables:, group:), fn(creature) {
+      list.find(terminals, fn(creature) {
         departures.landing(
           tables:,
           quests: view,
@@ -2246,6 +2738,8 @@ fn brought(
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
     | UseTool(quest_id:, slot:, ..)
+    | UseToolAlone(quest_id:, slot:, ..)
+    | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
@@ -2260,8 +2754,9 @@ fn brought(
 
 /// The wearer of a bot at the level of its log in the family: the one `wearer.of` builds from
 /// the bot's facts, as the connection builds it from the character's. The bot holds no item,
-/// no residence and no tradeskill or achievement, so its checker holds the class's ability bag
-/// and an empty copy of the achievements.
+/// no residence and no tradeskill, so its checker holds the class's ability bag and the
+/// achievements the log has as completed. The log keeps no progress words, so a check of one
+/// achievement's bit fails.
 pub fn wearer_of(
   tables tables: table_store.Tables,
   family family: Family,
@@ -2280,9 +2775,19 @@ pub fn wearer_of(
     zone: family.zone,
     items: [],
     tradeskills: [],
-    achievements: [],
+    achievements: list.map(set.to_list(log.achievements), completed_entry),
     loadout: family.loadout,
     materials: [],
+  )
+}
+
+/// A completed achievement as the checker reads one, its completion time any but 0.
+fn completed_entry(achievement_id: Int) -> store.HeldAchievement {
+  store.HeldAchievement(
+    achievement_id:,
+    word_a: 0,
+    word_b: 0,
+    completed_filetime: 1,
   )
 }
 
@@ -2329,6 +2834,7 @@ fn family_of(
   Family(
     zones: [],
     spawned: set.new(),
+    units: [],
     race_id: RaceId(own.race_id),
     class_id:,
     path: 0,
