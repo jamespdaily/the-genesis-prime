@@ -434,14 +434,28 @@ pub fn a_step_on_row_of_an_unknown_creature_or_spell_is_refused_test() -> Nil {
   // 79490, the throw's child, changes falling damage and throws nobody.
   assert refused(tables:, creature_id: jumpshroom, spell4_id: 79_490)
     as "a spell with no throw"
-  // Row 209251 of 79488 names a property UnitProperty2 has no row for.
-  use changed <- fixture_tables.changed(
-    table: "Spell4Effects",
-    id: 209_251,
-    with: [#("dataBits00", Integer(9999))],
-  )
-  assert refused(tables: changed, creature_id: jumpshroom, spell4_id: 79_488)
-    as "an effect row the server's modifier reading refuses"
+  let no_time = [#("durationTime", Integer(0))]
+  // #(case, the rows of 79488 changed)
+  [
+    // Row 209251 names a property UnitProperty2 has no row for.
+    #("a change the server cannot read", [
+      #("Spell4Effects", 209_251, [#("dataBits00", Integer(9999))]),
+    ]),
+    #("a throw of no kind the client has", [
+      #("Spell4Effects", 209_254, [#("dataBits00", Integer(99))]),
+    ]),
+    #("changes that last no time", [
+      #("Spell4Effects", 209_251, no_time),
+      #("Spell4Effects", 209_252, no_time),
+      #("Spell4Effects", 209_255, no_time),
+    ]),
+  ]
+  |> list.each(fn(row) {
+    let #(name, edits) = row
+    use changed <- fixture_tables.changes(edits:)
+    assert refused(tables: changed, creature_id: jumpshroom, spell4_id: 79_488)
+      as name
+  })
 }
 
 pub fn a_jumpshroom_is_sent_as_type_32_with_health_test() -> Nil {
