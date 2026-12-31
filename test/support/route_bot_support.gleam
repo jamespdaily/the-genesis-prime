@@ -21,6 +21,7 @@ import bots/route_bot.{type Leg}
 import bots/route_bot/report
 import bots/row_data
 import bots/tutorial_bot
+import genesis_prime
 import genesis_prime/data/message/create_result
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/table/character_creation as creation_table
@@ -40,6 +41,7 @@ import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
 import gleam/dict.{type Dict}
+import gleam/dynamic/decode
 import gleam/erlang/process.{type Subject}
 import gleam/float
 import gleam/int
@@ -48,12 +50,20 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import pog
+import simplifile
 import support/already_there
 import support/character_support
+import support/client_tables
 import support/connection_rule_support
+import support/database_support
 import support/game_wire_support
 import support/login_support
 import support/quest_walk_support.{type World}
+import tools/import_retail_drops
+import tools/import_retail_giver
+import tools/import_retail_record
+import tools/import_retail_vendors
+import tools/import_world_data
 
 /// What to play: the character's CharacterCreation row and name, the leg and level it is made
 /// ready at (none for one played from its creation), the leg after each leg, and the bounds.
@@ -109,15 +119,180 @@ type Route {
   )
 }
 
+/// A server on the world a play server holds (`fill_world`), with the lines of what it holds.
+pub fn start_world(
+  folder folder: String,
+  record record: Result(String, Nil),
+) -> #(World, List(String)) {
+  let held = process.new_subject()
+  let world =
+    quest_walk_support.start_whole_filled(
+      recorded: list.append(
+        genesis_prime.load_migrations(),
+        genesis_prime.load_places(),
+      ),
+      fill: fn(db, database) {
+        process.send(
+          held,
+          fill_world(db:, database:, world_data: folder, record:, arguments: []),
+        )
+      },
+    )
+  let assert [held] =
+    already_there.drained(
+      from: held,
+      because: "the server's start fills its database in this process before it returns",
+    )
+  #(world, held)
+}
+
 /// Puts into `db`, a database of the migrations alone called `database`, all a play server's
-/// holds beside them, and gives one line for each source.
+/// holds beside them, in the play server's order, and gives one line for each source with its
+/// count of rows and the time it took:
+///
+/// ```
+/// place files ─▶ world database's rows ─▶ givers ─▶ attacks ─▶ drops ─▶ vendors
+///                (`world_data`)           └──── the retail record in `record` ────┘
+/// ```
+///
+/// Each import is its tool's own (`tools/import_retail_*`), run with `arguments`: none for a
+/// play server's, and a planted record, smaller than what the migrations hold of it, takes
+/// `--accept-smaller-read`. `record` is the folder
+/// `GENESIS_JABBITHOLE_DIR` names; without its `npcs.jsonl` no import runs and a line says so.
+/// An import that refuses panics with its words.
 pub fn fill_world(
-  db _db: pog.Connection,
-  database _database: String,
-  world_data _folder: String,
-  record _record: Result(String, Nil),
+  db db: pog.Connection,
+  database database: String,
+  world_data folder: String,
+  record record: Result(String, Nil),
+  arguments arguments: List(String),
 ) -> List(String) {
-  []
+  let places =
+    source_line(
+      db:,
+      source: "place files",
+      count: "select count(*)::int from spawn where place <> ''",
+      put: fn() {
+        database_support.apply_places(
+          with: database_support.settings(),
+          database:,
+        )
+      },
+    )
+  // Before the world database's rows and the imports, every row of no place is a migration's.
+  let migrations =
+    source_line(
+      db:,
+      source: "migrations",
+      count: "select count(*)::int from spawn where place = ''",
+      put: fn() { Nil },
+    )
+  let world_database =
+    source_line(
+      db:,
+      source: "world database",
+      count: "select count(*)::int from spawn where source = 'world_database'",
+      put: fn() {
+        let assert Ok(_) = import_world_data.import_spawns(db:, folder:)
+          as "the world database imports"
+        Nil
+      },
+    )
+  let retail = case record {
+    Ok(record) ->
+      case simplifile.is_file(record <> "/npcs.jsonl") {
+        Ok(True) -> imported(db:, record:, arguments:)
+        _ -> [no_record]
+      }
+    Error(Nil) -> [no_record]
+  }
+  [places, migrations, world_database, ..retail]
+}
+
+const no_record =
+  "no retail record (GENESIS_JABBITHOLE_DIR holds no npcs.jsonl), so no quest giver, attack, drop list or vendor of it"
+
+/// The four imports of the retail record, each over the rows of those before it.
+fn imported(
+  db db: pog.Connection,
+  record folder: String,
+  arguments arguments: List(String),
+) -> List(String) {
+  let tables = client_tables.every_table()
+  let line = fn(source, count, run: fn() -> Result(String, String)) {
+    source_line(db:, source:, count:, put: fn() {
+      case run() {
+        Ok(_report) -> Nil
+        Error(words) ->
+          panic as { "the import of the " <> source <> " refused: " <> words }
+      }
+    })
+  }
+  // One `let` each, so the imports run in this order.
+  let givers =
+    line(
+      "retail quest givers",
+      "select count(*)::int from spawn where source = 'retail_record' and import_id is not null and retired_by_import is null",
+      fn() {
+        import_retail_giver.import_over(db:, folder:, tables:, arguments:)
+        |> result.map_error(import_retail_giver.describe)
+      },
+    )
+  let attacks =
+    line(
+      "retail attacks",
+      "select ((select count(*) from creature_auto_attack where import_id is not null and retired_by_import is null) + (select count(*) from creature_special where import_id is not null and retired_by_import is null))::int",
+      fn() {
+        import_retail_record.import_over(db:, folder:, tables:, arguments:)
+        |> result.map_error(import_retail_record.describe)
+      },
+    )
+  let drops =
+    line(
+      "retail drop lists",
+      "select count(*)::int from creature_drop_list where import_id is not null and retired_by_import is null",
+      fn() {
+        import_retail_drops.import_over(db:, folder:, tables:, arguments:)
+        |> result.map_error(import_retail_drops.describe)
+      },
+    )
+  let vendors =
+    line(
+      "retail vendors",
+      "select count(*)::int from vendor where source = 'retail_record'",
+      fn() {
+        import_retail_vendors.import_over(db:, folder:, tables:, arguments:)
+        |> result.map_error(import_retail_vendors.describe)
+      },
+    )
+  [givers, attacks, drops, vendors]
+}
+
+/// Puts a source's rows in and gives its line: the rows `count` finds afterwards and the time.
+fn source_line(
+  db db: pog.Connection,
+  source source: String,
+  count count: String,
+  put put: fn() -> Nil,
+) -> String {
+  let started = runtime.monotonic_ms()
+  put()
+  let took = runtime.monotonic_ms() - started
+  source
+  <> ": "
+  <> int.to_string(rows_of(db:, count:))
+  <> " rows ("
+  <> int.to_string(took)
+  <> " ms)"
+}
+
+fn rows_of(db db: pog.Connection, count count: String) -> Int {
+  let assert Ok(pog.Returned(rows: [rows], ..)) =
+    pog.query(count)
+    |> pog.returning(decode.at([0], decode.int))
+    |> pog.execute(db)
+    as count
+  rows
 }
 
 /// Plays the route on the world. `tell` is told what the report is gathered from, and `stood`
@@ -469,8 +644,8 @@ fn created(
     body: character_support.create_request_of_row(
       route.play.name,
       creation_id: row.creation_id,
-      // A look of no label, which the server takes for every race: the values of `row_data.labels`
-      // are held by race 1 alone.
+      // A look of no label, which the server takes for every race: the values of
+      // `row_data.labels` are held by race 1 alone.
       labels: [],
       values: [],
     ),

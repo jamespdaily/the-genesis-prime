@@ -23,6 +23,8 @@ import support/route_bot_support
 import tools/owned_test
 import unitest
 
+/// A new database filled with the planted world folder and, where `record` names one, a
+/// planted record, which is smaller than the retail rows the migrations hold.
 fn filled(record record: Result(String, Nil)) -> #(String, List(String)) {
   let database = database_support.new_database(on: database_support.shared())
   let lines =
@@ -31,6 +33,7 @@ fn filled(record record: Result(String, Nil)) -> #(String, List(String)) {
       database:,
       world_data: content_support.fixture_folder,
       record:,
+      arguments: ["--accept-smaller-read"],
     )
   #(database, lines)
 }
@@ -51,6 +54,7 @@ fn sources(lines: List(String)) -> List(String) {
 
 pub fn the_route_world_holds_the_places_and_the_migrations_stands_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let #(database, _) = filled(record: Error(Nil))
   assert number(
       database:,
@@ -140,6 +144,7 @@ fn planted_record() -> String {
 
 pub fn the_route_world_runs_the_imports_in_the_play_servers_order_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use <- unitest.guard(
     client_tables.present() && terrain_support.real_folder_present(),
   )
@@ -178,6 +183,7 @@ pub fn the_route_world_runs_the_imports_in_the_play_servers_order_test() -> Nil 
 
 pub fn a_route_world_without_the_retail_record_says_so_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let folder = "build/no_record_" <> int.to_string(runtime.unique_id())
   let #(database, lines) = filled(record: Ok(folder))
   assert sources(lines) == ["place files", "migrations", "world database"]
