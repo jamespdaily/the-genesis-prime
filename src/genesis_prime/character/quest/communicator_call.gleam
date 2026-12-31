@@ -144,7 +144,7 @@ pub fn gives(
 }
 
 /// The row's own zone, else the zone of its quest (marked guess).
-fn zone_of(row row: CommunicatorMessages, quest quest: Quest2) -> Int {
+pub fn zone_of(row row: CommunicatorMessages, quest quest: Quest2) -> Int {
   case row.world_zone_id {
     0 -> quest.world_zone_id
     own -> own

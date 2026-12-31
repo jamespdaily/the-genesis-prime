@@ -313,7 +313,8 @@ fn mention_check(
   )
   case call_rings(sources:, asker:, row:) {
     Ok(True) -> Ok(Nil)
-    Ok(False) -> Error(Declined(quest_id: row.id, code: not_mentioned_code))
+    Ok(False) ->
+      Error(Declined(quest_id: row.id, code: quest_rule.not_mentioned))
     Error(refusal) -> Error(refusal)
   }
 }
@@ -378,9 +379,9 @@ fn call_verdict(
   let tables = sources.tables
   let server_starts =
     int.bitwise_and(call.flags, communicator.server_started_flag) != 0
-  let zone = case call.world_zone_id {
-    0 if server_starts -> row.world_zone_id
-    own -> own
+  let zone = case server_starts {
+    True -> communicator_call.zone_of(row: call, quest: row)
+    False -> call.world_zone_id
   }
   let elsewhere = communicator.Fails(code: call_zone_code)
   case zone {
@@ -404,9 +405,6 @@ fn call_verdict(
 
 /// The client's code for a row whose zone is not the player's (`0x14043d3d0`).
 const call_zone_code = 3
-
-/// The client's code for a quest it holds no mention of.
-const not_mentioned_code = 11
 
 /// Whether the quest may be turned in through the communicator with no receiver by
 /// (Quest2 flags 8, `communicator.by_receiver_flag`).
