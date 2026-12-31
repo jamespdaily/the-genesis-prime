@@ -893,6 +893,7 @@ fn read(
         objectives: virtual_pane.objectives(slots: virtual_pane.counted(
           tables:,
           standing: content_spawn.standing(rows),
+          sets: creature_set.none(),
         )),
       )
       objective_set.put(

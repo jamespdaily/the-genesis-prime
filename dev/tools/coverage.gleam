@@ -136,6 +136,7 @@ import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_kind
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/held_tier
@@ -1004,6 +1005,7 @@ pub fn virtual_pane_coverage(
   virtual_class.render(slots: virtual_pane.counted(
     tables:,
     standing: content_spawn.standing(rows),
+    sets: creature_set.none(),
   ))
 }
 

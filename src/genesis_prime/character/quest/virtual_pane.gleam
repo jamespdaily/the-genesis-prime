@@ -32,6 +32,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
+import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/list
@@ -75,11 +76,15 @@ pub type Slot {
 pub fn counted(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
+  sets sets: Sets,
 ) -> List(Slot) {
   quest_log.quests(tables:)
-  |> list.flat_map(
-    slots_of(tables:, quest: _, stands: set.contains(standing, _)),
-  )
+  |> list.flat_map(slots_of(
+    tables:,
+    quest: _,
+    stands: set.contains(standing, _),
+    sets:,
+  ))
 }
 
 /// The unlinked type 32 slots of one quest with their classes: each has its own stop, or is
@@ -88,6 +93,7 @@ fn slots_of(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
   stands stands: fn(Int) -> Bool,
+  sets sets: Sets,
 ) -> List(Slot) {
   let own =
     list.index_map(quest.objectives, fn(objective, index) {
@@ -110,6 +116,7 @@ fn slots_of(
               index:,
               pane: objective.reward_pane,
               stands:,
+              sets:,
             ),
           ))
         False -> Error(Nil)
@@ -137,8 +144,9 @@ fn own_class(
   index index: Int,
   pane pane: Int,
   stands stands: fn(Int) -> Bool,
+  sets sets: Sets,
 ) -> Class {
-  let listed = target_group.listed_creatures(tables:, group: pane)
+  let listed = creatures_of(tables:, pane:, sets:)
   let standing = list.filter(listed, stands)
   case
     objective_action.by_effect(tables:, quest_id:, index:),
@@ -159,6 +167,17 @@ fn own_class(
         True -> Counted
         False -> Stopped(NotFought)
       }
+  }
+}
+
+fn creatures_of(
+  tables tables: table_store.Tables,
+  pane pane: Int,
+  sets _sets: Sets,
+) -> List(Int) {
+  case target_group.set_words_of(tables:, group: pane) {
+    [] -> target_group.listed_creatures(tables:, group: pane)
+    _ -> todo as "stub: the creatures of a creature-set pane"
   }
 }
 
@@ -187,7 +206,7 @@ pub fn stop_of(
     use quest <- result.try(
       quest_row.quest_of(tables:, id: quest_id) |> result.replace_error(Nil),
     )
-    slots_of(tables:, quest:, stands: fn(_) { True })
+    slots_of(tables:, quest:, stands: fn(_) { True }, sets: creature_set.none())
     |> list.find(fn(slot) { slot.index == index })
   }
   case found {

@@ -9,6 +9,7 @@
 
 import genesis_prime/character/quest/virtual_pane.{type Slot, type Stop}
 import genesis_prime/data/table/loader/store
+import genesis_prime/shared/creature/creature_set
 import gleam/int
 import gleam/list
 import gleam/set.{type Set}
@@ -57,10 +58,19 @@ pub fn render_difference(
   stored stored: Set(Int),
   started started: Set(Int),
 ) -> String {
-  let by_rows = counted(slots: virtual_pane.counted(tables:, standing: stored))
+  let by_rows =
+    counted(slots: virtual_pane.counted(
+      tables:,
+      standing: stored,
+      sets: creature_set.none(),
+    ))
   let by_starts =
     virtual_pane.objectives(
-      slots: counted(slots: virtual_pane.counted(tables:, standing: started)),
+      slots: counted(slots: virtual_pane.counted(
+        tables:,
+        standing: started,
+        sets: creature_set.none(),
+      )),
     )
   let only_stored =
     list.filter(by_rows, fn(slot) {

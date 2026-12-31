@@ -12,6 +12,7 @@
 ////   hold the six objectives the table serves (the objective and its quest are those of
 ////   `creature_set_objectives_test`).
 
+import genesis_prime/character/quest/objective
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
@@ -175,6 +176,7 @@ fn counting_creatures(
           quest:,
           index: pair.0,
           objective: pair.1,
+          scripts: objective.no_rows(),
         )
       })
     })
