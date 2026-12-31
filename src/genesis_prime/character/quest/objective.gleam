@@ -1187,6 +1187,9 @@ pub fn no_rows() -> ScriptRows {
   )
 }
 
+/// The name the load keeps `uncountable_hidden` under (`objective_set.put`).
+pub const uncountable_hidden_table = "uncountable_hidden_objective"
+
 /// The hidden type 5 objectives no creature can count: they have no marker to place one at,
 /// and creatures link them of which none is in `standing` (the Creature2 ids with a spawn,
 /// stored or placed, in some world). The quest would stay Accepted for ever, so the server

@@ -7,6 +7,7 @@
 
 import character/quest/tutorial_support
 import genesis_prime/character/item_store/store_catalog
+import genesis_prime/character/quest/objective
 import genesis_prime/character/vendor/vendor
 import genesis_prime/data/content/manifest
 import genesis_prime/data/table/creature2
@@ -1238,7 +1239,11 @@ fn put_worlds(
   creature_route_book.put(key:, book:)
   content_spawn.put_reused_unit_objectives(key:, objectives: set.new())
   content_spawn.put_virtual_pane_objectives(key:, objectives: set.new())
-  content_spawn.put_uncountable_hidden_objectives(key:, objectives: set.new())
+  objective_set.put(
+    key:,
+    table: objective.uncountable_hidden_table,
+    objectives: set.new(),
+  )
   content_spawn.put_bind_places(key:, places: dict.new())
   content_spawn.put_loaded_spawns(
     key:,

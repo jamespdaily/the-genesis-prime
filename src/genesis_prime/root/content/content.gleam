@@ -885,8 +885,9 @@ fn read(
           standing: content_spawn.standing(rows),
         )),
       )
-      content_spawn.put_uncountable_hidden_objectives(
+      objective_set.put(
         key:,
+        table: objective.uncountable_hidden_table,
         objectives: objective.uncountable_hidden(
           tables:,
           standing: content_spawn.standing(spawn_rows),
