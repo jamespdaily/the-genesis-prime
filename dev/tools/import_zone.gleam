@@ -52,6 +52,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
+import pog
 import simplifile
 import tools/dev_database
 import tools/import_place/client
@@ -87,6 +88,47 @@ const made_units = [
   // "Invis Unit - Q6161 Battle Suit Drop".
   28_423,
 ]
+
+/// The units of the files that do not stand, each with why.
+pub fn unstood() -> Dict(Int, stand_rule.Reason) {
+  list.map(made_units, fn(creature) { #(creature, stand_rule.MadeUnit) })
+  |> dict.from_list
+}
+
+/// Why the stored stands cannot be compared with.
+pub type Refused {
+  /// No stand of the world database is where the file's zone is: the database holds
+  /// no world database, or not this zone's.
+  NoWorldDatabaseStand
+  Unread(error: dev_database.Failure)
+}
+
+/// The stands the file's rows are compared with.
+pub fn compared(
+  db _db: pog.Connection,
+  place _place: String,
+  holds _holds: fn(stand_rule.Stored) -> Bool,
+) -> Result(List(stand_rule.Stored), Refused) {
+  Ok([])
+}
+
+/// The area a row's stand is written with, from the area it carries and its place.
+pub fn zone_areas(
+  tables _tables: table_store.Tables,
+  locations _locations: Dict(Int, facts.Location),
+) -> fn(Option(Int), place_file.Point) -> Int {
+  fn(_, _) { 0 }
+}
+
+/// The zone a run takes: the one named, or none for a world of one top zone. The
+/// error holds the world's top zones.
+pub fn zone_taken(
+  tables _tables: table_store.Tables,
+  locations _locations: Dict(Int, facts.Location),
+  named _named: Option(Int),
+) -> Result(Option(Int), List(Int)) {
+  Ok(None)
+}
 
 /// Why a run stops.
 type Stopped {
@@ -358,7 +400,10 @@ fn gather(
     steps: steps(asked, at_world),
     people:,
     path_named: path_named(tables, dict.keys(creatures)),
-    made: set.from_list(made_units),
+    unstood: unstood(),
+    stored: [],
+    in_zone: fn(_) { True },
+    used: set.new(),
   )
 }
 
@@ -470,7 +515,7 @@ fn path_named(tables: table_store.Tables, creature_ids: List(Int)) -> Set(Int) {
 }
 
 /// The world's WorldLocation2 rows that name an area.
-fn locations(
+pub fn locations(
   tables: table_store.Tables,
   world_id: Int,
 ) -> Dict(Int, facts.Location) {

@@ -3188,7 +3188,10 @@ class PartReportTest(unittest.TestCase):
                 run = part_run_of((part,), client)
                 asked = " --test " if part == "spawn-counts" else "--tag %s" % tag
                 tests = [c for c in run.commands if c.startswith("built test") and asked in c]
-                self.assertEqual(len(tests), 2 if part == "spawn-counts" else 1, run.commands)
+                if part == "spawn-counts":
+                    # Its two counts by name, and the zone tests' file.
+                    tests = [c for c in run.commands if c.startswith("built test")]
+                self.assertEqual(len(tests), 3 if part == "spawn-counts" else 1, run.commands)
                 for command in tests:
                     self.assertIn("--json-report REPORT", command)
 
@@ -3784,6 +3787,8 @@ class QuickCheckTest(unittest.TestCase):
             "root/creature_ground_path_real_test.the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_test",
         ]
         commands = ["built test -- --test %s --json-report REPORT --no-color" % name for name in counts]
+        # The zone tests share one import of the world database, so they are one run of their file.
+        commands.append("built test -- test/priv/zone_places_test.gleam --json-report REPORT --no-color")
         migration = "priv/migrations/0999_planted_spawns.sql"
 
         def change_migration(key, outcome):
@@ -3796,7 +3801,7 @@ class QuickCheckTest(unittest.TestCase):
         run = change_migration("ci-only-spawn-migration", "passed")
         self.assertEqual(run.done.returncode, 0, run.output)
         self.assertRegex(run.output, r"(?m)^ci-only: spawn-counts because %s$" % re.escape(migration))
-        self.assertEqual([c for c in run.commands if c.startswith("built test")], commands, "one run for each test, so neither loads over the other")
+        self.assertEqual([c for c in run.commands if c.startswith("built test")], commands, "one run for each count, so neither loads over the other")
         self.assertEqual(run.whole_data.splitlines(), [c + " GENESIS_WHOLE_DATA=1" for c in commands], "the ground count is a whole-data sweep")
         self.assertEqual(run.limits.splitlines(), [c + " limit=450000" for c in commands], "the spawn-counts row's limit: a test loads the world")
         # A test that skipped, or is gone, counted nothing: the part fails.
@@ -3813,6 +3818,16 @@ class QuickCheckTest(unittest.TestCase):
                 verdict = shared_run("spawn-scope-" + path, "spawn-scope", "main", prepare=plant_changes_to(path), GITHUB_ACTIONS="true")
                 self.assertEqual(verdict.done.returncode, status, verdict.output)
                 self.assertEqual([c for c in verdict.commands if not c.startswith(("git", "psql"))], [], "the verdict starts nothing")
+
+    def test_a_changed_place_file_selects_the_zone_tests(self):
+        # The zone tests read the world database, so no other part of a pull request runs them.
+        for path in (
+            "priv/places/planted.sql", "dev/tools/import_zone.gleam", "dev/tools/import_zone/stand_rule.gleam",
+            "test/priv/zone_places_test.gleam",
+        ):
+            with self.subTest(path):
+                verdict = shared_run("spawn-scope-" + path, "spawn-scope", "main", prepare=plant_changes_to(path), GITHUB_ACTIONS="true")
+                self.assertEqual(verdict.done.returncode, 1, verdict.output)
 
     def test_ci_only_with_no_trigger_starts_nothing(self):
         run = self.ci_only("ci-only-guidance", "CLAUDE.md", existing=("CLAUDE.md",))

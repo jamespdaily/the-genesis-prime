@@ -52,6 +52,7 @@ import tools/import_place/facts.{type Creature, type Facts}
 import tools/import_place/grade
 import tools/import_place/place_file.{type Point}
 import tools/import_zone/zone_file.{type Row, Designed}
+import tools/import_zone/zone_quests.{type Asked}
 
 /// What the zone asks of one Creature2 row. `hidden_by` is its
 /// `prerequisiteIdVisibility`, 0 for none.
@@ -109,9 +110,27 @@ pub type Zone {
     people: Dict(Int, List(Point)),
     /// The creatures a path mission names.
     path_named: Set(Int),
-    /// The creatures that are units an ability or a drop makes.
-    made: Set(Int),
+    /// The creatures of the files that do not stand, each with why.
+    unstood: Dict(Int, Reason),
+    /// The stands the database holds before the file.
+    stored: List(Stored),
+    /// Whether an area lies in the zone the file is for.
+    in_zone: fn(Int) -> Bool,
+    /// The creatures a quest gives, receives, talks to or uses, and none kills or
+    /// lists (`used`).
+    used: Set(Int),
   )
+}
+
+/// A stand the database holds before the file: its creature, World, area and place.
+pub type Stored {
+  Stored(creature_id: Int, world_id: Int, area_id: Int, at: Point)
+}
+
+/// The creatures a quest gives, receives, talks to or uses, and none kills or counts
+/// in a checklist, of the objectives that name creatures and the quests' people.
+pub fn used(asked _asked: List(Asked), people _people: List(Int)) -> Set(Int) {
+  set.new()
 }
 
 pub type Reason {
@@ -121,6 +140,9 @@ pub type Reason {
   UnderFloors(nearest: Option(Float))
   PersonStandsElsewhere
   SameName(kept: Int)
+  StandsAlready(there: Int)
+  PersonBeside(there: Int)
+  PlacedInAnotherWorld
   CircleKeeps(objective_id: Int)
 }
 
@@ -224,10 +246,10 @@ fn admit(row: Row, zone: Zone) -> Result(Standing, LeftOut) {
   {
     Error(Nil) -> out(NoCreatureRow)
     Ok(known) ->
-      case any_level(known), set.contains(zone.made, known.creature.id) {
+      case any_level(known), dict.get(zone.unstood, known.creature.id) {
         True, _ -> out(AnyLevel)
-        False, True -> out(MadeUnit)
-        False, False -> {
+        False, Ok(reason) -> out(reason)
+        False, Error(Nil) -> {
           let height = case stand.keep_height || stand.prop > 0 {
             True -> Ok(stand.at.y)
             False ->
@@ -689,6 +711,9 @@ fn reason_word(reason: Reason) -> String {
     UnderFloors(_) -> "under every floor"
     PersonStandsElsewhere -> "a person stands once in an area"
     SameName(_) -> "a row of its name stands there"
+    StandsAlready(_) -> "a stored stand is there"
+    PersonBeside(_) -> "a person who stands already, beside one of the name"
+    PlacedInAnotherWorld -> "its direction places it in another world"
     CircleKeeps(_) -> "the circle's units stay"
   }
 }

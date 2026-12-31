@@ -3,7 +3,9 @@
 //// The fixture in `test/fixture/import_zone` is a few rows of the two files at bezgelor
 //// 35b068943 with their prose removed. Creature2 values are the client's rows; a floor
 //// is `scripts/data/dungeon_scan.py floors 1421`; a Reaction and a Level are those of
-//// Jabbithole's `npcs.jsonl`.
+//// Jabbithole's `npcs.jsonl`. A stored stand and a row's place in Worlds 1061 and 22
+//// are those of the world database's `spawn.tsv` and of bezgelor at 3211739ae; a zone
+//// and an area are the client's WorldZone and WorldLocation2 rows.
 
 import genesis_prime/shared/unit/faction_level
 import gleam/dict
@@ -14,17 +16,22 @@ import gleam/result
 import gleam/set
 import gleam/string
 import simplifile
+import support/content_support
+import support/database_support
 import support/fixture_tables
 import tools/import_place/facts.{type Facts, Creature, Facts, Location, Sighting}
 import tools/import_place/grade
 import tools/import_place/place_file.{type Point, Point, Stand}
+import tools/import_zone
 import tools/import_zone/stand_rule.{
-  type Changed, type Known, type Reason, type Ruled, type Zone, AnyLevel,
-  BothStand, Circle, CircleKeeps, Known, MadeUnit, Mark, MissionNames,
-  NoCreatureRow, NoneFits, PersonStandsElsewhere, QuestNames, SameName,
-  SeveralFit, Step, StepKeepsCircles, Swapped, UnderFloors, Zone,
+  type Changed, type Known, type Reason, type Ruled, type Stored, type Zone,
+  AnyLevel, BothStand, Circle, CircleKeeps, Known, MadeUnit, Mark, MissionNames,
+  NoCreatureRow, NoneFits, PersonBeside, PersonStandsElsewhere,
+  PlacedInAnotherWorld, QuestNames, SameName, SeveralFit, StandsAlready, Step,
+  StepKeepsCircles, Stored, Swapped, UnderFloors, Zone,
 }
 import tools/import_zone/zone_file.{type Row, Captured, Designed, Row}
+import tools/import_zone/zone_quests.{Asked, Kill}
 import tools/owned_test
 
 // ---------------------------------------------------------------------------
@@ -71,6 +78,9 @@ pub fn a_zone_file_is_read_whole_or_refused_by_name_test() -> Nil {
   assert #(row.origin, row.stand.id, row.stand.creature_id, row.stand.mark)
     == #(Designed, "designed:1", Some(27_957), place_file.Reference)
   assert row.stand.at == Point(3568.64, -737.9, -5403.85)
+  // A row's own area; area 0, as every captured row of the world has, is none.
+  assert row.area_id == Some(1430)
+  assert list.map(captured, fn(row) { row.area_id }) == [None, None, None]
   // Radians in the file, degrees in a stand.
   assert row.stand.yaw <. -89.99 && row.stand.yaw >. -90.01
   // An unknown key, at any level, refuses the file and names the key.
@@ -182,6 +192,17 @@ fn creatures() -> List(#(Int, Known)) {
     known(27_369, "Corporal Harlock", 171, 33, 33, 0),
     known(26_081, "Kevo", 170, 6, 6, 0),
     known(38_215, "Kevo", 170, 50, 50, 0),
+    object(known(37_589, "Busted Protostar Securalock 3000", 219, 1, 1, 0)),
+    object(known(63_555, "Webbed Singer", 219, 50, 50, 32_901)),
+    object(known(69_694, "Webbed Singer", 219, 50, 50, 32_901)),
+    known(52_044, "Victor Lazarin", 171, 50, 50, 0),
+    known(53_201, "Victor Lazarin", 171, 50, 50, 0),
+    known(28_453, "Vigilant Scribe Pomponius", 170, 35, 35, 0),
+    known(68_209, "Drusera", 219, 50, 50, 0),
+    object(known(42_552, "Defiled Console", 219, 1, 1, 23_620)),
+    known(47_888, "Scuttling Horror", 549, 45, 45, 0),
+    object(known(39_370, "Broken Cryopod", 219, 1, 1, 0)),
+    object(known(43_123, "Dead Infectious Trooper", 219, 46, 46, 28_084)),
   ]
 }
 
@@ -220,7 +241,20 @@ fn zone() -> Zone {
     steps: [],
     people: dict.new(),
     path_named: set.new(),
-    made: set.new(),
+    unstood: dict.new(),
+    stored: [],
+    in_zone: fn(_) { True },
+    used: set.new(),
+  )
+}
+
+/// A stand the database holds in the scene's world.
+fn stored(creature: Int, x: Float, z: Float) -> Stored {
+  Stored(
+    creature_id: creature,
+    world_id: 1421,
+    area_id: 1430,
+    at: Point(x, 0.0, z),
   )
 }
 
@@ -231,6 +265,7 @@ fn with_facts(zone: Zone, edit: fn(Facts) -> Facts) -> Zone {
 fn row(origin: zone_file.Origin, id: String, creature: Int, at: Point) -> Row {
   Row(
     origin:,
+    area_id: None,
     stand: Stand(
       id:,
       creature_id: Some(creature),
@@ -602,12 +637,115 @@ pub fn a_stand_takes_the_first_line_of_the_rule_that_fits_test() -> Nil {
     ),
     Case(
       why: "a unit an ability or a drop makes is left out",
-      zone: Zone(..base, made: set.from_list([16_341])),
+      zone: Zone(..base, unstood: import_zone.unstood()),
       rows: [seen_row("a", 16_341, 3877.0, -6445.0)],
       stands: [#("a", Out(MadeUnit))],
       changed: [],
     ),
+    // QuestDirection 489 places all six Defiled Consoles at WorldLocation2 34637 to
+    // 34642, in World 1982.
+    Case(
+      why: "a unit that its direction places in another world is left out",
+      zone: Zone(..base, unstood: import_zone.unstood()),
+      rows: [seen_row("a", 42_552, 168.3, -4811.9)],
+      stands: [#("a", Out(PlacedInAnotherWorld))],
+      changed: [],
+    ),
+    Case(
+      why: "a stored stand of its name within 3 that the same player sees: left out",
+      zone: Zone(..base, stored: [stored(37_589, 1681.7, 2895.8)]),
+      rows: [seen_row("a", 37_589, 1684.5, 2895.7)],
+      stands: [#("a", Out(StandsAlready(37_589)))],
+      changed: [],
+    ),
+    // The beacon pair of PathMission 1573: prerequisiteIdVisibility 19 and 18.
+    Case(
+      why: "a stored stand hidden from the other's side: both stand",
+      zone: Zone(..base, stored: [stored(39_466, 3971.0, -1628.0)]),
+      rows: [seen_row("a", 39_465, 3971.0, -1628.0)],
+      stands: [#("a", Stands(39_465, 0.0))],
+      changed: [],
+    ),
+    // QuestObjective 18469 (Quest2 9618) names 63555, 18506 (9621) names 69694.
+    Case(
+      why: "a step names the row and not the stored one: both stand, printed",
+      zone: Zone(..base, stored: [stored(69_694, 4331.5, -4267.6)], steps: [
+        Step(
+          18_469,
+          [63_555],
+          [Circle(Point(4331.5, 0.0, -4267.6), 5.0)],
+          count: None,
+        ),
+        Step(
+          18_506,
+          [69_694],
+          [Circle(Point(4331.5, 0.0, -4267.6), 5.0)],
+          count: None,
+        ),
+      ]),
+      rows: [seen_row("a", 63_555, 4331.5, -4267.6)],
+      stands: [#("a", Stands(63_555, 0.0))],
+      changed: [BothStand(63_555, 69_694)],
+    ),
+    Case(
+      why: "a person whose creature stands in the zone, beside a unit of its name: left out",
+      zone: persons(base, []),
+      rows: [
+        seen_row("a", 52_044, 1873.9, -4876.5),
+        seen_row("b", 53_201, 1869.8, -4876.8),
+        seen_row("c", 28_453, 1221.8, -2121.4),
+        seen_row("d", 68_209, 4127.8, -4407.3),
+      ],
+      stands: [
+        #("a", Out(PersonBeside(53_201))),
+        #("b", Stands(53_201, 0.0)),
+        #("c", Out(PersonBeside(28_453))),
+        #("d", Out(PersonBeside(68_209))),
+      ],
+      changed: [],
+    ),
+    // A kill's TargetGroup member is hunted, so each of its places is one more of it.
+    Case(
+      why: "the same for a creature that a step kills: it stands",
+      zone: persons(base, [
+        Asked(
+          quest_id: 1,
+          objective_id: 1,
+          ask: Kill,
+          creatures: [28_453],
+          markers: [],
+        ),
+      ]),
+      rows: [seen_row("c", 28_453, 1221.8, -2121.4)],
+      stands: [#("c", Stands(28_453, 0.0))],
+      changed: [],
+    ),
   ])
+  // A row's area was settled before the rule, so the stand is written with it and not
+  // with the nearest location's.
+  let row = Row(..seen_row("a", 47_888, 1630.9, 164.8), area_id: Some(2696))
+  let ruled =
+    stand_rule.rule(
+      rows: [row],
+      zone: with_facts(base, areas([#(1, Point(1630.9, 0.0, 164.8), 4192)])),
+    )
+  assert list.map(ruled.placed, fn(placed) { placed.area_id }) == [2696]
+}
+
+/// The stored stands of 52044 (379 from its new row), 28453 and 68209 (7.2 and 134),
+/// their creatures people of a quest, with what else the quests ask.
+fn persons(base: Zone, asked: List(zone_quests.Asked)) -> Zone {
+  let people = [52_044, 53_201, 28_453, 68_209]
+  Zone(
+    ..base,
+    stored: [
+      stored(52_044, 1495.6, -4891.7),
+      stored(28_453, 1215.9, -2117.3),
+      stored(68_209, 3997.2, -4376.4),
+    ],
+    people: dict.from_list(list.map(people, fn(creature) { #(creature, []) })),
+    used: stand_rule.used(asked:, people:),
+  )
 }
 
 pub fn a_step_keeps_its_circle_units_when_the_stands_cannot_do_it_test() -> Nil {
@@ -697,6 +835,198 @@ pub fn a_step_keeps_its_circle_units_when_the_stands_cannot_do_it_test() -> Nil 
       changed: [StepKeepsCircles(9907, [])],
     ),
   ])
+}
+
+pub fn a_step_with_stored_units_is_filled_up_to_its_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base = zone()
+  let new_rows = fn(creature, count) {
+    int.range(from: 0, to: count, with: [], run: fn(rows, n) {
+      let id = "n" <> int.to_string(n)
+      [seen_row(id, creature, 100.0 +. int.to_float(n * 10), 0.0), ..rows]
+    })
+  }
+  let there = fn(creature, count) {
+    int.range(from: 0, to: count, with: [], run: fn(stands, n) {
+      [stored(creature, 1000.0 +. int.to_float(n * 10), 0.0), ..stands]
+    })
+  }
+  let stood = fn(rows: List(Row), creature) {
+    list.map(rows, fn(row: Row) { #(row.stand.id, Stands(creature, 0.0)) })
+  }
+  check([
+    // QuestObjective 14435 (Quest2 7671) counts 5 Broken Cryopods.
+    Case(
+      why: "4 of 5 stored: the fifth stands",
+      zone: Zone(..base, stored: there(39_370, 4), steps: [
+        Step(14_435, [39_370], [], count: Some(5)),
+      ]),
+      rows: new_rows(39_370, 1),
+      stands: stood(new_rows(39_370, 1), 39_370),
+      changed: [],
+    ),
+    // QuestObjective 15356 (Quest2 8132) counts 12 troopers, TargetGroup 5712.
+    Case(
+      why: "9 of 12 stored: the three stand",
+      zone: Zone(..base, stored: there(43_123, 9), steps: [
+        Step(
+          15_356,
+          [43_123],
+          [Circle(Point(100.0, 0.0, 0.0), 5.0)],
+          count: Some(12),
+        ),
+      ]),
+      rows: new_rows(43_123, 3),
+      stands: stood(new_rows(43_123, 3), 43_123),
+      changed: [],
+    ),
+  ])
+}
+
+// ---------------------------------------------------------------------------
+// The zone of a row and of a run
+
+/// The client's rows the area of a row is worked out from, in one world.
+fn world_locations(world_id: Int) {
+  import_zone.locations(fixture_tables.shared(), world_id)
+}
+
+pub fn a_rows_area_is_its_own_or_the_nearest_locations_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let area =
+    import_zone.zone_areas(
+      tables: fixture_tables.shared(),
+      locations: world_locations(1061),
+    )
+  [
+    // The nearest location is WorldLocation2 27333, of area 1869.
+    #("its own area", Some(414), Point(2936.63, -898.67, 4174.05), 414),
+    // WorldLocation2 31566.
+    #("no area", None, Point(2257.5, -925.0, 646.5), 2118),
+    // WorldZone 4192 lies under 4189 "Hazardous Area", which covers parts of the
+    // zone: WorldLocation2 38606 is the nearest not under it.
+    #("an area under 4189", Some(4192), Point(1630.9, -1010.1, 164.8), 2696),
+  ]
+  |> list.each(fn(case_) {
+    let #(why, own, at, expected) = case_
+    assert area(own, at) == expected as why
+  })
+}
+
+pub fn a_world_of_several_zones_needs_the_zone_named_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let taken = fn(world_id, named) {
+    import_zone.zone_taken(
+      tables: fixture_tables.shared(),
+      locations: world_locations(world_id),
+      named:,
+    )
+  }
+  // World 1061 holds Grimvault (WorldZone 2033) and Malgrave (377).
+  let assert Error(tops) = taken(1061, None) as "World 1061 needs --zone"
+  assert list.contains(tops, 2033) && list.contains(tops, 377)
+  assert taken(1061, Some(2033)) == Ok(Some(2033))
+  assert taken(1421, None) == Ok(None)
+}
+
+// ---------------------------------------------------------------------------
+// The stored stands a run compares with
+
+/// A stored stand of World 1061, as the import of the world database (`source`
+/// "world_database"), a place file (`place`) or a run of the retail stands import
+/// (`run`) leaves it.
+fn insert_stand(
+  database: String,
+  creature: Int,
+  area: Int,
+  source: String,
+  place: String,
+  run: Bool,
+) -> Nil {
+  let #(source_row, run_id, page) = case source, run {
+    "world_database", _ -> #(int.to_string(creature), "null", "null, null")
+    _, True -> #(
+      "null",
+      "(select max(id) from content.retail_giver_import)",
+      "'http://www.jabbithole.com:80/npcs/drusera', '20181115201716'",
+    )
+    _, False -> #("null", "null", "null, null")
+  }
+  content_support.change(
+    database:,
+    sql: "insert into content.spawn (source, source_row, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, import_id, page_url, captured, place) values ('"
+      <> source
+      <> "', "
+      <> source_row
+      <> ", 0, "
+      <> int.to_string(creature)
+      <> ", 1061, "
+      <> int.to_string(area)
+      <> ", 1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1, 0, 219, 219, 0, 0, "
+      <> run_id
+      <> ", "
+      <> page
+      <> ", '"
+      <> place
+      <> "')",
+  )
+}
+
+/// The creatures among these of the stands read.
+fn read_of(stands: List(Stored), creatures: List(Int)) -> List(Int) {
+  list.map(stands, fn(stand) { stand.creature_id })
+  |> list.filter(list.contains(creatures, _))
+}
+
+pub fn a_zone_is_compared_with_the_world_databases_stands_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(
+    database:,
+    sql: "insert into content.retail_giver_import (input_sha256, rows_added, rows_retired, rows_kept) values (repeat('0', 64), 1, 0, 0)",
+  )
+  insert_stand(database, 39_370, 2118, "world_database", "", False)
+  // Drusera 41756, the giver a retail import stands.
+  insert_stand(database, 41_756, 2118, "retail_record", "", True)
+  insert_stand(database, 39_361, 2118, "retail_record", "grimvault", False)
+  insert_stand(database, 37_589, 427, "bezgelor", "malgrave", False)
+  let db = content_support.connect(database:)
+  let compared = fn(area) {
+    import_zone.compared(db:, place: "grimvault", holds: fn(stand) {
+      stand.area_id == area
+    })
+  }
+  let assert Ok(stands) = compared(2118)
+    as "the zone holds a world database stand"
+  assert read_of(stands, [39_370, 41_756, 39_361, 37_589]) == [39_370, 37_589]
+  // Area 427 holds a place's stand alone.
+  assert compared(427) == Error(import_zone.NoWorldDatabaseStand)
+}
+
+pub fn the_tool_does_not_compare_a_zone_with_its_own_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  insert_stand(database, 39_370, 2118, "world_database", "", False)
+  let db = content_support.connect(database:)
+  let read = fn() {
+    import_zone.compared(db:, place: "malgrave", holds: fn(_) { True })
+  }
+  let before = read()
+  let assert Ok(_) =
+    database_support.migrate(with: shared.settings, database:, arguments: [
+      "--place", "malgrave",
+    ])
+    as "Malgrave's place file applies"
+  assert content_support.ids(
+      database:,
+      sql: "select count(*) from content.spawn where place = 'malgrave'",
+    )
+    != [0]
+    as "the file holds stands"
+  assert read() == before
+  let assert Ok([_, ..]) = before as "the world database's stand is read"
+  Nil
 }
 
 pub fn a_stands_source_is_the_best_that_names_it_test() -> Nil {
@@ -815,4 +1145,14 @@ pub fn the_report_accounts_for_every_row_of_the_files_test() -> Nil {
   assert counted("source ") == list.length(ruled.placed)
   assert counted("left out ") == list.length(ruled.left_out)
   assert ruled.left_out != []
+  // Every row has a line of its own, taken or left out.
+  let ids =
+    list.append(
+      list.map(ruled.placed, fn(placed) { placed.stand.id }),
+      list.map(ruled.left_out, fn(left) { left.row.stand.id }),
+    )
+  assert list.filter(ids, fn(id) {
+      !list.any(rest, string.starts_with(_, "row " <> id <> ": "))
+    })
+    == []
 }

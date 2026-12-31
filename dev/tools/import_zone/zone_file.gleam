@@ -8,7 +8,7 @@
 import gleam/dynamic/decode.{type Decoder}
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam_community/maths
 import tools/import_place/place_file.{type Refusal, type Stand, Point, Stand}
@@ -19,9 +19,9 @@ pub type Origin {
   Designed
 }
 
-/// One stand of a file.
+/// One stand of a file, with the area (WorldZone) its row carries.
 pub type Row {
-  Row(origin: Origin, stand: Stand)
+  Row(origin: Origin, stand: Stand, area_id: Option(Int))
 }
 
 /// The stands of the world in the sightings file's text.
@@ -88,6 +88,7 @@ fn captured_stand_decoder(mark: place_file.Mark) -> Decoder(Row) {
   use at <- decode.field("position", place_file.point())
   use turn <- decode.field("rotation", place_file.point())
   decode.success(Row(
+    area_id: None,
     origin: Captured,
     stand: stand(
       "captured:" <> int.to_string(id),
@@ -136,6 +137,7 @@ fn designed_stand_decoder() -> Decoder(#(Int, Row)) {
   decode.success(#(
     world_id,
     Row(
+      area_id: None,
       origin: Designed,
       stand: stand("", creature_id, at, turn, mark, keep_height, prop),
     ),
