@@ -13,7 +13,6 @@ import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
-import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/boss_ability.{type Row}
@@ -23,6 +22,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_turn
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/creature/creature_fight
 import gleam/dict
@@ -599,17 +599,18 @@ fn along(yaw yaw: Float, metres metres: Float) -> Place {
   )
 }
 
-/// The content tables with Spell4Telegraph holding row 4606 alone, of Spell4 37223.
+/// The content tables where row 4606 is the only Spell4Telegraph row of Spell4 37223: its two
+/// others name no spell.
 fn mutilate_tables(body: fn(store.Tables) -> a) -> a {
-  use folder <- planted_table.in_folder([
-    planted_table.file(schema: spell4_telegraph.schema, rows: [
-      list.map([4606, mutilate, 1469], Integer),
-    ]),
+  let no_spell = [#("spell4Id", Integer(0))]
+  use tables <- fixture_tables.changes(edits: [
+    #("Spell4Telegraph", 21_225, no_spell),
+    #("Spell4Telegraph", 21_270, no_spell),
   ])
-  let assert Ok(telegraphs) =
-    store.read_without_digest(folder:, entries: [spell4_telegraph.entry()])
-    as "the planted table reads"
-  body(store.merge(tables: character_tables.content_tables(), more: telegraphs))
+  assert telegraph_entries.links_of(tables:, spell4_id: mutilate)
+    |> list.map(fn(link) { link.id })
+    == [4606]
+  body(character_tables.content_over(tables:))
 }
 
 pub fn a_delayed_state_row_lands_in_a_later_go_of_the_same_cast_before_it_finishes_test() -> Nil {
