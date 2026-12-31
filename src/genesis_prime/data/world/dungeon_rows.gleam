@@ -314,7 +314,7 @@ pub fn select(
         "dungeon_quest_goal",
         rows.quest_goals,
         fn(row) { key([row.quest_id, row.objective_id]) },
-        fn(row) { quest_goal_of(tables, row) |> result.replace(Nil) },
+        quest_goal_rule(rows, tables, _),
       ),
     ])
   case refusals {
@@ -803,6 +803,33 @@ fn ambush_rule(
     }
   })
   |> result.replace(Nil)
+}
+
+/// A player who arrives after the win learns of the goals of the steps alone
+/// (genesis_prime/map/public_event), so a quest goal waits for one of those or for the win.
+fn quest_goal_rule(
+  rows: Rows,
+  tables: table_store.Tables,
+  row: QuestGoalRow,
+) -> Result(Nil, Broken) {
+  use _goal <- result.try(quest_goal_of(tables, row))
+  case row.opens_goal_id {
+    None -> Ok(Nil)
+    Some(goal) ->
+      case
+        list.any(rows.goals, fn(one) {
+          one.objective_id == goal && one.step != None
+        })
+      {
+        True -> Ok(Nil)
+        False ->
+          Error(Broken(
+            "PublicEventObjective "
+            <> int.to_string(goal)
+            <> " is a goal of no step",
+          ))
+      }
+  }
 }
 
 /// The row's goal as its quest lists it, with the count its QuestObjective row needs.

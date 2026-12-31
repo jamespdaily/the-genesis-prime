@@ -259,22 +259,24 @@ pub fn an_arrival_in_a_finished_run_does_its_goals_test() -> Nil {
 pub fn a_run_sends_its_character_nothing_for_news_no_row_names_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = tables()
-  let joined =
+  let joined = fn(goal) {
     Joined(
       Snapshot(
         event_id: PublicEventId(446),
         team_id: 1,
         elapsed_ms: 5000,
-        objectives: [open_goal(1819, 0)],
+        objectives: [open_goal(goal, 0)],
         places: [],
       ),
     )
+  }
   // Goal 1837, which a row names, beside its neighbours in event 446, which none does.
   [
     #("the goal a row names", opened(1837), 1),
     #("the goal before it opens", opened(1819), 0),
     #("the goal after it opens", opened(1842), 0),
-    #("a player who joins at an earlier goal", joined, 0),
+    #("a player who joins at an earlier goal", joined(1819), 0),
+    #("a player who joins at the goal a row names", joined(1837), 1),
     #("a player who leaves a run", arrived(446, []), 0),
   ]
   |> list.each(fn(row) {

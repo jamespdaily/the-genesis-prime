@@ -1087,10 +1087,13 @@ fn quest_goal_insert(values: String) -> String {
 
 pub fn a_quest_goal_row_the_tables_deny_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The load: QuestObjective 19343 is Outpost M-13's, which Quest2 10126 does not list.
+  // The load: QuestObjective 19343 is Outpost M-13's, which Quest2 10126 does not list, and
+  // a player who arrives after the win is told of no goal beside the steps, such as 4416.
   assert dungeon_rows.select(
       rows: Rows(..base(), quest_goals: [
         QuestGoalRow(10_126, 19_343, 680, None),
+        QuestGoalRow(10_126, 19_344, 680, Some(4416)),
+        QuestGoalRow(10_126, 19_344, 680, Some(4425)),
       ]),
       tables: fixture_tables.shared(),
     )
@@ -1099,6 +1102,11 @@ pub fn a_quest_goal_row_the_tables_deny_is_refused_test() -> Nil {
         "dungeon_quest_goal",
         RowName("10126/19343"),
         "Quest2 10126 does not list QuestObjective 19343",
+      ),
+      Refusal(
+        "dungeon_quest_goal",
+        RowName("10126/19344"),
+        "PublicEventObjective 4416 is a goal of no step",
       ),
     ])
   // The database: 19343 is held (migration 0039), objective 1 is not, goal 2 is event 2's.

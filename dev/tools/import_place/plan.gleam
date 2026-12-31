@@ -252,6 +252,12 @@ pub fn plan(
       list.map(held, fn(one) {
         Missing("claimed door", one.id <> " has no dungeon_door row")
       }),
+      [
+        Missing(
+          "quest goals",
+          "no place file names the quest goals a win does: their dungeon_quest_goal rows are written by hand",
+        ),
+      ],
     ]),
     stops:,
   ))

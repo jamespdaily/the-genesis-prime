@@ -471,7 +471,7 @@ pub fn gaps() -> List(gap.Entry) {
     "Fragment Zero's five bosses strike with the creatures' guessed attack, and nothing scales with the group's size",
     "the ambushers of Fragment Zero are not marked as targets",
     "when the goal of each built expedition's quest, and of the Sanctuary's \"Scour the Sanctuary\" quests (Quest2 9742 and 9743), counts is this project's guess or another server's",
-    "a player who first enters a dungeon's run after it is won is given its quest goals, a guess",
+    "a player who first enters a dungeon's run after it is won is given the quest goals of its event goals, a guess, and not one a kill counts: a late arrival at the Sanctuary does not get Selene's death",
     "a quest taken after the moment of its goal counts it at the next news of that event goal, at the next entry or at the end of the run",
     "the ritual with Selene's Echo (PublicEvent 202) is not run, so the Echo is helped without a fight",
     "the calls of Quest2 9742 and 9743 ring only from level 47 (CommunicatorMessages 7393 and 7394), though the quests are level 40",
