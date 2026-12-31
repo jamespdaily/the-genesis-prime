@@ -1836,7 +1836,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature routes",
-      missing: "the spawns of entity type 11 that have a route and the world database's spawn mode table stand where they are: no route is walked for them",
+      missing: "the platforms (entity type 11) whose route turns them or runs one way stand still, and nothing is known of what starts the ones that run one way; the spawns of the world database's spawn mode table stand where they are",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a platform runs its route by itself for ever, which is the server's guess: no data says which of them wait for a rider",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "while a player rides a platform the server holds them where they stepped on: sight, aggro, the range of a press, a fall, a quest's place and the save read that place until the player steps off",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "a player who comes into sight of a rider sees them where they stepped on until the rider steps off",
+    ),
+    gap.Entry(
+      area: "Creature routes",
+      missing: "no lift stands on the two paths of Level 3 of the Phagelabs (Spline2 12498 and 12499), since where the pad they lead to sets a player down is not known",
     ),
     gap.Entry(
       area: "Creature routes",

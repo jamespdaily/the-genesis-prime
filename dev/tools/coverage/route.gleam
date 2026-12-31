@@ -5,8 +5,11 @@
 ////   importer wrote it.
 //// - **A walker** is a spawn with a route of a unit type the server runs as a fighting
 ////   creature (0 and 13, `creature_unit_type`): the load builds its route into the book and the
-////   creature walks it. A route of another type is left out and counted by type: no creature of
-////   that type is started to walk it, but for a harvest node (5), which never moves.
+////   creature walks it.
+//// - **A platform** is a spawn with a route of entity type 11: no creature walks it, and its
+////   viewer is told the path of one that rides (`creature_route_book.platform`).
+//// - **A route of any other type is left out** and counted by type: no creature of that type is
+////   started to walk it, but for a harvest node (5), which never moves.
 //// - **The row says nothing per spawn:** a route the load refuses stops the start and is named
 ////   there.
 ////
@@ -15,6 +18,7 @@
 
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_unit_type
+import genesis_prime/shared/creature/static_object
 import gleam/int
 import gleam/list
 import gleam/result
@@ -38,9 +42,14 @@ pub fn report(pool pool: play_row.Pool) -> String {
 /// The row of the measure from the database's spawns and routes.
 pub fn row(db db: pog.Connection) -> Result(String, pog.QueryError) {
   use returned <- result.map(sql.route_spawns(db))
-  let #(walking, left_out) =
+  let #(walking, standing) =
     list.partition(returned.rows, fn(row) {
       creature_unit_type.is_fighting(entity_type: row.entity_type)
+    })
+  let #(platforms, left_out) =
+    list.partition(standing, fn(row) {
+      static_object.unit_type_of(entity_type: row.entity_type)
+      == Ok(static_object.Platform)
     })
   let routes = fn(rows: List(sql.RouteSpawnsRow)) {
     list.fold(rows, 0, fn(sum, row) { sum + row.routes })
@@ -54,6 +63,8 @@ pub fn row(db db: pog.Connection) -> Result(String, pog.QueryError) {
   <> " spawns have a route, "
   <> int.to_string(routes(walking))
   <> " of them walk, "
+  <> int.to_string(routes(platforms))
+  <> " are platforms, "
   <> int.to_string(routes(left_out))
   <> " are left out"
   <> case left_out {
