@@ -1503,6 +1503,7 @@ pub fn with_cast(
 /// reached, since the load fails without a plan for every class's passive.
 pub fn standing_wanted(
   entered entered: unit_state.State,
+  tables _tables: table_store.Tables,
   plans plans: spell_plan.Plans,
 ) -> #(List(cast_state.Standing), List(cast_state.Effect)) {
   case entered.loadout.innate {
@@ -1682,7 +1683,7 @@ pub fn wanted_of(
   tables tables: table_store.Tables,
   plans plans: spell_plan.Plans,
 ) -> Wanted {
-  let #(innate, warnings) = standing_wanted(entered:, plans:)
+  let #(innate, warnings) = standing_wanted(entered:, tables:, plans:)
   let equip_plans = spell_plan.standing_plans(tables)
   let #(worn, worn_left_out) =
     worn_wanted(gear: entered.copies.gear, tables:, equip_plans:)
