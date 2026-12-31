@@ -68,26 +68,6 @@ pub fn named_data_checks() -> List(NamedCheck) {
       reason: "holds every place's doors against its event's rules and steps, so a new place needs no fixture rows (checks the places)",
     ),
     NamedCheck(
-      path: "test/priv/zone_places_test.gleam",
-      test_name: "every_step_of_a_zone_has_the_units_its_count_needs_test",
-      reason: "holds every zone's stands against every objective of its quests, so a new zone needs no fixture rows (checks the places)",
-    ),
-    NamedCheck(
-      path: "test/priv/zone_places_test.gleam",
-      test_name: "no_giver_or_receiver_of_a_zone_can_be_attacked_by_its_quests_side_test",
-      reason: "reads the quests every stand of every zone gives or receives, so a new zone needs no fixture rows (checks the places)",
-    ),
-    NamedCheck(
-      path: "test/priv/zone_places_test.gleam",
-      test_name: "no_player_sees_two_units_of_one_name_at_one_place_test",
-      reason: "holds the names of every unit of every zone's world apart, so a new zone needs no fixture rows (checks the places)",
-    ),
-    NamedCheck(
-      path: "test/priv/zone_places_test.gleam",
-      test_name: "every_stand_of_a_zone_has_an_area_of_that_zone_test",
-      reason: "holds the area of every stand of every zone against the WorldZone tree, so a new zone needs no fixture rows (checks the places)",
-    ),
-    NamedCheck(
       path: "test/platform/guilds/guild_change_test.gleam",
       test_name: "guild_kind_rights_are_the_rows_of_its_type_test",
       reason: "reads the GuildPermission rows (30) against the rights of each guild type the server has; the server loads no such table, so no fixture can hold its rows (under 2 s over the loaded tables)",

@@ -21,6 +21,7 @@ import genesis_prime/data/table/id.{Creature2Id, RaceId}
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/step/step.{LogWarning}
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_facts
@@ -93,6 +94,7 @@ fn taken(
     ),
     facts: facts(creature:, marked:),
     tables: character_tables.shared(),
+    sets: creature_set.none(),
     vendors: vendor_support.stocking(creature_ids: []),
     offers: fn(_) { offer },
     talk_targets: fn(_, _) { False },

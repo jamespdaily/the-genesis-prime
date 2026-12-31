@@ -51,8 +51,8 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 1236
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, and nothing else, and migration 0186 the 20 lifts of Grimvault"
+  assert list.length(rows) == 1239
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, migration 0186 the 20 lifts of Grimvault, and nothing else"
   let #(lifts, rows) =
     list.partition(rows, fn(row) { row.creature_id == 43_196 })
   assert list.length(lifts) == 20
@@ -80,6 +80,11 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
   let #(fragment_zero, others) =
     list.partition(others, fn(row) { row.world_id == 3180 })
   assert list.length(fragment_zero) == 535 as "535 of them are in world 3180"
+  let #(chanters, others) =
+    list.partition(others, fn(row) { row.world_id == 51 })
+  assert list.map(chanters, fn(row) { row.creature_id })
+    == [34_846, 34_846, 34_846]
+    as "the three chanters are the rows of world 51"
   let #(xenobreeders, others) =
     list.partition(others, fn(row) { row.creature_id == 36_884 })
   let #(pads, daguns) =
@@ -120,6 +125,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
   }
   assert list.map(rows, fn(row) { row.id })
     == list.flatten([
+      ids(1409, 1411),
       ids(182, 185),
       ids(195, 221),
       ids(338, 341),
@@ -140,7 +146,7 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
       ids(497, 1031),
       ids(1, 27),
     ])
-    as "in world and id order: the rows of world 382, the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1271, the rows of world 1336 from 29, its doors from 126 and Gurka as 137, the rows of world 3180, then the Daguns of world 3460 from 1; migration 0124 took the ids from 138, migration 0126 took the ids from 182, migration 0127 from 338, migration 0129 from 374, whose rows of world 1263 come before world 1271's, and migrations 0138 and 0139 from 463, whose rows of world 1232 come before those, migrations 0147, 0148, 0152 and 0155 from 497, and migration 0169 took the ids from 1224, whose rows come after their world's others"
+    as "in world and id order: the chanters of world 51, which migration 0184 gave 1409, the rows of world 382, the Xenobreeder of world 426, which the identity column gave 28, the exit pad of world 1229, given 125, the rows of world 1271, the rows of world 1336 from 29, its doors from 126 and Gurka as 137, the rows of world 3180, then the Daguns of world 3460 from 1; migration 0124 took the ids from 138, migration 0126 took the ids from 182, migration 0127 from 338, migration 0129 from 374, whose rows of world 1263 come before world 1271's, and migrations 0138 and 0139 from 463, whose rows of world 1232 come before those, migrations 0147, 0148, 0152 and 0155 from 497, and migration 0169 took the ids from 1224, whose rows come after their world's others"
 }
 
 pub fn each_world_is_put_before_the_next_is_judged_and_a_world_with_no_spawn_gets_its_empty_term_test() -> Nil {

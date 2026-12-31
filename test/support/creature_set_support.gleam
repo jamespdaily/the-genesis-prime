@@ -43,7 +43,7 @@ pub fn counted(
   objective row: quest_row.Objective,
   scripts scripts: objective.ScriptRows,
 ) -> Bool {
-  objective.counts(
+  counted_by(
     tables:,
     event: objective_event.Killed(
       target: unit,
@@ -51,6 +51,42 @@ pub fn counted(
       difficulty: Creature2DifficultyId(0),
       hostile: False,
     ),
+    quest:,
+    index:,
+    objective: row,
+    scripts:,
+  )
+}
+
+/// Whether a talk to the unit, of checklist index 0, counts for the objective.
+pub fn talk_counted(
+  tables tables: table_store.Tables,
+  unit unit: target_group.Unit,
+  quest quest: Int,
+  index index: Int,
+  objective row: quest_row.Objective,
+) -> Bool {
+  counted_by(
+    tables:,
+    event: objective_event.TalkedTo(target: unit, checklist_index: 0),
+    quest:,
+    index:,
+    objective: row,
+    scripts: objective.no_rows(),
+  )
+}
+
+fn counted_by(
+  tables tables: table_store.Tables,
+  event event: objective_event.Event,
+  quest quest: Int,
+  index index: Int,
+  objective row: quest_row.Objective,
+  scripts scripts: objective.ScriptRows,
+) -> Bool {
+  objective.counts(
+    tables:,
+    event:,
     quest_id: quest,
     index:,
     objective: row,

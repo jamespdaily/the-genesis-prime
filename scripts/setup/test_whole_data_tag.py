@@ -37,7 +37,7 @@ WHOLE_DATA_TESTS = {
     "test/character/item/equip_digit_test.gleam": 1,
     "test/root/content/content_creature_drop_test.gleam": 1,
     "test/root/game_connection_cast_viewers_test.gleam": 1,
-    "test/character/quest/creature_set_objectives_test.gleam": 2,
+    "test/character/quest/creature_set_objectives_test.gleam": 3,
     "test/data/table/collect_source_tables_test.gleam": 1,
     "test/shared/combat/cast_player_change_test.gleam": 1,
     "test/shared/spell/spell_plan_later_test.gleam": 1,

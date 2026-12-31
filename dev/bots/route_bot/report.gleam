@@ -465,8 +465,7 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoTerminal
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
-    | aside_kind.NeedsRide
-    | aside_kind.SetNotCounted -> Server
+    | aside_kind.NeedsRide -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
@@ -520,6 +519,7 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     | tutorial_bot.ChoiceRefused(..)
     | tutorial_bot.RepeatedDeath(..)
     | tutorial_bot.GroupCreature(..)
+    | tutorial_bot.BarRefused(..)
     | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
     tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
     tutorial_bot.NoUnitStands(..)

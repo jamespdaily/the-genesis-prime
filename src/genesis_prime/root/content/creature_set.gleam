@@ -6,6 +6,7 @@
 //// content.load ─▶ rows(db) ─▶ creature_set.select(rows, tables) ─▶ put(key, sets)
 ////                                                                   ├─▶ the spawns' start (set_id of each spawn)
 ////                                                                   ├─▶ the kill credit (QuestRules.creature_sets)
+////                                                                   ├─▶ the quest talks and the checklist index of a unit
 ////                                                                   └─▶ the counted virtual-item goals (virtual_pane)
 //// ```
 ////

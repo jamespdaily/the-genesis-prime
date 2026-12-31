@@ -1946,6 +1946,11 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
         True,
       ),
       #(
+        "every_place_loads_beside_the_world_database_test",
+        "spawn-counts",
+        True,
+      ),
+      #(
         "the_real_server_boots_and_a_bot_plays_the_opening_test",
         "real-process",
         True,

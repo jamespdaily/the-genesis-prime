@@ -102,6 +102,7 @@ pub fn talked(
       player: character_step.standing_of(state:, place: facts.place),
       facts:,
       tables:,
+      sets: rules.quests.creature_sets,
       vendors: rules.quests.vendors,
       offers: fn(creature) {
         quest.offers(

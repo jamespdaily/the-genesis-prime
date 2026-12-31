@@ -76,9 +76,18 @@ pub type Facts {
   )
 }
 
-/// The WorldLocation2 row of the world nearest to the point.
+/// The WorldLocation2 row of the world nearest to the point, of the facts' rows.
 pub fn nearest_location(
   facts facts: Facts,
+  world_id world_id: Int,
+  at at: Point,
+) -> Result(Location, Nil) {
+  nearest(locations: facts.locations, world_id:, at:)
+}
+
+/// The WorldLocation2 row of the world nearest to the point, of these rows.
+pub fn nearest(
+  locations locations: Dict(Int, Location),
   world_id world_id: Int,
   at at: Point,
 ) -> Result(Location, Nil) {
@@ -88,7 +97,7 @@ pub fn nearest_location(
     let south = location.at.z -. at.z
     east *. east +. up *. up +. south *. south
   }
-  dict.values(facts.locations)
+  dict.values(locations)
   |> list.filter(fn(location) { location.world_id == world_id })
   |> list.sort(fn(first, second) { float.compare(away(first), away(second)) })
   |> list.first

@@ -66,6 +66,7 @@ import genesis_prime/platform/store/store.{
   type QuestRow, CharacterLoaded, ForMove, ForWorld, LoadCharacter, Move,
   PlaceSaved, SavePlace, World,
 }
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
@@ -559,7 +560,11 @@ fn placed_checklist_unit(
   let given =
     checklist_index.assign(
       tables:,
-      candidates: collect.candidates_of(tables:, rows: units),
+      candidates: collect.candidates_of(
+        tables:,
+        rows: units,
+        sets: creature_set.none(),
+      ),
     )
   let assert Ok(index) = dict.get(given, first.id)
     as "a unit of a checklist has an index"

@@ -47,8 +47,10 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
+import pog
 import support/already_there
 import support/character_support
+import support/connection_rule_support
 import support/game_wire_support
 import support/login_support
 import support/quest_walk_support.{type World}
@@ -192,6 +194,152 @@ pub fn play(
     )
   game_client.close(game: entered.game)
   ended(route, played)
+}
+
+/// One fight of a route bot: a Medic of the CharacterCreation row, made by the create request
+/// with its Novice set, its level typed and put at the place, which hunts the creature once.
+/// `number` names its account, 1 for jim's.
+pub type Fight {
+  Fight(
+    number: Int,
+    name: String,
+    creation_id: Int,
+    level: Int,
+    world_id: Int,
+    world_zone_id: Int,
+    position: #(Float, Float, Float),
+    creature: Int,
+  )
+}
+
+/// What a fight left: the bot's unit, every frame it read and how the run ended.
+pub type Fought {
+  Fought(
+    own: Int,
+    frames: List(Frame),
+    played: Result(tutorial_bot.Played, tutorial_bot.Stuck),
+  )
+}
+
+/// Plays the fight through `tutorial_bot.play_route`, so the bot plays as on a route.
+pub fn fight(world world: World, fight fight: Fight) -> Fought {
+  let started = world.started
+  let settings = started.settings
+  let assert Ok(creation) =
+    creation_table.get(
+      tables: world.tables,
+      id: CharacterCreationId(fight.creation_id),
+    )
+    as "the CharacterCreation row is in the tables"
+  let row =
+    bot_measure.Row(
+      key: fight.name,
+      creation_id: fight.creation_id,
+      class_id: creation.class_id,
+      faction_id: creation.faction_id,
+    )
+  let assert Ok(setup) = row_data.setup(tables: world.tables, settings:, row:)
+    as "the tables hold the creation's start"
+  let account = case fight.number {
+    1 -> login_support.insert_jim(started)
+    number ->
+      login_support.insert_other(
+        started:,
+        login_name: "player" <> int.to_string(number),
+        game_account_id: connection_rule_support.wide_guid(0x20 + number),
+      )
+  }
+  let game =
+    game_wire_support.in_select(
+      started:,
+      port: login_support.ports(started).game_port,
+      account: AccountId(account),
+    )
+  game_client.send_create(
+    game:,
+    body: character_support.create_request_of_row(
+      fight.name,
+      creation_id: fight.creation_id,
+      labels: row_data.labels(row:),
+      values: [1, 1],
+    ),
+  )
+  let made = game_wire_support.created_result(game)
+  assert made.result == create_result.CreateOk
+    as "opcode.0xdc: a valid request is created"
+  let pool = pog.named_connection(settings.pool.pool_name)
+  let assert Ok(_) =
+    pog.query("update character set level = $2 where character_id = $1")
+    |> pog.parameter(pog.int(made.character_id))
+    |> pog.parameter(pog.int(fight.level))
+    |> pog.execute(pool)
+    as "the character is of the level asked"
+  character_support.move_to(
+    pool:,
+    character_id: made.character_id,
+    world_id: fight.world_id,
+    world_zone_id: fight.world_zone_id,
+    position: fight.position,
+  )
+  game_wire_support.send_play(game:, character_id: made.character_id)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let heard = process.new_subject()
+  let turned = process.new_subject()
+  let played =
+    tutorial_bot.play_route(
+      game:,
+      have:,
+      entry:,
+      env: quest_walk_support.env(
+        world:,
+        rows: row_data.rows(tables: world.tables, settings:),
+        sources: setup.sources,
+        spawns: spawned(world, fight.world_id),
+        places: places(world, fight.world_id),
+        settled: fn(unit_id) {
+          character_support.creature_settled(
+            settings:,
+            world_id: fight.world_id,
+            unit_id:,
+          )
+        },
+        heard: fn(frames, _) { process.send(heard, frames) },
+      ),
+      start_zone: fight.world_zone_id,
+      begin: tutorial_bot.Prepared(level: fight.level),
+      route: tutorial_bot.Route(
+        turn: fn(_) {
+          case
+            already_there.drained(
+              from: turned,
+              because: "this process took the turns it sent",
+            )
+          {
+            [] -> {
+              process.send(turned, Nil)
+              tutorial_bot.HuntOne(creatures: [fight.creature])
+            }
+            [_, ..] -> {
+              process.send(turned, Nil)
+              tutorial_bot.EndRoute
+            }
+          }
+        },
+        moved: fn(_) { None },
+        left: fn(_, _) { Nil },
+      ),
+    )
+  game_client.close(game:)
+  Fought(
+    own: game_client.unit_create_player_in(frames: entry).unit_id,
+    frames: already_there.drained(
+      from: heard,
+      because: "the run's own process told each read it took",
+    )
+      |> list.flatten,
+    played:,
+  )
 }
 
 /// How the run ended, with the last leg's quests told.

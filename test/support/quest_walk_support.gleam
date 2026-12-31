@@ -83,7 +83,10 @@ pub fn start_adding(
         folder:,
         content:,
         terrain: terrain_support.flat_reader(),
-        add:,
+        add: fn(db) {
+          leave_the_open_worlds_to_the_folder(db)
+          add(db)
+        },
         adjusted: adjusted_for_bots(tables:),
       ),
     )
@@ -93,6 +96,20 @@ pub fn start_adding(
     tables: with_splines(tables:),
     spawned: spawned_in(started:, content:),
   )
+}
+
+/// Takes the stands the migrations put in World 51 out of the database, so a planted world
+/// holds of it what its folder names: with one stand there the server also stands the givers
+/// and the units of that world's quests, and the walk would be of another world with each such
+/// migration.
+fn leave_the_open_worlds_to_the_folder(db: pog.Connection) -> Nil {
+  let assert Ok(_) =
+    pog.query(
+      "delete from content.spawn where world_id = 51 and source_row is null",
+    )
+    |> pog.execute(db)
+    as "the migrations' stands of World 51 go"
+  Nil
 }
 
 /// `tables` with the committed spline rows the server's content was loaded from, which the
