@@ -71,7 +71,7 @@
 ////   unit at each place, past its count when it names more places than that.
 //// - A checklist with some stored units and fewer than its count stands the ones it misses at
 ////   the places of its QuestDirection that no stored unit is in or nearest to, else on its
-////   circles' rings (`missing_circle_ids`); their rank block is the last.
+////   circles' rings (`missing_circle_ids`); their rank block follows the checklist units'.
 //// - Receiver stands, in every world that holds a stored spawn but the Skyplot
 ////   (`served_worlds`): the creature that receives a
 ////   quest (Creature2 `questIdReceive`) stands once at the centre of the quest's Quest2
@@ -734,7 +734,7 @@ pub fn place(
       checklist: markers_of(stands: checklists.missing),
     )
     |> outside(rings:)
-  let ranks = rank_space(tables:, receiving:, hides:)
+  let ranks = rank_space(tables:, receiving:)
   let rows =
     crowd_rows(
       stands:,
@@ -1183,13 +1183,13 @@ type RankSpace {
 /// training world) follows the collect block, and the beyond block (the talk, use and choice
 /// creatures at circles beyond the training world) follows the receiver block, and the
 /// checklist block (`checklist_sizes`) follows the beyond block, so no id of an earlier block
-/// moves. Two blocks follow every other: the receivers `hides` picks in place of one that
-/// hides (they join `stands` and `receivers`, whose own blocks are dealt as if none hid), and
-/// the units a short checklist misses (`missing_sizes`).
+/// moves. Two blocks follow every other: the units a short checklist misses (`missing_sizes`),
+/// then every receiver of a quest at its circle that has no rank yet, since any of them can
+/// stand in place of one that hides (they join `stands` and `receivers`, whose own blocks are
+/// dealt as if none hid). What the server reads of a visibility prerequisite decides no rank.
 fn rank_space(
   tables tables: table_store.Tables,
   receiving receiving: List(Receiving),
-  hides hides: Hides,
 ) -> RankSpace {
   let every_type_5 =
     quest_objective.all(tables)
@@ -1215,12 +1215,10 @@ fn rank_space(
     |> sizes_of
   // The talk, use, choice and receiver stands of the training world, as every pair the tables
   // name there with no stored row to hold its creature: a block of one each, after the clicks'.
-  let talk_sizes = fn(hides) {
-    talk_pairs(tables:, receiving:, stored: set.new(), hides:).0
+  let stand_sizes =
+    talk_pairs(tables:, receiving:, stored: set.new(), hides: hides_none).0
     |> list.map(fn(pair) { #(#(pair.marker_id, pair.creature.id), 1) })
     |> dict.from_list
-  }
-  let stand_sizes = talk_sizes(hides_none)
   let #(kills, kill_ranks) = blocks_from(sizes: kill_sizes, start: 0)
   let #(clicks, click_ranks) =
     blocks_from(sizes: click_sizes, start: kill_ranks)
@@ -1237,17 +1235,15 @@ fn rank_space(
   // no stored row to hold its creature, whichever circle another stand of the creature leaves
   // out (a stored row may serve that one's quest instead): a block of one each, after the
   // collects', so that no id of an earlier kind moves.
-  let circle_sizes = fn(hides) {
+  let receiver_sizes =
     receiver_circle_stands(
       tables:,
       receiving:,
       worlds:,
       stored: set.new(),
-      hides:,
+      hides: hides_none,
     ).0
     |> sizes_of
-  }
-  let receiver_sizes = circle_sizes(hides_none)
   let #(receivers, receiver_ranks) =
     blocks_from(sizes: receiver_sizes, start: collect_ranks)
   // The talk, use and choice stands beyond the training world, as every circle the tables name
@@ -1260,13 +1256,18 @@ fn rank_space(
     blocks_from(sizes: beyond_sizes, start: receiver_ranks)
   let #(checklists, checklist_ranks) =
     blocks_from(sizes: checklist_sizes(tables:), start: beyond_ranks)
-  let in_place_of_hidden =
-    dict.merge(talk_sizes(hides), circle_sizes(hides))
+  let #(missing, missing_ranks) =
+    blocks_from(sizes: missing_sizes(tables:), start: checklist_ranks)
+  let any_receiver =
+    list.flat_map(receiving, fn(entry) {
+      let #(quest, _, candidates) = entry
+      list.map(candidates, fn(creature) {
+        #(#(quest.world_location2_id_receiver, creature.id), 1)
+      })
+    })
+    |> dict.from_list
     |> dict.drop(dict.keys(dict.merge(stand_sizes, receiver_sizes)))
-  let #(shown, shown_ranks) =
-    blocks_from(sizes: in_place_of_hidden, start: checklist_ranks)
-  let #(missing, _) =
-    blocks_from(sizes: missing_sizes(tables:), start: shown_ranks)
+  let #(shown, _) = blocks_from(sizes: any_receiver, start: missing_ranks)
   RankSpace(
     kills:,
     clicks:,
@@ -2467,8 +2468,7 @@ fn shown_receivers(
 type Hides =
   fn(Int, Creature2) -> Bool
 
-/// The `Hides` under which every creature is seen, as the ranks were first dealt
-/// (`rank_space`).
+/// The `Hides` under which every creature is seen, as the ranks are dealt (`rank_space`).
 fn hides_none(_quest_id: Int, _creature: Creature2) -> Bool {
   False
 }
