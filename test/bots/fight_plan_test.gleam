@@ -535,12 +535,19 @@ pub fn each_fight_state_presses_the_first_matching_ability_test() -> Nil {
   let rows = [
     #("full health: the first strike with a recharge", seen, Some(26_543)),
     #("below half: the heal", low, Some(25_530)),
-    #("below half, the heal recharging: the stun", recharging(low, [25_530]), {
-      Some(26_543)
-    }),
     #(
-      "below half, the heal unpaid: the stun",
-      fight_plan.Seen(..low, pools: pools(0.0, 1000.0)),
+      "below half, Mending Probes recharging: the other ability that heals",
+      recharging(low, [25_530]),
+      Some(47_807),
+    ),
+    #(
+      "below half, both heals recharging: the stun",
+      recharging(low, [25_530, 47_807]),
+      Some(26_543),
+    ),
+    #(
+      "below half, Mending Probes unpaid and the other recharging: the stun",
+      recharging(fight_plan.Seen(..low, pools: pools(0.0, 1000.0)), [47_807]),
       Some(26_543),
     ),
     #(
