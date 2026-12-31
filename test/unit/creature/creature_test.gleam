@@ -691,13 +691,13 @@ pub fn a_killing_strike_sends_the_killer_one_credit_test() -> Nil {
       creature.KillShared(
         life: 3,
         credit: Credit(
+          ..kill_credit_support.credit(),
           unit_id: 7,
           creature_id: Creature2Id(73_464),
           faction_id: Faction2Id(1441),
           level: 1,
           place: spawn_support.battle_beast(number: 1, x: 0.0).place,
           corpse_for_ms: 60_000,
-          share: kill_credit_support.paid_in_full(),
           checklist_index: 0,
         ),
         hits: [striker_of_two()],
@@ -5664,13 +5664,13 @@ pub fn a_kill_tells_the_map_the_death_then_the_answer_then_the_share_test() -> N
   let #(_, _, credit) = shared_kill(raw)
   assert credit
     == Credit(
+      ..kill_credit_support.credit(),
       unit_id: 7,
       creature_id: Creature2Id(73_464),
       faction_id: Faction2Id(1441),
       level: 1,
       place: spawn.place,
       corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
       checklist_index: 5,
     )
     as "the credit names the creature's row, level and faction, where its corpse lies, for how long, and its checklist bit"

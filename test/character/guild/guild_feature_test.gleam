@@ -74,7 +74,7 @@ import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/trade_asked
 import genesis_prime/data/message/trade_invite.{TradeInvite}
 import genesis_prime/data/message/trade_item_add.{TradeItemAdd}
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/link/message as link_message
 import genesis_prime/platform/groups/groups_rule.{Identity}
 import genesis_prime/platform/guilds/guild_change
@@ -1620,14 +1620,9 @@ pub fn character_kill_at_the_highest_level_still_tells_its_experience_test() -> 
   // for a kill, a fifth of that.
   let credit =
     Credit(
-      unit_id: driver.killed_unit_id,
+      ..kill_credit_support.credit(),
       creature_id: Creature2Id(1939),
-      faction_id: Faction2Id(219),
       level: 50,
-      place: place_support.live_character_place(),
-      corpse_for_ms: driver.corpse_for_ms,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
     )
   let #(_, outs) =
     character_rule.step(

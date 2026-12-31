@@ -39,7 +39,7 @@ import genesis_prime/data/message/sprint.{Sprint}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_stealth
 import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
-import genesis_prime/data/table/id.{Creature2Id, EldanAugmentationId, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id, EldanAugmentationId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/start_place
 import genesis_prime/map/message as map_message
@@ -49,7 +49,6 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/step/step.{type Now, LogDebug, LogWarning, TimerId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{Line, Said, Speaker}
-import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/loadout.{Loadout}
@@ -113,7 +112,6 @@ import support/creature_news_support
 import support/fixture_tables
 import support/game_connection_support
 import support/kill_credit_support
-import support/place_support
 import support/route_walk_support as route_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -421,17 +419,7 @@ pub fn each_input_kind_reaches_the_leaf_of_its_kind_test() -> Nil {
   let unit_settings = unit_take_support.the_unit_settings()
   let now = world_entry_support.now()
   let #(revision, change, before) = a_bars_copy(state: unit)
-  let credit =
-    Credit(
-      unit_id: 77,
-      creature_id: Creature2Id(52_900),
-      faction_id: Faction2Id(171),
-      level: 3,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let moved =
     movement_step.take(
       entered: unit,
@@ -1168,17 +1156,7 @@ fn the_matrix() -> List(
   let now = world_entry_support.now()
   let #(revision, change, before) =
     a_bars_copy(state: unit_take_support.entered())
-  let credit =
-    Credit(
-      unit_id: 77,
-      creature_id: Creature2Id(52_900),
-      faction_id: Faction2Id(171),
-      level: 3,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let camp_asked = intent_unit.CampAsked(request: CampRequest(start: 1))
   [
     #(
