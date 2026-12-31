@@ -1,0 +1,1 @@
+-- The drop lists written by hand for the creatures that drop a quest start item.
