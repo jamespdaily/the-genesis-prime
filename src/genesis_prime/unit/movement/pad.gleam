@@ -1,15 +1,13 @@
 //// The pads that move a player for stepping on them, by the unit's own rule. A pad at a
 //// hidden cave of an open-world event places the player at the cave's other end: the client
 //// offers no use of Creature2 37865 (no activate spell, no portal), so the server moves
-//// them. A teleporter pad of the client's map, keyed by its WorldLocation2 marker, takes the
-//// player to another marker of the same world.
+//// them. A teleporter pad of the client's map, keyed by its WorldLocation2 marker, places the
+//// player at another marker of the same world.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Pads | refusals (the load stops)
-//// a move from off a shown pad to on it ─▶ walked ─▶ Placed(the other end)
+//// a move from off a pad to on it ─▶ walked ─▶ Some(the other end)
 ////   ─▶ the current cast stopped, then projector_step.placed_at (genesis_prime/unit/take)
-//// a move from off a marker's pad to on it ─▶ walked ─▶ Departs(the other marker)
-////   ─▶ departures.begin, a change of map (genesis_prime/unit/movement/departures)
 //// pad above ─▶ the cave's arrival marker      pad in the cave ─▶ 2 above the pad above
 //// ```
 ////
@@ -21,8 +19,10 @@
 ////   this server's own guess, where bezgelor waits for 2 m more.
 //// - **The arrival above** is 2 m above the pad, as the client's arrival markers lie above
 ////   their exit markers, so the player does not land inside the pad.
-//// - **A teleporter pad moves by a change of map**, since the client must load a landing
-////   far off. The client pairs no pad with a landing: each pair is a marked guess.
+//// - **A teleporter pad's circle is smaller**, 2 m: the units of quest goals stand in a ring
+////   round the same marker, 2.56 m out at WorldLocation2 33429, and a player who goes to one
+////   of them must not be carried off. The client pairs no pad with a landing: each pair is a
+////   marked guess.
 ////
 //// Failure table:
 ////
@@ -64,8 +64,11 @@ pub const table = "cave_entrance"
 /// The teleporter pads' table's name in the log and in a refusal.
 pub const teleporter_table = "teleporter_pad"
 
-/// How near a pad a player stands on it, on the ground, in metres.
-const reach = 4.0
+/// How near a cave's pad a player stands on it, on the ground, in metres.
+const cave_reach = 4.0
+
+/// How near a teleporter pad's marker a player stands on it, on the ground, in metres.
+const teleporter_reach = 2.0
 
 /// How far above or below a pad a player still stands on it, in metres.
 const half_height = 8.0
@@ -95,14 +98,6 @@ pub type TeleporterRow {
   TeleporterRow(from_world_location2_id: Int, to_world_location2_id: Int)
 }
 
-/// Where a step onto a pad takes the player.
-pub type Carried {
-  /// To the other end of a hidden cave, placed inside the map.
-  Placed(place: Place)
-  /// To a teleporter pad's landing, by a change of map.
-  Departs(place: Place)
-}
-
 /// The teleporter pads the rows make, or every row the load refuses.
 pub fn select_teleporters(
   rows rows: List(TeleporterRow),
@@ -111,7 +106,7 @@ pub fn select_teleporters(
   all_or_refused(rows:, of: fn(row) { teleporter_of(row:, tables:) })
 }
 
-/// What every row makes, or the refusals of the rows that make nothing, in row order.
+/// What every row makes, or the refusals of the rows that make nothing, each in row order.
 fn all_or_refused(
   rows rows: List(row),
   of of: fn(row) -> Result(made, refusal.Refusal),
@@ -119,7 +114,7 @@ fn all_or_refused(
   let #(made, refusals) = list.map(rows, of) |> result.partition
   case refusals {
     [_, ..] -> Error(list.reverse(refusals))
-    [] -> Ok(made)
+    [] -> Ok(list.reverse(made))
   }
 }
 
@@ -234,14 +229,14 @@ fn ends_of(
   ])
 }
 
-/// Where the player's move from `from` to `to` takes them: by the shown cave pad or the
+/// Where the player's move from `from` to `to` puts them: by the shown cave pad or the
 /// teleporter pad the move stepped onto.
 pub fn walked(
   entered entered: unit_state.State,
   pads pads: Pads,
   from from: Place,
   to to: Place,
-) -> Option(Carried) {
+) -> Option(Place) {
   use <- bool.guard(
     player_life.state(life: entered.life) == player_life.Dead
       || entered.departing != None
@@ -249,10 +244,7 @@ pub fn walked(
     None,
   )
   cave_end(entered:, pads:, from:, to:)
-  |> result.map(Placed)
-  |> result.lazy_or(fn() {
-    teleporter_landing(pads:, from:, to:) |> result.map(Departs)
-  })
+  |> result.lazy_or(fn() { teleporter_landing(pads:, from:, to:) })
   |> option.from_result
 }
 
@@ -269,7 +261,7 @@ fn cave_end(
       shown.ShownObject(spawn_id:, place:, ..) ->
         case dict.get(pads.by_spawn, spawn_id) {
           Ok(other_end) ->
-            case stepped_onto(pad: place, from:, to:) {
+            case stepped_onto(pad: place, reach: cave_reach, from:, to:) {
               True -> Ok(other_end)
               False -> Error(Nil)
             }
@@ -289,7 +281,9 @@ fn teleporter_landing(
   list.find_map(pads.by_place, fn(teleporter) {
     let same_world =
       start_place.world_id(teleporter.pad) == start_place.world_id(to)
-    case same_world && stepped_onto(pad: teleporter.pad, from:, to:) {
+    let stepped_on =
+      stepped_onto(pad: teleporter.pad, reach: teleporter_reach, from:, to:)
+    case same_world && stepped_on {
       True -> Ok(teleporter.landing)
       False -> Error(Nil)
     }
@@ -297,11 +291,16 @@ fn teleporter_landing(
 }
 
 /// Whether the move went from off the pad to on it.
-fn stepped_onto(pad pad: Place, from from: Place, to to: Place) -> Bool {
-  !on(pad:, place: from) && on(pad:, place: to)
+fn stepped_onto(
+  pad pad: Place,
+  reach reach: Float,
+  from from: Place,
+  to to: Place,
+) -> Bool {
+  !on(pad:, reach:, place: from) && on(pad:, reach:, place: to)
 }
 
-fn on(pad pad: Place, place place: Place) -> Bool {
+fn on(pad pad: Place, reach reach: Float, place place: Place) -> Bool {
   portal.within(centre: pad, place:, radius: reach, half_height:)
 }
 

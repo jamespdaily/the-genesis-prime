@@ -3,8 +3,8 @@
 -- (genesis_prime/root/content/cave_entrance). The load checks both rows against the client's
 -- table and that they are of one world (genesis_prime/unit/movement/pad).
 --
--- The pod under the Bio-Mech Facility (33429) lies on a prop of the map, so no spawn stands
--- there and the row is keyed by marker. The client pairs the pod with no landing: its pair
+-- The pod under the Bio-Mech Facility (33429) is a prop of the map and no spawn, so the row is
+-- keyed by marker. The client pairs the pod with no landing: its pair
 -- with the arrival place of Phagelab Level 1 (33464, WorldZone 2336's
 -- `worldLocation2IdExit`), and the way back, are guesses of the server.
 create table content.teleporter_pad (

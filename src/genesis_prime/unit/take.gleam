@@ -526,10 +526,7 @@ fn intended(
           to: movement.place(state: moved.movement),
         )
       {
-        Some(pad.Placed(place:)) ->
-          placed(state: sprinting, unit_settings:, now:, place:)
-        Some(pad.Departs(place:)) ->
-          connection_departures.begin(entered: sprinting, to: place)
+        Some(place) -> placed(state: sprinting, unit_settings:, now:, place:)
         None -> #(sprinting, [])
       }
       #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))

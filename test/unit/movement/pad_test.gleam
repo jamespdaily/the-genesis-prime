@@ -22,7 +22,6 @@ import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/cave_pads.{type Pads, Pads}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/top_zone
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
@@ -127,39 +126,15 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
   let at = fn(x, y) { pad_support.off(place: pad, x:, y:, z: 0.0) }
   // #(case, unit, from, to, where it is moved)
   let rows = [
-    #(
-      "from outside",
-      unit,
-      at(6.0, 0.0),
-      at(1.0, 0.0),
-      Some(pad.Placed(arrival)),
-    ),
-    #(
-      "across its edge",
-      unit,
-      at(4.1, 0.0),
-      at(3.9, 0.0),
-      Some(pad.Placed(arrival)),
-    ),
+    #("from outside", unit, at(6.0, 0.0), at(1.0, 0.0), Some(arrival)),
+    #("across its edge", unit, at(4.1, 0.0), at(3.9, 0.0), Some(arrival)),
     #("short of its edge", unit, at(6.0, 0.0), at(4.1, 0.0), None),
     #("already inside", unit, at(1.0, 0.0), at(2.0, 0.0), None),
     #("out again", unit, at(1.0, 0.0), at(6.0, 0.0), None),
-    #(
-      "and in again",
-      unit,
-      at(6.0, 0.0),
-      at(1.0, 0.0),
-      Some(pad.Placed(arrival)),
-    ),
+    #("and in again", unit, at(6.0, 0.0), at(1.0, 0.0), Some(arrival)),
     #("above it", unit, at(6.0, 9.0), at(0.0, 9.0), None),
     #("below it", unit, at(6.0, -9.0), at(0.0, -9.0), None),
-    #(
-      "just above it",
-      unit,
-      at(6.0, 7.9),
-      at(0.0, 7.9),
-      Some(pad.Placed(arrival)),
-    ),
+    #("just above it", unit, at(6.0, 7.9), at(0.0, 7.9), Some(arrival)),
     #("dead", dead, at(6.0, 0.0), at(1.0, 0.0), None),
     #("already leaving the map", leaving, at(6.0, 0.0), at(1.0, 0.0), None),
     #("a unit that is no pad", other, at(6.0, 0.0), at(1.0, 0.0), None),
@@ -290,13 +265,6 @@ fn stepped(
   )
 }
 
-/// How many of `outs` start the timer of a move to another map.
-fn departure_timers(outs: List(Out)) -> Int {
-  list.count(outs, fn(written) {
-    written == out.StartTimer(timer: departures.timer, after_ms: 0)
-  })
-}
-
 pub fn a_pad_row_leads_from_its_marker_to_its_landing_test() -> Nil {
   use <- owned_test.run(30_000)
   let pod = quest_plan_support.place_of(33_429)
@@ -317,11 +285,13 @@ pub fn a_pad_row_leads_from_its_marker_to_its_landing_test() -> Nil {
     )
     as "World 51 is a world"
   let outside = pad_support.off(place: elsewhere, x: 6.0, y: 0.0, z: 0.0)
-  let carried = Some(pad.Departs(landing))
+  let carried = Some(landing)
   // #(case, unit, from, to, where it is moved)
   let rows = [
     #("from off to on", unit, at(6.0), at(1.0), carried),
-    #("on to on", unit, at(1.0), at(2.0), None),
+    #("across its edge", unit, at(2.1), at(1.9), carried),
+    #("to a quest's unit in the ring round it", unit, at(6.0), at(2.5), None),
+    #("on to on", unit, at(1.0), at(1.9), None),
     #("on to off", unit, at(1.0), at(6.0), None),
     #("dead", dead, at(6.0), at(1.0), None),
     #("already leaving the map", leaving, at(6.0), at(1.0), None),
@@ -375,6 +345,17 @@ pub fn a_wrong_pad_row_is_refused_by_the_load_test() -> Nil {
       as name
     assert refusal.row == RowId(row.from_world_location2_id) as name
   })
+  // The refusals of the caves and of the teleporter pads are told together.
+  let refused = fn(table) {
+    [refusal.Refusal(table:, row: RowId(1), rule: "a rule")]
+  }
+  let assert Error([cave, teleporter]) =
+    pad.with_teleporters(
+      caves: Error(refused(pad.table)),
+      teleporters: Error(refused(pad.teleporter_table)),
+    )
+    as "both refusals stay"
+  assert #(cave.table, teleporter.table) == #(pad.table, pad.teleporter_table)
 }
 
 pub fn a_step_onto_the_phagelab_pod_moves_the_player_test() -> Nil {
@@ -383,13 +364,12 @@ pub fn a_step_onto_the_phagelab_pod_moves_the_player_test() -> Nil {
   let landing = quest_plan_support.place_of(33_464)
   let at = fn(x) { pad_support.off(place: pod, x:, y: 0.0, z: 0.0) }
   let #(moved, outs) = stepped(unit: player_at(at(6.0)), to: at(1.0))
-  assert moved.departing == Some(landing) as "the move to the labs is kept"
-  assert departure_timers(outs) == 1 as "and started"
+  assert list.length(pad_support.placements(outs)) == 1
+    && movement.place(state: moved.movement) == landing
+    as "the client is placed in the labs, once"
+  let #(_, outs) = stepped(unit: moved, to: at(0.5))
   assert pad_support.placements(outs) == []
-    as "it is a change of map, not a placement inside it"
-  let #(away, _) = stepped(unit: moved, to: at(6.0))
-  let #(_, outs) = stepped(unit: away, to: at(1.0))
-  assert departure_timers(outs) == 0 as "the move starts once"
+    as "a move sent before the client took the placement moves nobody"
 }
 
 pub fn landing_on_the_lab_pad_moves_nobody_until_a_step_off_test() -> Nil {
@@ -397,14 +377,13 @@ pub fn landing_on_the_lab_pad_moves_nobody_until_a_step_off_test() -> Nil {
   let pod = quest_plan_support.place_of(33_429)
   let landing = quest_plan_support.place_of(33_464)
   let at = fn(x) { pad_support.off(place: landing, x:, y: 0.0, z: 0.0) }
-  // The player as the map change puts them in: on the lab pad.
+  // The player where the placement puts them: on the lab pad.
   let #(still_on, outs) = stepped(unit: player_at(landing), to: at(1.0))
-  assert still_on.departing == None && departure_timers(outs) == 0
-    as "a move on the pad moves nobody"
+  assert pad_support.placements(outs) == [] as "a move on the pad moves nobody"
   let #(off, outs) = stepped(unit: still_on, to: at(6.0))
-  assert off.departing == None && departure_timers(outs) == 0
-    as "the step off moves nobody"
+  assert pad_support.placements(outs) == [] as "the step off moves nobody"
   let #(back, outs) = stepped(unit: off, to: at(1.0))
-  assert back.departing == Some(pod) && departure_timers(outs) == 1
+  assert list.length(pad_support.placements(outs)) == 1
+    && movement.place(state: back.movement) == pod
     as "the step back on leads to the pod"
 }
