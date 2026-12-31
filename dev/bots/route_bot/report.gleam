@@ -417,7 +417,8 @@ pub fn never_offered(
           Ok(#("Prerequisite row", quest_id))
         quest_plan.Declined(quest_id:, code:) ->
           Ok(#("refused with client code " <> int.to_string(code), quest_id))
-        quest_plan.GiverNotSpawned(quest_id:, ..) ->
+        quest_plan.GiverNotSpawned(quest_id:, ..)
+        | quest_plan.GiverHidden(quest_id:, ..) ->
           Ok(#("giver not spawned", quest_id))
         quest_plan.NotRead(quest_id:, ..) ->
           Ok(#("the server's check cannot decide it", quest_id))
@@ -450,6 +451,7 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
     | aside_kind.NeedsRide
+    | aside_kind.NoZoneMarker
     | aside_kind.SetNotCounted -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit

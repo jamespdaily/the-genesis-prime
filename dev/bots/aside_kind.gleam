@@ -48,6 +48,8 @@ pub type Kind {
   RepeatedDeath
   /// A zone goal that only a ride reaches.
   NeedsRide
+  /// A zone goal that names no marker.
+  NoZoneMarker
   /// A slot waits on a quest the bot neither holds nor is offered.
   WaitsOnQuest
   /// A talk goal by creature set, which the server does not count.
@@ -75,6 +77,7 @@ pub fn all() -> List(Kind) {
     GroupCreature,
     RepeatedDeath,
     NeedsRide,
+    NoZoneMarker,
     WaitsOnQuest,
     SetNotCounted,
     NoCastPlace,
@@ -100,6 +103,7 @@ pub fn name(kind kind: Kind) -> String {
     GroupCreature -> "group_creature"
     RepeatedDeath -> "repeated_death"
     NeedsRide -> "needs_ride"
+    NoZoneMarker -> "no_zone_marker"
     WaitsOnQuest -> "waits_on_quest"
     SetNotCounted -> "set_not_counted"
     NoCastPlace -> "no_cast_place"

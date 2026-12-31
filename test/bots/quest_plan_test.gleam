@@ -11,9 +11,9 @@ import bots/quest_plan.{
   GatedByPrerequisite, Grant, LinkOnly, NeedsRide, NeverOffered, NoCastPlace,
   NoChecklistWay, NoCollectSource, NoCreatureInGroup, NoGiver, NoGroupMember,
   NoNextQuest, NoReceiver, NoReceiverStands, NoTerminal, NoToolUnit,
-  NoVirtualWay, Pass, Press, PressOneOf, Project, ReadAgain, SetNotCounted, Slay,
-  StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool, UseToolAlone,
-  UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
+  NoVirtualWay, NoZoneMarker, Pass, Press, PressOneOf, Project, ReadAgain,
+  SetNotCounted, Slay, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
+  UseToolAlone, UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
@@ -3069,7 +3069,8 @@ fn refused_ids(refusals refusals: quest_plan.Refusals) -> List(Int) {
     case refusal {
       quest_plan.Declined(quest_id:, ..) -> Ok(quest_id)
       quest_plan.NotRead(quest_id:, ..)
-      | quest_plan.GiverNotSpawned(quest_id:, ..) -> Ok(quest_id)
+      | quest_plan.GiverNotSpawned(quest_id:, ..)
+      | quest_plan.GiverHidden(quest_id:, ..) -> Ok(quest_id)
       quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
         Error(Nil)
     }
@@ -3718,8 +3719,8 @@ pub fn a_zone_goal_whose_marker_lies_in_the_zone_is_a_visit_that_reports_that_zo
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
   // Quest2 5312 slot 0, QuestObjective 18862 (type 17, WorldZone 122). Its marker,
-  // WorldLocation2 49373, lies in WorldZone 2548, whose parent is 122.
-  assert plan_at(quest: 5312, slot: 0)
+  // WorldLocation2 49373, lies in WorldZone 2548 of World 51, whose parent is 122.
+  assert zone_plan(zone: 122, world: 51, quest: 5312, slot: 0)
     == VisitZone(
       5312,
       0,
@@ -3732,8 +3733,62 @@ pub fn a_zone_goal_whose_marker_lies_elsewhere_is_a_stop_that_needs_a_ride_test(
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
   // Quest2 5270 slot 0, QuestObjective 18860 (type 17, WorldZone 122). Its marker,
-  // WorldLocation2 15902, lies in WorldZone 21, under 455.
-  assert plan_at(quest: 5270, slot: 0) == Stop(NeedsRide(5270, 0))
+  // WorldLocation2 15902, lies in WorldZone 21, under 455. The words say whether the zone
+  // the goal names, 122, lies in the zone tree of the bot's leg.
+  let assert Stop(NeedsRide(5270, 0, True) as in_leg) =
+    zone_plan(zone: 122, world: 51, quest: 5270, slot: 0)
+  assert string.contains(quest_plan.describe(reason: in_leg), "lies in the leg")
+  let assert Stop(NeedsRide(5270, 0, False) as out_of_it) =
+    zone_plan(zone: 78, world: 51, quest: 5270, slot: 0)
+  assert string.contains(
+    quest_plan.describe(reason: out_of_it),
+    "lies outside the leg",
+  )
+}
+
+/// The action for the slot of a bot whose zone family is that of `zone`, in World `world`.
+fn zone_plan(
+  zone zone: Int,
+  world world_id: Int,
+  quest quest: Int,
+  slot slot: Int,
+) -> Action {
+  slot_plan(
+    sources: quest_plan_support.in_world(
+      sources: exile_in_zone(zone:),
+      world_id:,
+    ),
+    quest:,
+    slot:,
+  )
+}
+
+pub fn a_zone_goal_whose_marker_is_in_another_world_needs_a_ride_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9716 slot 0, QuestObjective 18657 (type 17, WorldZone 2121). Its marker,
+  // WorldLocation2 47843, lies in WorldZone 2834, under 2121, in World 1061: a bot of World
+  // 51 that walked to those coordinates would stand somewhere else and report the zone.
+  let assert Stop(NeedsRide(9716, 0, ..)) =
+    zone_plan(zone: 122, world: 51, quest: 9716, slot: 0)
+  assert zone_plan(zone: 122, world: 1061, quest: 9716, slot: 0)
+    == VisitZone(
+      9716,
+      0,
+      quest_plan_support.place_of(location_id: 47_843),
+      2834,
+    )
+}
+
+pub fn a_zone_goal_with_no_marker_is_a_stop_of_its_own_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 5714 slot 1, QuestObjective 8519 (type 17): it names no WorldLocation2, so
+  // nothing says a ride would reach it.
+  let assert Stop(NoZoneMarker(5714, 1) as reason) =
+    zone_plan(zone: 122, world: 51, quest: 5714, slot: 1)
+  assert string.contains(quest_plan.describe(reason:), "no marker")
+  assert quest_plan.set_aside_kind(reason:) == Some(aside_kind.NoZoneMarker)
 }
 
 /// The log of a Dominion bot of level 10 in its zone that holds these frames' quests.
@@ -3761,6 +3816,11 @@ pub fn a_finish_goal_takes_the_named_quest_first_test() -> Nil {
   // Quest2 6603 slot 0, QuestObjective 10269 (type 24, data Quest2 6607). 6607 is offered
   // while 6603 is held (Prerequisite 10914).
   let sources = dominion_in_zone_78()
+  // From the offer: 6607 is not offered until 6603 is held, so 6603 is taken first.
+  let assert Ok(row) = quest2.get(tables: sources.tables, id: Quest2Id(6603))
+    as "the fixture holds Quest2 6603"
+  let action = quest_plan.taking(sources:, log: dominion_log(frames: []), row:)
+  let assert Accept(quest_id: 6603, ..) = action as string.inspect(action)
   let held = [quest_plan_support.told(quest: 6603, state: 1)]
   let action = quest_plan.next(sources:, log: dominion_log(frames: held))
   let assert Accept(quest_id: 6607, ..) = action as string.inspect(action)
@@ -3786,6 +3846,12 @@ pub fn a_finish_goal_whose_quest_was_set_aside_is_a_stop_that_names_it_test() ->
   let action = quest_plan.next(sources: quest_plan_support.sources(), log:)
   let assert Stop(WaitsOnQuest(6603, 0, 6607) as reason) = action
     as string.inspect(action)
+  // At the offer too: 6603 is not taken while the quest it names is set aside.
+  let sources = quest_plan_support.sources()
+  let assert Ok(row) = quest2.get(tables: sources.tables, id: Quest2Id(6603))
+    as "the fixture holds Quest2 6603"
+  let assert Stop(WaitsOnQuest(6603, 0, 6607)) =
+    quest_plan.taking(sources:, log:, row:)
   assert string.contains(quest_plan.describe(reason:), "quest 6607")
 }
 
@@ -3812,7 +3878,7 @@ pub fn a_quest_whose_every_giver_is_hidden_is_not_offered_test() -> Nil {
     |> quest_plan.in_the_zone
     |> quest_plan.with_level(level: 12)
   assert quest_plan.offered(sources:, log:, quest_id: 4826)
-    == Error(quest_plan.GiverNotSpawned(4826, [18_029]))
+    == Error(quest_plan.GiverHidden(4826, [#(18_029, 7759)]))
   let after =
     quest_plan_support.heard(frames: [
       quest_plan_support.told(quest: 5465, state: 3),
@@ -3844,6 +3910,23 @@ pub fn a_giver_with_a_visibility_check_the_server_does_not_read_is_offered_test(
       assert quest_plan.offered(sources:, log:, quest_id: 4826) == Ok(Nil)
     },
   )
+}
+
+pub fn a_giver_an_achievement_shows_is_offered_to_a_bot_that_has_it_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9707 (WorldZone 122, level 50): its one giver, Creature2 67381, has
+  // prerequisiteIdVisibility 35288, and the quest has Prerequisite 35315. Each asks for
+  // achievement 5598 (type 7).
+  let sources = exile_in_zone(zone: 122)
+  let log =
+    quest_plan.new()
+    |> quest_plan.in_the_zone
+    |> quest_plan.with_level(level: 50)
+  let assert Error(_) = quest_plan.offered(sources:, log:, quest_id: 9707)
+  let log =
+    quest_plan.with_achievements(log:, achievements: set.from_list([5598]))
+  assert quest_plan.offered(sources:, log:, quest_id: 9707) == Ok(Nil)
 }
 
 pub fn a_completed_repeatable_quest_is_not_offered_again_test() -> Nil {

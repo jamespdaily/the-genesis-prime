@@ -205,6 +205,9 @@ pub type Refusal {
   /// No creature that gives the quest stands in the landing world: none has a spawn there
   /// that the bot's log does not hide.
   GiverNotSpawned(quest_id: Int, givers: List(Int))
+  /// Every creature that gives the quest and stands in the landing world is hidden from the
+  /// bot: each with the Prerequisite of its `prerequisiteIdVisibility`, which fails.
+  GiverHidden(quest_id: Int, hidden: List(#(Int, Int)))
 }
 
 /// How the server's check stands to every Quest2 quest for one log, each in one group, in the
@@ -518,6 +521,14 @@ pub fn with_level(log log: Log, level level: Int) -> Log {
   Log(..log, level:)
 }
 
+/// The log of a bot that has completed these achievements.
+pub fn with_achievements(
+  log log: Log,
+  achievements _achievements: Set(Int),
+) -> Log {
+  log
+}
+
 /// The level the log's bot has.
 pub fn level(log log: Log) -> Int {
   log.level
@@ -609,7 +620,9 @@ pub type Reason {
   /// Nothing is open, nothing was granted and no quest is eligible.
   NoNextQuest
   /// A zone goal whose marker does not lie in the zone: reaching it takes a ride.
-  NeedsRide(quest_id: Int, slot: Int)
+  NeedsRide(quest_id: Int, slot: Int, in_leg: Bool)
+  /// A zone goal that names no marker, so the tables give no place to walk to.
+  NoZoneMarker(quest_id: Int, slot: Int)
   /// A slot that waits on another quest (`on`), which the bot neither holds nor is offered.
   WaitsOnQuest(quest_id: Int, slot: Int, on: Int)
   /// A kill or talk goal whose TargetGroup lists no creature, and no unit of the landing
@@ -1015,8 +1028,10 @@ fn set_aside_at(
       Some(#(quest_id, Some(slot), aside_kind.NoVirtualWay))
     NoChecklistWay(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.NoChecklistWay))
-    NeedsRide(quest_id:, slot:) ->
+    NeedsRide(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.NeedsRide))
+    NoZoneMarker(quest_id:, slot:) ->
+      Some(#(quest_id, Some(slot), aside_kind.NoZoneMarker))
     WaitsOnQuest(quest_id:, slot:, ..) ->
       Some(#(quest_id, Some(slot), aside_kind.WaitsOnQuest))
     NoGroupMember(quest_id:, slot:, ..) ->
@@ -1141,7 +1156,8 @@ pub fn describe(reason reason: Reason) -> String {
         GatedByPrerequisite ->
           " is a checklist and a creature it counts has an activate spell with a prerequisite of the player that the bot cannot pass for a player under no cast, or passes only to a spell with no Activate effect"
       }
-    NeedsRide(quest_id:, slot:) ->
+    NoZoneMarker(..) -> ""
+    NeedsRide(quest_id:, slot:, ..) ->
       "quest "
       <> int.to_string(quest_id)
       <> " slot "
@@ -2051,7 +2067,7 @@ fn zone_visit(
       False -> Error(Nil)
     }
   }
-  result.unwrap(found, or: Stop(NeedsRide(quest_id:, slot:)))
+  result.unwrap(found, or: Stop(NeedsRide(quest_id:, slot:, in_leg: False)))
 }
 
 /// The action of a checklist slot over the units of a TargetGroup (type 14, or type 10 with

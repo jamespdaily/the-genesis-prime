@@ -5,7 +5,7 @@
 
 import bots/aside_kind
 import bots/fight_plan
-import bots/quest_plan.{Aside, Declined, GiverNotSpawned, Refusals}
+import bots/quest_plan.{Aside, Declined, GiverHidden, GiverNotSpawned, Refusals}
 import bots/route_bot
 import bots/route_bot/report.{
   Bot, Heard, MarkedDone, NeverOffered, NotSettled, Server, SetAside, Stood,
@@ -175,6 +175,7 @@ pub fn each_quest_never_offered_is_counted_under_its_reason_test() -> Nil {
         Declined(3963, 8),
         Declined(3479, 12),
         GiverNotSpawned(3741, []),
+        GiverHidden(4826, [#(18_029, 7759)]),
         Declined(3783, 7),
       ],
       offered: [3480],
@@ -190,6 +191,7 @@ pub fn each_quest_never_offered_is_counted_under_its_reason_test() -> Nil {
     of("behind set-aside quest 3486", [3671, 3668]),
     of("Prerequisite row", [3479]),
     of("giver not spawned", [3741]),
+    of("giver Creature2 18029 hidden by Prerequisite 7759", [4826]),
     of("refused with client code 7", [3783]),
   ]
   let at_the_end =
@@ -361,7 +363,11 @@ pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -
   use <- owned_test.run(5000)
   let plan = fn(reason) { report.BotStopped(tutorial_bot.Unplayable(reason)) }
   // A ride is a server step of its own; why a named quest is not offered is not settled.
-  assert report.tag(ending: plan(quest_plan.NeedsRide(1, 0))) == Some(Server)
+  assert report.tag(ending: plan(quest_plan.NeedsRide(1, 0, False)))
+    == Some(Server)
+  // A goal with no marker: nothing says what would reach it.
+  assert report.tag(ending: plan(quest_plan.NoZoneMarker(1, 0)))
+    == Some(NotSettled)
   assert report.tag(ending: plan(quest_plan.WaitsOnQuest(1, 0, 2)))
     == Some(NotSettled)
 }

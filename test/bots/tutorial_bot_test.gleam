@@ -8916,13 +8916,19 @@ pub fn a_zone_visit_reports_the_zone_after_the_move_test() -> Nil {
   // WorldZone 2548. The client reports the zone it enters with 0x63A.
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let run =
-    held_quest_run(
+    run_over_peer_until(
+      spawns: None,
       peer:,
-      quest: 5312,
       entry: tutorial_bot_support.entry_with(
         quest_id: 5312,
         bag: tutorial_bot_support.medic_bag,
       ),
+      // The marker's world, which the bot must stand in to walk to it.
+      sources: quest_plan_support.in_world(
+        sources: quest_plan_support.sources(),
+        world_id: 51,
+      ),
+      route_start: 5312,
       watching: Watching(..unwatched(), until: fn(log) {
         quest_plan.progress_of(log:, quest_id: 5312, slot: 0) >= 1
       }),
@@ -8953,6 +8959,114 @@ pub fn a_zone_visit_reports_the_zone_after_the_move_test() -> Nil {
     as "one report of a zone after the move to the marker"
   let assert Ok(report) = world_zone_changed.decode(report.body)
   assert report.new_world_zone_id == 2548
+}
+
+pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server settles a zone goal by the last zone the client reported (0x63A), so a bot
+  // that walks on from the zone it visited (2548) reports its leg's zone (648) again: else a
+  // later quest of the visited zone is done at its accept. The next goal is quest 8986's,
+  // whose unit stands beside the player.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 5312, state: 1)],
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2700,
+            creature_id: 51_673,
+          ),
+          [quest_plan_support.told(quest: 8986, state: 1)],
+        ]),
+      ),
+      sources: quest_plan_support.in_world(
+        sources: wilds_sources([51_673]),
+        world_id: 51,
+      ),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        let reported =
+          list.any(sent, fn(frame) {
+            frame.message_id == world_zone_changed.message_id
+          })
+        case reported, presses_at(sent:, unit: 0x2700) {
+          True, _ -> [
+            quest_plan_support.credited(quest: 5312, slot: 0, progress: 1),
+            quest_plan_support.told(quest: 5312, state: 3),
+          ]
+          False, [client_cast_id, ..] -> [
+            confirmed_press(client_cast_id:, spell4_id: 42_386),
+            quest_plan_support.told(quest: 8986, state: 3),
+          ]
+          False, [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  let reports =
+    list.filter_map(sent_of(run:, id: world_zone_changed.message_id), fn(frame) {
+      world_zone_changed.decode(frame.body)
+      |> result.map(fn(report) {
+        #(report.old_world_zone_id, report.new_world_zone_id)
+      })
+      |> result.replace_error(Nil)
+    })
+  assert reports == [#(648, 2548), #(2548, 648)] as string.inspect(reports)
+}
+
+pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 8986 slot 0 (five uses of Creature2 51673, activate spell 42386): a refused press
+  // ends the goal, as a refused button does, and not the route.
+  let run =
+    goal_route(
+      quest: 8986,
+      held: [],
+      units: [#(0x2700, 51_673)],
+      reused: [],
+      answer: fn(sent) {
+        case presses_at(sent:, unit: 0x2700) {
+          [client_cast_id, ..] -> [
+            refused_with(client_cast_id:, spell4_id: 42_386, result: 91),
+          ]
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as string.inspect(played.stopped)
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.slot) })
+    == [#(8986, Some(0))]
+    as string.inspect(played.aside)
+}
+
+pub fn a_refused_button_press_ends_a_play_that_is_no_route_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Only a route sets a quest aside for a refused press: past the landing of the tutorial's
+  // play, the refusal of quest 6805's button (Spell4 35424) is the play's stop, as it was.
+  let run =
+    run_past_the_landing_answering(
+      watching: unwatched(),
+      more: [quest_plan_support.told(quest: 6805, state: 1)],
+      spawned: [],
+      first: fn(_, sent) {
+        case tool_presses_in(sent:) {
+          [client_cast_id, ..] -> [
+            refused_with(client_cast_id:, spell4_id: 35_424, result: 91),
+          ]
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  let assert [client_cast_id] = tool_presses_in(sent: run.sent) as "one press"
+  assert played.stopped
+    == Some(tutorial_bot.PressRefused(client_cast_id:, results: [91]))
+    as string.inspect(#(played.stopped, played.aside))
 }
 
 pub fn a_refused_press_with_no_target_sets_its_quest_aside_test() -> Nil {
@@ -9175,7 +9289,8 @@ fn leaving_until_tried() -> fn(tutorial_bot.Standing) -> tutorial_bot.Turn {
 pub fn an_exits_yes_that_moves_nobody_is_tried_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // The server answers a yes with a step undone with no move (`zone_exit` `StepsUndone`), and
-  // a press it refuses with a 0x7fc: the bot presses once and the fare's rows apply again.
+  // a press it refuses with a 0x7fc: the bot presses once and the fare's rows apply again. So
+  // does an exit that does not stand, and a press the server never answers.
   let confirmed = [
     confirmed_press(client_cast_id: 1, spell4_id: wilds_exit_spell4),
   ]
@@ -9210,23 +9325,22 @@ pub fn an_exits_yes_that_moves_nobody_is_tried_once_test() -> Nil {
         ]),
       ),
     )
-  use #(row, pressed, yeses) <- list.each([
-    #("a yes that moves nobody", confirmed, 1),
-    #("a refused press", refused, 0),
+  let standing =
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2400,
+      creature_id: wilds_exit,
+    )
+  use #(row, units, pressed, presses, yeses, after) <- list.each([
+    #("a yes that moves nobody", standing, confirmed, 1, 1, [1296, 1523]),
+    #("a refused press", standing, refused, 1, 0, [1296, 1523]),
+    #("the exit does not stand", [], [], 0, 0, [1296]),
+    #("a press nobody answers", standing, [], 1, 0, [1296, 1523]),
   ])
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let #(run, stood) =
     route_run(
       peer:,
-      entry: ready_entry(
-        list.append(
-          tutorial_bot_support.standing_beside_the_player(
-            unit_id: 0x2400,
-            creature_id: wilds_exit,
-          ),
-          [listed],
-        ),
-      ),
+      entry: ready_entry(list.append(units, [listed])),
       sources: wilds_sources([wilds_exit]),
       turn: leaving_until_tried(),
       watching: unwatched(),
@@ -9239,11 +9353,97 @@ pub fn an_exits_yes_that_moves_nobody_is_tried_once_test() -> Nil {
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
   assert played.stopped == None as row
-  assert list.length(sent_of(run:, id: 0x0097)) == 1 as { row <> ": one press" }
+  assert list.length(sent_of(run:, id: 0x0097)) == presses
+    as { row <> ": presses" }
   assert yeses_in(run.sent) == yeses as row
   assert list.map(stood, fn(at) {
       #(at.leg, at.exit_tried, set.to_list(at.achievements))
     })
-    == [#(0, False, [1296]), #(0, True, [1296, 1523])]
+    == [#(0, False, [1296]), #(0, True, after)]
     as { row <> ": the exit is tried, and the leg is the same" }
+}
+
+pub fn an_exit_a_quest_pressed_is_pressed_again_to_leave_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 3963's press of the exit is answered with no move and no step, so the plan names it
+  // again, finds its one unit used and sets the quest aside. The exit is still the way out:
+  // the bot presses the same unit again to leave.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let leaving = leaving_until_tried()
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.append(
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: wilds_exit,
+          ),
+          [quest_plan_support.told(quest: 3963, state: 1)],
+        ),
+      ),
+      sources: wilds_sources([wilds_exit]),
+      turn: fn(standing) {
+        case standing.has_quest {
+          True -> tutorial_bot.PlayQuest
+          False -> leaving(standing)
+        }
+      },
+      watching: unwatched(),
+      answer: fn(sent) {
+        case presses_at(sent:, unit: 0x2400) {
+          [client_cast_id, ..] -> [
+            confirmed_press(client_cast_id:, spell4_id: wilds_exit_spell4),
+          ]
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as string.inspect(played.stopped)
+  assert list.length(presses_at(sent: run.sent, unit: 0x2400)) == 2
+    as "the quest's press and the press to leave"
+  assert list.map(played.aside, fn(aside) { aside.quest_id }) == [3963]
+    as string.inspect(played.aside)
+  assert list.last(list.map(stood, fn(at) { at.exit_tried })) == Ok(True)
+}
+
+pub fn a_death_at_an_exit_is_answered_and_the_third_leaves_it_tried_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot dies at each press of the exit. Each death is answered, as a hunt's is, and the
+  // third leaves the exit tried, so that the fare's rows apply again.
+  let own = exile_unit()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2400,
+        creature_id: wilds_exit,
+      )),
+      sources: wilds_sources([wilds_exit]),
+      turn: leaving_until_tried(),
+      watching: unwatched(),
+      answer: fn(sent) {
+        let chose =
+          list.any(sent, fn(frame) {
+            frame.message_id == choose_resurrection.message_id
+          })
+        case chose, presses_at(sent:, unit: 0x2400) {
+          True, _ -> coming_back(own:)
+          False, [client_cast_id, ..] ->
+            list.flatten([
+              the_killing_blow(own:),
+              dying(own:, cooldown_ms: 0),
+              [refused_as_dead(client_cast_id:)],
+            ])
+          False, [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as string.inspect(played.stopped)
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  assert list.map(stood, fn(at) { at.exit_tried })
+    == [False, False, False, True]
 }

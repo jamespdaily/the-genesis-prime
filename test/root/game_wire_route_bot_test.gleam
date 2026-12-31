@@ -4,14 +4,20 @@
 
 import bots/route_bot
 import bots/route_bot/report
+import character/character_loot_support
+import genesis_prime/character/character_settings.{QuestRules, Rules}
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
 import pog
 import support/already_there
+import support/character_rule_driver_support as driver
+import support/character_tables
 import support/client_tables
 import support/content_support
+import support/message_support
+import support/quest_support
 import support/quest_walk_support
 import support/route_bot_support
 import tools/owned_test
@@ -77,6 +83,32 @@ pub fn after_a_ride_the_route_bot_plays_on_in_the_new_world_whole_server_test() 
     standing.leg == 1 && standing.world == 1061
   })
     as { "a turn in the new world: " <> string.inspect(turns) }
+}
+
+// Whole server: the sets a creature carries come from the content load of the report world
+/// The report world's connections hold the load's creature sets, so a kill goal by creature
+/// set counts there: Quest2 4536's objective 6176 (type 8, TargetGroup 1584 of type 9)
+/// counts a kill of Creature2 16632, one of four, 250 thousandths (the rule's own test).
+pub fn a_kill_goal_by_creature_set_counts_in_the_report_world_whole_server_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let world =
+    quest_walk_support.start(folder: quest_walk_support.fixture_folder)
+  let creature_sets = world.started.settings.game.settings().creature_sets
+  quest_walk_support.stop(world:)
+  let #(entered, rules) =
+    driver.a_player_in(tables: character_tables.shared(), level: 3, quests: [
+      quest_support.accepted(quest_id: 4536, progress: [0, 0]),
+    ])
+  let rules = Rules(..rules, quests: QuestRules(..rules.quests, creature_sets:))
+  let #(_, outs) =
+    driver.steps(state: entered.character, rules:, messages: [
+      driver.a_kill_of(creature: 16_632, from: entered.unit.address),
+    ])
+  assert character_loot_support.quest_frames(outs:)
+    == [
+      message_support.quest_progress_frame(quest: 4536, index: 0, progress: 250),
+    ]
 }
 
 /// Gives each character made from now on achievement 1296, Northern Wilds' last boss.

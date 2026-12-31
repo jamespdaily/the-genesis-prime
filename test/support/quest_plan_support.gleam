@@ -182,7 +182,20 @@ pub fn with_units(
   sources sources: Sources,
   units units: List(target_group.Unit),
 ) -> Sources {
-  let family = case sources.zone_family {
+  let family = family_in(sources:)
+  Sources(..sources, zone_family: Some(Family(..family, units:)))
+}
+
+/// The sources with the zone family in this world, where the bot stands: the Exile's family
+/// when the sources have none.
+pub fn in_world(sources sources: Sources, world_id world_id: Int) -> Sources {
+  let family = family_in(sources:)
+  Sources(..sources, zone_family: Some(Family(..family, world_id:)))
+}
+
+/// The sources' zone family, or the Exile's at its Veteran landing when they have none.
+fn family_in(sources sources: Sources) -> Family {
+  case sources.zone_family {
     Some(family) -> family
     None ->
       family_over(
@@ -193,7 +206,6 @@ pub fn with_units(
         zone: 648,
       )
   }
-  Sources(..sources, zone_family: Some(Family(..family, units:)))
 }
 
 /// The sources with the zone family of this WorldZone and its parents.
