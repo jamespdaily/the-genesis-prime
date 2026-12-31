@@ -362,6 +362,25 @@ pub fn a_hurt_bot_out_of_combat_rests_until_its_health_reads_full_test() -> Nil 
   })
 }
 
+pub fn a_bar_is_saved_when_the_fight_ends_and_not_waited_for_under_blows_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #("out of the fight", False, 400, 10, fight_plan.Calm),
+      #("the fight lingers with no blow", True, 500, 10, fight_plan.CalmOn),
+      #("health rises in the fight", True, 600, 1, fight_plan.CalmOn),
+      #("struck while it waits", True, 499, 10, fight_plan.NoCalm),
+      #("the fight outlasts the wait", True, 500, 0, fight_plan.NoCalm),
+    ],
+    fn(row) {
+      let #(name, in_combat, health, tries, expected) = row
+      assert fight_plan.calm(in_combat:, health:, before: 500, tries:)
+        == expected
+        as name
+    },
+  )
+}
+
 pub fn the_wanted_creature_with_the_fewest_hostile_neighbours_is_chosen_test() -> Nil {
   use <- owned_test.run(5000)
   let at = fn(x) { #(x, 0.0, 0.0) }
@@ -495,6 +514,30 @@ pub fn the_bar_fills_the_open_slots_with_the_level_one_abilities_then_a_heal_the
     let #(bar, open) = bar_at(class_id:, level:)
     assert open == slots as { name <> ": the slots open" }
     assert list.map(bar, fn(held) { held.spell4_base_id }) == expected as name
+  })
+}
+
+pub fn only_the_free_strike_refused_again_and_again_ends_a_fight_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(bar, _) = bar_at(class_id: 4, level: 9)
+  let held = fn(base) {
+    let assert Ok(ability) =
+      list.find(bar, fn(held) { held.spell4_base_id == base })
+      as "the bar holds it"
+    ability
+  }
+  let last = fight_plan.strikes_refused_most - 1
+  // Discharge 38201 costs nothing and has no recharge; Paralytic Surge 26543 recharges and
+  // Gamma Rays 16322 costs Actuators.
+  let rows = [
+    #("the free strike once: a stun may pass", 38_201, 0, Ok(1)),
+    #("the free strike too often", 38_201, last, Error(Nil)),
+    #("a strike with a recharge", 26_543, last, Ok(last)),
+    #("a strike with a cost", 16_322, last, Ok(last)),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, base, before, expected) = row
+    assert fight_plan.refused(ability: held(base), before:) == expected as name
   })
 }
 

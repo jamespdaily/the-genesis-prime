@@ -165,6 +165,29 @@ pub fn rest(
   }
 }
 
+/// Whether the walker waits on for a fight to end before it saves its bar.
+pub type Calm {
+  Calm
+  CalmOn
+  /// Something still strikes it, or the wait has gone on for long enough: it fights on with
+  /// the bar it has.
+  NoCalm
+}
+
+/// What the walker does before a save: `before` is its health when the wait began and
+/// `tries` the waits it has left. The server refuses a save in a fight, and a fight stays on
+/// the walker for a while after its last blow.
+pub fn calm(
+  in_combat in_combat: Bool,
+  health health: Int,
+  before before: Int,
+  tries tries: Int,
+) -> Calm {
+  use <- bool.guard(when: !in_combat, return: Calm)
+  use <- bool.guard(when: health < before || tries <= 0, return: NoCalm)
+  CalmOn
+}
+
 /// The wanted creature with the fewest other hostile units inside the aggro ring of the
 /// place the walker would stand at, the nearest of those with equal counts.
 pub fn loneliest(
@@ -798,6 +821,28 @@ fn free_ms(spell spell: Spell) -> Int {
 
 /// How long a press that was refused is left alone.
 pub const refused_wait_ms = 3000
+
+/// How many free strikes in a row are refused before the fight is given up: a stun passes in
+/// less, a guess.
+pub const strikes_refused_most = 5
+
+/// Whether a refused press ends the fight, with the free strikes refused in a row so far:
+/// `Ok` with their new number while it goes on. Only the free strike's refusals count, as
+/// nothing is left to press without it.
+pub fn refused(
+  ability ability: Slotted,
+  before before: Int,
+) -> Result(Int, Nil) {
+  let free =
+    ability.costs == []
+    && ability.recharge_ms == 0
+    && option.is_some(ability.reach_metres)
+  case free {
+    False -> Ok(before)
+    True if before + 1 >= strikes_refused_most -> Error(Nil)
+    True -> Ok(before + 1)
+  }
+}
 
 /// The ability of the bar to press now, or none to wait. Below half health it heals, else
 /// stuns; then it strikes with a recharge, then with a cost, then for free. Each is ready and

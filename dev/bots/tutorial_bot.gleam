@@ -796,6 +796,8 @@ pub opaque type Bot {
     /// When each Spell4Base the bot pressed, in a route's fight or to interrupt, is ready
     /// again, by `Env.now`.
     ready_ms: Dict(Int, Int),
+    /// How many free strikes in a row the server has refused.
+    strikes_refused: Int,
   )
 }
 
@@ -2542,6 +2544,7 @@ fn at_the_entry(
       pools: dict.new(),
       bar: None,
       ready_ms: dict.new(),
+      strikes_refused: 0,
     ),
     frames: entry,
     have:,
@@ -4362,10 +4365,7 @@ fn fight_by_turns(
     when: set.contains(bot.units.dead, unit_id),
     return: Ok(bot),
   )
-  use <- bool.guard(
-    when: is_dead(bot:),
-    return: Error(Blocked(bot:, reason: "the bot's unit died in the fight")),
-  )
+  use <- bool.guard(when: is_dead(bot:), return: Error(died(bot)))
   use <- bool.guard(
     when: turns == 0,
     return: Error(Blocked(
@@ -4447,8 +4447,13 @@ fn seen_pools(bot: Bot) -> fight_plan.Pools {
   )
 }
 
+fn died(bot: Bot) -> Halt {
+  Blocked(bot:, reason: "the bot's unit died in the fight")
+}
+
 /// One press of an ability of the bar at the unit. An accepted press holds the ability for its
-/// recharge; a refused one, other than the free strike, for `fight_plan.refused_wait_ms`.
+/// recharge, a refused one for `fight_plan.refused_wait_ms`; the free strike refused
+/// `fight_plan.strikes_refused_most` times in a row ends the fight.
 fn pressed_in_turn(
   bot: Bot,
   unit_id unit_id: Int,
@@ -4502,27 +4507,26 @@ fn pressed_in_turn(
         <> " had no answer",
     )),
   )
-  let held_until = fn(ms) {
+  let held_until = fn(bot: Bot, ms) {
     Bot(..bot, ready_ms: dict.insert(bot.ready_ms, ability.spell4_base_id, ms))
   }
   case fight_bot.refusals_in(frames:, cast_id:) {
     [] -> {
       bot.env.advance(int.max(0, ability.free_ms - ability.lands_ms))
+      let bot = Bot(..bot, strikes_refused: 0)
       // Only a recharge holds the ability back: the wait above has spent the rest.
       Ok(
         settle(case ability.recharge_ms {
           0 -> bot
-          recharge_ms -> held_until(pressed_ms + ability.lands_ms + recharge_ms)
+          recharge_ms ->
+            held_until(bot, pressed_ms + ability.lands_ms + recharge_ms)
         }),
       )
     }
-    results ->
-      case
-        ability.costs == []
-        && ability.recharge_ms == 0
-        && option.is_some(ability.reach_metres)
-      {
-        True ->
+    results -> {
+      use <- bool.guard(when: is_dead(bot:), return: Error(died(bot)))
+      case fight_plan.refused(ability:, before: bot.strikes_refused) {
+        Error(Nil) ->
           Error(Blocked(
             bot:,
             reason: describe(stop: refusal(
@@ -4531,23 +4535,54 @@ fn pressed_in_turn(
               results:,
             )),
           ))
-        False -> Ok(held_until(bot.env.now() + fight_plan.refused_wait_ms))
+        Ok(strikes_refused) ->
+          Ok(held_until(
+            Bot(..bot, strikes_refused:),
+            bot.env.now() + fight_plan.refused_wait_ms,
+          ))
       }
+    }
   }
 }
 
 /// How many rest steps a save waits for a fight to end, a guess.
 const save_combat_tries = 10
 
+/// The bot once its unit is out of its fight, or as soon as it is struck in the wait
+/// (`fight_plan.calm`), and whether it is out of it.
+fn calm_for_a_save(
+  bot: Bot,
+  before before: Int,
+  tries tries: Int,
+) -> #(Bot, Bool) {
+  case
+    fight_plan.calm(
+      in_combat: set.contains(bot.units.fighting, bot.own),
+      health: health_of(bot:),
+      before:,
+      tries:,
+    )
+  {
+    fight_plan.Calm -> #(bot, True)
+    fight_plan.NoCalm -> #(bot, False)
+    fight_plan.CalmOn -> {
+      bot.env.advance(rest_step_ms)
+      calm_for_a_save(heard_all(bot), before:, tries: tries - 1)
+    }
+  }
+}
+
 /// On a route with a zone family, the bot with a bar saved for its level: the level's open
 /// slots filled from its bag (`fight_plan.bar`), saved out of combat (0x00B1). One refused for
 /// a fight (30), or a fight that goes on, leaves the old bar and tries again before the next.
+/// Under blows it does not wait for the fight's end.
 fn with_bar(bot: Bot) -> Result(Bot, Halt) {
   let level = quest_plan.level(log: bot.log)
   let saved = option.map(bot.bar, fn(barred) { barred.level })
   case bot.going, bot.env.sources.zone_family {
     Some(_), Some(family) if saved != Some(level) -> {
-      let #(bot, peaceful) = out_of_combat(bot, tries: save_combat_tries)
+      let #(bot, peaceful) =
+        calm_for_a_save(bot, before: health_of(bot:), tries: save_combat_tries)
       // The server refuses a dead player's save (27).
       use <- bool.guard(when: !peaceful || is_dead(bot:), return: Ok(bot))
       let open =
