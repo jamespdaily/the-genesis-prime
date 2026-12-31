@@ -37,6 +37,7 @@ import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_quest
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/unit/faction_level
@@ -527,6 +528,7 @@ pub fn the_goals_a_zones_stands_open_count_test() -> Nil {
     virtual_pane.counted(
       tables: read.tables,
       standing: list.map(rows, fn(row) { row.creature_id }) |> set.from_list,
+      sets: creature_set.none(),
     )
     |> list.filter_map(fn(slot) {
       case
