@@ -203,19 +203,11 @@ pub fn lone_legs(side side: Side) -> List(Leg) {
 pub fn start_legs(side side: Side) -> List(Leg) {
   let lands = list.append(legs(side:), lone_legs(side:))
   let leg = fn(zone, name, world, creature, achievement, lands_zone) {
-    let assert Ok(lands_in) =
+    let exit =
       list.find(lands, fn(leg: Leg) { leg.zone == lands_zone })
-      as "an exit lands in a leg of its side"
-    Leg(
-      side:,
-      zone:,
-      name:,
-      world:,
-      level: 1,
-      node: None,
-      fare: 0,
-      exit: Some(Exit(creature:, achievement:, lands_in:)),
-    )
+      |> option.from_result
+      |> option.map(Exit(creature:, achievement:, lands_in: _))
+    Leg(side:, zone:, name:, world:, level: 1, node: None, fare: 0, exit:)
   }
   case side {
     Exile -> [
