@@ -117,6 +117,7 @@ fn tutorial_rows() -> List(Row) {
     Row("ready_to_strike", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("heard_all", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("hunt", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("find_calm", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("cast_ride", ClassA, [2, 0, 0, 0, 0, 0]),
     Row("ride", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("destroy_a_turret", Turret, [1, 0, 0, 0, 0, 0]),
