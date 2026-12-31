@@ -48,7 +48,7 @@
 ////   group that lists anything but terminals is a press of its creatures.
 //// - **Groups with no list.** A kill or talk group that names a faction or a creature set
 ////   lists no creature: the creatures are those of the landing world's units the group holds
-////   (`Family.units`).
+////   (`Family.units`). A talk by creature set is a stop, since the server counts none.
 //// - **Cast goals.** A slot of type 11, 35 or 36 presses the button of its spell at a unit of
 ////   its reward pane; with no pane, the button with no target at the objective's marker.
 //// - **Zone goals.** A type 17 slot whose marker lies in the named zone, or in a zone under
@@ -65,8 +65,8 @@
 ////   again `awaiting_reads` times, then is exhausted.
 ////
 //// Gaps: a slot kind with no action (`UnhandledObjective`), a quest with no giver, a
-//// departure with no terminal or a zone goal that needs a ride is a `Stop`; the spawns a
-//// creature stands at are the bot's to check. A press with no target that the server refuses
+//// departure with no terminal, a talk by creature set or a zone goal that needs a ride is a
+//// `Stop`; the spawns a creature stands at are the bot's to check. A press with no target that the server refuses
 //// for want of one ends the slot: the bot guesses no target.
 
 import bots/aside_kind
@@ -1629,11 +1629,7 @@ pub fn slot_action(
     objective_kind.TalkTo(creature2_id:) ->
       Talk(quest_id:, slot:, creatures: [creature2_id.value])
     objective_kind.ChecklistTalk(target_group_id:) ->
-      case group_creatures(sources:, group: target_group_id.value) {
-        [] ->
-          Stop(NoGroupMember(quest_id:, slot:, group: target_group_id.value))
-        creatures -> Talk(quest_id:, slot:, creatures:)
-      }
+      talk_group(sources:, quest_id:, slot:, group: target_group_id.value)
     objective_kind.KillCreature(creature2_id:) ->
       kill(
         sources:,
@@ -1647,7 +1643,11 @@ pub fn slot_action(
         sources:,
         quest_id:,
         slot:,
-        creatures: group_creatures(sources:, group: target_group_id.value),
+        creatures: group_creatures(
+          tables:,
+          group: target_group_id.value,
+          units: landing_units(sources),
+        ),
         unhandled: Stop(NoGroupMember(
           quest_id:,
           slot:,
@@ -1973,21 +1973,50 @@ fn use_group(
 }
 
 /// The creatures a kill or talk group asks for: those it lists, and for a group that lists
-/// none (it names a faction or a creature set) those of the landing world's units it holds,
-/// in id order.
-fn group_creatures(sources sources: Sources, group group: Int) -> List(Int) {
-  let tables = sources.tables
+/// none (it names a faction or a creature set) those of `units` it holds, in id order.
+fn group_creatures(
+  tables tables: table_store.Tables,
+  group group: Int,
+  units units: List(target_group.Unit),
+) -> List(Int) {
   case target_group.listed_creatures(tables:, group:) {
     [] -> {
       let tree = target_group.load(group:, rows: target_group.rows_of(tables:))
-      option.map(sources.zone_family, fn(family) { family.units })
-      |> option.unwrap(or: [])
-      |> list.filter(target_group.holds(tree, _))
+      list.filter(units, target_group.holds(tree, _))
       |> list.map(fn(unit) { unit.creature_id.value })
       |> list.unique
       |> list.sort(int.compare)
     }
     listed -> listed
+  }
+}
+
+/// The units of the landing world, none without a zone family.
+fn landing_units(sources: Sources) -> List(target_group.Unit) {
+  option.map(sources.zone_family, fn(family) { family.units })
+  |> option.unwrap(or: [])
+}
+
+/// The talk to a creature of the group. The unit the server talks to carries no creature set
+/// (`spawn.shown_unit`), so a group of sets that lists no creature is one no talk counts.
+fn talk_group(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  group group: Int,
+) -> Action {
+  let tables = sources.tables
+  let units =
+    list.map(landing_units(sources), fn(unit) {
+      target_group.Unit(..unit, set_id: 0)
+    })
+  case
+    group_creatures(tables:, group:, units:),
+    target_group.set_words_of(tables:, group:)
+  {
+    [], [] -> Stop(NoGroupMember(quest_id:, slot:, group:))
+    [], [_, ..] -> Stop(SetNotCounted(quest_id:, slot:, group:))
+    creatures, _ -> Talk(quest_id:, slot:, creatures:)
   }
 }
 
