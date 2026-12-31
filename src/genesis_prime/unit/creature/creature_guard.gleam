@@ -99,7 +99,7 @@ pub type Input {
   Interrupted(charge_cast: Int)
   /// The guard's timer fired.
   TimerFired(timer: Timer)
-  /// creature_life: a strike killed the creature. The guard ends with no frame, the opening's cast
+  /// creature_life: a strike or a press killed the creature. The guard ends with no frame, the opening's cast
   /// is finished, and the guard is `Dormant`.
   Killed
   /// creature_life: a DespawnUnit effect removed the creature from the field. The guard ends as

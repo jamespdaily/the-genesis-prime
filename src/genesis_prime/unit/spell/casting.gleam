@@ -2608,11 +2608,33 @@ fn effect_carried(
     }
     cast_state.CreatureDespawns(unit_id:, life:, went_at_ms:, delay_ms:) -> #(
       entered,
-      [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
+      [
+        creature_despawned(
+          entered:,
+          unit_id:,
+          life:,
+          went_at_ms:,
+          delay_ms:,
+          end: map_message.Leaves,
+        ),
+      ],
     )
-    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:) -> #(
+    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:, end:) -> #(
       entered,
-      used_unit_despawned(entered:, unit_id:, went_at_ms:, delay_ms:),
+      used_unit_despawned(
+        entered:,
+        unit_id:,
+        went_at_ms:,
+        delay_ms:,
+        end: case end {
+          activate.Leaves -> map_message.Leaves
+          activate.Dies ->
+            map_message.Dies(
+              unit_id: entered.unit_id,
+              group_id: entered.unit.group_id,
+            )
+        },
+      ),
     )
     cast_state.CreatureHoldsUnitStates(unit_id:, life:, went_at_ms:, rows:) -> #(
       entered,
@@ -2763,37 +2785,46 @@ fn creature_thrown(
   )
 }
 
-/// The removal of the creature `unit_id` of `life`, told through the player's map as a
-/// strike's tell goes: the unit tells the creature `Despawn` with `delay_ms` and
-/// `went_at_ms`, and draws nothing.
+/// The end of the creature `unit_id` of `life`, told through the player's map as a
+/// strike's tell goes: the unit tells the creature `Despawn` with `delay_ms`, `went_at_ms`
+/// and how it ends, and draws nothing.
 fn creature_despawned(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   life life: Int,
   went_at_ms went_at_ms: Int,
   delay_ms delay_ms: Int,
+  end end: map_message.UnitEnd,
 ) -> Out {
   unit_tell.creature(
     entered:,
     unit_id:,
     life:,
-    payload: map_message.Despawn(delay_ms:, went_at_ms:),
+    payload: map_message.Despawn(delay_ms:, went_at_ms:, end:),
   )
 }
 
-/// The removal of the unit the player used, told to its creature when the picture holds it
+/// The end of the unit the player used, told to its creature when the picture holds it
 /// alive (`creature_despawned`) and to no one when the unit is another player, a static
 /// object, dead or gone from the picture: the activate cast names the unit and the creature's
-/// process, which holds the life, is the one that carries the removal out.
+/// process, which holds the life, is the one that carries the end out.
 fn used_unit_despawned(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
   went_at_ms went_at_ms: Int,
   delay_ms delay_ms: Int,
+  end end: map_message.UnitEnd,
 ) -> List(Out) {
   case dict.get(entered.shown, unit_id) {
     Ok(shown.ShownCreature(life:, alive: True, ..)) -> [
-      creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:),
+      creature_despawned(
+        entered:,
+        unit_id:,
+        life:,
+        went_at_ms:,
+        delay_ms:,
+        end:,
+      ),
     ]
     Ok(shown.ShownCreature(alive: False, ..))
     | Ok(shown.ShownObject(..))

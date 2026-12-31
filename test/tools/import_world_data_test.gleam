@@ -395,7 +395,7 @@ pub fn numbers_as_postgres_writes_them_import_as_the_numbers_they_are_test() -> 
     as "0, 3.43e+06 and 1e-05 as the real numbers they are"
   assert content_support.psql(
       database:,
-      sql: "select string_agg(stat || ':' || value, ' ' order by stat) from spawn_stat",
+      sql: "select string_agg(stat || ':' || value, ' ' order by stat) from spawn_stat join spawn on spawn.id = spawn_id where source_row = 29113",
     )
     == "0:3.43e+06 10:1e-05"
     as "the stats {0,10} with the values {3.43e+06,1e-05}"

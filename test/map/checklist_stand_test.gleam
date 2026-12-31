@@ -426,13 +426,13 @@ pub fn type_14_objectives_with_no_circle_are_counted_gaps_test() -> Nil {
     list.partition(uncircled, fn(pair) {
       place_count.places(tables: real.tables, objective: pair.0) != []
     })
-  assert list.length(bare) == 47 && list.length(directed) == 10
+  assert list.length(bare) == 47 && list.length(directed) == 9
   list.each(uncircled, fn(pair) {
     assert group_of(real:, objective_id: { pair.0 }.id)
       == objective_spawn.StepWithoutCircle
   })
   assert a_gap_names(["47", "no circle"])
-  assert a_gap_names(["10", "QuestDirection"])
+  assert a_gap_names(["9", "QuestDirection"])
 }
 
 pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil {

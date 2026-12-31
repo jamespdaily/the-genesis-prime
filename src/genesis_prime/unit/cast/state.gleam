@@ -339,11 +339,17 @@ pub type Effect {
   /// leaving or dying changes nothing. A creature of another life drops it, and so does one
   /// that lies dead or is already gone.
   CreatureDespawns(unit_id: Int, life: Int, went_at_ms: Int, delay_ms: Int)
-  /// The DespawnUnit row of an activate spell removes the unit the cast used, `delay_ms` after
-  /// `went_at_ms`, the monotonic time of the cast's last go. The connection tells the creature
-  /// through its map when its picture shows the unit a living creature, since the activate
-  /// cast strikes no unit that names its life.
-  UsedUnitDespawns(unit_id: Int, went_at_ms: Int, delay_ms: Int)
+  /// A row of an activate spell ends the unit the cast used, `delay_ms` after `went_at_ms`,
+  /// the monotonic time of the cast's last go: a DespawnUnit row removes it, a damage row that
+  /// takes all its health kills it (`end`). The connection tells the creature through its map
+  /// when its picture shows the unit a living creature, since the activate cast strikes no unit
+  /// that names its life.
+  UsedUnitDespawns(
+    unit_id: Int,
+    went_at_ms: Int,
+    delay_ms: Int,
+    end: activate.UsedUnitEnd,
+  )
   /// The UnitStateSet rows of the caster's spell hold their states on the creature `unit_id`
   /// whose life the go struck, each from `went_at_ms`, the monotonic time of the go, plus its
   /// delay for its duration (`HitCreature`). `rows` are the go's rows for
