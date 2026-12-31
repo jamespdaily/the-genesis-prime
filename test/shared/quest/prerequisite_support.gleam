@@ -599,6 +599,7 @@ pub fn holding(
     checker: None,
     first_unit: prerequisite.TheChecker,
     goals: goals.none(),
+    open_interactions: None,
   )
 }
 

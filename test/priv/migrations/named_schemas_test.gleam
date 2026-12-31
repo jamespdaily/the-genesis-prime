@@ -136,6 +136,7 @@ const table_schemas = [
   #("tutorial_quest", "content"),
   #("vendor", "content"),
   #("vendor_item", "content"),
+  #("zone_exit", "content"),
   #("zone_welcome", "content"),
   #("schema_migration", "migration"),
 ]

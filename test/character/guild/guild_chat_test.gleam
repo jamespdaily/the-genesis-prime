@@ -7,6 +7,8 @@
 //// - `permission.bits` rows 11 and 12: bMemberChat and bCouncilChat.
 //// - `lua.ChatSystemLib.ChatChannelResult`: 1 DoesntExist, 3 NoPermissions,
 ////   11 NotGuildOfficer.
+//// - `chat.society_channel`: a circle's chat is channel 17 (Society) under the circle's id.
+//// - `GuildPermission.circle`: a circle's ranks have member chat (bit 11) and no officer chat.
 
 import bots/bot_frames
 import genesis_prime/character/character.{type State, State}
@@ -319,4 +321,69 @@ pub fn a_character_is_in_its_guilds_group_before_its_client_reads_of_the_guild_t
     == ["leaves the group", "writes", "copies the nameplate"]
   assert hears(#(left, rules), chat_channel.Guild, the_guild) == []
     as "no line follows the removed message"
+}
+
+/// The guild 7 and the circles `circles` of the tests' chatter, whose circle ranks have the
+/// permission word `permissions`.
+fn in_circles(
+  circles: List(Int),
+  permissions permissions: Int,
+) -> #(State, Rules) {
+  let #(member, rules) = a_member(permissions: everything)
+  let ring = fn(id) {
+    store.GuildStanding(
+      ..guilds.circle(42, guild: id, rank: 5, members: 2),
+      ranks: [
+        store.GuildRank(
+          rank_index: 5,
+          name: "Rank",
+          permissions:,
+          bank: guild_change.no_bank,
+        ),
+      ],
+    )
+  }
+  let view =
+    guild.State(
+      ..member.guild,
+      guilds: list.append(member.guild.guilds, list.map(circles, ring)),
+    )
+  #(State(..member, guild: view), rules)
+}
+
+pub fn circle_chat_reaches_only_its_members_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let member = in_circles([100, 101], permissions: 0x800)
+  list.each([100, 101], fn(circle) {
+    let outs = says(member, chat_channel.Society, circle)
+    assert accepted(outs) && refusals(outs) == []
+    assert told(outs)
+      == [#(step.GuildChannel(circle), chat_channel.Society, circle)]
+    assert shown(hears(member, chat_channel.Society, circle))
+      == [#(17, circle, "Zed Other")]
+  })
+
+  let mute = in_circles([100, 101], permissions: 0)
+  let outs = says(mute, chat_channel.Society, 100)
+  assert refusals(outs) == [#(17, 100, NoPermissions)] as "no right to talk"
+  assert told(outs) == [] && !accepted(outs)
+
+  let left = in_circles([100], permissions: 0x800)
+  list.each(
+    [
+      #("a circle's id on the guild channel", member, chat_channel.Guild, 100),
+      #("a circle's id on officer chat", member, chat_channel.GuildOfficer, 100),
+      #("a guild's id on the circle channel", member, chat_channel.Society, 7),
+      #("a circle left", left, chat_channel.Society, 101),
+    ],
+    fn(row) {
+      let #(name, member, channel_type, id) = row
+      let outs = says(member, channel_type, id)
+      assert refusals(outs)
+        == [#(chat_channel.id(channel_type), id, DoesntExist)]
+        as name
+      assert told(outs) == [] && !accepted(outs) as name
+      assert shown(hears(member, channel_type, id)) == [] as name
+    },
+  )
 }

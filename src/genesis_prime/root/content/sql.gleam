@@ -2268,6 +2268,54 @@ order by creature_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_zone_exits` query
+/// defined in `./src/genesis_prime/root/content/sql/load_zone_exits.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadZoneExitsRow {
+  LoadZoneExitsRow(
+    creature_id: Int,
+    world_location2_id: Int,
+    objective_id: Option(Int),
+  )
+}
+
+/// Every row of the zone_exit table in key order: the one query the load makes of the table at
+/// start (genesis_prime/root/content/zone_exit). The checks run on these rows, not in SQL.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_zone_exits(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadZoneExitsRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use world_location2_id <- decode.field(1, decode.int)
+    use objective_id <- decode.field(2, decode.optional(decode.int))
+    decode.success(LoadZoneExitsRow(
+      creature_id:,
+      world_location2_id:,
+      objective_id:,
+    ))
+  }
+
+  "-- Every row of the zone_exit table in key order: the one query the load makes of the table at
+-- start (genesis_prime/root/content/zone_exit). The checks run on these rows, not in SQL.
+select
+  creature_id,
+  world_location2_id,
+  objective_id
+from zone_exit
+order by creature_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_zone_welcomes` query
 /// defined in `./src/genesis_prime/root/content/sql/load_zone_welcomes.sql`.
 ///

@@ -57,7 +57,7 @@ const blood_for_blood = 15_996
 
 /// The objectives the migrations and the place files list.
 const kill_ids = [
-  8010, 8281, 8537, 8866, 8867, 9252, 9382, 9474, 9516, 9902, 9969, 10_055,
+  8010, 8249, 8281, 8537, 8866, 8867, 9252, 9382, 9474, 9516, 9902, 9969, 10_055,
   10_075, 10_114, 14_676, 14_681, 15_996, 17_801,
 ]
 
@@ -197,10 +197,10 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
   let levels = faction_level.build(tables:)
   let stored = content_support.stored_spawns(database:)
-  // Worlds 22 and 51 hold their stands from the world database's import, which this
+  // Worlds 22, 51 and 870 hold their stands from the world database's import, which this
   // database does not have (`world_data_counts_test` holds them).
   let stands_in = fn(world, pane) {
-    list.contains([22, 51], world)
+    list.contains([22, 51, 870], world)
     || list.any(stored, fn(stand) {
       stand.world_id == world
       && list.contains(pane, stand.creature_id)
@@ -386,7 +386,7 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
         NoSpawnsInWorld(world:) ->
           worlds != []
           && list.all(worlds, fn(marker_world) { marker_world == world })
-          && !list.contains([22, 51], world)
+          && !list.contains([22, 51, 870], world)
         NothingStarts -> friendly_to_both(tables:, pane: listed.reward_pane)
         NoPane -> listed.reward_pane == 0
         StaticPane ->

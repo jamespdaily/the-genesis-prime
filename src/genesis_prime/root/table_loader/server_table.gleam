@@ -25,6 +25,7 @@ import genesis_prime/data/table/character_customization_selection
 import genesis_prime/data/table/character_title
 import genesis_prime/data/table/chat_channel
 import genesis_prime/data/table/class
+import genesis_prime/data/table/client_side_interaction
 import genesis_prime/data/table/color_shift
 import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2
@@ -365,6 +366,7 @@ pub fn entries() -> List(store.Entry) {
     character_creation.entry(),
     chat_channel.entry(),
     class.entry(),
+    client_side_interaction.entry(),
     character_customization.entry(),
     character_customization_label.entry(),
     character_customization_selection.entry(),

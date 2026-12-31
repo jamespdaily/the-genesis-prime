@@ -22959,10 +22959,10 @@ grade = "fairly sure"
 gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
 
 ["opcode.0x4ac"]
-statement = "Message 0x4ac, world server to client: the nameplate flag of a guild (identity: realm 14 bits, guild id 64 bits). When the id is the player's guild the client sets the flag it keeps and raises GuildNameplateChange."
-proof = "Reader ReadRealmCharacterId 0x1400852f0, handler 0x1405842c0. vector.opcode.0x4ac.body."
+statement = "Message 0x4ac, world server to client: the guild the player's nameplate shows (identity: realm 14 bits, guild id 64 bits). The client walks every guild the player is in, sets the nameplate flag of the one with this id and clears the flag of each other one, and raises GuildNameplateChange for the one whose flag is newly set. An id of no guild the player is in clears every flag. Message 0x493 writes its own guild's flag each time, 1 or 0, also for a guild the client holds already, and leaves the others' as they are. So a 0x493 with the flag clear takes the flag from the guild that is shown."
+proof = "Saved C 0x1405842c0.c (2580df99bb1ce2aa): the loop over DAT_140c7de20 guilds writes (given id == guild id) into the word at 0x300 of each, and raises the event when it is 1 and was 0. 0x493: 0x140584190.c hands its bit to 0x1405848f0, which hands it to CopyGuildData 0x14057b840 (its fifth argument), whose line 436 writes it into the word at 0x300 (8eb22adb6de47956); neither walks the other guilds to clear theirs. Layout: 0x1400852f0 (ReadRealmCharacterId), vector.opcode.0x4ac.body."
 grade = "fairly sure"
-gap = "Layout read from the saved C of the reader or writer and its handler, and the reader's total bits checked against the client's own reader on a vector where one exists (vector.opcode records); the meaning of each value is from the handler and the Lua getter named, not run in the client."
+gap = "Read from Ghidra's decompile, not run."
 
 ["opcode.0x4ae"]
 statement = "Message 0x4ae, world server to client: the guild name of a unit in view. Body: the unit id (32 bits), the guild name (a wide text) and the guild type (4 bits); the handler finds the unit and sets the guild name its nameplate shows."

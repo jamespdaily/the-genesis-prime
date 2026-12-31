@@ -156,8 +156,12 @@ fn shell(effects: List(Effect)) -> List(ShellEffect) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Shell(effect:) -> Ok(effect)
-      guild.Log(..) | Send(..) | Shows | guild.Mailed | guild.Calls(..) ->
-        Error(Nil)
+      guild.Log(..)
+      | Send(..)
+      | Shows
+      | guild.Mailed
+      | guild.Picks(..)
+      | guild.Calls(..) -> Error(Nil)
     }
   })
 }
@@ -260,7 +264,7 @@ pub fn guild_character_world_entry_sends_the_list_once_test() -> Nil {
     && ids(effects) == [guild_list.message_id]
   assert shell(effects) == [JoinChannel(GuildId(7))]
   assert list.contains(effects, Shows)
-  assert guild.nameplate(member) == Some(Nameplate(7, "Guild7"))
+  assert guild.nameplate(member) == Some(Nameplate("Guild7", 1, [7]))
   assert guilds.frames(given(member, of_guild_7()).1) == []
     as "the list goes once"
 
@@ -937,7 +941,8 @@ pub fn guild_character_create_sends_data_result_currency_and_enters_test() -> Ni
       ..,
     ),
   ] = shell
-  assert guild.nameplate(state.guild) == Some(Nameplate(7, "The Dawn Guard"))
+  assert guild.nameplate(state.guild)
+    == Some(Nameplate("The Dawn Guard", 1, [7]))
 }
 
 pub fn guild_character_create_with_no_certain_answer_ends_the_connection_test() -> Nil {
@@ -1309,7 +1314,6 @@ pub fn guild_character_unbuilt_operation_answers_unable_to_process_test() -> Nil
   list.each(
     [
       guild_operation.NominateOrVote,
-      guild_operation.SetNameplate,
       guild_operation.SetRecruitment,
     ],
     fn(operation) {
@@ -1375,7 +1379,7 @@ pub fn guild_character_new_unit_is_told_the_nameplate_test() -> Nil {
   let #(state, _) = founding.a_founder(level: founding_level, credits: 0)
   let #(_, outs) =
     character_rule.attached(state: State(..state, guild: a_member()))
-  assert copied_nameplates(outs) == [Some(Nameplate(7, "Guild7"))]
+  assert copied_nameplates(outs) == [Some(Nameplate("Guild7", 1, [7]))]
     as "a map change makes a new unit, which shows no guild until it is told"
 }
 
@@ -1448,8 +1452,7 @@ pub fn guild_viewer_writes_the_guild_of_a_unit_it_shows_test() -> Nil {
       game_connection_support.news_sent_by_a_peer(
         unit_id: 9,
         news: unit_news.GuildChanged(
-          guild_name: "The Dawn Guard",
-          guild_type: 1,
+          named: Some(#("The Dawn Guard", 1)),
           guild_ids: [7],
         ),
       ),

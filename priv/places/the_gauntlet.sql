@@ -30,9 +30,10 @@ values
   ('bezgelor_guess', 0, 49209, 2183, 2616, -953.64, 5.08, 1008.09, 0.7854, 0, 0, 25682, 9042, 218, 218, 0, 0, null, null, false),
   ('bezgelor_guess', 0, 49209, 2183, 2616, -920.18, 5.03, 1017.05, -1.309, 0, 0, 25682, 9042, 218, 218, 0, 0, null, null, false),
   ('retail_record', 10, 48682, 2183, 2615, -1003.0, 2.62, 1120.0, 0.0, 0, 0, 25024, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/door-lock-134', '20170622093346', true),
-  -- The Door Lock 48683 stands at height 6.0, the height of the same lock in the mirror hall (a
-  -- guess): the floor the import finds, -0.15, is the hull's below the hall.
-  ('retail_record', 10, 48683, 2183, 2618, -1084.0, 6.0, 1139.0, 0.0, 0, 0, 25024, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/door-lock-134', '20170622093346', true),
+  -- The Door Lock 48683 stands at height 6.04, the height of the client's own gate in its hall
+  -- (prop 39423507830019; a guess): the floor the import finds, -0.15, is the hull's below the
+  -- hall.
+  ('retail_record', 10, 48683, 2183, 2618, -1084.0, 6.04, 1139.0, 0.0, 0, 0, 25024, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/door-lock-134', '20170622093346', true),
   ('retail_record', 10, 48684, 2183, 2618, -929.0, 6.0, 1139.0, 0.0, 0, 0, 25024, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/door-lock-134', '20170622093346', true),
   ('bezgelor_guess', 0, 48461, 2183, 2609, -1001.08, 0.0, 1063.78, -1.5708, 0, 0, 22879, 0, 218, 218, 0, 0, null, null, false),
   ('bezgelor_guess', 0, 48833, 2183, 2609, -1005.23, 0.0, 1069.49, -2.8274, 0, 0, 21322, 0, 218, 218, 0, 0, null, null, false),

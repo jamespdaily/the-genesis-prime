@@ -428,6 +428,11 @@ fn active_row(
   )
 }
 
+/// The log of a character already in its zone: no departure is waited for.
+pub fn in_the_zone(log log: Log) -> Log {
+  Log(..log, departed: True)
+}
+
 /// The log of a bot at this level.
 pub fn with_level(log log: Log, level level: Int) -> Log {
   Log(..log, level:)
@@ -1125,10 +1130,11 @@ fn finish(sources sources: Sources, quest_id quest_id: Int) -> Action {
 }
 
 /// With no quest open: wait for the grant when the log is empty or ends in a completed
-/// quest and the wait is not out, else take the next candidate.
+/// quest and the wait is not out, else take the next candidate. An empty log in a zone
+/// family's zone has no quest that would grant one: it takes the zone's candidate at once.
 fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
   let waiting = case list.last(log.quests) {
-    Error(Nil) -> True
+    Error(Nil) -> option.is_none(sources.zone_family) || !log.departed
     Ok(last) -> last.state == Completed
   }
   use <- bool.guard(
@@ -1136,6 +1142,8 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
     return: AwaitUpdate(Grant),
   )
   case log.quests {
+    // The faction's number is read only outside a zone family's zone.
+    [] if !waiting -> candidate(sources:, log:, faction_enum: 0)
     [] -> Stop(NoNextQuest)
     [first, ..] ->
       case quest2.get(tables: sources.tables, id: Quest2Id(first.quest_id)) {

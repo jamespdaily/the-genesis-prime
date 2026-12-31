@@ -21,8 +21,8 @@
 ////   7848 (quest 5360, pane 7608) is the row whose spell can never count; 7562 (quest 5207,
 ////   count 5) is named by a self-aimed spell and its pane shares no creature with the spell's
 ////   cast group.
-////   8366 (quest 5594, pane 7684) has no row: its one pane creature, 39962, has flags bit 0 set
-////   and the spell 31056 has no cast group, so every press is refused 89.
+////   8366 (quest 5594, pane 7684) has no tool row: its one pane creature, 39962, has flags bit 0
+////   set and the spell 31056 has no cast group, so every press is refused 89.
 //// - A row of the migration is a `server_choice`.
 
 import genesis_prime/character/quest/arrival_objective
