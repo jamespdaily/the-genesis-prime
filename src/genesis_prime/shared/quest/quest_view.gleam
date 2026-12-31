@@ -159,7 +159,7 @@ pub fn state(view view: QuestView, quest quest: Quest) -> Int {
           quest_row.done_in(mask: done_mask, index:)
         })
       {
-        True -> 2
+        True -> achieved_state
         False -> 1
       }
   }
