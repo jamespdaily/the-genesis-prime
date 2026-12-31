@@ -124,7 +124,8 @@
 ////   refused.
 //// - **The cave entrances** are checked against the client's PublicEvent and WorldLocation2
 ////   rows (genesis_prime/unit/movement/pad): a cave whose event or arrival marker the tables
-////   lack, or whose pads and marker are not in the event's world, is refused.
+////   lack, or whose pads and marker are not in the event's world, is refused. A teleporter
+////   pad whose two WorldLocation2 rows are missing or of different worlds is refused too.
 //// - **The vendors** are checked against the client's Creature2 and Item2 rows
 ////   (genesis_prime/character/vendor/vendor): a vendor naming a creature, an item naming an Item2 row
 ////   the tables lack, or an item of a creature with no vendor row is refused.
@@ -495,6 +496,10 @@ fn read(
       )
     }),
   )
+  use teleporter_rows <- result.try(
+    content_cave_entrance.teleporter_rows(db)
+    |> result.map_error(query_failed(pad.teleporter_table)),
+  )
   use vendor_rows <- result.try(
     content_vendor.vendor_rows(db)
     |> result.map_error(fn(error) {
@@ -582,7 +587,11 @@ fn read(
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let exits = zone_exit.select(rows: exit_rows, tables:)
   let exit_refusals = result.unwrap_error(exits, or: [])
-  let cave_pads = pad.select(rows: cave_rows, tables:)
+  let cave_pads =
+    pad.with_teleporters(
+      caves: pad.select(rows: cave_rows, tables:),
+      teleporters: pad.select_teleporters(rows: teleporter_rows, tables:),
+    )
   let cave_refusals = result.unwrap_error(cave_pads, or: [])
   let drops = creature_drop.select(rows: drop_rows, tables:)
   let drop_refusals = result.unwrap_error(drops, or: [])

@@ -1,8 +1,10 @@
-//// The yes at the exit of a start zone, as the unit takes it
+//// The yes at the exit of a start zone or at a capital ship, as the unit takes it
 //// (genesis_prime/unit/player/objective `used`): the use is told to the character and the
 //// move's timer started. The exits and their landings are the migrated database's rows;
-//// 12354 is the landing of Northern Wilds' exit (Creature2 27196) and 20092 of Crimson Isle's
-//// (Creature2 39962, quest 5594).
+//// 12354 is the landing of Northern Wilds' exit (Creature2 27196), 20092 of Crimson Isle's
+//// (Creature2 39962, quest 5594), 21660 of the ship of Illium to Wilderrun (Creature2 47505,
+//// quest 8852) and 36729 of the ship of Malgrave to Illium (Creature2 51204), the place of
+//// the client's "Transportation - To Illium" (Spell4 44079).
 
 import character/world_entry_support
 import genesis_prime/character/message as character_message
@@ -28,6 +30,10 @@ import tools/owned_test
 const northern_wilds = 27_196
 
 const crimson_isle = 39_962
+
+const illium_to_wilderrun = 47_505
+
+const malgrave_to_illium = 51_204
 
 fn settings() -> UnitSettings {
   let settings = world_entry_support.unit_settings()
@@ -124,4 +130,55 @@ pub fn yes_at_an_exit_starts_the_move_test() -> Nil {
     })
     == 1
     as "one line says why nobody moved"
+}
+
+pub fn yes_at_a_ship_starts_the_move_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = settings()
+  let tables = settings.tables
+  let landing = quest_plan_support.place_of(location_id: 21_660)
+  let accepted =
+    quest_log.view(log: quest_support.logged(tables:, quest_id: 8852, done: []))
+
+  [quest_support.view_of(rows: []), accepted]
+  |> list.each(fn(quests) {
+    let #(leaving, outs) =
+      scene.used_object_over(
+        unit: holding(quests:),
+        unit_settings: settings,
+        creature_id: illium_to_wilderrun,
+      )
+    assert leaving.departing == Some(landing)
+      as "the player leaves for the ship's landing, with or without the quest"
+    assert move_started(outs) as "the move's timer is started"
+    assert uses_told(outs) == 1 as "the use is told, to be counted"
+  })
+
+  let elsewhere = quest_plan_support.place_of(location_id: 24_957)
+  let already =
+    unit_state.State(..holding(quests: accepted), departing: Some(elsewhere))
+  let #(kept, again) =
+    scene.used_object_over(
+      unit: already,
+      unit_settings: settings,
+      creature_id: illium_to_wilderrun,
+    )
+  assert kept.departing == Some(elsewhere)
+    as "a player already leaving keeps the landing it has"
+  assert !move_started(again) as "and gets no second move"
+}
+
+pub fn a_ship_with_no_quest_moves_the_player_too_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = settings()
+  let #(leaving, outs) =
+    scene.used_object_over(
+      unit: holding(quests: quest_support.view_of(rows: [])),
+      unit_settings: settings,
+      creature_id: malgrave_to_illium,
+    )
+  assert leaving.departing
+    == Some(quest_plan_support.place_of(location_id: 36_729))
+    as "the way back from Malgrave lands in Illium"
+  assert move_started(outs) as "the move's timer is started"
 }

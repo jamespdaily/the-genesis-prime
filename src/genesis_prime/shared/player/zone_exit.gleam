@@ -1,8 +1,9 @@
-//// The exits of the start zones: the objects of Northern Wilds, Everstar Grove, Crimson
-//// Isle and Levian Bay that ask the player yes or no and take it to the next zone. The
-//// client's rows hold the question (`ClientSideInteraction.interactionType` 4) and no
-//// place the yes leads to, so each landing is a row of the `zone_exit` content table with
-//// its source; a later exit is a new row.
+//// The exits of the start zones and the capital ships: the objects of Northern Wilds,
+//// Everstar Grove, Crimson Isle and Levian Bay, and the ships of Thayd, Illium, Wilderrun
+//// and Malgrave, that ask the player yes or no and take it to another zone. The client's
+//// rows hold the question (`ClientSideInteraction.interactionType` 4) and no place the yes
+//// leads to, so each landing is a row of the `zone_exit` content table with its source; a
+//// later exit is a new row.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Exits | refusals (the load stops)
@@ -13,15 +14,19 @@
 //// ```
 ////
 //// - **A row** is the exit's Creature2, the WorldLocation2 row it lands at and the
-////   QuestObjective its yes counts, or none.
+////   QuestObjective its yes counts, or none. A ship's names none: a goal that asks for its
+////   zone counts the arrival.
+//// - **Who may press** is the press's to judge: the activate column's prerequisite, and
+////   `Creature2.prerequisiteIdAnimState` (`objective_link.of`). A yes to a ship's warning
+////   spell, for a player below its level, travels too.
 //// - **An exit waits for its quest's earlier steps.** While a quest of the log lists the
 ////   row's objective and it is neither open nor done, the yes moves nobody. Quests 3963 and
 ////   5594 cannot be abandoned (Quest2.flags 0x4000), so a player who left with a step undone
 ////   would keep it in a zone it had left.
 //// - **An exit serves every player**: a counted use of it is never released (`is_exit`,
 ////   `objective.advance`).
-//// - **No recovery at login**: a player saved between the yes and the move is in the
-////   start zone, and uses the object again. So is a player whose server crashes after the
+//// - **No recovery at login**: a player saved between the yes and the move is where it
+////   pressed, and uses the object again. So is a player whose server crashes after the
 ////   landing and before the next save (`place_save.save_period_ms`): the place and the quests
 ////   are saved together, so both are of before the yes.
 ////
@@ -314,7 +319,27 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Zone exits",
-      missing: "an exit of a later zone whose landing is not known has no row, so its yes moves nobody",
+      missing: "an exit of a later zone, or a ship of the Northern Wastes (Creature2 67489 and 67501), whose landing is not known has no row, so its yes moves nobody",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "where a capital ship lands: the client's rows name no place for the yes. Most land where a client teleport spell to that zone leads; the two into Malgrave and the two into Crimson Badlands at places taken from bezgelor, those of Crimson Badlands marked as its guesses",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "that the landing of the ship of Thayd to Whitevale lies outside the zone quest 8800 asks for: the client's map names Thermock Lake East at the landing pad and Thermock Hold two metres off, so the goal counts once the player steps that way",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "a ship back from Crimson Badlands: no object there is a row, so a player leaves by recall",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "a combat gate on an exit or a ship: the client's rows name none, so the server lets a player in combat leave, a marked guess",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "whether the client offers the press of a ship to a mounted player, or closes its question on a hit: not traced, and a player who says yes mounted lands on foot",
     ),
   ]
 }
