@@ -527,6 +527,9 @@ pub type Message {
   /// | the corpse timer fires for a run-only creature | `Stop` only: the viewers were sent `Removed` at the removal |
   /// | the creature crashes pending or despawned | the map sends `Gone` and starts the spawn again after the respawn time as a new unit |
   Despawn(delay_ms: Int, went_at_ms: Int)
+  /// A caster's connection: the press of the player `presser` destroys the creature
+  /// `delay_ms` after `went_at_ms`.
+  PressedDeath(delay_ms: Int, went_at_ms: Int, presser: Hit)
   /// A caster's connection: the UnitStateSet rows of its go hold their states on the creature,
   /// each from `went_at_ms`, the monotonic time of the go, plus its delay for its duration (the
   /// delay delays the hold, a server guess: the client reads no row of the type). The
@@ -1011,6 +1014,7 @@ pub fn step(
     OwnEvent(Told(message: Thrown(throw:))) -> thrown(state:, throw:, now_ms:)
     OwnEvent(Told(message: Despawn(delay_ms:, went_at_ms:))) ->
       despawn_told(state:, delay_ms:, went_at_ms:, now_ms:)
+    OwnEvent(Told(message: PressedDeath(..))) -> #(state, Effects([]))
     OwnEvent(Told(message: UnitStates(rows:, went_at_ms:))) ->
       unit_states_told(state:, rows:, went_at_ms:, now_ms:)
     OwnEvent(Told(message: CastViewSet(by:, view:))) ->
@@ -2983,7 +2987,7 @@ fn told_by_a_player(
       ModifierStarts(by:, source:, modifier:)
     map_message.ModifierEnds(source:) -> ModifierEnds(source:)
     map_message.Thrown(throw:) -> Thrown(throw:)
-    map_message.Despawn(delay_ms:, went_at_ms:) ->
+    map_message.Despawn(delay_ms:, went_at_ms:, ..) ->
       Despawn(delay_ms:, went_at_ms:)
     map_message.UnitStates(rows:, went_at_ms:) -> UnitStates(rows:, went_at_ms:)
     map_message.CastViewSet(view:) -> CastViewSet(by:, view:)

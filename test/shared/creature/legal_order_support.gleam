@@ -662,6 +662,7 @@ fn creature_message_name(message: creature.Message) -> String {
     | creature.ModifierEnds(..)
     | creature.Thrown(..)
     | creature.Despawn(..)
+    | creature.PressedDeath(..)
     | creature.Walk(..)
     | creature.UnitStates(..)
     | creature.CastViewSet(..)

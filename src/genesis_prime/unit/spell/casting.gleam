@@ -2593,7 +2593,7 @@ fn effect_carried(
       entered,
       [creature_despawned(entered:, unit_id:, life:, went_at_ms:, delay_ms:)],
     )
-    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:) -> #(
+    cast_state.UsedUnitDespawns(unit_id:, went_at_ms:, delay_ms:, ..) -> #(
       entered,
       used_unit_despawned(entered:, unit_id:, went_at_ms:, delay_ms:),
     )
@@ -2760,7 +2760,11 @@ fn creature_despawned(
     entered:,
     unit_id:,
     life:,
-    payload: map_message.Despawn(delay_ms:, went_at_ms:),
+    payload: map_message.Despawn(
+      delay_ms:,
+      went_at_ms:,
+      end: map_message.Leaves,
+    ),
   )
 }
 

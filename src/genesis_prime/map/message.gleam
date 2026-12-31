@@ -87,6 +87,15 @@ pub type Delivered {
   Said(said: ChatSaid)
 }
 
+/// How the creature of a `Despawn` ends.
+pub type UnitEnd {
+  /// It leaves the field with no death (a DespawnUnit effect).
+  Leaves
+  /// It dies by the press of the player whose unit is `unit_id`, in the group `group_id`
+  /// (0 for none) as the press's cast went.
+  Dies(unit_id: Int, group_id: Int)
+}
+
 /// What a player's connection tells one running creature through the map. No payload
 /// names its sender but `Strike`, whose `from` the map checks against the relay's: the map
 /// names the sender to the creature (`ToldCreature`).
@@ -108,9 +117,9 @@ pub type Inbound {
   ModifierEnds(source: unit_properties.Source)
   /// A ForcedMove effect of the player's cast throws the creature.
   Thrown(throw: forced_move.Throw)
-  /// A DespawnUnit effect of the player's cast removes the creature `delay_ms` after
-  /// `went_at_ms`, the monotonic time of the go.
-  Despawn(delay_ms: Int, went_at_ms: Int)
+  /// An effect of the player's cast ends the creature `delay_ms` after `went_at_ms`, the
+  /// monotonic time of the go, as `end` says.
+  Despawn(delay_ms: Int, went_at_ms: Int, end: UnitEnd)
   /// The UnitStateSet rows of the player's cast hold their states on the creature, each
   /// from `went_at_ms`, the monotonic time of the go, plus its delay.
   UnitStates(rows: List(unit_state.Row), went_at_ms: Int)

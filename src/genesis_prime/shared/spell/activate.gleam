@@ -286,10 +286,18 @@ pub type ActivateEffect {
   ActivateEffect(effect_id: Spell4EffectsId, delay_ms: Int, phase_flags: Int)
 }
 
-/// A DespawnUnit row of an activate spell that removes the unit the player used: its row and
-/// the delay, in milliseconds from the go, after which the unit leaves.
+/// How the unit the player used ends.
+pub type UsedUnitEnd {
+  /// A DespawnUnit row removes it: it leaves the field with no death.
+  Leaves
+  /// A damage row takes all of its health: it dies as of a killing blow.
+  Dies
+}
+
+/// A row of an activate spell that ends the unit the player used: its row, the delay, in
+/// milliseconds from the go, after which the unit ends, and how it ends.
 pub type UsedUnitDespawn {
-  UsedUnitDespawn(effect_id: Spell4EffectsId, delay_ms: Int)
+  UsedUnitDespawn(effect_id: Spell4EffectsId, delay_ms: Int, end: UsedUnitEnd)
 }
 
 /// What the plans hold of an activate spell.
@@ -1048,7 +1056,12 @@ pub fn despawn_reading(
             effect.prerequisite_id_caster_apply,
             effect.prerequisite_id_target_apply
           {
-            0, 0 -> Ok(UsedUnitDespawn(effect_id:, delay_ms: effect.delay_time))
+            0, 0 ->
+              Ok(UsedUnitDespawn(
+                effect_id:,
+                delay_ms: effect.delay_time,
+                end: Leaves,
+              ))
             _, _ ->
               Error(LeftOut(
                 effect_id:,
