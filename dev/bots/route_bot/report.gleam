@@ -519,6 +519,7 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     | tutorial_bot.ChoiceRefused(..)
     | tutorial_bot.RepeatedDeath(..)
     | tutorial_bot.GroupCreature(..)
+    | tutorial_bot.BarRefused(..)
     | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
     tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
     tutorial_bot.NoUnitStands(..)
