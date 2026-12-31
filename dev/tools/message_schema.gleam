@@ -53,10 +53,20 @@ pub type Message {
 pub type Route {
   Route(
     feature: String,
+    process: Process,
     module: String,
     reads: List(Fact),
     own_facts_alone: Bool,
   )
+}
+
+/// The process whose feature takes a message, which the first folder of the
+/// feature's module names.
+pub type Process {
+  /// `unit/`: the player's unit takes it.
+  UnitProcess
+  /// `character/`: the character takes it, after its unit.
+  CharacterProcess
 }
 
 /// A fact of the unit that a feature reads for a message.
@@ -262,6 +272,12 @@ pub type SchemaError {
   UnknownRouteWord(message: String, key: String, word: String)
   /// A message names a feature that no `[[feature]]` entry gives a module.
   FeatureWithoutModule(message: String, feature: String)
+  /// The module of a `[[feature]]` entry is under no folder of a process that
+  /// takes messages.
+  FeatureOutsideProcessFolders(feature: String, module: String)
+  /// A message of a unit feature has a key that says what the unit hands the
+  /// character, and the unit reads its own state.
+  UnitReadsItsOwnState(message: String, key: String)
   /// Two `[[feature]]` entries have one name, so one module would win in silence.
   FeatureNamedTwice(feature: String)
   /// A message says the unit leaves its picture out, and that its feature reads it.
@@ -753,7 +769,13 @@ fn parse_route(
         dict.get(modules, feature)
         |> result.replace_error(FeatureWithoutModule(message:, feature:)),
       )
-      Some(Route(feature:, module:, reads:, own_facts_alone:))
+      Some(Route(
+        feature:,
+        process: CharacterProcess,
+        module:,
+        reads:,
+        own_facts_alone:,
+      ))
     }
   }
 }
@@ -1421,6 +1443,8 @@ pub fn describe(error: SchemaError) -> String {
       <> " names the feature "
       <> feature
       <> ", which no [[feature]] entry gives a module"
+    FeatureOutsideProcessFolders(..) -> "a feature is in no process folder"
+    UnitReadsItsOwnState(..) -> "a unit feature names a fact"
     FeatureNamedTwice(feature:) -> "two [[feature]] entries name " <> feature
     OwnFactsWithPicture(message:) ->
       message <> " says own_facts_alone, and its reads name the picture"

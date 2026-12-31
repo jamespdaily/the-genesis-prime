@@ -69,6 +69,16 @@ pub fn each_unit_input_has_one_row_test() -> Nil {
       "intent_unit.",
       variants("src/genesis_prime/unit/intent/unit.gleam", ["Intent"]),
     ),
+    // a message of a unit feature the schema names is one arm of `intended`
+    // (`Asked`), which hands it to its feature here
+    #(
+      take,
+      "asked",
+      "client_request.",
+      variants("src/genesis_prime/data/message/client_request.gleam", [
+        "ForUnit",
+      ]),
+    ),
     #(
       "src/genesis_prime/unit/unit_timer.gleam",
       "fired",

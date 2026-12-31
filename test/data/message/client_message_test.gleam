@@ -85,10 +85,6 @@ import genesis_prime/data/message/dash.{Dash}
 import genesis_prime/data/message/dash_press.{DashPress}
 import genesis_prime/data/message/delete_character.{DeleteCharacter}
 import genesis_prime/data/message/dialog_responses_shown.{DialogResponsesShown}
-import genesis_prime/data/message/duel_accept.{DuelAccept}
-import genesis_prime/data/message/duel_decline.{DuelDecline}
-import genesis_prime/data/message/duel_forfeit.{DuelForfeit}
-import genesis_prime/data/message/duel_request.{DuelRequest}
 import genesis_prime/data/message/emote_request.{EmoteRequest}
 import genesis_prime/data/message/fell_below_floor.{FellBelowFloor}
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
@@ -171,9 +167,6 @@ import genesis_prime/data/message/own_commodity_orders_request.{
 import genesis_prime/data/message/path_change_request.{PathChangeRequest}
 import genesis_prime/data/message/path_place_request.{PathPlaceRequest}
 import genesis_prime/data/message/path_unlock_request.{PathUnlockRequest}
-import genesis_prime/data/message/pet_button_pressed.{PetButtonPressed}
-import genesis_prime/data/message/pet_command_pressed.{PetCommandPressed}
-import genesis_prime/data/message/pet_stance_chosen.{PetStanceChosen}
 import genesis_prime/data/message/ping.{Ping}
 import genesis_prime/data/message/play_character.{PlayCharacter}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
@@ -1014,29 +1007,7 @@ fn hand_samples() -> List(#(Int, client_message.ClientMessage)) {
         z: 0x40400000,
       )),
     ),
-    #(
-      0x0073,
-      client_message.PetCommandPressed(message: PetCommandPressed(
-        bar: 1,
-        slot: 2,
-      )),
-    ),
-    #(
-      0x068A,
-      client_message.PetButtonPressed(message: PetButtonPressed(bar: 2, slot: 0)),
-    ),
-    #(
-      0x068E,
-      client_message.PetStanceChosen(message: PetStanceChosen(
-        unit_id: 0x40000400,
-        stance: 16,
-      )),
-    ),
     #(0x01AF, client_message.LeaveRideRequest(message: LeaveRideRequest)),
-    #(0x00EC, client_message.DuelRequest(message: DuelRequest)),
-    #(0x00E9, client_message.DuelDecline(message: DuelDecline)),
-    #(0x00E8, client_message.DuelAccept(message: DuelAccept)),
-    #(0x00EA, client_message.DuelForfeit(message: DuelForfeit)),
     #(
       0x082F,
       client_message.VanityPetRequest(message: VanityPetRequest(

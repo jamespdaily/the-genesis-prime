@@ -666,11 +666,8 @@ const owners = [
   #(InsideWorldMessage, 0x009B, Unit, []),
   #(InsideWorldMessage, 0x04DB, Unit, []),
   #(InsideWorldMessage, 0x00E3, Unit, []),
-  // The pet bar: the placed press, a command, a pet's own button and a stance.
+  // The pet bar's placed press.
   #(InsideWorldMessage, 0x0096, Unit, []),
-  #(InsideWorldMessage, 0x0073, Unit, []),
-  #(InsideWorldMessage, 0x068A, Unit, []),
-  #(InsideWorldMessage, 0x068E, Unit, []),
   #(InsideWorldMessage, 0x0801, Unit, []),
   #(InsideWorldMessage, 0x0802, Unit, []),
   #(InsideWorldMessage, 0x0805, Unit, []),
@@ -927,11 +924,6 @@ const owners = [
   // The client's request to leave its mount.
   #(InsideWorldMessage, 0x01AF, Unit, []),
   #(InsideWorldMessage, 0x082F, Unit, []),
-  // The challenge to a duel, the yes and the no to one, and the give-up.
-  #(InsideWorldMessage, 0x00EC, Unit, []),
-  #(InsideWorldMessage, 0x00E9, Unit, []),
-  #(InsideWorldMessage, 0x00E8, Unit, []),
-  #(InsideWorldMessage, 0x00EA, Unit, []),
 ]
 
 pub fn routing_rows_name_their_owner_test() -> Nil {
