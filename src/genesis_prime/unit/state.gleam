@@ -33,7 +33,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/random.{type Random}
-import genesis_prime/platform/step/step.{type Now}
+import genesis_prime/platform/step/step.{type Now, type TimerId}
 import genesis_prime/shared/combat/ability_charges
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/item/loadout.{type Loadout}
@@ -81,6 +81,18 @@ import gleam/set.{type Set}
 /// whether the dialog it was shown is open.
 pub type Visit {
   Visit(number: Int, unit_id: Int, open: Bool)
+}
+
+/// The throw that runs on the player (genesis_prime/unit/movement/step_on): the cast it
+/// came by, the sources of the property changes the cast holds, the monotonic time it began
+/// and the timer that ends it.
+pub type Throw {
+  Throw(
+    cast_id: Int,
+    sources: List(unit_properties.Source),
+    began_ms: Int,
+    timer: TimerId,
+  )
 }
 
 /// A player's unit in the world: the one process's state, which is one stay.
@@ -197,6 +209,10 @@ pub type State {
     /// What the unit last told its group, and whether more waits
     /// (genesis_prime/unit/player/group_report).
     group_report: group_report.State,
+    /// How many throws of a creature stepped on have begun in the stay, the last one's
+    /// number, and the throw that runs (genesis_prime/unit/movement/step_on).
+    throws: Int,
+    throw: Option(Throw),
     /// The bots out and their steps (genesis_prime/unit/summon/summoned_unit).
     summoned: summoned_unit.State,
     /// Whether the character holds a bind point: the start's, and true from the character's
@@ -309,6 +325,8 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     visits: 0,
     held_move: None,
     group_report: group_report.new(),
+    throws: 0,
+    throw: None,
     summoned: summoned_unit.new(),
     bind_held: start.bind_held,
     combat_log: combat_log_options.none,

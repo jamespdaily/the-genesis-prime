@@ -49,6 +49,8 @@ pub type Timer {
   DeparturesTimer
   ControlTimer(timer: TimerId)
   GroupReportTimer
+  /// The changes of a throw are over (genesis_prime/unit/movement/step_on).
+  ThrowTimer(timer: TimerId)
   /// A bot's wait is over; the step that follows every input takes it.
   SummonTimer
 }

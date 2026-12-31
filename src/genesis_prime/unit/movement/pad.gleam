@@ -48,12 +48,14 @@
 
 import genesis_prime/data/content/refusal
 import genesis_prime/data/gap
-import genesis_prime/data/table/id.{PublicEventId, WorldLocation2Id}
+import genesis_prime/data/table/id.{
+  type Creature2Id, PublicEventId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/cave_pads.{
-  type Pads, type PlacePad, Pads, PlacePad,
+  type Pads, type PlacePad, type StepOn, Pads, PlacePad,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -62,7 +64,7 @@ import genesis_prime/unit/movement/portal
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None}
@@ -70,6 +72,9 @@ import gleam/result
 
 /// The table's name in the log and in a refusal.
 pub const table = "cave_entrance"
+
+/// The thrown creatures' table's name in the log and in a refusal.
+pub const step_on_table = "step_on_spell"
 
 /// The teleporter pads' table's name in the log and in a refusal.
 pub const teleporter_table = "teleporter_pad"
@@ -108,12 +113,28 @@ pub type TeleporterRow {
   TeleporterRow(from_world_location2_id: Int, to_world_location2_id: Int)
 }
 
+/// One row of the step_on_spell table: the creature a player steps on, its spell and the
+/// sphere, its radius and the height of its centre above the unit.
+pub type StepOnRow {
+  StepOnRow(creature_id: Int, spell4_id: Int, height: Float, radius: Float)
+}
+
 /// Where a step onto a pad takes the player, by what the move there asks of the server.
 pub type Carry {
   /// Another spot of the player's own map.
   WithinTheMap(place: Place)
   /// A place of another world, which the player leaves its map for.
   ToAnotherMap(place: Place)
+  /// Into the air, by the cast of the unit stepped on, which stands at `place`.
+  Thrown(unit_id: Int, place: Place, throw: StepOn)
+}
+
+/// The throws the rows make, by creature, or every row the load refuses.
+pub fn select_step_ons(
+  rows _rows: List(StepOnRow),
+  tables _tables: table_store.Tables,
+) -> Result(Dict(Creature2Id, StepOn), List(refusal.Refusal)) {
+  Ok(dict.new())
 }
 
 /// The teleporter pads the rows make, or every row the load refuses.
@@ -181,7 +202,11 @@ pub fn select(
 ) -> Result(Pads, List(refusal.Refusal)) {
   all_or_refused(rows:, of: fn(row) { ends_of(row:, tables:) })
   |> result.map(fn(ends) {
-    Pads(by_spawn: dict.from_list(list.flatten(ends)), by_place: [])
+    Pads(
+      by_spawn: dict.from_list(list.flatten(ends)),
+      by_place: [],
+      by_creature: dict.new(),
+    )
   })
 }
 

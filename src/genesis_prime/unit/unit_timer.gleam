@@ -30,6 +30,7 @@ import genesis_prime/unit/life/player_control
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/life/resource as connection_resource
 import genesis_prime/unit/movement/departures as connection_departures
+import genesis_prime/unit/movement/step_on
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/group_report
 import genesis_prime/unit/spell/casting as connection_casting
@@ -101,6 +102,8 @@ pub fn fired(
       ),
       [],
     )
+    input.ThrowTimer(timer:) ->
+      step_on.due(entered:, unit_settings:, now:, timer:)
     // The bot steps in the step that follows every input.
     input.SummonTimer -> #(entered, [])
   }

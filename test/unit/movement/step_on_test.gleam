@@ -1,0 +1,506 @@
+//// The throw of a Jumpshroom a player steps on (genesis_prime/unit/movement/step_on), by the
+//// unit's own rule. Expected values come from these places.
+//// - `Creature2` 70184, 37703, 37681 and 51462: the Jumpshrooms, of CreationTypeEnum 20.
+//// - `Spell4Effects` of the spells 79488, 40649 and 52236: a throw of kind 11 and the rows
+////   of type 11 that set GravityMultiplier (130), MoveSpeedMultiplier (100) and
+////   SlowFallMultiplier (180) for 7 s, or 4 s with no slow fall for 52236.
+//// - `Spell4Effects.209254`: the client flies the player on a cast of any caster whose
+////   primary target is the player.
+//// - `cast.target_node_end`: only the server's 0x7fe ends a cast's buff.
+//// - Which creature takes which spell, the sphere (2.3 m round a point 2.9 m above the
+////   unit, 2.1 m and 2.6 m for 37681) and 2.5 s between two throws: bezgelor, from two
+////   recordings of the live game.
+//// - `WorldLocation2` 33429: a spot of World 1061 the tests stand a mushroom on.
+
+import bots/game_client
+import genesis_prime/data/content/refusal.{RowId}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/spell_finished.{type SpellFinished}
+import genesis_prime/data/message/spell_go.{type SpellGo}
+import genesis_prime/data/message/spell_started.{type SpellStarted}
+import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_properties_changed
+import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/unit/unit_properties
+import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/pad
+import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
+import gleam/float
+import gleam/int
+import gleam/list
+import gleam/option.{None, Some}
+import gleam/set
+import root/unit_take_support
+import shared/creature/spawn_support
+import support/fixture_tables
+import support/planted_table.{Integer}
+import support/portal_support
+import support/quest_plan_support
+import support/ride_support
+import tools/owned_test
+import unit/life/player_life_support
+import unit/movement/pad_support
+
+/// Creature2 70184, the Jumpshroom of Grimvault.
+const jumpshroom = 70_184
+
+/// The unit id of the mushroom a test's player is shown; the player's own is 1.
+const mushroom_unit = 90
+
+fn mushroom_place() -> Place {
+  quest_plan_support.place_of(33_429)
+}
+
+/// The place `x` m beside the middle of the cap and `y` m above it.
+fn cap(x x: Float, y y: Float) -> Place {
+  pad_support.off(place: mushroom_place(), x:, y: 2.9 +. y, z: 0.0)
+}
+
+fn middle() -> Place {
+  cap(x: 0.0, y: 0.0)
+}
+
+fn beside() -> Place {
+  cap(x: 6.0, y: 0.0)
+}
+
+/// A ready level 22 player beside the cap, shown a mushroom of `creature_id`.
+fn player_beside(creature_id creature_id: Int) -> unit_state.State {
+  let player = portal_support.player(level: 22)
+  unit_state.State(
+    ..player,
+    movement: movement.placed(state: player.movement, place: beside()),
+  )
+  |> portal_support.seeing_as(
+    unit_id: mushroom_unit,
+    spawn: mushroom_unit,
+    creature_id:,
+    place: mushroom_place(),
+  )
+}
+
+fn settings() -> UnitSettings {
+  UnitSettings(
+    ..unit_take_support.the_unit_settings(),
+    cave_pads: pad_support.caps(),
+  )
+}
+
+fn take(
+  unit unit: unit_state.State,
+  input input: unit_input.Input,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
+    state: unit,
+    input:,
+    monotonic_ms: at_ms,
+    unit_settings: settings(),
+  )
+}
+
+/// The unit after the client's move to `to` at `at_ms`, and what it did.
+fn walk(
+  unit unit: unit_state.State,
+  to to: Place,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  take(
+    unit:,
+    at_ms:,
+    input: unit_input.Intended(
+      intent: intent_unit.Moving(
+        movement: intent_unit.PlayerMoved(
+          moves: PlayerMovement(client_clock: 2000 + at_ms, commands: [
+            game_client.position_command(
+              x: start_place.x(to),
+              y: start_place.y(to),
+              z: start_place.z(to),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  )
+}
+
+/// A player of the Jumpshroom of Grimvault thrown at 0 ms, and what the throw did.
+fn thrown() -> #(unit_state.State, List(Out)) {
+  walk(unit: player_beside(jumpshroom), to: middle(), at_ms: 0)
+}
+
+/// The messages among `outs` with the message id `message_id`, decoded.
+fn messages(
+  outs outs: List(Out),
+  message_id message_id: Int,
+  decode decode: fn(BitArray) -> Result(message, error),
+) -> List(message) {
+  list.filter_map(out.frames(outs:), fn(frame) {
+    case decode(frame.body) {
+      Ok(message) if frame.message_id == message_id -> Ok(message)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+fn starts(outs: List(Out)) -> List(SpellStarted) {
+  messages(
+    outs:,
+    message_id: spell_started.message_id,
+    decode: spell_started.decode,
+  )
+}
+
+fn goes(outs: List(Out)) -> List(SpellGo) {
+  messages(outs:, message_id: spell_go.message_id, decode: spell_go.decode)
+}
+
+fn finishes(outs: List(Out)) -> List(SpellFinished) {
+  messages(
+    outs:,
+    message_id: spell_finished.message_id,
+    decode: spell_finished.decode,
+  )
+}
+
+/// The property ids of the 0x93a entries among `outs`, in order.
+fn told_properties(outs: List(Out)) -> List(Int) {
+  messages(
+    outs:,
+    message_id: unit_properties_changed.message_id,
+    decode: unit_properties_changed.decode,
+  )
+  |> list.flat_map(fn(changed) {
+    list.map(changed.properties, fn(entry) { entry.property_id })
+  })
+}
+
+/// The one timer the outs start and its wait.
+fn timer_started(outs: List(Out)) -> #(unit_input.Input, Int) {
+  let assert [#(timer, after_ms)] =
+    list.filter_map(outs, fn(one) {
+      case one {
+        out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
+        _ -> Error(Nil)
+      }
+    })
+    as "one timer starts"
+  #(unit_input.TimerFired(timer: unit_input.ThrowTimer(timer:)), after_ms)
+}
+
+/// GravityMultiplier, MoveSpeedMultiplier and SlowFallMultiplier of the unit.
+fn values(unit: unit_state.State) -> #(Float, Float, Float) {
+  let value = fn(id) {
+    unit_properties.value(
+      properties: unit.properties,
+      property: UnitProperty2Id(id),
+    )
+  }
+  #(value(130), value(100), value(180))
+}
+
+fn near(
+  values: #(Float, Float, Float),
+  expected: #(Float, Float, Float),
+) -> Bool {
+  let close = fn(a, b) { float.loosely_equals(a, b, tolerating: 0.0001) }
+  close(values.0, expected.0)
+  && close(values.1, expected.1)
+  && close(values.2, expected.2)
+}
+
+pub fn a_step_onto_the_middle_of_a_cap_throws_the_player_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(mushroom, its spell, the height of its sphere)
+  [
+    #(70_184, 79_488, 2.9),
+    #(37_703, 40_649, 2.9),
+    #(37_681, 40_649, 2.6),
+    #(51_462, 52_236, 2.9),
+  ]
+  |> list.each(fn(row) {
+    let #(creature_id, spell4_id, height) = row
+    let onto =
+      pad_support.off(place: mushroom_place(), x: 0.0, y: height, z: 0.0)
+    let #(_, outs) = walk(unit: player_beside(creature_id), to: onto, at_ms: 0)
+    assert list.map(starts(outs), fn(start) {
+        #(start.spell4_id, start.caster_unit_id)
+      })
+      == [#(spell4_id, mushroom_unit)]
+      as int.to_string(creature_id)
+  })
+}
+
+pub fn a_step_onto_the_rim_throws_nobody_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(case, mushroom, metres beside the middle, above the mushroom, throws)
+  [
+    #("2.6 m from the middle", jumpshroom, 2.6, 2.9, 0),
+    #("2.2 m from the middle", jumpshroom, 2.2, 2.9, 1),
+    #("2.4 m above the middle", jumpshroom, 0.0, 5.3, 0),
+    #("at the foot of the stalk", jumpshroom, 0.0, 0.0, 0),
+    #("2.2 m from the middle of the smaller one", 37_681, 2.2, 2.6, 0),
+    #("2.0 m from the middle of the smaller one", 37_681, 2.0, 2.6, 1),
+  ]
+  |> list.each(fn(row) {
+    let #(name, creature_id, x, y, expected) = row
+    let onto = pad_support.off(place: mushroom_place(), x:, y:, z: 0.0)
+    let #(_, outs) = walk(unit: player_beside(creature_id), to: onto, at_ms: 0)
+    assert list.length(starts(outs)) == expected as name
+  })
+}
+
+pub fn a_player_who_stands_on_the_cap_is_thrown_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, first) = thrown()
+  let #(unit, second) = walk(unit:, to: cap(x: 0.5, y: 0.0), at_ms: 3000)
+  let #(_, third) = walk(unit:, to: middle(), at_ms: 9000)
+  assert list.map([first, second, third], fn(outs) { list.length(starts(outs)) })
+    == [1, 0, 0]
+}
+
+pub fn a_player_who_lands_on_the_cap_again_is_thrown_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(case, the moves after the throw at 0 ms, the throws they make)
+  [
+    #("back on at 2.4 s", [#(1000, beside()), #(2400, middle())], 0),
+    #("back on at 2.6 s", [#(1000, beside()), #(2600, middle())], 1),
+    #(
+      "back on at 2.4 s, then off and back",
+      [
+        #(1000, beside()),
+        #(2400, middle()),
+        #(2500, beside()),
+        #(2600, middle()),
+      ],
+      1,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, moves, expected) = row
+    let #(unit, _) = thrown()
+    let #(_, throws) =
+      list.fold(moves, #(unit, 0), fn(walked, move) {
+        let #(unit, throws) = walked
+        let #(unit, outs) = walk(unit:, to: move.1, at_ms: move.0)
+        #(unit, throws + list.length(starts(outs)))
+      })
+    assert throws == expected as name
+  })
+}
+
+pub fn who_is_not_thrown_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let player = player_beside(jumpshroom)
+  let #(mounted, _) =
+    ride_support.mounted(unit: player, spell4_id: ride_support.ground_spell)
+  // #(case, unit, throws)
+  [
+    #("on foot", player, 1),
+    #("dead", unit_state.State(..player, life: player_life_support.dead()), 0),
+    #("mounted", mounted, 0),
+    #(
+      "leaving the map",
+      unit_state.State(..player, departing: Some(mushroom_place())),
+      0,
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, unit, expected) = row
+    let #(_, outs) = walk(unit:, to: middle(), at_ms: 0)
+    assert list.length(starts(outs)) == expected as name
+  })
+}
+
+pub fn the_cast_starts_before_it_goes_and_names_the_player_as_primary_target_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = thrown()
+  assert list.filter_map(out.frames(outs:), fn(frame) {
+      let cast = [spell_started.message_id, spell_go.message_id]
+      case list.contains(cast, frame.message_id) {
+        True -> Ok(frame.message_id)
+        False -> Error(Nil)
+      }
+    })
+    == [spell_started.message_id, spell_go.message_id]
+  let assert [start] = starts(outs)
+  assert start.spell4_id == 79_488
+    && start.caster_unit_id == mushroom_unit
+    && start.primary_target_unit_id == unit.unit_id
+  let assert [go] = goes(outs)
+  assert go.cast_id == start.cast_id
+}
+
+pub fn the_go_lists_the_throw_on_the_player_with_no_delay_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = thrown()
+  let assert [go] = goes(outs)
+  let assert [target] = go.targets
+  assert target.unit_id == unit.unit_id
+  assert list.map(target.effects, fn(effect) {
+      #(effect.spell4_effects_id, effect.delay_ms)
+    })
+    == [#(209_251, 0), #(209_252, 0), #(209_254, 0), #(209_255, 0)]
+}
+
+pub fn two_throws_have_two_cast_ids_and_neither_is_the_players_next_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, first) = thrown()
+  let #(unit, _) = walk(unit:, to: beside(), at_ms: 1000)
+  let #(unit, second) = walk(unit:, to: middle(), at_ms: 3000)
+  let ids =
+    list.map(list.append(starts(first), starts(second)), fn(start) {
+      start.cast_id
+    })
+  assert ids
+    == [
+      cast_state.cast_id(unit_id: mushroom_unit, number: 1),
+      cast_state.cast_id(unit_id: mushroom_unit, number: 2),
+    ]
+  let next =
+    cast_state.cast_id(unit_id: unit.unit_id, number: unit.cast.presses)
+  assert !list.contains(ids, next)
+}
+
+pub fn gravity_speed_and_slow_fall_change_for_the_spells_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(mushroom, the multipliers of gravity, speed and slow fall, their time)
+  [
+    #(70_184, #(0.5, 2.0, 0.02), 7000),
+    #(51_462, #(0.5, 2.0, 1.0), 4000),
+  ]
+  |> list.each(fn(row) {
+    let #(creature_id, expected, time_ms) = row
+    let player = player_beside(creature_id)
+    // The player's own values are 1, so the changed ones are the rows' multipliers.
+    assert near(values(player), #(1.0, 1.0, 1.0)) as int.to_string(creature_id)
+    let #(unit, outs) = walk(unit: player, to: middle(), at_ms: 0)
+    assert near(values(unit), expected) as int.to_string(creature_id)
+    let #(_, after_ms) = timer_started(outs)
+    assert after_ms == time_ms as int.to_string(creature_id)
+    let told = set.from_list(told_properties(outs))
+    assert set.contains(told, 130) && set.contains(told, 100)
+      as int.to_string(creature_id)
+    assert set.contains(told, 180) == { expected.2 != 1.0 }
+      as int.to_string(creature_id)
+  })
+}
+
+pub fn the_end_of_a_throw_finishes_the_cast_and_gives_the_values_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = thrown()
+  let #(timer, _) = timer_started(outs)
+  let assert [start] = starts(outs)
+  let dead = unit_state.State(..unit, life: player_life_support.dead())
+  [#("a living player", unit), #("one who died in the air", dead)]
+  |> list.each(fn(row) {
+    let #(name, unit) = row
+    let #(ended, after) = take(unit:, input: timer, at_ms: 7000)
+    assert list.map(finishes(after), fn(finished) { finished.cast_id })
+      == [start.cast_id]
+      as name
+    assert near(values(ended), #(1.0, 1.0, 1.0)) as name
+    assert set.from_list(told_properties(after))
+      == set.from_list([130, 100, 180])
+      as name
+  })
+}
+
+pub fn a_second_throw_does_not_halve_gravity_twice_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, first) = thrown()
+  let #(unit, _) = walk(unit:, to: beside(), at_ms: 1000)
+  let #(unit, second) = walk(unit:, to: middle(), at_ms: 5000)
+  assert near(values(unit), #(0.5, 2.0, 0.02))
+  let assert [first_start] = starts(first)
+  assert list.map(finishes(second), fn(finished) { finished.cast_id })
+    == [first_start.cast_id]
+}
+
+pub fn the_first_throws_timer_does_not_end_the_second_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, first) = thrown()
+  let #(first_timer, _) = timer_started(first)
+  let #(unit, _) = walk(unit:, to: beside(), at_ms: 1000)
+  let #(unit, second) = walk(unit:, to: middle(), at_ms: 5000)
+  let #(second_timer, after_ms) = timer_started(second)
+  assert after_ms == 7000
+  // The first throw's timer, fired late as a shell's message already on its way would be.
+  let #(unit, stale) = take(unit:, input: first_timer, at_ms: 8000)
+  assert stale == []
+  assert near(values(unit), #(0.5, 2.0, 0.02))
+  let #(unit, _) = take(unit:, input: second_timer, at_ms: 12_000)
+  assert near(values(unit), #(1.0, 1.0, 1.0))
+}
+
+/// The load's answer to the one row over `tables`.
+fn refused(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Int,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  let row = pad.StepOnRow(creature_id:, spell4_id:, height: 2.9, radius: 2.3)
+  case pad.select_step_ons(rows: [row], tables:) {
+    Error([refusal]) ->
+      refusal.table == pad.step_on_table && refusal.row == RowId(creature_id)
+    _ -> False
+  }
+}
+
+pub fn a_step_on_row_of_an_unknown_creature_or_spell_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  assert refused(tables:, creature_id: 999_999, spell4_id: 79_488)
+    as "no creature"
+  assert refused(tables:, creature_id: jumpshroom, spell4_id: 999_999)
+    as "no spell"
+  // 79490, the throw's child, changes falling damage and throws nobody.
+  assert refused(tables:, creature_id: jumpshroom, spell4_id: 79_490)
+    as "a spell with no throw"
+  // Row 209251 of 79488 names a property UnitProperty2 has no row for.
+  use changed <- fixture_tables.changed(
+    table: "Spell4Effects",
+    id: 209_251,
+    with: [#("dataBits00", Integer(9999))],
+  )
+  assert refused(tables: changed, creature_id: jumpshroom, spell4_id: 79_488)
+    as "an effect row the server's modifier reading refuses"
+}
+
+pub fn a_jumpshroom_is_sent_as_type_32_with_health_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let row =
+    spawn.Row(
+      ..spawn_support.beast_row(number: 1),
+      entity_type: 32,
+      creature_id: jumpshroom,
+      world_id: 1061,
+      display_info_id: 26_872,
+      faction_id: 219,
+      base_faction_id: 219,
+    )
+  let assert [object] =
+    spawn_support.selected_from_client(rows: [row], vendor_creatures: set.new())
+    |> spawn_support.objects_in
+    as "the row starts an object"
+  let assert static_object.CreatedWithChecklist(created) =
+    static_object.create(
+      object:,
+      unit_id: mushroom_unit,
+      stand: None,
+      server_time_estimate_start: 0,
+    )
+    as "a simple collidable is created with its checklist"
+  assert static_unit_type.to_value(created.unit_type) == 32
+  let assert Some(health) = object.health as "it has health"
+  assert health.value > 0
+}
