@@ -200,6 +200,9 @@ pub type Stop {
   /// Past the landing, no unit of these creatures stood within sight of any of the nearest of
   /// their spawn rows' places the bot went to.
   NoUnitStands(creature_ids: List(Int))
+  /// A spell that asks for a calm target had none: the units of these creatures the bot found
+  /// were in a fight at each of its looks (`find_calm`).
+  UnitsStayedFighting(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
   /// The bot's unit died this many times on this quest (the limit is a guess that a bot
@@ -371,6 +374,14 @@ pub fn describe(stop stop: Stop) -> String {
       "no unit of Creature2 "
       <> string.join(list.map(creature_ids, int.to_string), " or ")
       <> " stands within sight of its spawn rows"
+    UnitsStayedFighting(creature_ids:) ->
+      "each unit of Creature2 "
+      <> string.join(list.map(creature_ids, int.to_string), " or ")
+      <> " the bot found was still in a fight after "
+      <> int.to_string(calm_waits)
+      <> " waits of "
+      <> int.to_string(calm_wait_ms)
+      <> " ms"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
     RepeatedDeath(quest_id:, deaths:, killer:) ->
@@ -436,6 +447,7 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
   case stop {
     MissingSpawn(..) -> Some(aside_kind.NoSpawnRow)
     NoUnitStands(..) -> Some(aside_kind.NoUnitStands)
+    UnitsStayedFighting(..) -> Some(aside_kind.UnitsFighting)
     StuckAfterTheLanding(..) -> Some(aside_kind.StuckAfterTheLanding)
     Unplayable(reason:) -> quest_plan.set_aside_kind(reason:)
     QuestGranted(..)
@@ -3215,26 +3227,68 @@ fn find(
   }
 }
 
+/// The waits for a fight to end before the bot gives a calm target up, and the length of
+/// each in milliseconds: guesses.
+const calm_waits = 3
+
+const calm_wait_ms = 10_000
+
 /// `find` of a unit that is in no fight: each fighting unit found is passed over for this
-/// press alone.
+/// look. With none left but those, the bot waits for a fight to end and looks again,
+/// `calm_waits` times in all.
 fn find_calm(
   bot: Bot,
   creatures: List(Int),
   passed passed: Set(Int),
+  waited waited: Int,
 ) -> Result(#(Bot, Int, Point), Halt) {
   let spent = bot.units.spent
   let with_spent = fn(bot: Bot, spent) {
     Bot(..bot, units: Units(..bot.units, spent:))
   }
   let restored = with_spent(_, spent)
-  use #(found, unit_id, at) <- result.try(
-    find(with_spent(bot, set.union(spent, passed)), creatures, StoredSpawn)
-    |> result.map_error(in_halt(_, restored)),
-  )
-  let found = restored(found)
-  case set.contains(found.units.fighting, unit_id) {
-    True -> find_calm(found, creatures, passed: set.insert(passed, unit_id))
-    False -> Ok(#(found, unit_id, at))
+  let hidden = with_spent(bot, set.union(spent, passed))
+  // Before the landing `find` reads until a unit is made, which none need be while the units
+  // that stand fight.
+  let looked = case
+    set.is_empty(passed)
+    || bot.landed
+    || result.is_ok(nearest(units: hidden.units, from: bot.at, creatures:))
+  {
+    True -> find(hidden, creatures, StoredSpawn)
+    False ->
+      Error(Stopped(bot: hidden, stop: NoUnitStands(creature_ids: creatures)))
+  }
+  case looked |> result.map_error(in_halt(_, restored)) {
+    Ok(#(found, unit_id, at)) -> {
+      let found = restored(found)
+      case set.contains(found.units.fighting, unit_id) {
+        True ->
+          find_calm(
+            found,
+            creatures,
+            passed: set.insert(passed, unit_id),
+            waited:,
+          )
+        False -> Ok(#(found, unit_id, at))
+      }
+    }
+    Error(Stopped(bot: empty, stop: NoUnitStands(..)) as halt) -> {
+      use <- bool.guard(
+        when: set.is_empty(passed) || is_dead(bot: empty),
+        return: Error(halt),
+      )
+      use <- bool.guard(
+        when: waited >= calm_waits,
+        return: Error(Stopped(
+          bot: empty,
+          stop: UnitsStayedFighting(creature_ids: creatures),
+        )),
+      )
+      empty.env.advance(calm_wait_ms)
+      find_calm(settle(empty), creatures, passed: set.new(), waited: waited + 1)
+    }
+    Error(halt) -> Error(halt)
   }
 }
 
@@ -3918,7 +3972,7 @@ fn use_tool(
   let calm =
     quest_plan.needs_calm_target(tables: bot.env.sources.tables, spell4_id:)
   use #(bot, unit_id, at) <- result.try(case calm {
-    True -> find_calm(bot, creatures, passed: set.new())
+    True -> find_calm(bot, creatures, passed: set.new(), waited: 0)
     False -> find(bot, creatures, StoredSpawn)
   })
   let at = place_now(bot:, unit_id:, seen_at: at)

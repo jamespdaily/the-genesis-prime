@@ -476,6 +476,7 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.GroupCreature
     | aside_kind.RepeatedDeath -> Bot
     aside_kind.NoUnitStands
+    | aside_kind.UnitsFighting
     | aside_kind.StuckAfterTheLanding
     | aside_kind.HeldObjective
     | aside_kind.NoCollectSource
@@ -528,6 +529,7 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
     tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
     tutorial_bot.NoUnitStands(..)
+    | tutorial_bot.UnitsStayedFighting(..)
     | tutorial_bot.StuckAfterTheLanding(..)
     | tutorial_bot.RideRefused(..)
     | tutorial_bot.ChargeNotBroken(..) -> NotSettled
