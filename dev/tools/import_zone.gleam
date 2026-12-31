@@ -1,0 +1,518 @@
+//// One command reads bezgelor's two files that hold an open-world zone, checks each
+//// stand against the client's tables and floors and the retail record
+//// (`import_zone/stand_rule`), and writes the zone's place file, with a report of the
+//// stands taken and left out.
+////
+////     gleam run -m tools/import_zone -- <world> (--dry-run | <new file.sql>)
+////       [--kill <QuestObjective>,<QuestObjective>]
+////
+//// `--kill` names type 5 objectives that ask only to kill, which get a `kill_objective`
+//// row in the file, under its reason: the client's data cannot say which do. The file's name is the
+//// place's name, and its header is finished by hand.
+////
+//// It reads
+//// - `$GENESIS_BEZGELOR_DIR`: a checkout of bezgelor, of which only the two data files
+////   of stands are read, never a script or code;
+//// - `$GENESIS_JABBITHOLE_DIR`/npcs.jsonl (Jabbithole's local record);
+//// - the client's tables, `en-US.bin` and, through `scripts/data`, its area files
+////   (WILDSTAR_CLIENT_EXE).
+////
+//// The walk over the client's floors takes minutes; no check runs it.
+
+import argv
+import envoy
+import genesis_prime/data/client_folder
+import genesis_prime/data/language_file
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Quest2Id, QuestObjectiveId, WorldLocation2Id}
+import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/table/world_location2
+import genesis_prime/root/table_loader/table
+import genesis_prime/shared/unit/faction_level
+import gleam/bool
+import gleam/dict.{type Dict}
+import gleam/dynamic/decode
+import gleam/int
+import gleam/io
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/result
+import gleam/set.{type Set}
+import gleam/string
+import simplifile
+import tools/dev_database
+import tools/import_place/client
+import tools/import_place/facts.{Facts}
+import tools/import_place/grade
+import tools/import_place/migration_text
+import tools/import_place/place_file.{Point}
+import tools/import_place/scan
+import tools/import_zone/stand_rule.{type Known, type Mark, Known, Mark}
+import tools/import_zone/zone_file.{type Row}
+import tools/import_zone/zone_quests.{type Asked}
+import tools/jabbithole_location
+import tools/jabbithole_page
+import tools/retail_zone_match
+import tools/table_folder
+
+const data_folder = "/apps/bezgelor_data/priv/data/"
+
+const sightings_file = "creature_spawns_jabbithole.json"
+
+const designed_file = "designed_spawns.json"
+
+/// Why a run stops.
+type Stopped {
+  Usage
+  FileExists(path: String)
+  NotSet(variable: String)
+  FileFailed(path: String, reason: simplifile.FileError)
+  FileRefused(refusal: place_file.Refusal)
+  ScriptFailed(failure: scan.Failure)
+  TablesUnloaded(error: table_store.LoadError)
+  LanguageUnread(failure: language_file.ReadFailure)
+  RecordRefused(refusal: jabbithole_page.Refusal)
+  NotAKill(objective_id: Int)
+}
+
+fn describe(stopped: Stopped) -> String {
+  case stopped {
+    Usage ->
+      "usage: <world> (--dry-run | <new file.sql>) [--kill <QuestObjectives>]"
+    FileExists(path:) -> path <> " exists: the import writes a new file only"
+    NotSet(variable:) -> variable <> " is not set"
+    FileFailed(path:, reason:) ->
+      path <> ": " <> simplifile.describe_error(reason)
+    FileRefused(refusal:) ->
+      refusal.file <> ": " <> refusal.field <> ": " <> refusal.why
+    ScriptFailed(failure:) -> scan.describe(failure:)
+    TablesUnloaded(error:) ->
+      "the client's tables did not load: " <> table_store.describe(error)
+    LanguageUnread(failure:) -> language_file.describe_failure(failure:)
+    RecordRefused(refusal:) -> jabbithole_page.describe(refusal:)
+    NotAKill(objective_id:) ->
+      "QuestObjective "
+      <> int.to_string(objective_id)
+      <> " is no type 5 objective of a quest with a reward pane"
+  }
+}
+
+/// What the command line asks for.
+type Command {
+  Command(world_id: Int, target: migration_text.Target, kills: Set(Int))
+}
+
+pub fn main() -> Nil {
+  dev_database.finish(result: run(argv.load().arguments), describe: fn(why) {
+    "import_zone: " <> describe(why)
+  })
+}
+
+fn parse(arguments: List(String)) -> Result(Command, Stopped) {
+  case arguments {
+    [world, target, ..rest] ->
+      {
+        use world_id <- result.try(int.parse(world))
+        use target <- result.try(case target, string.ends_with(target, ".sql") {
+          "--dry-run", _ -> Ok(migration_text.DryRun)
+          path, True -> Ok(migration_text.ToFile(path))
+          _, False -> Error(Nil)
+        })
+        use kills <- result.map(case rest {
+          [] -> Ok([])
+          ["--kill", ids] -> list.try_map(string.split(ids, ","), int.parse)
+          _ -> Error(Nil)
+        })
+        Command(world_id:, target:, kills: set.from_list(kills))
+      }
+      |> result.replace_error(Usage)
+    _ -> Error(Usage)
+  }
+}
+
+fn variable(name: String) -> Result(String, Stopped) {
+  envoy.get(name) |> result.replace_error(NotSet(name))
+}
+
+fn read_text(path: String) -> Result(String, Stopped) {
+  simplifile.read(path) |> result.map_error(FileFailed(path, _))
+}
+
+fn read_rows(bezgelor: String, world_id: Int) -> Result(List(Row), Stopped) {
+  let folder = bezgelor <> data_folder
+  use text <- result.try(read_text(folder <> sightings_file))
+  use captured <- result.try(
+    zone_file.captured(file: sightings_file, text:, world_id:)
+    |> result.map_error(FileRefused),
+  )
+  use text <- result.try(read_text(folder <> designed_file))
+  use designed <- result.map(
+    zone_file.designed(file: designed_file, text:, world_id:)
+    |> result.map_error(FileRefused),
+  )
+  list.append(captured, designed)
+}
+
+fn run(arguments: List(String)) -> Result(String, Stopped) {
+  use command <- result.try(parse(arguments))
+  use Nil <- result.try(case command.target {
+    migration_text.ToFile(path) ->
+      case simplifile.is_file(path) {
+        Ok(False) -> Ok(Nil)
+        _ -> Error(FileExists(path))
+      }
+    migration_text.DryRun -> Ok(Nil)
+  })
+  use bezgelor <- result.try(variable("GENESIS_BEZGELOR_DIR"))
+  use jabbithole <- result.try(variable("GENESIS_JABBITHOLE_DIR"))
+  use rows <- result.try(read_rows(bezgelor, command.world_id))
+  use commit <- result.try(
+    scan.commit(of: bezgelor) |> result.map_error(ScriptFailed),
+  )
+  use tables <- result.try(
+    table.read(from: table_folder.path()) |> result.map_error(TablesUnloaded),
+  )
+  use language <- result.try(
+    language_file.read_file(file: client_folder.language_path())
+    |> result.map_error(LanguageUnread),
+  )
+  let text = fn(id) {
+    case language_file.text(file: language, text_id: id) {
+      Ok(Some(text)) -> text
+      _ -> ""
+    }
+  }
+  use record <- result.try(read_text(jabbithole <> "/npcs.jsonl"))
+  use zone <- result.try(gather(tables, command, rows, record, text))
+  use kill_rows <- result.try(kill_rows(tables, command.kills, text))
+  let ruled = stand_rule.rule(rows:, zone:)
+  let said = string.join(stand_rule.report(ruled:), "\n")
+  case command.target {
+    migration_text.DryRun -> Ok(said)
+    migration_text.ToFile(path) -> {
+      let place =
+        list.last(string.split(path, "/"))
+        |> result.unwrap(path)
+        |> string.drop_end(4)
+      let statements =
+        [
+          migration_text.stands(
+            world_id: command.world_id,
+            placed: ruled.placed,
+          ),
+          migration_text.levels(place:, levels: ruled.levels),
+          migration_text.kill_objectives(rows: kill_rows),
+        ]
+        |> list.filter(fn(statement) { statement != "" })
+      let header = [
+        "-- gleam run -m tools/import_zone -- " <> string.join(arguments, " "),
+        "-- from bezgelor " <> commit,
+      ]
+      io.println(said)
+      migration_text.write(
+        path:,
+        text: string.join(list.append(header, statements), "\n") <> "\n",
+      )
+      |> result.map(fn(_) { "wrote " <> path })
+      |> result.map_error(FileFailed(path, _))
+    }
+  }
+}
+
+/// Each named objective with the reason its row states: the quest and the client's text
+/// of the objective.
+fn kill_rows(
+  tables: table_store.Tables,
+  kills: Set(Int),
+  text: fn(Int) -> String,
+) -> Result(List(#(Int, String)), Stopped) {
+  let asked = zone_quests.asked(tables:, kills:, clicks: set.new())
+  set.to_list(kills)
+  |> list.sort(int.compare)
+  |> list.try_map(fn(objective_id) {
+    {
+      use found <- result.try(
+        list.find(asked, fn(one) {
+          one.objective_id == objective_id && one.ask == zone_quests.Kill
+        }),
+      )
+      use quest <- result.try(quest2.get(tables:, id: Quest2Id(found.quest_id)))
+      use objective <- result.map(quest_objective.get(
+        tables:,
+        id: QuestObjectiveId(objective_id),
+      ))
+      #(
+        objective_id,
+        "Quest2 "
+          <> int.to_string(quest.id)
+          <> " \""
+          <> text(quest.localized_text_id_title)
+          <> "\", objective text \""
+          <> text(objective.localized_text_id_full)
+          <> "\"; asks only to kill the creatures of its reward pane",
+      )
+    }
+    |> result.replace_error(NotAKill(objective_id))
+  })
+}
+
+/// Everything the rule asks of the client, the record and the floors.
+fn gather(
+  tables: table_store.Tables,
+  command: Command,
+  rows: List(Row),
+  record: String,
+  text: fn(Int) -> String,
+) -> Result(stand_rule.Zone, Stopped) {
+  let world_id = command.world_id
+  use pages <- result.try(
+    jabbithole_location.read(record) |> result.map_error(RecordRefused),
+  )
+  let maps = client.maps(tables, world_id, text)
+  let sightings = grade.sightings_by_name(pages:, maps:)
+  use said <- result.try(
+    read_said(record, maps) |> result.map_error(RecordRefused),
+  )
+  let #(creatures, namesakes) = creatures(tables, rows, text)
+  let locations = locations(tables, world_id)
+  let at_world = fn(marker_id) {
+    world_location2.get(tables:, id: WorldLocation2Id(marker_id))
+    |> result.try(fn(row) {
+      case row.world_id == world_id {
+        True ->
+          Ok(stand_rule.Circle(
+            Point(row.position0, row.position1, row.position2),
+            row.radius,
+          ))
+        False -> Error(Nil)
+      }
+    })
+  }
+  let asked =
+    zone_quests.asked(tables:, kills: command.kills, clicks: set.new())
+  let people =
+    zone_quests.people(tables:, asked:)
+    |> dict.map_values(fn(_, markers) {
+      list.filter_map(markers, at_world)
+      |> list.map(fn(circle) { circle.at })
+    })
+  let levels = faction_level.build(tables:)
+  let places =
+    list.map(rows, fn(row) { #(row.stand.at.x, row.stand.at.z) }) |> list.unique
+  use floors <- result.map(
+    scan.of_world(world_id:, places:) |> result.map_error(ScriptFailed),
+  )
+  stand_rule.Zone(
+    facts: Facts(
+      creatures: dict.new(),
+      locations:,
+      world_id:,
+      objectives: [],
+      finder_maps: dict.new(),
+      floors: fn(x, z) {
+        case dict.get(floors, #(x, z)) {
+          Ok(heights) -> heights
+          Error(Nil) -> panic as "a place asked of the floors was not scanned"
+        }
+      },
+      prop_at: fn(_, _) { None },
+      stands_at: fn(_) { [] },
+      sightings: fn(name) { dict.get(sightings, name) |> result.unwrap([]) },
+      cannot_attack: fn(_) { [] },
+      spell_refusals: fn(_) { [] },
+    ),
+    creatures:,
+    namesakes:,
+    marks: fn(name) { dict.get(said.marks, name) |> result.unwrap([]) },
+    levels: fn(name) { dict.get(said.levels, name) |> option.from_result },
+    attackable: fn(player, unit) {
+      faction_level.attackable_by(levels:, player:, unit:)
+    },
+    steps: steps(asked, at_world),
+    people:,
+  )
+}
+
+/// The steps with a circle in the world, and the checklists with a circle anywhere,
+/// since a stand in any world takes a checklist's circle units away.
+fn steps(
+  asked: List(Asked),
+  at_world: fn(Int) -> Result(stand_rule.Circle, Nil),
+) -> List(stand_rule.Step) {
+  list.filter_map(asked, fn(one) {
+    let circles = list.filter_map(one.markers, at_world)
+    let count = case one.ask {
+      zone_quests.Checklist(count:) if one.markers != [] -> Some(count)
+      _ -> None
+    }
+    use <- bool.guard(circles == [] && count == None, Error(Nil))
+    Ok(stand_rule.Step(
+      objective_id: one.objective_id,
+      creatures: one.creatures,
+      circles:,
+      count:,
+    ))
+  })
+}
+
+/// The Creature2 rows of the files' creatures and of every row of their names, and
+/// the ids of each plain name.
+fn creatures(
+  tables: table_store.Tables,
+  rows: List(Row),
+  text: fn(Int) -> String,
+) -> #(Dict(Int, Known), Dict(String, List(Int))) {
+  let all = creature2.all(tables)
+  let by_name =
+    list.group(all, fn(row) {
+      grade.key(
+        retail_zone_match.without_plural_marks(text(row.localized_text_id_name)),
+      )
+    })
+    |> dict.delete("")
+  let by_id =
+    list.map(all, fn(row) { #(row.id, row) })
+    |> dict.from_list
+  let filed =
+    list.filter_map(rows, fn(row) {
+      option.to_result(row.stand.creature_id, Nil)
+      |> result.try(dict.get(by_id, _))
+    })
+    |> list.unique
+  let names =
+    list.map(filed, fn(row) {
+      grade.key(
+        retail_zone_match.without_plural_marks(text(row.localized_text_id_name)),
+      )
+    })
+    |> list.unique
+  let namesakes =
+    dict.take(by_name, names)
+    |> dict.map_values(fn(_, rows) {
+      list.map(rows, fn(row) { row.id }) |> list.sort(int.compare)
+    })
+  let wanted =
+    list.flatten(dict.values(namesakes))
+    |> list.append(list.map(filed, fn(row) { row.id }))
+    |> list.unique
+  let facts = client.creature_facts(tables, text, wanted)
+  let known =
+    dict.to_list(facts)
+    |> list.filter_map(fn(entry) {
+      use row <- result.map(dict.get(by_id, entry.0))
+      #(
+        entry.0,
+        Known(
+          creature: entry.1,
+          min_level: row.min_level,
+          max_level: row.max_level,
+          hidden_by: row.prerequisite_id_visibility,
+        ),
+      )
+    })
+    |> dict.from_list
+  #(known, namesakes)
+}
+
+/// The world's WorldLocation2 rows that name an area.
+fn locations(
+  tables: table_store.Tables,
+  world_id: Int,
+) -> Dict(Int, facts.Location) {
+  world_location2.all(tables)
+  |> list.filter(fn(row) { row.world_id == world_id && row.world_zone_id != 0 })
+  |> list.map(fn(row) {
+    #(
+      row.id,
+      facts.Location(
+        id: row.id,
+        world_id:,
+        at: Point(row.position0, row.position1, row.position2),
+        radius: row.radius,
+        area_id: row.world_zone_id,
+      ),
+    )
+  })
+  |> dict.from_list
+}
+
+/// What the pages of the world's maps say of a plain name: whether it is friendly to
+/// each side, and its level range.
+type Said {
+  Said(marks: Dict(String, List(Mark)), levels: Dict(String, #(Int, Int)))
+}
+
+/// A page's friendliness to a side (disposition 2 is friendly) and level text.
+type Info {
+  Info(name: String, maps: List(String), marks: List(Mark), levels: List(Int))
+}
+
+fn read_said(
+  record: String,
+  maps: Set(String),
+) -> Result(Said, jabbithole_page.Refusal) {
+  let plain = fn(name) { string.lowercase(string.trim(name)) }
+  let maps = set.map(maps, plain)
+  use pages <- result.map(
+    jabbithole_page.read_pages(
+      text: record,
+      decoder: info_decoder(),
+      wanted: fn(info: Info) {
+        // A page names few maps at many places, so each is made plain once.
+        list.any(list.unique(info.maps), fn(map) {
+          set.contains(maps, plain(map))
+        })
+      },
+    ),
+  )
+  let by_name = list.group(pages, fn(info) { grade.key(info.name) })
+  Said(
+    marks: dict.map_values(by_name, fn(_, pages) {
+      list.flat_map(pages, fn(info) { info.marks }) |> list.unique
+    }),
+    levels: dict.to_list(by_name)
+      |> list.filter_map(fn(entry) {
+        let levels = list.flat_map(entry.1, fn(info) { info.levels })
+        use low <- result.try(list.reduce(levels, int.min))
+        use high <- result.map(list.reduce(levels, int.max))
+        #(entry.0, #(low, high))
+      })
+      |> dict.from_list,
+  )
+}
+
+fn info_decoder() -> decode.Decoder(#(Info, Option(String))) {
+  use variant <- decode.field("variant", decode.optional(decode.string))
+  use name <- decode.field("name", decode.string)
+  use maps <- decode.field(
+    "locations",
+    decode.list(decode.at(["map"], decode.string)),
+  )
+  use marks <- decode.then(decode.optionally_at(
+    ["info", "Reaction"],
+    [],
+    decode.list(mark_decoder()),
+  ))
+  use level <- decode.then(decode.optionally_at(
+    ["info", "Level"],
+    "",
+    decode.string,
+  ))
+  let levels =
+    string.split(level, " - ")
+    |> list.filter_map(int.parse)
+  decode.success(#(Info(name:, maps:, marks:, levels:), variant))
+}
+
+fn mark_decoder() -> decode.Decoder(Mark) {
+  use faction <- decode.field("faction", decode.string)
+  use disposition <- decode.field("disposition", decode.int)
+  case faction {
+    "E" -> decode.success(Mark(faction_level.exile_faction, disposition == 2))
+    "D" ->
+      decode.success(Mark(faction_level.dominion_faction, disposition == 2))
+    _ -> decode.failure(Mark(0, False), "E or D")
+  }
+}

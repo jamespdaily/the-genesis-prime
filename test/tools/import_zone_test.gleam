@@ -20,8 +20,8 @@ import tools/import_place/place_file.{type Point, Point, Stand}
 import tools/import_zone/stand_rule.{
   type Changed, type Known, type Reason, type Ruled, type Zone, AnyLevel,
   BothStand, Circle, CircleKeeps, Known, Mark, NoCreatureRow,
-  PersonStandsElsewhere, SameName, SeveralFit, Step, StepKeepsCircles, Swapped,
-  UnderFloors, Zone,
+  PersonStandsElsewhere, QuestNames, SameName, SeveralFit, Step,
+  StepKeepsCircles, Swapped, UnderFloors, Zone,
 }
 import tools/import_zone/zone_file.{type Row, Captured, Designed, Row}
 import tools/owned_test
@@ -162,6 +162,9 @@ fn creatures() -> List(#(Int, Known)) {
     known(28_943, "one of TargetGroup 3340", 219, 30, 32, 0),
     known(27_569, "one of TargetGroup 3097", 219, 30, 32, 0),
     known(44_567, "Power Drill", 219, 45, 45, 0),
+    known(38_508, "Tanglevine Cage Door", 219, 1, 1, 0),
+    known(38_221, "Destroyed Scanbot", 170, 1, 1, 0),
+    known(43_925, "Destroyed Scanbot", 219, 1, 1, 0),
   ]
 }
 
@@ -397,6 +400,36 @@ pub fn a_stand_takes_the_first_line_of_the_rule_that_fits_test() -> Nil {
         #("farther", Out(PersonStandsElsewhere)),
         #("near", Stands(27_368, 0.0)),
       ],
+      changed: [],
+    ),
+    // 38221 gives Quest2 8001: the namesake would not offer it.
+    Case(
+      why: "a creature a quest names keeps its row though a namesake agrees",
+      zone: Zone(
+        ..base,
+        marks: fn(key) {
+          case key == grade.key("Destroyed Scanbot") {
+            True -> [Mark(167, True), Mark(166, True)]
+            False -> []
+          }
+        },
+        people: dict.from_list([#(38_221, [])]),
+      ),
+      rows: [seen_row("a", 38_221, 0.0, 0.0)],
+      stands: [#("a", Stands(38_221, 0.0))],
+      changed: [QuestNames(38_221)],
+    ),
+    // It gives Quest2 7732 and QuestObjective 14114 counts 8 of it.
+    Case(
+      why: "a giver that a checklist counts keeps every stand",
+      zone: Zone(..base, people: dict.from_list([#(38_508, [])]), steps: [
+        Step(14_114, [38_508], [], count: Some(2)),
+      ]),
+      rows: [
+        seen_row("a", 38_508, 0.0, 0.0),
+        seen_row("b", 38_508, 10.0, 0.0),
+      ],
+      stands: [#("a", Stands(38_508, 0.0)), #("b", Stands(38_508, 0.0))],
       changed: [],
     ),
     Case(
