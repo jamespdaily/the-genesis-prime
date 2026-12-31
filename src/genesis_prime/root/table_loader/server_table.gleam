@@ -101,6 +101,8 @@ import genesis_prime/data/table/path_reward
 import genesis_prime/data/table/path_settler_sheriff
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/path_soldier_assassinate
+import genesis_prime/data/table/path_soldier_event
+import genesis_prime/data/table/path_soldier_event_wave
 import genesis_prime/data/table/path_soldier_swat
 import genesis_prime/data/table/periodic_quest_group
 import genesis_prime/data/table/periodic_quest_set
@@ -289,6 +291,8 @@ import genesis_prime/root/table_loader/requirement
 /// - PathExplorerActivate, PathSoldierAssassinate and PathSoldierSWAT, with PathSoldierActivate:
 ///   what a path mission's kills and uses count
 ///   (genesis_prime/data/world/path_mission_target).
+/// - PathSoldierEvent and PathSoldierEventWave: the times and the waves of a Soldier event
+///   (genesis_prime/data/world/soldier_event).
 /// - PathLevel: the path level a total experience reaches (genesis_prime/character/path_gain).
 /// - PathExplorerArea and PathExplorerNode, with WorldLocation2: the places of the Explorer's and
 ///   Settler's missions and their numbers (genesis_prime/character/path_place).
@@ -444,6 +448,8 @@ pub fn entries() -> List(store.Entry) {
     path_settler_sheriff.entry(),
     path_soldier_activate.entry(),
     path_soldier_assassinate.entry(),
+    path_soldier_event.entry(),
+    path_soldier_event_wave.entry(),
     path_soldier_swat.entry(),
     periodic_quest_group.entry(),
     periodic_quest_set.entry(),
