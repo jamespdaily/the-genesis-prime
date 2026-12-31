@@ -1,0 +1,28 @@
+{
+  "comment": [],
+  "provenance": "derived",
+  "basis": "retail sightings",
+  "zone_spawns": [
+    {
+      "world_id": 1421,
+      "zone_name": "Farside",
+      "creature_spawns": [
+        {"id": 1, "entity_type": 0, "creature_id": 50803, "quest_checklist_idx": 0, "position": [3568.0, -737.5, -5403.0], "rotation": [0.0, 0.0, 0.0], "area_id": 0, "display_info": 1, "outfit_info": 0, "faction1": 978, "faction2": 978, "respawn_time_ms": 300000, "patrol_path_id": null},
+        {"id": 2, "entity_type": 0, "creature_id": 38249, "quest_checklist_idx": 0, "position": [1520.0, -904.5, -1262.0], "rotation": [0.0, 0.0, 0.0], "area_id": 0, "display_info": 1, "outfit_info": 0, "faction1": 316, "faction2": 316, "respawn_time_ms": 300000, "patrol_path_id": null},
+        {"id": 3, "entity_type": 0, "creature_id": 33916, "quest_checklist_idx": 0, "position": [3326.0, -702.5, -5626.0], "rotation": [0.0, 0.0, 0.0], "area_id": 0, "display_info": 1, "outfit_info": 0, "faction1": 988, "faction2": 988, "respawn_time_ms": 300000, "patrol_path_id": null}
+      ],
+      "resource_spawns": [],
+      "object_spawns": []
+    },
+    {
+      "world_id": 1658,
+      "zone_name": "elsewhere",
+      "creature_spawns": [
+        {"id": 4, "entity_type": 0, "creature_id": 1, "quest_checklist_idx": 0, "position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "area_id": 0, "display_info": 1, "outfit_info": 0, "faction1": 1, "faction2": 1, "respawn_time_ms": 300000, "patrol_path_id": null}
+      ],
+      "resource_spawns": [],
+      "object_spawns": []
+    }
+  ],
+  "skipped": []
+}

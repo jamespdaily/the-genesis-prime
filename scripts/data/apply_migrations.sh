@@ -27,7 +27,7 @@
 # that is one transaction, which holds the record locked, so a bad file leaves every place
 # as it was, and of two runs at once the second waits and finds the places applied. It
 # deletes the rows of every place it replaces or removes before it inserts any, so a row may
-# move from one file to another: the rows are those of the four tables with a `place`
+# move from one file to another: the rows are those of the five tables with a `place`
 # column, which an insert leaves to its default, the setting content.place that the script
 # sets for each file; the other rows of a place go with its dungeon row. A migration runs on
 # a database without the places, whichever it is applied to, so a row may move from a place
@@ -206,19 +206,30 @@ if [ "$has_record" = t ]; then
   recorded=$(sql -c "select name from schema_migration") || exit 1
 fi
 
-# delete_places WHICH: the statements that delete the rows of the places WHICH names, a
-# condition on the column place; the rows of the other dungeon tables go with these.
+# The tables with a `place` column since 0176_place_files; kill_objective has had one since
+# 0179_kill_objective_place.
+place_tables="dungeon boss_ability creature_faction spawn"
+
+# delete_places WHICH TABLE...: the statements that delete from each table the rows of the
+# places WHICH names, a condition on the column place; the rows of the other dungeon tables go
+# with their dungeon row.
 delete_places() {
-  local table
-  for table in dungeon boss_ability creature_faction spawn; do
-    echo "delete from content.$table where $1;"
+  local which=$1 table
+  shift
+  for table in "$@"; do
+    echo "delete from content.$table where $which;"
   done
 }
 
-# Empty where no place is recorded: before 0176_place_files no table has the column.
+# Empty where no place is recorded: before 0176_place_files no table has the column. A
+# database from before 0179_kill_objective_place holds no kill step of a place, and has no
+# column to find one by.
 places_out=
 case $'\n'"$recorded" in
-  *$'\n'place/*) places_out="$(delete_places "place <> ''") update schema_migration set sha256 = repeat('0', 64) where name like 'place/%';" ;;
+  *$'\n'place/*)
+    kills=$(sql -c "select case when exists (select from information_schema.columns where table_schema = 'content' and table_name = 'kill_objective' and column_name = 'place') then 'kill_objective' end") || exit 1
+    places_out="$(delete_places "place <> ''" $place_tables $kills) update schema_migration set sha256 = repeat('0', 64) where name like 'place/%';"
+    ;;
 esac
 
 for name in ${names[@]+"${names[@]}"}; do
@@ -254,7 +265,7 @@ places_statements() {
   echo "select 'removing ' || name from place_gone order by name;"
   echo "select 'applying ' || name from place_due order by name;"
   # Before any insert, so a row one file gives to another is out of its way.
-  delete_places "'place/' || place in (select name from place_due union all select name from place_gone)"
+  delete_places "'place/' || place in (select name from place_due union all select name from place_gone)" $place_tables kill_objective
   echo "delete from schema_migration where name in (select name from place_gone);"
   for name in ${place_names[@]+"${place_names[@]}"}; do
     echo "select exists (select from place_due where name = 'place/$name') as due \\gset"

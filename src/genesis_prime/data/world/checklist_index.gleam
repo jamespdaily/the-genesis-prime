@@ -207,10 +207,14 @@ fn target_test(
   kind kind: Kind,
 ) -> Result(fn(Unit) -> Bool, Nil) {
   case objective_kind.checklist_target(kind) {
-    Ok(UnitsOfGroup(target_group_id:)) ->
-      Ok(fn(unit) {
-        target_group.contains(tables:, group: target_group_id.value, unit:)
-      })
+    Ok(UnitsOfGroup(target_group_id:)) -> {
+      let tree =
+        target_group.load(
+          group: target_group_id.value,
+          rows: target_group.rows_of(tables:),
+        )
+      Ok(target_group.holds(tree, _))
+    }
     Ok(UnitOfSoldier(path_soldier_activate_id:)) -> {
       use <- bool.guard(
         when: !objective_kind.is_checklist(tables:, kind:),
