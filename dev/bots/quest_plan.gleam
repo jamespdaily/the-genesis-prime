@@ -471,9 +471,10 @@ pub const no_refusals = Refusals(outside: [], held: [], refused: [], offered: []
 
 /// Whether the plan past the landing may take the quest: it is in the starting zone's family,
 /// the server's own `CanAcceptQuest` (`quest.can_accept`) accepts it for the bot's level,
-/// log and factions with every check but the ones for a full log and a mention (the bot holds the items
-/// `holding_items` names), and a creature that gives it has a spawn in the landing world.
-/// Without a zone family nothing is offered.
+/// log and factions with every check of its mask but the ones for a full log and a mention
+/// (the bot holds the items `holding_items` names), a creature that gives it has a spawn in
+/// the landing world, and a quest that needs a mention has had its call ring
+/// (`mention_check`). Without a zone family nothing is offered.
 pub fn offered(
   sources sources: Sources,
   log log: Log,

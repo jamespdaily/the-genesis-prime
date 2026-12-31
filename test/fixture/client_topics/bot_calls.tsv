@@ -28,7 +28,7 @@ Creature2	50949	the giver of 5866	bot_calls
 Creature2	26100	the creature of TargetGroup 3958	bot_calls
 CommunicatorMessages	1816	the call of 4826, rung once 4987 is completed	bot_calls
 CommunicatorMessages	1433	the call of 3671, rung once 3486 is completed, in the Exile bot measure	bot_calls
-CommunicatorMessages	1373	the call of 3886, rung while 3668 is accepted, in the Exile bot measure	bot_calls
+CommunicatorMessages	1373	the call of 3886, rung while 3668 is Achieved, in the Exile bot measure	bot_calls
 CommunicatorMessages	2082	the call of 4526 the server starts, in the Exile bot measure	bot_calls
 CommunicatorMessages	1282	the call of 3670, rung once 3673 is completed, in the Exile bot measure	bot_calls
 Quest2	4987	the quest the call of 4826 waits for	bot_calls

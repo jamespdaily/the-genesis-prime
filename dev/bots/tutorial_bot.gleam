@@ -3980,8 +3980,9 @@ fn unwent(bot bot: Bot, unmet unmet: quest_bot.Unmet) -> Halt {
 /// Presses the button of the tool's spell at the nearest unit not yet pressed of any of the
 /// creatures (the client's 0x9d, with the unit's position), lets the cast time pass and reads
 /// what its go counts. A spell that asks for a calm target (`quest_plan.needs_calm_target`)
-/// is not pressed at a unit that fights, and the bot stands where no hostile unit is within
-/// its aggro range. A press the server refuses ends the path with its refusal.
+/// is not pressed at a unit that fights (`find_calm`), and the bot stands at the place beside
+/// the unit with the fewest hostile units within their aggro range (`quiet_place`). A press
+/// the server refuses ends the path with its refusal.
 fn use_tool(
   bot bot: Bot,
   spell4_id spell4_id: Int,
