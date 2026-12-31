@@ -25,7 +25,9 @@
 //// The ship: a level 35 Dominion player holding quest 8852 takes the ship of Illium to
 //// Wilderrun (Creature2 47505, the world database's spawn 69895) from World 22 to World 22.
 //// - Spell4 76137 is of Spell4Base 52324, whose cast opens ClientSideInteraction 1221.
-//// - 21660: the landing. QuestObjective 15887 is an arrival in zone 1405.
+//// - 21660: the landing, in zone 1404. QuestObjective 15887 is an arrival in zone 1405,
+////   which holds 1404.
+//// - `opcode.0x63a`: the client reports the zone its terrain names when it changes.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/bot_frames
@@ -43,10 +45,12 @@ import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/world_zone_changed.{WorldZoneChanged}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/player/place_save
 import gleam/dynamic/decode
+import gleam/function
 import gleam/list
 import pog
 import support/character_support
@@ -285,12 +289,16 @@ const ship_place = #(-3543.166, -878.0894, -557.8336)
 pub fn a_player_takes_a_ship_inside_one_world_and_its_quest_counts_whole_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let time = driven_time.new()
+  // The connections read the exits of this world's own content load.
   let started =
-    game_wire_support.world_on(
-      folder:,
-      tables: character_tables.shared(),
+    login_support.start_with(
       time:,
-      tutorial: False,
+      change: game_wire_support.with_world_data_over(
+        folder:,
+        content: character_tables.content_tables(),
+        terrain: terrain_support.flat_reader(),
+        adjusted: function.identity,
+      ),
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
@@ -324,6 +332,18 @@ pub fn a_player_takes_a_ship_inside_one_world_and_its_quest_counts_whole_server_
   let frames =
     says_yes(time:, game:, have:, unit_id: ship.unit_id, spell4_base_id: 52_324)
   assert_entered(frames:, world_id: 22, location_id: 21_660)
+  // The client reports the zone its terrain names when it is not the one it last sent.
+  let assert Ok(body) =
+    world_zone_changed.encode(WorldZoneChanged(
+      old_world_zone_id: 2193,
+      new_world_zone_id: 1404,
+    ))
+    as "the 0x063A encodes"
+  game_client.send_world(
+    game:,
+    message_id: world_zone_changed.message_id,
+    body:,
+  )
   await_achieved(time:, pool:, character:, quest_id: 8852)
   game_client.close(game:)
   login_support.stop(started)

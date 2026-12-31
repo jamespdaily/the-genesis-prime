@@ -17,15 +17,18 @@
 ////   and 167 Exile). Four hold one spell, and `Creature2.prerequisiteIdAnimState` 18 (the
 ////   Dominion's) or 19 (the Exiles') shuts it to the other side (`0x140479560`).
 //// - Each ship's landing is the WorldLocation2 row of the migration that adds it. The
-////   goals of the nine quests (QuestObjective type 17) name a zone in `data`.
+////   goals of the nine quests (QuestObjective type 17) name a zone in `data`. Goal 15797
+////   (quest 8800) asks for zone 240 and marks the landing, 37803, whose row is in zone
+////   1099; World 51's area file names zone 240 two metres from it.
 //// - The rows themselves are the ones the migrated database holds.
 
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/client_side_interaction
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
+import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/world/start_place
@@ -198,7 +201,8 @@ pub fn each_ship_lands_in_the_zone_its_quest_asks_for_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
   // #(the ship, its WorldLocation2, the landing's World and WorldZone, and the goals it
-  // serves as #(quest, objective slot, the zone the goal asks for))
+  // serves as #(quest, objective slot, the zone the goal asks for)); ship 67490's goal is
+  // checked below, by its marker
   [
     #(67_491, 53_011, 2997, 1969, [#(9294, 0, 1949), #(9521, 0, 1949)]),
     #(67_480, 53_009, 2997, 1968, [#(9295, 0, 1968), #(9522, 0, 1949)]),
@@ -208,7 +212,7 @@ pub fn each_ship_lands_in_the_zone_its_quest_asks_for_test() -> Nil {
     #(51_207, 40_707, 1061, 430, [#(8972, 1, 377)]),
     #(47_505, 21_660, 22, 1404, [#(8852, 0, 1405)]),
     #(47_459, 21_659, 22, 1403, [#(8843, 0, 1405)]),
-    #(67_490, 37_803, 51, 1099, [#(8800, 1, 240)]),
+    #(67_490, 37_803, 51, 1099, []),
     #(51_204, 36_729, 22, 2193, []),
     #(51_208, 36_732, 51, 2548, []),
     #(67_494, 32_543, 51, 1151, []),
@@ -237,6 +241,11 @@ pub fn each_ship_lands_in_the_zone_its_quest_asks_for_test() -> Nil {
         as "the landing lies in the zone the goal asks for"
     })
   })
+  let assert Ok(goal) =
+    quest_objective.get(tables:, id: QuestObjectiveId(15_797))
+    as "the fixture holds the goal"
+  assert #(goal.data, goal.world_locations_id_indicator00) == #(240, 37_803)
+    as "quest 8800's goal asks for Thermock Hold and marks the ship's landing"
 }
 
 pub fn each_ship_asks_yes_or_no_at_both_levels_test() -> Nil {
