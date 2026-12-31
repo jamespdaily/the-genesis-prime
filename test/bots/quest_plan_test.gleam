@@ -4000,24 +4000,6 @@ fn dominion_calls(spawned spawned: List(Int)) -> quest_plan.Sources {
   )
 }
 
-/// The sources with these creatures spawned in the leg's world, World 426.
-fn calls_heard_by(
-  sources sources: quest_plan.Sources,
-  spawned spawned: List(Int),
-) -> quest_plan.Sources {
-  let assert Some(family) = sources.zone_family as "the sources have a family"
-  quest_plan.Sources(
-    ..sources,
-    zone_family: Some(
-      quest_plan.Family(
-        ..family,
-        spawned: set.from_list(spawned),
-        world_id: 426,
-      ),
-    ),
-  )
-}
-
 /// The sources with the leg's zone this one, the zones the bot's checks read kept.
 fn leg_zone(
   sources sources: quest_plan.Sources,
@@ -4270,7 +4252,11 @@ pub fn a_call_for_a_quest_of_the_next_leg_is_kept_test() -> Nil {
   // CommunicatorMessages 1373 delivers 3886 (WorldZone 35) while 3668 is Achieved, in
   // WorldZone 35; Creature2 11066 gives it. A leg whose quests are of other zones hears it
   // all the same, and the leg that holds 3886 still has the mention.
-  let next = exile_in_zone(zone: 648) |> calls_heard_by(spawned: [11_066])
+  let next =
+    quest_plan_support.zone_sources_over(
+      tables: fixture_tables.shared(),
+      spawned: set.from_list([11_066]),
+    )
   let assert Some(family) = next.zone_family as "the sources have a family"
   let this =
     quest_plan.Sources(
