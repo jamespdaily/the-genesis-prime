@@ -21,7 +21,6 @@ import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   Creature2DifficultyId, Creature2Id, Faction2Id, PrerequisiteId,
-  WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
@@ -188,22 +187,7 @@ fn by_place(first: #(Int, Int), second: #(Int, Int)) {
 }
 
 fn marker(id: Int) -> world_location2.WorldLocation2 {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: character_tables.shared(),
-      id: WorldLocation2Id(id),
-    )
-    as "the client's rows hold the marker"
-  row
-}
-
-/// Whether the row stands in the marker's world, within its radius of its middle over the
-/// ground.
-fn inside(row: Row, circle: world_location2.WorldLocation2) -> Bool {
-  let east = row.x -. circle.position0
-  let south = row.z -. circle.position2
-  row.world_id == circle.world_id
-  && east *. east +. south *. south <=. circle.radius *. circle.radius
+  collect.circle_of(tables: character_tables.shared(), circle_id: id)
 }
 
 pub fn the_charges_and_fragments_stand_at_the_retail_places_test() -> Nil {
@@ -225,7 +209,7 @@ pub fn the_charges_and_fragments_stand_at_the_retail_places_test() -> Nil {
       by_place,
     )
     as "a charge at each of the page's places inside the circle"
-  assert list.all(stands_of(rows, charge), inside(_, circle))
+  assert list.all(stands_of(rows, charge), collect.inside(_, circle))
     as "each charge stands inside WorldLocation2 16850, radius 90"
   assert places(stands_of(rows, fragment))
     == list.sort(
@@ -275,7 +259,7 @@ pub fn a_unit_with_a_client_marker_stands_at_it_test() -> Nil {
     #(33_948, 26_368),
   ])
   let assert [stand] = stands_of(rows, creature) as "the creature stands once"
-  assert inside(stand, marker(location))
+  assert collect.inside(stand, marker(location))
     as {
       "Creature2 "
       <> int.to_string(creature)
