@@ -43,6 +43,7 @@ import genesis_prime/platform/step/step.{
 }
 import genesis_prime/platform/store/store.{Character}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Answer, type Message}
 import gleam/list
@@ -349,6 +350,40 @@ pub fn a_targeted_press_counts_at_the_go_on_the_unit_it_names_test() -> Nil {
     as "opcode.0x7fd the press, 0x7f4 the cast's start, opcode.0x361 for the go, then 0x7fe at the end of the node Spell4Effects 97459 of the spell holds after its go (the header's order)"
   assert list.contains(frames, progress_of(quest: 8184, progress: 1))
     as "opcode.0x361 {8184, 0, 1}: the unit the press named counts once, of the objective's 10"
+}
+
+pub fn the_carnivorizor_counts_a_dawngrazer_shown_with_the_neutral_faction_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Quest 5626's objective 8389 is type 11 with data 30873 (castTime 2000), count 6, and its
+  // reward pane is target group 7765 of Creature2 24248, the Gentle Dawngrazer (display
+  // 22787, hit radius 2.7). The 0x262 gives it Faction2 307, "Dawngrazer Neutral", and the
+  // spell's TargetCast, Prerequisite 22552, refuses only Faction2 306.
+  let state =
+    seeing(quest: 5626, events: [
+      connection_support.creature_appears_as(
+        unit_id: 40,
+        creature_id: 24_248,
+        display_info_id: 22_787,
+        outfit_info_id: 0,
+        hit_radius: 2.7,
+        place: vendor_support.ahead_of_the_player(hit_radius: 2.7, gap: 10.0),
+        hostile_to: Hostile(exile: False, dominion: False),
+        as_spawn: fn(spawn) {
+          creature_spawn.Spawn(..spawn, faction_id: 307, base_faction_id: 307)
+        },
+      ),
+    ])
+  let #(_, frames) =
+    pressed_and_run(
+      state:,
+      ms: 0,
+      press: press_at(spell4_id: 30_873, unit_id: 40, client_cast_id: 7),
+      until_ms: 5000,
+    )
+  assert list.filter(frames, fn(frame) { frame.0 == 0x07FC }) == []
+    as "the press is not refused: the pressed creature's faction is the one its 0x262 gave"
+  assert list.contains(frames, progress_of(quest: 5626, progress: 1))
+    as "opcode.0x361 {5626, 0, 1}: the Dawngrazer counts once, of the objective's 6"
 }
 
 pub fn a_targeted_cast_whose_unit_dies_before_the_go_counts_nothing_test() -> Nil {

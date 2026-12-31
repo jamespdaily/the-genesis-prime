@@ -283,9 +283,7 @@ pub fn the_decor_gaps_name_every_class_that_is_not_served_test() {
 pub fn a_prop_report_reads_no_world_facts_test() {
   use <- owned_test.run(5000)
   let assert Ok(route) =
-    list.find(client_request.after_unit, fn(route) {
-      route.message_id == 0x04E6
-    })
+    list.find(client_request.routes, fn(route) { route.message_id == 0x04E6 })
     as "the report is routed to the character"
   assert route.reads == []
 }

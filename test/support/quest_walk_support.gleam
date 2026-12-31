@@ -25,6 +25,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/game_settings.{type GameSettings, GameSettings}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/root/content/terrain as content_terrain
+import genesis_prime/root/server
 import gleam/dict.{type Dict}
 import gleam/function
 import gleam/int
@@ -43,6 +44,7 @@ import support/fixture_tables
 import support/game_wire_support
 import support/login_support
 import support/planted_table
+import support/zone_exit_support
 
 /// The planted world the committed baseline is walked on: the tutorial path's spawn rows and
 /// every spawn row of the two landing worlds, 426 and 1387, the world database's own.
@@ -62,18 +64,28 @@ pub type World {
 /// accepting the development chat commands, with the tutorial's content load (the scripts the
 /// quests' objectives are played by).
 pub fn start(folder folder: String) -> World {
+  start_adding(folder:, add: fn(_) { Nil })
+}
+
+/// As `start`, with `add` run on the database after the planted spawn rows are imported and
+/// before the content load reads them.
+pub fn start_adding(
+  folder folder: String,
+  add add: fn(pog.Connection) -> Nil,
+) -> World {
   let time = driven_time.new()
   let tables = client_tables.shared()
   let content = character_tables.content_tables()
   let started =
-    game_wire_support.world_over_content_with(
-      folder:,
-      content:,
-      tables:,
+    login_support.start_with(
       time:,
-      tutorial: True,
-      numbers: function.identity,
-      game: with_dev_commands,
+      change: game_wire_support.with_world_data_added(
+        folder:,
+        content:,
+        terrain: terrain_support.flat_reader(),
+        add:,
+        adjusted: adjusted_for_bots(tables:),
+      ),
     )
   World(
     started:,
@@ -122,12 +134,7 @@ pub fn start_whole_with(
         content:,
         terrain: content_terrain.folder_reader(terrain_support.real_folder()),
         add:,
-        adjusted: game_wire_support.game_adjusted(
-          tables:,
-          tutorial: True,
-          numbers: function.identity,
-          game: with_dev_commands,
-        ),
+        adjusted: adjusted_for_bots(tables:),
       ),
     )
   World(
@@ -137,6 +144,19 @@ pub fn start_whole_with(
     // content rows, and `every_table` holds the client's whole tables.
     tables: table_store.merge(tables:, more: content),
     spawned: spawned_in(started:, content:),
+  )
+}
+
+/// The settings a bot's server adds to the load's: the dev commands, and the client's whole
+/// tables with the zone exits of the migration's rows, which `tables` holds none of.
+fn adjusted_for_bots(
+  tables tables: table_store.Tables,
+) -> fn(server.Settings) -> server.Settings {
+  game_wire_support.game_adjusted(
+    tables: zone_exit_support.migrated(tables:),
+    tutorial: True,
+    numbers: function.identity,
+    game: with_dev_commands,
   )
 }
 
@@ -454,4 +474,14 @@ pub fn fixture_run() -> #(List(Line), Int) {
       lines_of(folder: fixture_folder, chosen: function.identity)
     })
   })
+}
+
+/// Stands Northern Wilds' exit (Creature2 27196) at the marker of quest 3963's objective 5201
+/// (WorldLocation2 45401), as a stored row, for a world whose planted spawn files do not hold
+/// it.
+pub fn stand_the_northern_wilds_exit(db: pog.Connection) -> Nil {
+  let sql =
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 10, 27196, 426, 0, 4518.0458984375, -694.8516845703125, -5164.07421875, 0, 0, 0, 26276, 0, 219, 219, 0, 0)"
+  let assert Ok(_) = pog.query(sql) |> pog.execute(db) as sql
+  Nil
 }

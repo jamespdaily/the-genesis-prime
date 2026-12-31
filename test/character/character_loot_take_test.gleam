@@ -37,7 +37,7 @@ import genesis_prime/character/item/currency
 import genesis_prime/character/loot_holder
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/item_added
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id, Item2Id}
+import genesis_prime/data/table/id.{Creature2Id, Item2Id}
 import genesis_prime/platform/step/step.{LogError}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/combat/kill_credit
@@ -463,16 +463,16 @@ fn money_of_a_kill() -> #(State, character_settings.Rules, loot_holder.Drop) {
     character_message.Event(
       from: player.unit.address,
       facts: facts_support.none(),
-      event: character_message.Killed(credit: kill_credit.Credit(
-        unit_id: take_support.first_corpse,
-        creature_id: Creature2Id(4148),
-        faction_id: Faction2Id(0),
-        level: 20,
-        place: take_support.east_of_the_player(distance: 1.0),
-        corpse_for_ms: take_support.corpse_ends_ms,
-        share: kill_credit_support.paid_in_full(),
-        checklist_index: 0,
-      )),
+      event: character_message.Killed(
+        credit: kill_credit.Credit(
+          ..kill_credit_support.credit(),
+          unit_id: take_support.first_corpse,
+          creature_id: Creature2Id(4148),
+          level: 20,
+          place: take_support.east_of_the_player(distance: 1.0),
+          corpse_for_ms: take_support.corpse_ends_ms,
+        ),
+      ),
     )
   let #(held, _) =
     take_support.inputs(state: player.character, rules:, messages: [

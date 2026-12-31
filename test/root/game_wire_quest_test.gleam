@@ -549,12 +549,12 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
   // whose slot 1 is a type 32 objective no creature links: the slot counts by the creatures
   // of its reward pane (`virtual_pane`). Quest 3668's receiver (Creature2 12737) stands at
   // the quest's receiver circle, so the bot accepts 3668 and sets it aside at slot 0, whose
-  // creature (Creature2 12484) has no spawn row in this world data. It sets aside 3487 before
-  // it is accepted, naming its giver (Creature2 12959): the world data holds no spawn row of
-  // 12959 to walk to, and no unit of it stands within sight of the bot, so the bot does not
-  // reach the quest's type 10 objective. It sets aside 3781 (slot 0, a
-  // stand-in alone) before it is accepted: Quest2 3781 names no receiver circle, only an
-  // alternate one (WorldLocation2 12354), which gets no stand, so its receivers (Creature2
+  // creature (Creature2 12484) has no spawn row in this world data. It neither takes nor sets
+  // aside 3487: its one giver, Creature2 12959, is hidden until quest 3673 is done (its
+  // prerequisiteIdVisibility), and this run sets 3673 aside, so the plan is never offered
+  // 3487. It sets aside 3781 (slot 0, a stand-in alone) before it is accepted: Quest2 3781
+  // names no receiver circle, only an alternate one (WorldLocation2 12354), which gets no
+  // stand, so its receivers (Creature2
   // 12959 and 16622) stand in this world only at the receiver circle of quest 3487, and no
   // unit of them stands within sight of the bot at 3781. Each Dominion row plays quest 5868,
   // whose receivers (Creature2 26072, 26199, 26200 and 30240) stand at its receiver circle,
@@ -632,14 +632,10 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
             <> " sets aside 3668 at slot 0, naming Creature2 12484: "
             <> no_spawn.reason
           }
-        let assert [no_giver] = sets_aside(3487)
-          as { row.key <> " sets aside quest 3487 once" }
-        assert no_giver.slot == None
-          && string.contains(no_giver.reason, "12959")
+        assert sets_aside(3487) == []
           as {
             row.key
-            <> " sets aside 3487 before it is accepted, naming Creature2 12959, its giver: "
-            <> no_giver.reason
+            <> " is not offered 3487, whose giver is hidden until 3673 is done, so it does not set it aside"
           }
         assert sets_aside(3486) == []
           as {

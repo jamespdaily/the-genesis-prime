@@ -49,9 +49,7 @@ import genesis_prime/data/message/disconnect_reason
 import genesis_prime/data/message/item_move
 import genesis_prime/data/message/item_place
 import genesis_prime/data/message/reward_rotation as reward_rotation_message
-import genesis_prime/data/table/id.{
-  Creature2Id, EldanAugmentationId, Faction2Id, Item2Id,
-}
+import genesis_prime/data/table/id.{Creature2Id, EldanAugmentationId, Item2Id}
 import genesis_prime/data/world/start_place
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -65,7 +63,6 @@ import genesis_prime/platform/store/item_gives
 import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/chat/chat_tell.{type Line, Line, Said, Speaker}
-import genesis_prime/shared/combat/kill_credit.{Credit}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/deadline_timer
 import genesis_prime/shared/item/gear
@@ -101,7 +98,6 @@ import support/character_tables
 import support/facts_support
 import support/game_connection_support
 import support/kill_credit_support
-import support/place_support
 import support/quest_support
 import support/vendor_support
 import support/worn_item_support
@@ -1044,17 +1040,7 @@ pub fn the_level_message_carries_the_characters_frames_in_the_clients_order_test
   assert level_copy(command).2 == [0x01AC]
     as "a command's gain: 0x1ac with kind of the command"
   // A kill's credit from the attached unit is a gain; from another unit it is dropped.
-  let credit =
-    Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let #(_, outs) =
     character_rule.step(
       state: entered.character,
@@ -2462,17 +2448,7 @@ pub fn a_message_from_an_unattached_address_is_dropped_by_the_character_for_each
   let #(entered, rules) = driver.a_player_with(quests: [])
   let old = entered.unit.address
   let new = map_support.address(number: 100)
-  let credit =
-    Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let report =
     the_unit_reports(revision: 1, at: entered.unit.entered_at, health: 90)
   // Each kind of message of a unit, from `from`.
@@ -3928,17 +3904,7 @@ pub fn the_leave_and_join_rows_test() -> Nil {
   assert leave_words(outs) == ["other"]
     as "no answer in time ends the connection"
   // A message of the leaving unit but its end is dropped with a debug line (M3).
-  let credit =
-    Credit(
-      unit_id: 7,
-      creature_id: Creature2Id(73_464),
-      faction_id: Faction2Id(0),
-      level: 1,
-      place: place_support.live_character_place(),
-      corpse_for_ms: 60_000,
-      share: kill_credit_support.paid_in_full(),
-      checklist_index: 0,
-    )
+  let credit = kill_credit_support.credit()
   let kinds = [
     #("Camped", character_message.Camped(from: unit, report:)),
     #("MapEnded", character_message.MapEnded(from: unit, report:)),

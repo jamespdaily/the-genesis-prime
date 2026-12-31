@@ -10,7 +10,7 @@
 //// - A drop of amount 0 cannot be taken, so the least is 1 (`0x1403a6440`).
 //// - Creature2 4148 has difficulty 4, 17160 difficulty 12 and 4064 difficulty 0.
 
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Credit}
 import genesis_prime/shared/creature/kill_money
 import gleam/float
@@ -20,7 +20,6 @@ import gleam/option.{None, Some}
 import qcheck
 import support/character_tables
 import support/kill_credit_support
-import support/place_support
 import tools/owned_test
 
 const factor = 1.25
@@ -35,14 +34,9 @@ const unranked = 4064
 
 fn kill(creature creature: Int, level level: Int) -> Credit {
   Credit(
-    unit_id: 7,
+    ..kill_credit_support.credit(),
     creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(0),
     level:,
-    place: place_support.live_character_place(),
-    corpse_for_ms: 60_000,
-    share: kill_credit_support.paid_in_full(),
-    checklist_index: 0,
   )
 }
 

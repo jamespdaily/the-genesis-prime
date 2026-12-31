@@ -31,6 +31,7 @@ import genesis_prime/data/message/client_control_echoed.{
 import genesis_prime/data/message/client_default_attack.{
   type ClientDefaultAttack,
 }
+import genesis_prime/data/message/client_request
 import genesis_prime/data/message/client_set_target.{type ClientSetTarget}
 import genesis_prime/data/message/client_side_interaction_result.{
   type ClientSideInteractionResult,
@@ -48,9 +49,6 @@ import genesis_prime/data/message/instance_settings_chosen.{
 }
 import genesis_prime/data/message/item_use.{type ItemUse}
 import genesis_prime/data/message/move_speed_setting.{type MoveSpeedSetting}
-import genesis_prime/data/message/pet_button_pressed.{type PetButtonPressed}
-import genesis_prime/data/message/pet_command_pressed.{type PetCommandPressed}
-import genesis_prime/data/message/pet_stance_chosen.{type PetStanceChosen}
 import genesis_prime/data/message/player_movement.{type PlayerMovement}
 import genesis_prime/data/message/rapid_transport_request.{
   type RapidTransportRequest,
@@ -109,20 +107,9 @@ pub type Intent {
   PetAsked(request: VanityPetRequest)
   /// 0x01AF, the ask to get off a mount. It carries no field.
   RideLeaveAsked
-  /// 0x00EC, the challenge of the player's target to a duel. It carries no field.
-  DuelRequested
-  /// 0x00E9, the no to the challenge made to the player. It carries no field.
-  DuelDeclined
-  /// 0x00E8, the yes to a challenge. It carries no field.
-  DuelAccepted
-  /// 0x00EA, the give-up of the duel in progress. It carries no field.
-  DuelForfeited
-  /// 0x068E, the choice of a pet's stance.
-  PetStancePicked(choice: PetStanceChosen)
-  /// 0x0073, the press of a pet command button.
-  PetCommanded(press: PetCommandPressed)
-  /// 0x068A, the press of one pet's own command button.
-  PetButtonUsed(press: PetButtonPressed)
+  /// A message of a feature of the unit, as its feature's: the message schema names the
+  /// feature, and the feature's `asked` takes each of its messages.
+  Asked(request: client_request.ForUnit)
   /// 0x00B3, the use of a unit whose creature has no activate spell.
   UnitActivated(activation: ClientActivateUnit)
   /// 0x0185, the client's change of the player's target: the unit id, 0 for none.

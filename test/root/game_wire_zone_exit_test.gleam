@@ -63,6 +63,7 @@ import support/game_wire_support.{
 }
 import support/login_support
 import support/quest_plan_support
+import support/quest_walk_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -208,19 +209,6 @@ const northern_wilds_exit = 27_196
 /// WorldLocation2 45401.
 const marker = #(4518.0458984375, -694.8516845703125, -5164.07421875)
 
-fn execute(db db: pog.Connection, sql sql: String) -> Nil {
-  let assert Ok(_) = pog.query(sql) |> pog.execute(db) as sql
-  Nil
-}
-
-/// The exit object, which the planted spawn files do not hold, as a stored row.
-fn stand_the_exit(db: pog.Connection) -> Nil {
-  execute(
-    db:,
-    sql: "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 10, 27196, 426, 0, 4518.0458984375, -694.8516845703125, -5164.07421875, 0, 0, 0, 26276, 0, 219, 219, 0, 0)",
-  )
-}
-
 // Whole server: the yes crosses the unit, the character and two maps, in an order no rule test walks for an exit
 pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -232,7 +220,7 @@ pub fn a_player_says_yes_at_the_exit_and_enters_the_next_zone_test() -> Nil {
         folder: content_support.fixture_folder,
         content: character_tables.content_tables(),
         terrain: terrain_support.flat_reader(),
-        add: stand_the_exit,
+        add: quest_walk_support.stand_the_northern_wilds_exit,
         adjusted: game_wire_support.with_script_rows(settings: _),
       ),
     )
