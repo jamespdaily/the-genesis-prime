@@ -5432,6 +5432,35 @@ pub fn the_new_stands_take_ids_after_every_other_and_move_none_test() -> Nil {
     as "each id is once"
 }
 
+pub fn a_missing_units_id_is_the_same_whichever_receivers_are_hidden_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 18597 hides at the turn-in of Quest2 4929 by Prerequisite 5835, so 19017 is stood
+  // in its place. With a condition of that row turned into one the server does not read (type
+  // 43), 18597 hides nothing: the units a short checklist misses keep the ids quests save.
+  use changed <- fixture_tables.changes(edits: [
+    #("Prerequisite", 5835, [#("prerequisiteTypeId0", Integer(43))]),
+  ])
+  let placed = fn(tables) {
+    collect.placed_over(tables:, stored: [
+      at_circle(
+        tables:,
+        row: stored(tables:, id: 1, creature_id: 18_597, world_id: 51),
+        circle_id: 13_555,
+      ),
+      outpost_unit(tables:, id: 2, circle_id: 12_371),
+    ])
+  }
+  let ids = fn(placed) {
+    numbers_of(collect.checklist_units(placed:, creature: 16_655))
+  }
+  let hiding = placed(character_tables.content_tables())
+  let shown = placed(character_tables.content_over(tables: changed))
+  assert list.length(stood(placed: hiding, creature: 19_017)) == 1
+  assert stood(placed: shown, creature: 19_017) == []
+    as "the changed row hides 18597 no more"
+  assert ids(hiding) == ids(shown) as "the missing units keep their ids"
+}
+
 /// Whether the creature is shown to a player of whom only this is known: the quest is
 /// achieved.
 fn shows_once_achieved(
