@@ -317,7 +317,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Teleporter pads",
-      missing: "The pads that lead to Phagelab Levels 2 and 3 (WorldLocation2 33439 and 33441) are chosen by their numbers, a guess.",
+      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels and the Core's floors: that each goes both ways is the server's choice.",
     ),
     gap.Entry(
       area: "Teleporter pads",

@@ -4,7 +4,8 @@
 //// - `WorldZone.worldLocation2IdExit`: the marker a room is entered at.
 //// - `QuestDirection` entries of quest 8354: the pad to take in each room of the Core.
 //// - The Nursery's pairs and the Conduit's marker 34947: bezgelor's records.
-//// - The pads of Phagelab Levels 2 and 3 and the Nursery hall's rows: this server's guesses.
+//// - The ways back of the Core's and the Phagelabs' pads and the Nursery hall's rows: this
+////   server's guesses.
 //// - `PublicEvent`: the world and the zone of each cave's event.
 //// - `WorldLocation2`: each cave's exit marker and arrival marker (`pad_support.caves`).
 //// - `WorldZone`: the zone above a cave is inside the zone the cave's zone is inside. Those of

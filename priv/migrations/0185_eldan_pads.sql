@@ -13,24 +13,26 @@ where (from_world_location2_id, to_world_location2_id) in ((33429, 33464), (3346
 -- The Divergence, Phagelab Level 1 and the floors of the Core. QuestDirection 492 of quest
 -- 8164 ("Pass through the Divergence to reach the Phagelabs") names 33429 and 33463, and
 -- those of quests 8354 to 8357 and 8604 name the Core's pads. Each landing is the exit
--- marker of WorldZone 2299, 2336 or 2274 to 2278. The ways back go both ways as
--- bezgelor's pads do.
+-- marker of WorldZone 2299, 2336 or 2274 to 2278. No record names the
+-- ways back: that each pad goes both ways is the server's choice, as 108 of bezgelor's 118
+-- recorded pads do.
 insert into content.teleporter_pad (from_world_location2_id, to_world_location2_id, source)
 values
-  (33429, 33438, 'client'), (33438, 33429, 'bezgelor'),
-  (33463, 33464, 'client'), (33464, 33463, 'bezgelor'),
-  (33437, 33307, 'client'), (33307, 33437, 'bezgelor'),
-  (33308, 33446, 'client'), (33446, 33308, 'bezgelor'),
-  (33447, 33358, 'client'), (33358, 33447, 'bezgelor'),
-  (33366, 33431, 'client'), (33431, 33366, 'bezgelor'),
-  (33432, 33435, 'client'), (33435, 33432, 'bezgelor');
+  (33429, 33438, 'client'), (33438, 33429, 'server_choice'),
+  (33463, 33464, 'client'), (33464, 33463, 'server_choice'),
+  (33437, 33307, 'client'), (33307, 33437, 'server_choice'),
+  (33308, 33446, 'client'), (33446, 33308, 'server_choice'),
+  (33447, 33358, 'client'), (33358, 33447, 'server_choice'),
+  (33366, 33431, 'client'), (33431, 33366, 'server_choice'),
+  (33432, 33435, 'client'), (33435, 33432, 'server_choice');
 
--- Phagelab Levels 2 and 3. Each landing is the exit marker of WorldZone 2342 or 2348; the
--- pad that leads there is a guess of the server, chosen by its number.
+-- Phagelab Levels 2 and 3. QuestDirection 799 of quest 8159 names both pads, 33439 and 33441,
+-- and each landing is the exit marker of WorldZone 2342 or 2348. The ways back are the
+-- server's choice, as above.
 insert into content.teleporter_pad (from_world_location2_id, to_world_location2_id, source)
 values
-  (33439, 33440, 'server_choice'), (33440, 33439, 'server_choice'),
-  (33441, 33442, 'server_choice'), (33442, 33441, 'server_choice');
+  (33439, 33440, 'client'), (33440, 33439, 'server_choice'),
+  (33441, 33442, 'client'), (33442, 33441, 'server_choice');
 
 -- The Nursery: from its hall to the Nursery Checkpoint, the Observation Rooms, the
 -- Transfusion Chamber, the six chambers of quest 9016 and the Genesis Chamber. bezgelor's
