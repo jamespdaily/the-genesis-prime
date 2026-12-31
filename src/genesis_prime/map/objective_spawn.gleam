@@ -78,8 +78,9 @@
 ////   `WorldLocation2IdReceiver` circle, unless a stored row of any creature that receives the
 ////   quest, of any unit type, is in the circle's world. Its rank block follows the collects'.
 //// - A receiver whose visibility prerequisite fails knowing only that the quest is achieved
-////   counts as none, stored or not (`hidden_receivers`); one that takes its place moves no
-////   other stand (`beside_none`). A quest whose every receiver hides is reported.
+////   counts as none, stored or not (`hidden_receivers`); one that takes its place beyond the
+////   training world moves no other stand (`beside_none`). A quest whose every receiver hides
+////   is reported.
 //// - A creature stands once for the circles of one world that lie within one circle's radius
 ////   of each other, at the smaller circle's centre, the lowest marker id on a tie
 ////   (`without_near_copies`).
