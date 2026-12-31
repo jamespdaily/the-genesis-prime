@@ -18,7 +18,7 @@ const folder = "test/fixture/world_data_bot_fights"
 
 // Whole server: the heal, the class resource and the creature's swing meet only there
 pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
-  use <- owned_test.run(585_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("quest_walk")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())
