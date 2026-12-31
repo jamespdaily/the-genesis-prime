@@ -40,7 +40,7 @@ pub type UnitSettings {
     /// Where each of the training simulation's projectors puts a player
     /// (genesis_prime/unit/movement/projector).
     projector_landings: projector.Landings,
-    /// Where each pad of a hidden cave leads (genesis_prime/unit/movement/pad).
+    /// Where each pad of a hidden cave and each teleporter pad leads (genesis_prime/unit/movement/pad).
     cave_pads: cave_pads.Pads,
     /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
     /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).

@@ -1,5 +1,6 @@
-//// The pads of the hidden caves (`genesis_prime/unit/movement/pad`), by the unit's own rule.
-//// Expected values come from these places.
+//// The pads of the hidden caves and the teleporter pads of the client's map
+//// (`genesis_prime/unit/movement/pad`), by the unit's own rule. Expected values come from
+//// these places.
 //// - `Creature2.37865`: the pad, a simple collidable with no activate spell and no portal, so
 ////   a player only steps on it.
 //// - `WorldLocation2` 29370 and 44765: the exit marker and the arrival marker of event 262's
@@ -7,11 +8,21 @@
 //// - On a pad is within 4 on the ground and 8 in height: a marked guess (bezgelor).
 //// - `opcode.0x83c`, `0x636`: the client's placement, which stops the cast it is making
 ////   before the player is put at the new place.
+//// - `WorldLocation2` 33429 and 33464: the teleporter pod under the Bio-Mech Facility and the
+////   arrival place of Phagelab Level 1, in World 1061. The client pairs the pod with no
+////   landing, so the pair is this server's guess.
+//// - `QuestObjective` 15231 (quest 8164): a goal of type 17 whose data is WorldZone 2819,
+////   the parent of zone 2336, which 33464 is in.
 
+import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/world_loading_screen_shown
+import genesis_prime/data/table/id.{QuestObjectiveId}
+import genesis_prime/data/table/quest_objective
+import genesis_prime/data/world/cave_pads.{type Pads, Pads}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/player/top_zone
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
@@ -22,6 +33,7 @@ import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
 import root/unit_take_support
+import support/fixture_tables
 import support/portal_support
 import support/quest_plan_support
 import tools/owned_test
@@ -215,4 +227,163 @@ pub fn a_pad_stops_the_cast_before_it_moves_test() -> Nil {
   assert list.contains(ids, world_loading_screen_shown.message_id)
     && list.contains(before_the_placement, 0x07FE)
     as "the cast's end is written before the placement"
+}
+
+/// The teleporter pod's row and the one that leads back.
+const pod_row =
+  pad.TeleporterRow(
+    from_world_location2_id: 33_429,
+    to_world_location2_id: 33_464,
+  )
+
+const lab_row =
+  pad.TeleporterRow(
+    from_world_location2_id: 33_464,
+    to_world_location2_id: 33_429,
+  )
+
+/// The pads of the two teleporter rows over the client's fixture tables, with no cave's.
+fn lab_pads() -> Pads {
+  let assert Ok(by_place) =
+    pad.select_teleporters(
+      rows: [pod_row, lab_row],
+      tables: fixture_tables.shared(),
+    )
+    as "the two rows select"
+  Pads(..pad_support.none(), by_place:)
+}
+
+/// The unit after the client's move to `to` with the teleporter pads, and what it did.
+fn stepped(
+  unit unit: unit_state.State,
+  to to: Place,
+) -> #(unit_state.State, List(Out)) {
+  portal_support.walked_under(
+    unit:,
+    to:,
+    unit_settings: UnitSettings(..settings(), cave_pads: lab_pads()),
+  )
+}
+
+pub fn a_pad_row_leads_from_its_marker_to_its_landing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pod = quest_plan_support.place_of(33_429)
+  let landing = quest_plan_support.place_of(33_464)
+  let at = fn(x) { pad_support.off(place: pod, x:, y: 0.0, z: 0.0) }
+  let unit = player_at(pod)
+  let dead = unit_state.State(..unit, life: player_life_support.dead())
+  let leaving = unit_state.State(..unit, departing: Some(landing))
+  // The pod's coordinates in World 51.
+  let assert Ok(elsewhere) =
+    start_place.place(
+      world_id: 51,
+      world_zone_id: 694,
+      x: start_place.x(pod),
+      y: start_place.y(pod),
+      z: start_place.z(pod),
+      facing: start_place.unturned,
+    )
+    as "World 51 is a world"
+  let outside = pad_support.off(place: elsewhere, x: 6.0, y: 0.0, z: 0.0)
+  let carried = Some(landing)
+  // #(case, unit, from, to, where it is moved)
+  let rows = [
+    #("from off to on", unit, at(6.0), at(1.0), carried),
+    #("across its edge", unit, at(2.1), at(1.9), carried),
+    #("to a quest's unit in the ring round it", unit, at(6.0), at(2.5), None),
+    #("on to on", unit, at(1.0), at(1.9), None),
+    #("on to off", unit, at(1.0), at(6.0), None),
+    #("dead", dead, at(6.0), at(1.0), None),
+    #("already leaving the map", leaving, at(6.0), at(1.0), None),
+    #("the same spot of another world", unit, outside, elsewhere, None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, unit, from, to, expected) = row
+    assert pad.walked(entered: unit, pads: lab_pads(), from:, to:) == expected
+      as name
+  })
+}
+
+pub fn the_phagelab_pod_lands_in_the_goals_zone_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let tables = fixture_tables.shared()
+  let assert Ok([pod]) = pad.select_teleporters(rows: [pod_row], tables:)
+    as "the pod's row makes one pad"
+  let assert Ok(goal) =
+    quest_objective.get(tables:, id: QuestObjectiveId(15_231))
+  assert goal.data == 2819 as "QuestObjective 15231 asks for zone 2819"
+  let zones =
+    top_zone.chain(
+      tables:,
+      world_zone_id: start_place.world_zone_id(pod.landing),
+    )
+  assert list.contains(zones, goal.data)
+    as "the landing's zone or one above it is the goal's"
+}
+
+pub fn a_wrong_pad_row_is_refused_by_the_load_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // #(case, row). WorldLocation2 44765 is in World 51, the pod in World 1061.
+  let rows = [
+    #(
+      "no such marker to step on",
+      pad.TeleporterRow(..pod_row, from_world_location2_id: 999_999),
+    ),
+    #(
+      "no such marker to land at",
+      pad.TeleporterRow(..pod_row, to_world_location2_id: 999_999),
+    ),
+    #(
+      "two markers of different worlds",
+      pad.TeleporterRow(..pod_row, to_world_location2_id: 44_765),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, row) = row
+    let assert Error([refusal]) =
+      pad.select_teleporters(rows: [row], tables: fixture_tables.shared())
+      as name
+    assert refusal.row == RowId(row.from_world_location2_id) as name
+  })
+  // The refusals of the caves and of the teleporter pads are told together.
+  let refused = fn(table) {
+    [refusal.Refusal(table:, row: RowId(1), rule: "a rule")]
+  }
+  let assert Error([cave, teleporter]) =
+    pad.with_teleporters(
+      caves: Error(refused(pad.table)),
+      teleporters: Error(refused(pad.teleporter_table)),
+    )
+    as "both refusals stay"
+  assert #(cave.table, teleporter.table) == #(pad.table, pad.teleporter_table)
+}
+
+pub fn a_step_onto_the_phagelab_pod_moves_the_player_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pod = quest_plan_support.place_of(33_429)
+  let landing = quest_plan_support.place_of(33_464)
+  let at = fn(x) { pad_support.off(place: pod, x:, y: 0.0, z: 0.0) }
+  let #(moved, outs) = stepped(unit: player_at(at(6.0)), to: at(1.0))
+  assert list.length(pad_support.placements(outs)) == 1
+    && movement.place(state: moved.movement) == landing
+    as "the client is placed in the labs, once"
+  let #(_, outs) = stepped(unit: moved, to: at(0.5))
+  assert pad_support.placements(outs) == []
+    as "a move sent before the client took the placement moves nobody"
+}
+
+pub fn landing_on_the_lab_pad_moves_nobody_until_a_step_off_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pod = quest_plan_support.place_of(33_429)
+  let landing = quest_plan_support.place_of(33_464)
+  let at = fn(x) { pad_support.off(place: landing, x:, y: 0.0, z: 0.0) }
+  // The player where the placement puts them: on the lab pad.
+  let #(still_on, outs) = stepped(unit: player_at(landing), to: at(1.0))
+  assert pad_support.placements(outs) == [] as "a move on the pad moves nobody"
+  let #(off, outs) = stepped(unit: still_on, to: at(6.0))
+  assert pad_support.placements(outs) == [] as "the step off moves nobody"
+  let #(back, outs) = stepped(unit: off, to: at(1.0))
+  assert list.length(pad_support.placements(outs)) == 1
+    && movement.place(state: back.movement) == pod
+    as "the step back on leads to the pod"
 }
