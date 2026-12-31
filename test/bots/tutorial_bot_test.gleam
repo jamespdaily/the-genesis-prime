@@ -9780,14 +9780,14 @@ pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() 
       as { name <> ": " <> string.inspect(sent) }
     // Each hunt is a save before its press. Fissure (bag index 3) is pressed only by a bar the
     // server accepted with it.
-    case results, sent {
-      [1, 1], [Saved(..), Pressed(2), Saved(..), Pressed(3)] -> Nil
+    let in_turn = case results, sent {
+      [1, 1], [Saved(..), Pressed(2), Saved(..), Pressed(3)] -> True
       [1, 30, 1],
         [Saved(..), Pressed(2), Saved(..), Pressed(old), Saved(..), Pressed(3)]
-        if old != 3
-      -> Nil
-      _, _ -> panic as { name <> ": " <> string.inspect(sent) }
+      -> old != 3
+      _, _ -> False
     }
+    assert in_turn as { name <> ": " <> string.inspect(sent) }
   })
 }
 
