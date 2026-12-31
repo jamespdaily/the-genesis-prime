@@ -41,14 +41,14 @@ pub fn spell4_ids() -> List(Int) {
   list.map(spells, fn(spell) { spell.1 })
 }
 
-/// The start passive of the class, `Error(Nil)` for a class that is not one of the six.
+/// The start passive of the class, `Error(Nil)` for a class that is not one of the six. The
+/// plans' load fails for a passive with no Spell4 row, so each of the six has one here.
 pub fn passive(
   tables tables: table_store.Tables,
   class_id class_id: Int,
 ) -> Result(innate.Passive, Nil) {
-  use spell4_id <- result.map(list.key_find(spells, class_id))
-  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
-    as "a start passive has a Spell4 row: the plans' load fails without it"
+  use spell4_id <- result.try(list.key_find(spells, class_id))
+  use row <- result.map(spell4.get(tables:, id: Spell4Id(spell4_id)))
   innate.Passive(
     spell4_id: Spell4Id(spell4_id),
     spell4_base_id: Spell4BaseId(row.spell4_base_id_base_spell),

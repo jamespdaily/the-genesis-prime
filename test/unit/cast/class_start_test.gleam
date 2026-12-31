@@ -11,6 +11,7 @@
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_start
@@ -220,42 +221,54 @@ type Before {
   NotOnTheBar
 }
 
+/// The state a press of the waiting ability finds before its effect is held, and the time
+/// of that press.
+fn unlit(row: Waiting, before: Before, caster caster: Caster) -> #(State, Int) {
+  let state = standing(row, caster:)
+  case before {
+    NoCriticalHit -> #(state, 3000)
+    NotOnTheBar -> {
+      let #(state, effects) = critical_hit(state, caster:, at: 1000)
+      assert !list.contains(started(effects), row.effect)
+        as { row.name <> ": off the bar, the passive does not fire on the hit" }
+      #(state, 3000)
+    }
+    EffectRunOut -> {
+      let #(state, effects) = critical_hit(state, caster:, at: 1000)
+      let assert Ok(#(end, _)) =
+        list.find(support.started_timers(effects:), fn(timer) {
+          timer.1 == row.lasts_ms
+        })
+        as "the effect's cast waits for its end"
+      let #(state, _) =
+        support.fired_raw_as(
+          caster:,
+          state:,
+          timer: end,
+          at: 1000 + row.lasts_ms + 1000,
+        )
+      #(state, 1000 + row.lasts_ms + 2000)
+    }
+  }
+}
+
 pub fn an_ability_that_waits_for_a_critical_hit_is_refused_before_one_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each(waiting(), fn(row) {
-    list.each([NoCriticalHit, EffectRunOut, NotOnTheBar], fn(before) {
-      let caster = player(row, on_bar: before != NotOnTheBar)
-      let state = standing(row, caster:)
-      let #(state, pressed_at) = case before {
-        NoCriticalHit -> #(state, 3000)
-        NotOnTheBar -> {
-          let #(state, effects) = critical_hit(state, caster:, at: 1000)
-          assert !list.contains(started(effects), row.effect)
-            as {
-              row.name <> ": off the bar, the passive does not fire on the hit"
-            }
-          #(state, 3000)
-        }
-        EffectRunOut -> {
-          let #(state, effects) = critical_hit(state, caster:, at: 1000)
-          let assert Ok(#(end, _)) =
-            list.find(support.started_timers(effects:), fn(timer) {
-              timer.1 == row.lasts_ms
-            })
-            as "the effect's cast waits for its end"
-          let #(state, _) =
-            support.fired_raw_as(
-              caster:,
-              state:,
-              timer: end,
-              at: 1000 + row.lasts_ms + 1000,
-            )
-          #(state, 1000 + row.lasts_ms + 2000)
-        }
-      }
-      assert press_waiting(state, caster:, at: pressed_at) == #([151], False)
-        as { row.name <> " is refused with 151, " <> string.inspect(before) }
-    })
+    list.each(
+      [
+        #(NoCriticalHit, "before a critical hit"),
+        #(EffectRunOut, "once the effect has run out"),
+        #(NotOnTheBar, "off the action bar"),
+      ],
+      fn(case_) {
+        let #(before, when) = case_
+        let caster = player(row, on_bar: before != NotOnTheBar)
+        let #(state, at) = unlit(row, before, caster:)
+        assert press_waiting(state, caster:, at:) == #([151], False)
+          as { row.name <> " is refused with 151 " <> when }
+      },
+    )
   })
 }
 
@@ -273,6 +286,6 @@ pub fn a_start_passive_with_no_spell_row_fails_the_load_test() -> Nil {
       spell_plan.derivation(area_checked: fn(_) { fn(_, _) { Ok(Nil) } }),
     ])
     as "the load is refused"
-  assert string.contains(string.inspect(error), "69704")
+  assert string.contains(store.describe(error), "69704")
     as "and names the Spell4 row"
 }
