@@ -3499,7 +3499,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the units of checklist objectives that their stored spawns cannot finish: the stored units of 16144 and 16152 are in another world than their circle, and 14435 has 4 of its 5 units stored and neither a circle nor a QuestDirection; nothing is placed for them",
+      missing: "the units of checklist objectives that their stored spawns cannot finish: the stored units of 16144 and 16152 are in another world than their circle, and 14435 has 4 of its 5 units stored and neither a circle nor a QuestDirection; nothing is placed for them; and a stored unit counts towards a checklist's units even when its own visibility prerequisite hides it while the objective is open, so none is placed in its stead (how many this leaves short is unmeasured)",
     ),
     gap.Entry(
       area: "Objective creature placement",
