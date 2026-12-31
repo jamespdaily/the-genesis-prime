@@ -45,6 +45,11 @@ pub fn read(text text: String) -> Result(List(Page), Refusal) {
   })
 }
 
+/// Whether a line of the record holds nothing but space.
+pub fn blank(line line: String) -> Bool {
+  string.trim(line) == ""
+}
+
 /// Parses the file's text with `decoder`, which gives a line's page and whether the line is a
 /// variant of the creature, and keeps the pages of the plain version for which `wanted` holds.
 /// A line that is not JSON, or lacks a field `decoder` needs, refuses the whole file naming its
@@ -58,7 +63,7 @@ pub fn read_pages(
   |> list.index_map(fn(line, index) { #(index + 1, line) })
   |> list.try_fold([], fn(pages, numbered) {
     let #(number, line) = numbered
-    case string.trim(line) {
+    case line {
       "" -> Ok(pages)
       line ->
         case json.parse(line, decoder) {

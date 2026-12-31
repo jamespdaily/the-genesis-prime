@@ -118,7 +118,7 @@ pub fn read(text text: String) -> Result(Reading, Refusal) {
   |> list.try_fold(
     Reading(pages: [], variants_skipped: 0),
     fn(reading, numbered) {
-      read_line(reading:, number: numbered.0, line: string.trim(numbered.1))
+      read_line(reading:, number: numbered.0, line: numbered.1)
     },
   )
   |> result.map(fn(reading) {

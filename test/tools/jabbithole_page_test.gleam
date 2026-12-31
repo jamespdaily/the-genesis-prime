@@ -12,6 +12,7 @@ import gleam/list
 import gleam/set
 import gleam/string
 import support/fixture_tables
+import support/reductions
 import tools/jabbithole_page.{Ability}
 import tools/owned_test
 import tools/retail_creature_spell.{Auto, Held, Matched}
@@ -91,4 +92,34 @@ pub fn a_variant_page_and_a_page_listing_no_spell_are_no_page_of_the_name_test()
     as "the creature takes the one plain page's spell"
   assert list.map(taken, fn(page) { page.url }) == ["page/mistymurk-guard"]
     as "and no other page of the name"
+}
+
+pub fn blank_lines_of_the_record_are_skipped_and_counted_test() -> Nil {
+  use <- owned_test.run(5000)
+  let page =
+    line(variant: "null", url: "page/mistymurk-guard", rows: row(first_spell))
+  // an empty line, one of spaces and one that is a carriage return; the page's line ends in
+  // one too
+  let lines = ["", "   ", "\r", page <> "\r", ""]
+  let assert Ok(pages) = jabbithole_page.read(text: string.join(lines, "\n"))
+    as "blank lines are skipped"
+  assert list.map(pages, fn(page) { page.url }) == ["page/mistymurk-guard"]
+  let assert Error(refusal) =
+    jabbithole_page.read(text: string.join(
+      list.append(lines, ["not a page"]),
+      "\n",
+    ))
+  assert refusal.line == 6 as "the blank lines count in a line's number"
+}
+
+pub fn the_blank_check_does_not_walk_a_long_line_test() -> Nil {
+  use <- owned_test.run(5000)
+  // 1,000,000 characters with spaces inside, as a line of the record has: `string.trim` stops
+  // at each space to ask whether the end begins there
+  let long = string.repeat("ab cd", 200_000)
+  let #(blank, cost) =
+    reductions.spent(fn() { jabbithole_page.blank(line: long) })
+  assert !blank
+  assert cost < 5000
+    as { "reductions of one blank check: " <> int.to_string(cost) }
 }

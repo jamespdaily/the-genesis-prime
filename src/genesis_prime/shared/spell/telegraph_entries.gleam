@@ -138,6 +138,14 @@ pub fn draws_of(
   |> draws_from(tables:)
 }
 
+/// The Spell4Telegraph rows of the spell, in table order; none for a spell with no row.
+pub fn links_of(
+  tables _tables: table_store.Tables,
+  spell4_id _spell4_id: Int,
+) -> List(spell4_telegraph.Spell4Telegraph) {
+  panic as "links_of is not written"
+}
+
 /// The draws of every spell that has a Spell4Telegraph row, by the spell's id, each the draws
 /// `draws_of` gives that spell: the links are grouped once, where a `draws_of` for each of
 /// many spells reads all the links for each.
