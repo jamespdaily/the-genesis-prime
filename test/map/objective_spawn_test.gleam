@@ -5106,23 +5106,6 @@ fn outpost_unit(
   )
 }
 
-fn placed_with(
-  tables tables: store.Tables,
-  stored stored: List(Row),
-) -> Placed {
-  placed_by_the_load(tables:, stored:, factions: creature_faction.none())
-}
-
-/// The checklist units placed of these creatures.
-fn units_of(
-  placed placed: Placed,
-  creatures creatures: List(Int),
-) -> List(Row) {
-  list.filter(placed.checklist_rows, fn(row: Row) {
-    list.contains(creatures, row.creature_id)
-  })
-}
-
 /// Whether the rows stand at the centres of the circles, one at each, in the circles' order.
 fn at_the_centres(
   tables tables: store.Tables,
@@ -5163,7 +5146,7 @@ pub fn a_receiver_stands_when_the_stored_one_hides_once_the_quest_is_achieved_te
   // states 0 or 1) and 21263 only once it is achieved or completed (6910: states 2 or 3).
   // Both receive 3765, whose receiver circle is 12381, where 16664 is stored.
   let stored = [kormak(tables:)]
-  let placed = placed_with(tables:, stored:)
+  let placed = collect.placed_over(tables:, stored:)
   let assert [row] = stood_in(placed:, creature: 21_263, world_id: 51)
     as "21263 stands once in the world of the receiver circle"
   assert at_the_centres(tables:, rows: [row], circle_ids: [12_381])
@@ -5187,7 +5170,7 @@ pub fn a_stored_receiver_that_shows_at_the_turn_in_still_stands_no_other_test() 
       circle_id: 14_899,
     ),
   ]
-  let placed = placed_with(tables:, stored:)
+  let placed = collect.placed_over(tables:, stored:)
   assert stood(placed:, creature: 22_222) == []
     as "no other receiver of 5165 is stood"
   assert receiver_group(tables:, stored:, quest_id: 5165)
@@ -5218,7 +5201,7 @@ pub fn a_quest_whose_every_receiver_hides_is_a_named_skip_test() -> Nil {
       ),
       entity_type: 10,
     )
-  let placed = placed_with(tables:, stored: [row])
+  let placed = collect.placed_over(tables:, stored: [row])
   assert list.contains(
     placed.stand_skipped,
     objective_spawn.Skipped(
@@ -5239,12 +5222,12 @@ pub fn a_checklist_with_fewer_stored_units_than_its_count_stands_the_rest_at_its
   // (its entries 1574 to 1577) and 40243 (entry 1442), a circle of 200 m that holds the
   // stored unit.
   let placed =
-    placed_with(tables:, stored: [
+    collect.placed_over(tables:, stored: [
       outpost_unit(tables:, id: 1, circle_id: 12_371),
     ])
   assert at_the_centres(
     tables:,
-    rows: units_of(placed:, creatures: [16_655]),
+    rows: collect.checklist_units(placed:, creature: 16_655),
     circle_ids: [12_372, 12_373, 12_374],
   )
     as "the three missing units stand at the places with none"
@@ -5254,12 +5237,12 @@ pub fn a_direction_place_that_holds_a_stored_unit_gets_no_second_one_test() -> N
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
   let placed =
-    placed_with(tables:, stored: [
+    collect.placed_over(tables:, stored: [
       outpost_unit(tables:, id: 1, circle_id: 12_373),
     ])
   assert at_the_centres(
     tables:,
-    rows: units_of(placed:, creatures: [16_655]),
+    rows: collect.checklist_units(placed:, creature: 16_655),
     circle_ids: [12_371, 12_372, 12_374],
   )
     as "12373 holds the stored unit and 40243 reaches it"
@@ -5273,8 +5256,12 @@ pub fn a_short_checklist_with_no_direction_stands_the_rest_on_its_markers_ring_t
   // stored. Where the six others stand is the server's marked guess: the marker's ring.
   let others = [26_910, 26_911, 26_912, 26_917, 26_932, 26_953]
   let held = stored(tables:, id: 1, creature_id: 26_919, world_id: 22)
-  let placed = placed_with(tables:, stored: [held])
-  let rows = units_of(placed:, creatures: [26_919, ..others])
+  let placed = collect.placed_over(tables:, stored: [held])
+  let rows =
+    list.flat_map([26_919, ..others], collect.checklist_units(
+      placed:,
+      creature: _,
+    ))
   assert list.sort(list.map(rows, fn(row) { row.creature_id }), int.compare)
     == others
     as "each creature of the group with no stored unit stands once"
@@ -5293,7 +5280,10 @@ pub fn a_checklist_with_enough_stored_units_stands_none_test() -> Nil {
     list.index_map([12_371, 12_372, 12_373, 12_374], fn(circle_id, index) {
       outpost_unit(tables:, id: index + 1, circle_id:)
     })
-  assert units_of(placed: placed_with(tables:, stored:), creatures: [16_655])
+  assert collect.checklist_units(
+      placed: collect.placed_over(tables:, stored:),
+      creature: 16_655,
+    )
     == []
 }
 
@@ -5317,13 +5307,13 @@ pub fn the_new_stands_take_ids_after_every_other_and_move_none_test() -> Nil {
       outpost_unit(tables:, id: index + 3, circle_id:)
     })
   let full =
-    placed_with(tables:, stored: [
+    collect.placed_over(tables:, stored: [
       receiver(1, 18_597),
       receiver(2, 19_017),
       ..units
     ])
   let short =
-    placed_with(tables:, stored: [
+    collect.placed_over(tables:, stored: [
       receiver(1, 18_597),
       outpost_unit(tables:, id: 3, circle_id: 12_371),
     ])

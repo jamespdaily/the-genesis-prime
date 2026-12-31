@@ -97,7 +97,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
@@ -357,7 +357,7 @@ pub type StepGroup {
   /// one of a creature of its group is in any world: no stand is made.
   StepServed
   /// A creature stands at its circle, or another circle of the creature that lies within one
-  /// circle's radius of it.
+  /// circle's radius of it; for a checklist, a unit stands at one of its places.
   StepPlaced
   /// A choice no terminal names whose circles are all in the training world, or a checklist
   /// objective of no quest that no group above fits: the placement stands nothing for it.
@@ -1269,38 +1269,41 @@ fn at_least(
 fn checklist_sizes(
   tables tables: table_store.Tables,
 ) -> Dict(#(Int, Int), Int) {
-  checklist_objectives(tables:)
-  |> list.fold(dict.new(), fn(sizes, pair) {
-    let #(objective, group) = pair
-    let creatures = target_group.creatures_of(tables:, group:)
-    let circle_ids = checklist_circle_ids(tables:, objective:)
-    list.fold(circle_ids, sizes, fn(sizes, marker_id) {
-      list.fold(creatures, sizes, fn(sizes, creature) {
-        at_least(
-          sizes,
-          key: #(marker_id, creature.value),
-          size: objective.count,
-        )
-      })
-    })
-  })
+  unit_sizes(
+    tables:,
+    objectives: checklist_objectives(tables:),
+    places: checklist_circle_ids(tables:, objective: _),
+  )
 }
 
-/// The block sizes of the units a short checklist can miss, from the tables alone: for each
-/// checklist objective of at most `quest_row.mask_bits` units, each place its missing units
-/// can stand at (its circles and its QuestDirection's places) and each creature its group
-/// lists, the largest count an objective asks of it there.
+/// The block sizes of the units a short checklist can miss, as `checklist_sizes` for each
+/// objective of at most `quest_row.mask_bits` units, at each place its missing units can stand
+/// at: its circles and its QuestDirection's places.
 fn missing_sizes(tables tables: table_store.Tables) -> Dict(#(Int, Int), Int) {
-  checklist_objectives(tables:)
-  |> list.filter(fn(pair) { { pair.0 }.count <= quest_row.mask_bits })
-  |> list.fold(dict.new(), fn(sizes, pair) {
-    let #(objective, group) = pair
-    let creatures = target_group.creatures_of(tables:, group:)
-    let place_ids =
+  unit_sizes(
+    tables:,
+    objectives: list.filter(checklist_objectives(tables:), fn(pair) {
+      { pair.0 }.count <= quest_row.mask_bits
+    }),
+    places: fn(objective) {
       place_count.places(tables:, objective:)
       |> list.map(fn(place) { place.id })
-    list.append(checklist_circle_ids(tables:, objective:), place_ids)
-    |> list.fold(sizes, fn(sizes, marker_id) {
+      |> list.append(checklist_circle_ids(tables:, objective:), _)
+    },
+  )
+}
+
+/// For each objective, place of `places` and creature the objective's group lists, a block as
+/// large as the largest count asked of it there.
+fn unit_sizes(
+  tables tables: table_store.Tables,
+  objectives objectives: List(#(QuestObjective, Int)),
+  places places: fn(QuestObjective) -> List(Int),
+) -> Dict(#(Int, Int), Int) {
+  list.fold(objectives, dict.new(), fn(sizes, pair) {
+    let #(objective, group) = pair
+    let creatures = target_group.creatures_of(tables:, group:)
+    list.fold(places(objective), sizes, fn(sizes, marker_id) {
       list.fold(creatures, sizes, fn(sizes, creature) {
         at_least(
           sizes,
@@ -2378,6 +2381,23 @@ fn step_pairs(
   #(pairs, list.unique(no_rows))
 }
 
+/// Each quest a creature receives whose `WorldLocation2IdReceiver` has a WorldLocation2 row,
+/// with that circle and the creatures that receive it.
+fn quests_with_receivers(
+  tables tables: table_store.Tables,
+) -> List(#(Quest2, WorldLocation2, List(Creature2))) {
+  let receivers = receivers_by_quest(tables:)
+  quest2.all(tables)
+  |> list.filter_map(fn(quest) {
+    use circle <- result.try(world_location2.get(
+      tables:,
+      id: WorldLocation2Id(quest.world_location2_id_receiver),
+    ))
+    use candidates <- result.map(dict.get(receivers, quest.id))
+    #(quest, circle, candidates)
+  })
+}
+
 /// The candidates `hides` does not hide from the player handing the quest in; all of them when
 /// it hides every one, since none is then a better choice than another.
 fn shown_receivers(
@@ -2417,16 +2437,16 @@ fn hidden_receivers(tables tables: table_store.Tables) -> Set(#(Int, Int)) {
         when: creature.prerequisite_id_visibility == 0,
         return: Error(Nil),
       )
-      let assert Ok(found) =
-        prerequisite.load(
-          id: PrerequisiteId(creature.prerequisite_id_visibility),
-          lookups:,
-        )
-        as "a receiver's visibility prerequisite loads from the tables"
-      case
-        prerequisite.check_for_visibility(prerequisite: found, subject:)
-        == prerequisite.Fails
-      {
+      let id = PrerequisiteId(creature.prerequisite_id_visibility)
+      let fails = case prerequisite.load(id:, lookups:) {
+        Ok(found) ->
+          prerequisite.check_for_visibility(prerequisite: found, subject:)
+          == prerequisite.Fails
+        // The client fails an id with no row (0x1404a1ca0); any other row the server
+        // cannot load is unread, and hides nothing.
+        Error(error) -> error == prerequisite.NoPrerequisiteRow(id:)
+      }
+      case fails {
         True -> Ok(#(quest_id, creature.id))
         False -> Error(Nil)
       }
@@ -2448,14 +2468,9 @@ fn hidden_receiver_skips(
   tables tables: table_store.Tables,
   hidden hidden: Set(#(Int, Int)),
 ) -> List(Skipped) {
-  let receivers = receivers_by_quest(tables:)
-  quest2.all(tables)
-  |> list.filter_map(fn(quest) {
-    use _ <- result.try(world_location2.get(
-      tables:,
-      id: WorldLocation2Id(quest.world_location2_id_receiver),
-    ))
-    use candidates <- result.try(dict.get(receivers, quest.id))
+  quests_with_receivers(tables:)
+  |> list.filter_map(fn(entry) {
+    let #(quest, _, candidates) = entry
     use <- bool.guard(
       when: !list.all(candidates, fn(candidate) {
         set.contains(hidden, #(quest.id, candidate.id))
@@ -2488,16 +2503,11 @@ fn receiver_pairs(
   hides hides: Hides,
   circle_in circle_in: fn(Int) -> Bool,
 ) -> List(TalkPair) {
-  let receivers = receivers_by_quest(tables:)
-  quest2.all(tables)
-  |> list.filter_map(fn(quest) {
+  quests_with_receivers(tables:)
+  |> list.filter_map(fn(entry) {
+    let #(quest, circle, candidates) = entry
     let marker_id = quest.world_location2_id_receiver
-    use circle <- result.try(world_location2.get(
-      tables:,
-      id: WorldLocation2Id(marker_id),
-    ))
     use <- bool.guard(when: !circle_in(circle.world_id), return: Error(Nil))
-    use candidates <- result.try(dict.get(receivers, quest.id))
     let shown = shown_receivers(quest_id: quest.id, candidates:, hides:)
     use <- bool.guard(
       when: list.any(shown, fn(candidate) {
@@ -3419,7 +3429,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 703 units of 157 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: one unit at the centre of each of the seven places (WorldLocation2 52820 to 52826) for a count of five (a guess: which places stood a unit in retail is unknown)",
+      missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 724 units of 165 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: one unit at the centre of each of the seven places (WorldLocation2 52820 to 52826) for a count of five (a guess: which places stood a unit in retail is unknown)",
     ),
     gap.Entry(
       area: "Objective creature placement",
@@ -3455,7 +3465,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (297 of the 3,675 placed rows have no read at their place, 122 of them checklist units; of the 874 receiver and step stands outside World 3460, 106 have no read at their place, among them 2 in World 51, 4 in World 1061, 1 in World 1232 and 98 of the 323 in worlds that hold no stored spawn)",
+      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (298 of the 3,699 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read at their place, among them 2 in World 51, 4 in World 1061, 1 in World 1232 and 98 of the 323 in worlds that hold no stored spawn)",
     ),
     gap.Entry(
       area: "Objective creature placement",
