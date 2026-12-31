@@ -3779,8 +3779,15 @@ fn played_press(
     )
   case answered {
     PressConfirmed(..) -> gone(bot:, cast_ms:)
-    PressRefusedWith(results:) ->
-      Error(Stopped(bot:, stop: refusal(bot:, client_cast_id:, results:)))
+    PressRefusedWith(results:) -> {
+      let stop = refusal(bot:, client_cast_id:, results:)
+      // Past the landing a refused button ends its goal, which sets the quest aside, and not
+      // the run. A dead bot's refusal stays the stop the death is answered from.
+      case bot.landed && !is_dead(bot:) {
+        True -> Error(Blocked(bot:, reason: describe(stop:)))
+        False -> Error(Stopped(bot:, stop:))
+      }
+    }
     PressUnanswered ->
       Error(Blocked(
         bot:,

@@ -50,7 +50,8 @@
 ////   lists no creature: the creatures are those of the landing world's units the group holds
 ////   (`Family.units`). A talk by creature set is a stop, since the server counts none.
 //// - **Cast goals.** A slot of type 11, 35 or 36 presses the button of its spell at a unit of
-////   its reward pane; with no pane, the button with no target at the objective's marker.
+////   its reward pane; with no pane, the button with no target at the objective's marker, and
+////   a stop for a goal with neither.
 //// - **Zone goals.** A type 17 slot whose marker lies in the named zone, or in a zone under
 ////   it, is a walk to the marker and a report of the marker's own zone; any other needs a
 ////   ride.
@@ -1894,8 +1895,8 @@ fn button_press(
 }
 
 /// The action of a cast goal (type 11, 35 or 36): the press of its spell at a unit of its
-/// reward pane, or with no pane the press with no target at its marker. A goal whose spell or
-/// marker the tables lack is `unhandled`.
+/// reward pane, or with no pane the press with no target at its marker, and the stop that says
+/// so for a goal with neither. A goal whose spell the tables lack is `unhandled`.
 fn cast_goal(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1905,23 +1906,20 @@ fn cast_goal(
   unhandled unhandled: Action,
 ) -> Action {
   case objective.reward_pane {
-    0 -> {
-      let found = {
-        use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
-        use place <- result.map(first_marker(
-          tables:,
-          objective_id: objective.objective_id,
-        ))
-        UseToolAlone(
+    0 ->
+      spell4.get(tables:, id: Spell4Id(spell4_id))
+      |> result.map(fn(spell) {
+        first_marker(tables:, objective_id: objective.objective_id)
+        |> result.map(UseToolAlone(
           quest_id:,
           slot:,
           spell4_id:,
-          place:,
+          place: _,
           cast_ms: spell.cast_time,
-        )
-      }
-      result.unwrap(found, or: unhandled)
-    }
+        ))
+        |> result.unwrap(or: Stop(NoCastPlace(quest_id:, slot:)))
+      })
+      |> result.unwrap(or: unhandled)
     pane ->
       button_press(
         tables:,
