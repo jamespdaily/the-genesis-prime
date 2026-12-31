@@ -10,7 +10,8 @@
 ////   Xenobreeder 36884 in world 426 with its drop list (0072), and the 96 rows of World 1336 (0102) and its 11 doors (0107),
 ////   and the exit pad of a plot in World 1229 (0103).
 //// - A count that grows with the migrations' spawns or the committed quests is not written here: the route
-////   line's total is counted in the planted database, and the loot and virtual-item lines are read up to a count.
+////   line's total is counted in the planted database, and the loot, virtual-item and both placement lines are read
+////   up to a count: a migration that stands one creature in a world opens that world's markers.
 
 import envoy
 import genesis_prime
@@ -58,9 +59,10 @@ fn sections(spawns spawns: Int) -> List(Section) {
     Section(
       name: "route",
       needs: "The route coverage needs the play database: ",
-      reads: "Routes: 1 of "
+      // The planted walker, and the lifts of World 1061 (0186).
+      reads: "Routes: 21 of "
         <> int.to_string(spawns)
-        <> " spawns have a route, 1 of them walk, 0 are left out",
+        <> " spawns have a route, 1 of them walk, 20 are platforms, 0 are left out",
       run: fn(pool, _) { route.report(pool:) },
     ),
     Section(
@@ -89,7 +91,7 @@ fn sections(spawns spawns: Int) -> List(Section) {
     Section(
       name: "collect placement",
       needs: "The collect placement needs the play database: ",
-      reads: "- a creature stands at a marker, placed: 1 objectives",
+      reads: "- a creature stands at a marker, placed: ",
       run: fn(pool, tables) {
         coverage.collect_placement_coverage(tables:, pool:)
       },
@@ -97,7 +99,7 @@ fn sections(spawns spawns: Int) -> List(Section) {
     Section(
       name: "receiver placement",
       needs: "The receiver placement needs the play database: ",
-      reads: "- a creature stands at the circle, placed: 34 quests",
+      reads: "- a creature stands at the circle, placed: ",
       run: fn(pool, tables) {
         coverage.receiver_placement_coverage(tables:, pool:)
       },
