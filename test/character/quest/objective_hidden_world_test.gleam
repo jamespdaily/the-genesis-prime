@@ -7,14 +7,15 @@
 
 import genesis_prime/root/content/spawn as content_spawn
 import gleam/set
+import support/whole_data
 import support/world_content_support
 import tools/owned_test
 import unitest
 
 pub fn quest_5633_is_the_only_hidden_goal_no_creature_can_count_test() -> Nil {
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
-  use <- unitest.guard(world_content_support.present())
-  use <- owned_test.run(300_000)
+  use <- whole_data.sweep(needs: [whole_data.world_content()])
   let key = world_content_support.world_content().key
   assert content_spawn.uncountable_hidden_objectives(key:)
     == set.from_list([8565])
