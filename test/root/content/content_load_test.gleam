@@ -1385,8 +1385,8 @@ pub fn the_real_routes_load_into_the_book_beside_their_spawns_and_the_manifest_h
   let content = world_content_support.world_content()
   let book = creature_route_book.stored(key: content.key)
   let in_file = list.length(route_world_data.lines_of(file: "spawn_spline.tsv"))
-  assert creature_route_book.size(book:) == in_file
-    as "every row of spawn_spline.tsv is a route of the book: the load refused none and dropped none"
+  assert creature_route_book.size(book:) == in_file + 20
+    as "every row of spawn_spline.tsv and each of the 20 lifts the migrations add is a route of the book: the load refused none and dropped none"
   let routed_in_426 =
     content_spawn.world(key: content.key, world_id: 426).by_id
     |> dict.keys

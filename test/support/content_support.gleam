@@ -33,6 +33,7 @@ import support/event_wait
 import support/language_file_support
 import support/owned_key
 import tools/dev_database
+import tools/import_world_data
 import tools/open_wait
 
 /// The folder that holds the planted file of the world database
@@ -118,6 +119,13 @@ pub fn psql(database database: String, sql sql: String) -> String {
     )
     as "the query ran"
   string.trim(output)
+}
+
+/// The number a column of `psql` holds, as Postgres writes it.
+pub fn number(text: String) -> Float {
+  let assert Ok(value) = import_world_data.number(text)
+    as { "a number as Postgres writes it: " <> text }
+  value
 }
 
 /// The count a `select count(*)` gives.

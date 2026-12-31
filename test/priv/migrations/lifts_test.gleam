@@ -17,7 +17,6 @@ import gleam_community/maths
 import support/character_tables
 import support/content_support
 import support/database_support
-import tools/import_world_data
 import tools/owned_test
 
 const generator_paths = [
@@ -26,12 +25,6 @@ const generator_paths = [
 ]
 
 const floor_paths = [12_929, 12_930, 16_203, 16_204]
-
-fn number(text: String) -> Float {
-  let assert Ok(value) = import_world_data.number(text)
-    as { "a number as Postgres writes it: " <> text }
-  value
-}
 
 pub fn every_new_lift_stands_on_its_path_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -83,16 +76,22 @@ pub fn every_new_lift_stands_on_its_path_test() -> Nil {
       list.find(rows, fn(node) {
         #(node.position0, node.position1, node.position2) == first.position
       })
-    let place = #(number(x), number(y), number(z))
+    let place = #(
+      content_support.number(x),
+      content_support.number(y),
+      content_support.number(z),
+    )
     assert creature_route.distance(place, first.position)
       <=. creature_route_book.node_tolerance
       as { "path " <> int.to_string(path) <> ": the lift stands on its node" }
     let half = maths.atan2(node.facing1, node.facing3)
     // A quaternion with w below 0 gives twice the angle past half a turn: the row holds the same yaw a whole turn
     // away.
-    let apart = float.absolute_value(number(yaw) -. 2.0 *. half)
+    let apart = float.absolute_value(content_support.number(yaw) -. 2.0 *. half)
     let turned = float.min(apart, float.absolute_value(apart -. maths.tau()))
-    assert turned <. 0.001 && number(pitch) == 0.0 && number(roll) == 0.0
+    assert turned <. 0.001
+      && content_support.number(pitch) == 0.0
+      && content_support.number(roll) == 0.0
       as { "path " <> int.to_string(path) <> ": turned the way its path faces" }
   })
 }

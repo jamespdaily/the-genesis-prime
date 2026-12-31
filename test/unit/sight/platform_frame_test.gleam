@@ -10,6 +10,8 @@
 ////   the last and comes back the same way, so a turn there and back takes 20.285 s.
 //// - The lift starts from the map's clock: at the clock's origin it is at its spawn's node.
 
+import bots/bot_frames
+import bots/game_client
 import character/world_entry_support
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
@@ -183,13 +185,8 @@ fn terrain_ready(
 }
 
 /// The 0x638s among the frames.
-fn movements(frames: List(Frame)) -> List(UnitMovement) {
-  list.filter(frames, fn(frame) { frame.message_id == unit_movement.message_id })
-  |> list.map(fn(frame) {
-    let assert Ok(message) = unit_movement.decode(frame.body)
-      as "a 0x638 decodes"
-    message
-  })
+fn movements(written: List(Frame)) -> List(UnitMovement) {
+  bot_frames.decoded(written, unit_movement.message_id, unit_movement.decode)
 }
 
 /// The command time and the path of a 0x638 that carries one.
@@ -224,10 +221,6 @@ fn drawn(
   creature_route.drawn_at(route:, elapsed_ms: walk.time_offset + at_ms - time)
 }
 
-fn near(first: Float, second: Float, within: Float) -> Bool {
-  float.absolute_value(first -. second) <=. within
-}
-
 pub fn a_lift_is_told_its_path_after_its_create_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(settings, _) = scene()
@@ -257,14 +250,14 @@ pub fn a_lift_is_told_its_path_after_its_create_test() -> Nil {
     as {
       "the time, state 0, the facing and the path: " <> string.inspect(message)
     }
-  let angle = fn(bits) {
-    let assert Ok(read) = float32.bits(bits)
-    let assert Ok(value) = float32.value(read)
-    value
+  let is = fn(bits, radians) {
+    float.loosely_equals(
+      game_client.finite(bits),
+      with: radians,
+      tolerating: 0.001,
+    )
   }
-  assert near(angle(yaw), -1.086485, 0.001)
-    && near(angle(pitch), 0.0, 0.001)
-    && near(angle(roll), 0.0, 0.001)
+  assert is(yaw, -1.086485) && is(pitch, 0.0) && is(roll, 0.0)
     as "the path's facing"
   assert walk
     == movement_kind_5.MovementKind5(
@@ -312,11 +305,11 @@ pub fn two_players_who_meet_a_lift_40_seconds_apart_see_it_at_one_height_test() 
       let at_ms = 3 * turn_ms + in_turn_ms
       let early = drawn(route, first, at_ms)
       let late = drawn(route, second, at_ms)
-      assert near(early.1, height, 0.05)
+      assert float.loosely_equals(early.1, with: height, tolerating: 0.05)
         as {
           where <> ", for the player who came first: " <> string.inspect(early)
         }
-      assert near(late.1, early.1, 0.05)
+      assert float.loosely_equals(late.1, with: early.1, tolerating: 0.05)
         as {
           where <> ", for the one who came 40 s later: " <> string.inspect(late)
         }
