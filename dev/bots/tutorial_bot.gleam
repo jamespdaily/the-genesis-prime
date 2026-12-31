@@ -3244,26 +3244,18 @@ fn loneliest(
 }
 
 /// Finds the nearest unit of one of the creatures (`find`, from the stored spawns) and walks
-/// to it: the bot and the unit's id.
+/// to it: the bot and the unit's id. With `present` the bot walks to where the unit stands
+/// now, along the path it runs, since a use or a press of a unit that walks misses at the
+/// place it was told; else to that place.
 fn approach_one_of(
   bot bot: Bot,
   creatures creatures: List(Int),
-) -> Result(#(Bot, Int), Halt) {
-  use #(bot, unit_id, at) <- result.map(find(bot, creatures, StoredSpawn))
-  #(approach(bot:, at:), unit_id)
-}
-
-/// `approach_one_of`, on a route to where the unit stands now, along the path it runs: a use
-/// or a press of a unit that walks misses at the place it was told. A play of the tutorial
-/// goes to that place, as its committed measure does.
-fn approach_where_it_stands(
-  bot bot: Bot,
-  creatures creatures: List(Int),
+  present present: Bool,
 ) -> Result(#(Bot, Int), Halt) {
   use #(bot, unit_id, seen_at) <- result.map(find(bot, creatures, StoredSpawn))
-  let at = case bot.going {
-    Some(_) -> place_now(bot:, unit_id:, seen_at:)
-    None -> seen_at
+  let at = case present {
+    True -> place_now(bot:, unit_id:, seen_at:)
+    False -> seen_at
   }
   #(approach(bot:, at:), unit_id)
 }
@@ -3302,7 +3294,7 @@ fn accept_from(
   quest_id quest_id: Int,
   mention mention: Bool,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, givers))
+  use #(bot, unit_id) <- result.try(approach_one_of(bot, givers, present: False))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -3361,7 +3353,11 @@ fn talk_for_objective(
   quest_id quest_id: Int,
   objective_index objective_index: Int,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, creatures))
+  use #(bot, unit_id) <- result.try(approach_one_of(
+    bot,
+    creatures,
+    present: False,
+  ))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -3431,7 +3427,11 @@ fn turn_in(
     when: turns_in_by_call(bot:, quest_id:, receivers:),
     return: fn() { Ok(rewarded(bot, quest_id:, by_communicator: True)) },
   )
-  use #(bot, unit_id) <- result.try(approach_one_of(bot, receivers))
+  use #(bot, unit_id) <- result.try(approach_one_of(
+    bot,
+    receivers,
+    present: False,
+  ))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -3536,7 +3536,11 @@ fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
 /// Uses the nearest unit of the creature, which has no activate spell, as the client's own
 /// use of a unit (0xB3).
 fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  use #(bot, unit_id) <- result.try(approach_where_it_stands(bot, [creature]))
+  use #(bot, unit_id) <- result.try(approach_one_of(
+    bot,
+    [creature],
+    present: option.is_some(bot.going),
+  ))
   let #(answer, have) =
     quest_bot.use_unit(
       game: bot.game,
@@ -3844,7 +3848,11 @@ fn pressed(
   bot: Bot,
   creatures creatures: List(Int),
 ) -> Result(#(Bot, Int, Int), Halt) {
-  use #(bot, unit_id) <- result.try(approach_where_it_stands(bot, creatures))
+  use #(bot, unit_id) <- result.try(approach_one_of(
+    bot,
+    creatures,
+    present: option.is_some(bot.going),
+  ))
   use creature <- result.try(
     dict.get(bot.units.creatures, unit_id)
     |> result.replace_error(Blocked(

@@ -3756,16 +3756,8 @@ pub fn a_finish_goal_takes_the_named_quest_first_test() -> Nil {
   let assert Accept(quest_id: 6607, ..) = action as string.inspect(action)
   let both = list.append(held, [quest_plan_support.told(quest: 6607, state: 1)])
   let action = quest_plan.next(sources:, log: dominion_log(frames: both))
-  assert option_quest(action:) == Ok(6607)
+  assert option.map(quest_plan.named(action:), fn(at) { at.0 }) == Some(6607)
     as "the held named quest is played before the one that waits on it"
-}
-
-/// The quest an action works on.
-fn option_quest(action action: Action) -> Result(Int, Nil) {
-  case quest_plan.named(action:) {
-    Some(#(quest_id, _)) -> Ok(quest_id)
-    None -> Error(Nil)
-  }
 }
 
 pub fn a_finish_goal_whose_quest_was_set_aside_is_a_stop_that_names_it_test() -> Nil {
