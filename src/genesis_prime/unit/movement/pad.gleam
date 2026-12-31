@@ -34,7 +34,7 @@ import genesis_prime/data/table/id.{PublicEventId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/cave_pads.{type Pads, Pads}
+import genesis_prime/data/world/cave_pads.{type Pads, type PlacePad, Pads}
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/unit/life/player_life
@@ -76,6 +76,28 @@ pub type Row {
   )
 }
 
+/// One row of the teleporter_pad table: the pad's marker and the marker it leads to
+/// (WorldLocation2 ids).
+pub type TeleporterRow {
+  TeleporterRow(from_world_location2_id: Int, to_world_location2_id: Int)
+}
+
+/// Where a step onto a pad takes the player.
+pub type Carried {
+  /// To the other end of a hidden cave, placed inside the map.
+  Placed(place: Place)
+  /// To a teleporter pad's landing, by a change of map.
+  Departs(place: Place)
+}
+
+/// The teleporter pads the rows make, or every row the load refuses.
+pub fn select_teleporters(
+  rows _rows: List(TeleporterRow),
+  tables _tables: table_store.Tables,
+) -> Result(List(PlacePad), List(refusal.Refusal)) {
+  Ok([])
+}
+
 /// The pads the rows make, or every row the load refuses.
 pub fn select(
   rows rows: List(Row),
@@ -85,7 +107,7 @@ pub fn select(
     list.map(rows, fn(row) { ends_of(row:, tables:) }) |> result.partition
   case refusals {
     [_, ..] -> Error(list.reverse(refusals))
-    [] -> Ok(Pads(by_spawn: dict.from_list(list.flatten(ends))))
+    [] -> Ok(Pads(by_spawn: dict.from_list(list.flatten(ends)), by_place: []))
   }
 }
 
@@ -154,7 +176,7 @@ pub fn walked(
   pads pads: Pads,
   from from: Place,
   to to: Place,
-) -> Option(Place) {
+) -> Option(Carried) {
   use <- bool.guard(
     player_life.state(life: entered.life) == player_life.Dead
       || entered.departing != None
@@ -177,6 +199,7 @@ pub fn walked(
     }
   })
   |> option.from_result
+  |> option.map(Placed)
 }
 
 fn on(pad pad: Place, place place: Place) -> Bool {
