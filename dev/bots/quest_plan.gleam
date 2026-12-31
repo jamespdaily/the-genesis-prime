@@ -1017,6 +1017,17 @@ pub fn hear(log log: Log, frames frames: List(Frame)) -> Log {
   )
 }
 
+/// The log after one read of these frames (`hear`) by a bot at this level, with the calls
+/// that ring kept (`ring`).
+pub fn hear_ringing(
+  sources sources: Sources,
+  log log: Log,
+  frames frames: List(Frame),
+  level level: Int,
+) -> Log {
+  ring(sources:, log: with_level(log: hear(log:, frames:), level:))
+}
+
 fn hear_frame(log log: Log, frame frame: Frame) -> Log {
   case frame.message_id {
     id if id == quest_state.message_id ->

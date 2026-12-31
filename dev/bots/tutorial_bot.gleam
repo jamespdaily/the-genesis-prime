@@ -2308,16 +2308,20 @@ fn read_since(bot bot: Bot, began began: Int) -> List(Frame) {
 /// The bot with the frames read since `began` chunks ago folded into its log as one read.
 fn heard_since(bot bot: Bot, began began: Int) -> Bot {
   let frames = read_since(bot:, began:)
-  let log =
-    quest_plan.with_level(
-      log: quest_plan.hear(log: bot.log, frames:),
-      level: bot_frames.level_in(
-        frames:,
-        own: bot.own,
-        or: quest_plan.level(log: bot.log),
-      ),
+  let level =
+    bot_frames.level_in(
+      frames:,
+      own: bot.own,
+      or: quest_plan.level(log: bot.log),
     )
-  Bot(..bot, log: quest_plan.ring(sources: bot.env.sources, log:))
+  let log =
+    quest_plan.hear_ringing(
+      sources: bot.env.sources,
+      log: bot.log,
+      frames:,
+      level:,
+    )
+  Bot(..bot, log:)
 }
 
 /// Goes on once the log shows the change the action was for. Evidence is judged before time.
