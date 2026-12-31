@@ -8991,13 +8991,7 @@ pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
             process.send(gone, Nil)
             [
               quest_plan_support.credited(quest: 4784, slot: 1, progress: 1),
-              message_support.encoded_frame(
-                0x0355,
-                unit_destroyed.encode(UnitDestroyed(
-                  unit_id: 0x2500,
-                  chest_world_object_delay: 0,
-                )),
-              ),
+              destroyed(unit_id: 0x2500),
             ]
           }
           False -> []
@@ -9027,6 +9021,135 @@ pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
     as "one respawn's wait"
   assert list.length(presses_at(sent: run.sent, unit: 0x2500)) == 1
     as "the unit that came back is used"
+}
+
+pub fn a_hunt_of_a_creature_the_bot_used_waits_one_respawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4784 talks to Creature2 17215 and uses it. The server removes the unit after the
+  // use and never brings it back, so the hunt of the same creature finds none: the bot waits
+  // one respawn for it, not one in each of the hunt's looks.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 4784, state: 1)],
+          tutorial_bot_support.standing_beside_the_player(0x2500, 17_215),
+          [quest_plan_support.credited(quest: 4784, slot: 0, progress: 1)],
+        ]),
+      ),
+      sources: wilds_sources([17_215]),
+      turn: fn(standing) {
+        case standing.has_quest, standing.hunt_over {
+          True, _ -> tutorial_bot.PlayQuest
+          False, None -> tutorial_bot.HuntOne([17_215])
+          False, Some(_) -> tutorial_bot.EndRoute
+        }
+      },
+      watching: unwatched(),
+      answer: fn(sent) {
+        let talked =
+          list.any(sent, fn(frame) {
+            frame.message_id == interaction_request.message_id
+          })
+        let talk = case talked {
+          True -> [
+            quest_plan_support.credited(quest: 4784, slot: 1, progress: 1),
+          ]
+          False -> []
+        }
+        let used = case presses_at(sent:, unit: 0x2500) {
+          [client_cast_id, ..] -> [
+            confirmed_press(client_cast_id:, spell4_id: 1817),
+            quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
+            quest_plan_support.told(quest: 4784, state: 3),
+            destroyed(unit_id: 0x2500),
+          ]
+          [] -> []
+        }
+        list.append(talk, used)
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
+    as "one respawn's wait"
+}
+
+pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot presses Northern Wilds' exit (unit 0x2400) and is moved to another world, where
+  // unit ids start again: 0x2400 is there a unit of Creature2 17215, which is removed. The
+  // talk of 4784 to that creature finds none, and the bot used none of them in this world.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run_moved(
+      peer:,
+      entry: ready_entry(
+        list.append(
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: wilds_exit,
+          ),
+          [quest_plan_support.told(quest: 3963, state: 1)],
+        ),
+      ),
+      sources: wilds_sources([wilds_exit]),
+      turn: quests_only,
+      moved: fn(world_id) {
+        case world_id == 870 {
+          True ->
+            Some(tutorial_bot.Onward(
+              zone: 35,
+              sources: wilds_sources([]),
+              spawns: None,
+              places: dict.new(),
+            ))
+          False -> None
+        }
+      },
+      watching: unwatched(),
+      answer: fn(sent) {
+        let pressed = list.any(sent, fn(frame) { frame.message_id == 0x0097 })
+        case pressed, yeses_in(sent) {
+          True, _ -> [
+            confirmed_press(client_cast_id: 1, spell4_id: wilds_exit_spell4),
+          ]
+          False, 1 -> {
+            tutorial_bot_support.write_frames(
+              peer:,
+              frames: list.flatten([
+                moved_home(),
+                tutorial_bot_support.standing_beside_the_player(0x2400, 17_215),
+                [
+                  destroyed(unit_id: 0x2400),
+                  quest_plan_support.told(quest: 4784, state: 1),
+                  quest_plan_support.credited(quest: 4784, slot: 0, progress: 1),
+                ],
+              ]),
+            )
+            [
+              quest_plan_support.credited(quest: 3963, slot: 0, progress: 1),
+              quest_plan_support.told(quest: 3963, state: 3),
+            ]
+          }
+          False, _ -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.kind) })
+    == [#(4784, aside_kind.NoUnitStands)]
+    as string.inspect(played.aside)
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == []
+    as "no respawn is waited for a unit the bot did not use here"
+}
+
+/// The 0x355 that removes a unit.
+fn destroyed(unit_id unit_id: Int) -> Frame {
+  message_support.encoded_frame(
+    0x0355,
+    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0)),
+  )
 }
 
 /// The units of the client's uses (0xB3) among these messages, in order.

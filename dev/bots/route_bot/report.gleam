@@ -88,6 +88,8 @@ pub type Note {
   Heard(frames: List(Frame), aside: List(quest_plan.Aside))
   Stood(stand_in: StandIn)
   StartZone(zone: Int, left: ZoneLeft)
+  /// The bot waited this long for a unit of one of these creatures to respawn.
+  Waited(creature_ids: List(Int), ms: Int)
   LegEnded(
     zone: Int,
     moved_on: Bool,
@@ -175,6 +177,7 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     Heard(frames:, aside:) ->
       list.fold(frames, with_aside(gathered, aside), heard_frame)
     Stood(stand_in:) -> stood(gathered, stand_in)
+    Waited(..) -> gathered
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {

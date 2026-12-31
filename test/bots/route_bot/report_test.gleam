@@ -387,3 +387,14 @@ pub fn a_quest_whose_call_has_not_rung_is_listed_as_never_offered_test() -> Nil 
       ),
     ]
 }
+
+pub fn each_wait_for_a_respawn_is_listed_with_its_creatures_and_length_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let text =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([heard(entry()), report.Waited([17_215], 60_000)]),
+      ending: report.Overdue(1000),
+    )
+  assert string.contains(text, "60000 ms for Creature2 17215") as text
+}
