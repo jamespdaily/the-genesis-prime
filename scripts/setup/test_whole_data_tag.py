@@ -21,7 +21,7 @@ WHOLE_DATA_TESTS = {
     "test/root/terrain_real_test.gleam": 8,
     "test/map/objective_spawn_test.gleam": 10,
     "test/root/content/content_load_test.gleam": 2,
-    "test/shared/creature/creature_route_data_test.gleam": 3,
+    "test/shared/creature/creature_route_data_test.gleam": 4,
     "test/root/creature_ground_path_real_test.gleam": 4,
     "test/character/quest/quest_advance_tables_test.gleam": 4,
     "test/shared/creature/creature_special_test.gleam": 5,
