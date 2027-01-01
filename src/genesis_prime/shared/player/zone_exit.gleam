@@ -1,7 +1,8 @@
-//// The exits of the start zones, the capital ships and the crashed ships' Departments: the
-//// objects of Northern Wilds, Everstar Grove, Crimson Isle and Levian Bay, the ships of Thayd,
-//// Illium, Wilderrun and Malgrave, and the Departments' consoles of Western Grimvault, that
-//// ask the player yes or no and take it to another place. The client's
+//// The exits of the start zones, the capital ships, the crashed ships' Departments and the
+//// rooms of Drusera's receivers: the objects of Northern Wilds, Everstar Grove, Crimson Isle
+//// and Levian Bay, the ships of Thayd, Illium, Wilderrun and Malgrave, the Departments'
+//// consoles of Western Grimvault, and the levers, doors and panels under Thayd and Illium,
+//// that ask the player yes or no and take it to another place. The client's
 //// rows hold the question (`ClientSideInteraction.interactionType` 4) and no place the yes
 //// leads to, so each landing is a row of the `zone_exit` content table with its source; a
 //// later exit is a new row.
