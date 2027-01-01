@@ -19,6 +19,7 @@ import bots/game_client
 import bots/quest_plan
 import bots/route_bot.{type Leg}
 import bots/route_bot/bot_state
+import bots/route_bot/doors
 import bots/route_bot/report
 import bots/row_data
 import bots/tutorial_bot
@@ -34,6 +35,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
@@ -97,12 +99,13 @@ type Entered {
 }
 
 /// What one callback of the route leaves for the next: the world the bot is in, its leg,
-/// the leg it was sent on to (with what the report says of the leaving, for a leg with an
+/// the world behind a door it went into, the leg it was sent on to (with what the report says of the leaving, for a leg with an
 /// exit), what the leg's exit was at the last turn, and why the rule stopped.
 type Now {
   Now(
     world_id: Int,
     leg: Leg,
+    away: Option(Int),
     sent: Option(#(Leg, Option(report.ZoneLeft))),
     exit: Option(report.Unused),
     reason: Option(route_bot.Reason),
@@ -324,7 +327,11 @@ pub fn play(
       world:,
       play:,
       creation:,
-      sources: setup.sources,
+      sources: quest_plan.Sources(
+        ..setup.sources,
+        doors: doors_of(world, pads: setup.sources.teleporters),
+        only: play.only,
+      ),
       family:,
       tell:,
       stood:,
@@ -337,7 +344,14 @@ pub fn play(
   }
   process.send(
     route.now,
-    Now(world_id: 0, leg: entered.first, sent: None, exit: None, reason: None),
+    Now(
+      world_id: 0,
+      leg: entered.first,
+      away: None,
+      sent: None,
+      exit: None,
+      reason: None,
+    ),
   )
   // The world the character entered in: the tutorial's for one played from its creation.
   arrived(route.now, entered.entry)
@@ -654,6 +668,22 @@ fn arrived(now: Subject(Now), frames: List(Frame)) -> Nil {
   }
 }
 
+/// The doors the server's stored exits and teleporter pads make, with the creatures each
+/// world stands.
+fn doors_of(world: World, pads pads: List(cave_pads.PlacePad)) -> doors.Doors {
+  let loaded =
+    table_store.with_content(
+      tables: world.tables,
+      key: world.started.settings.world.spawns,
+    )
+  doors.of(
+    exits: row_data.exits(tables: loaded),
+    pads:,
+    stands: world.spawned,
+    legs: route_bot.door_legs(),
+  )
+}
+
 /// The leg's zones and world in place of the landing's, the player's facts kept, with the
 /// creatures spawned where the leg's exit lands. The start leg of the creation's landing is
 /// that landing itself, so its family is the creation's.
@@ -786,6 +816,8 @@ fn prepared(route route: Route, leg leg: Leg, level level: Int) -> Entered {
       zones:,
       side: route_bot.side_of(faction_id: creation.faction_id),
     )
+    |> list.append(route.play.done)
+    |> list.unique
   list.index_map(done, fn(quest_id, at) {
     game_client.say(
       game:,
@@ -863,9 +895,10 @@ fn giver_place(
 }
 
 /// Where the server's move takes the route: on in the leg's exit's landing, when the world
-/// is that leg's.
+/// is that leg's; else through a door, with the leg kept.
 fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
-  case held(route.now).leg.exit {
+  let now = held(route.now)
+  case now.leg.exit {
     Some(exit) if exit.lands_in.world == world_id -> {
       let to = exit.lands_in
       sent_on(
@@ -875,8 +908,35 @@ fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
       )
       Some(onward_to(route, to))
     }
-    _ -> None
+    _ -> through_a_door(route, now, world_id)
   }
+}
+
+/// The same leg on the other side of a door: in the world a door leads to, or back in the
+/// leg's from one. None for any other move, as a Holocrypt's on the ground.
+fn through_a_door(
+  route: Route,
+  now: Now,
+  world_id: Int,
+) -> Option(bot_state.Onward) {
+  let doors = route.sources.doors
+  let #(door, away) = case doors.to(doors:, world: world_id), now.away {
+    Some(door), _ -> #(Some(door), Some(world_id))
+    None, Some(from) if world_id == now.leg.world -> #(
+      doors.back(doors:, from:),
+      None,
+    )
+    None, _ -> #(None, now.away)
+  }
+  use door <- option.map(door)
+  hold(route.now, fn(now) { Now(..now, away:) })
+  bot_state.Onward(
+    leg: bot_state.SameLeg,
+    zone: start_place.world_zone_id(door.landing),
+    sources: leg_sources(route, now.leg),
+    spawns: Some(spawned(route.world, world_id)),
+    places: places(route.world, world_id),
+  )
 }
 
 fn sent_on(route: Route, to: Leg, how: Option(report.ZoneLeft)) -> Nil {
@@ -903,7 +963,9 @@ fn left(
     Some(how) -> route.tell(report.StartZone(now.leg.zone, how))
     None -> Nil
   }
-  hold(route.now, fn(now) { Now(..now, leg: to, sent: None, exit: None) })
+  hold(route.now, fn(now) {
+    Now(..now, leg: to, away: None, sent: None, exit: None)
+  })
 }
 
 /// What the leg's exit is for this bot: none for a leg with no exit.
