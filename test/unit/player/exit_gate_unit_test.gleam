@@ -11,12 +11,10 @@ import character/world_entry_support
 import genesis_prime/data/message/achievement_entry.{
   type AchievementEntry, AchievementEntry,
 }
-import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/client_side_interaction_result.{
   ClientSideInteractionResult,
 }
 import genesis_prime/data/message/interaction_result
-import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/map/message as map_message
@@ -121,36 +119,6 @@ pub fn a_creature_is_shown_or_hidden_when_its_achievement_completes_test() -> Ni
     as "it is shown once the copy says the achievement is complete"
 }
 
-/// The right-click of the object shown to the unit.
-fn pressed(
-  unit unit: unit_state.State,
-  client_cast_id client_cast_id: Int,
-) -> #(unit_state.State, List(Out)) {
-  unit_take_support.take(
-    state: unit,
-    input: unit_input.Intended(
-      intent: intent_unit.Activating(press: CastActivate(
-        client_cast_id:,
-        target_unit_id: portal_support.portal_unit,
-      )),
-    ),
-  )
-}
-
-/// The server's cast ids of the casts confirmed among the outs.
-fn confirmed(outs outs: List(Out)) -> List(Int) {
-  list.filter_map(out.frames(outs:), fn(frame) {
-    case frame.message_id == spell_cast_confirmed.message_id {
-      False -> Error(Nil)
-      True -> {
-        let assert Ok(sent) = spell_cast_confirmed.decode(frame.body)
-          as "the confirmation decodes"
-        Ok(sent.server_cast_id)
-      }
-    }
-  })
-}
-
 fn refused(outs outs: List(Out)) -> Bool {
   list.any(out.frames(outs:), fn(frame) {
     frame.message_id == spell_cast_refused.message_id
@@ -171,12 +139,19 @@ pub fn after_a_no_the_exit_can_be_pressed_again_test() -> Nil {
       state: player,
       input: copied(unit: player, revision: 1, entries: [entry(1296, done)]),
     )
+  let pressed = fn(unit, client_cast_id) {
+    portal_support.pressed(
+      unit:,
+      client_cast_id:,
+      unit_settings: unit_take_support.the_unit_settings(),
+    )
+  }
 
-  let #(asking, outs) = pressed(unit: player, client_cast_id: 1)
-  let assert [cast_id] = confirmed(outs:)
+  let #(asking, outs) = pressed(player, 1)
+  let assert [cast_id] = portal_support.confirmed(outs:)
     as "the player holding the achievement is asked the exit's question"
-  let #(asking, outs) = pressed(unit: asking, client_cast_id: 2)
-  assert confirmed(outs:) == [] && refused(outs:)
+  let #(asking, outs) = pressed(asking, 2)
+  assert portal_support.confirmed(outs:) == [] && refused(outs:)
     as "while the question is open the exit's gate is closed"
 
   let #(answered, _) =
@@ -192,7 +167,7 @@ pub fn after_a_no_the_exit_can_be_pressed_again_test() -> Nil {
         ),
       ),
     )
-  let #(_, outs) = pressed(unit: answered, client_cast_id: 3)
-  assert list.length(confirmed(outs:)) == 1 && !refused(outs:)
+  let #(_, outs) = pressed(answered, 3)
+  assert list.length(portal_support.confirmed(outs:)) == 1 && !refused(outs:)
     as "after a No the exit is pressed again"
 }

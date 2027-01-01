@@ -4,9 +4,11 @@
 
 import bots/game_client
 import genesis_prime/character/message as character_message
+import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/instance_settings_hide
 import genesis_prime/data/message/instance_settings_show.{InstanceSettingsShow}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
+import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -53,6 +55,40 @@ pub fn along_x(unit unit: unit_state.State, metres metres: Float) -> Place {
     y: start_place.y(at),
     z: start_place.z(at),
   )
+}
+
+/// The right-click of the object shown to the unit under `portal_unit`, under these unit
+/// settings.
+pub fn pressed(
+  unit unit: unit_state.State,
+  client_cast_id client_cast_id: Int,
+  unit_settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
+    state: unit,
+    monotonic_ms: 0,
+    unit_settings:,
+    input: unit_input.Intended(
+      intent: intent_unit.Activating(press: CastActivate(
+        client_cast_id:,
+        target_unit_id: portal_unit,
+      )),
+    ),
+  )
+}
+
+/// The server's cast ids of the casts confirmed among the outs.
+pub fn confirmed(outs outs: List(Out)) -> List(Int) {
+  list.filter_map(out.frames(outs:), fn(frame) {
+    case frame.message_id == spell_cast_confirmed.message_id {
+      False -> Error(Nil)
+      True -> {
+        let assert Ok(sent) = spell_cast_confirmed.decode(frame.body)
+          as "the confirmation decodes"
+        Ok(sent.server_cast_id)
+      }
+    }
+  })
 }
 
 /// `unit` shown an object of `creature_id` at `place`.
