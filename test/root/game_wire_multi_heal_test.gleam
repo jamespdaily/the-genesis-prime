@@ -36,37 +36,54 @@ fn presses(
   )
 }
 
+/// Dual Shock is refused, Triage is cast, and Dual Shock pressed `after_ms` later has
+/// `answers`: its refusals, then the presses the server took.
+fn dual_shock_around_a_heal(
+  chance chance: List(#(String, planted_table.Cell)),
+  after_ms after_ms: Int,
+  answers answers: #(List(Int), List(Int)),
+  when when: String,
+) -> Nil {
+  let #(before, healed, after) = presses(chance:, after_ms:)
+  assert #(refusals(frames: before), multi_hit_support.accepted(frames: before))
+    == #([151], [])
+    as "Dual Shock is refused before any heal"
+  assert refusals(frames: healed) == [] as "Triage is cast"
+  assert #(refusals(frames: after), multi_hit_support.accepted(frames: after))
+    == answers
+    as { "Dual Shock " <> when }
+}
+
 // Whole server: the press crosses the connection and the unit that heals itself, and no lower layer shows the next press reading what that heal started
 pub fn dual_shock_is_refused_before_a_multi_heal_and_cast_after_one_test() -> Nil {
   use <- owned_test.run(60_000)
-  list.each(
-    [
-      #(multi_hit_support.always, 2000, #([], [3]), "after a multi-heal"),
-      #(
-        multi_hit_support.always,
-        5500,
-        #([151], []),
-        "once Spell4 59037 has ended",
-      ),
-      #(multi_hit_support.never, 2000, #([151], []), "with no multi-heal"),
-    ],
-    fn(case_) {
-      let #(chance, after_ms, expected, when) = case_
-      let #(before, healed, after) = presses(chance:, after_ms:)
-      assert #(
-          refusals(frames: before),
-          multi_hit_support.accepted(frames: before),
-        )
-        == #([151], [])
-        as "Dual Shock is refused before any heal"
-      assert refusals(frames: healed) == [] as "Triage is cast"
-      assert #(
-          refusals(frames: after),
-          multi_hit_support.accepted(frames: after),
-        )
-        == expected
-        as { "Dual Shock " <> when }
-    },
+  dual_shock_around_a_heal(
+    chance: multi_hit_support.always,
+    after_ms: 2000,
+    answers: #([], [3]),
+    when: "after a multi-heal",
+  )
+}
+
+// Whole server: the press crosses the connection and the unit that heals itself, and no lower layer shows the next press reading what that heal started
+pub fn dual_shock_is_refused_once_the_multi_heals_spell_has_ended_test() -> Nil {
+  use <- owned_test.run(60_000)
+  dual_shock_around_a_heal(
+    chance: multi_hit_support.always,
+    after_ms: 5500,
+    answers: #([151], []),
+    when: "once Spell4 59037 has ended",
+  )
+}
+
+// Whole server: the press crosses the connection and the unit that heals itself, and no lower layer shows the next press reading what that heal started
+pub fn dual_shock_is_refused_after_a_heal_with_no_multi_heal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  dual_shock_around_a_heal(
+    chance: multi_hit_support.never,
+    after_ms: 2000,
+    answers: #([151], []),
+    when: "with no multi-heal",
   )
 }
 
