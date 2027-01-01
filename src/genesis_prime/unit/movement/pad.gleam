@@ -63,8 +63,8 @@ import genesis_prime/data/content/refusal
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, Creature2Id, PublicEventId, Spell4EffectsId, Spell4Id,
-  WorldLocation2Id,
+  type Creature2Id, type Faction2Id, Creature2Id, Faction2Id, PublicEventId,
+  Spell4EffectsId, Spell4Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -80,13 +80,12 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
-import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/sight/shown
-import genesis_prime/unit/spell/casting
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -395,7 +394,7 @@ fn teleporter_of(
     }
     Some(faction_id) ->
       player_faction.faction_of(faction_id:)
-      |> result.map(Some)
+      |> result.map(fn(_) { Some(Faction2Id(faction_id)) })
       |> result.replace_error(refused(
         "Faction2 " <> int.to_string(faction_id) <> " is no player's faction",
       ))
@@ -501,7 +500,12 @@ pub fn walked(
     let to = movement.place(state: to)
     use <- bool.guard(from == to, Error(Nil))
     use <- result.lazy_or(shown_step(entered:, pads:, from:, to:))
-    teleporter_landing(pads:, side: casting.faction_of(entered:), from:, to:)
+    teleporter_landing(
+      pads:,
+      side: Faction2Id(entered.unit.tail.faction_id),
+      from:,
+      to:,
+    )
     |> result.map(carried(_, to:))
   })
   |> option.from_result
@@ -580,7 +584,7 @@ fn shown_step(
 /// carries the player's side.
 fn teleporter_landing(
   pads pads: Pads,
-  side side: PlayerFaction,
+  side side: Faction2Id,
   from from: Place,
   to to: Place,
 ) -> Result(Place, Nil) {
