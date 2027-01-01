@@ -34,7 +34,7 @@ import genesis_prime/platform/step/step.{
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/server
 import genesis_prime/shared/combat/strike_tell
-import genesis_prime/shared/creature/creature_spawn.{Spawn}
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -90,10 +90,15 @@ fn standing(event: Event) -> State {
 
 /// The map of the starter's spawn, with the events `events` stored.
 fn standing_with(events: List(Event)) -> State {
+  standing_at(spawn_support.battle_beast(number: 1, x: 0.0), events)
+}
+
+/// The started map whose one spawn is `starter`, with the events `events` stored.
+fn standing_at(starter: Spawn, events: List(Event)) -> State {
   let state =
     map_support.on_tables_with_summons(
       tables: support.tables(base: fixture_tables.shared(), events:),
-      spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
+      spawns: [starter],
       kinds: spawns.default_kinds(),
       summons: spawn_support.summon_checks_with_the_skeledroids_hostile(),
     )
@@ -800,21 +805,12 @@ fn with_talker(starter: Int) -> State {
     support.event(tables: fixture_tables.shared(), id: 226, starter:, waves: [
       support.wave(0, [support.attacker(creature_id: 20_156, x: 5.0)]),
     ])
-  let state =
-    map_support.on_tables_with_summons(
-      tables: support.tables(base: fixture_tables.shared(), events: [event]),
-      spawns: [
-        Spawn(
-          ..spawn_support.battle_beast(number: 1, x: 0.0),
-          creature_id: Creature2Id(starter),
-        ),
-      ],
-      kinds: spawns.default_kinds(),
-      summons: spawn_support.summon_checks_with_the_skeledroids_hostile(),
+  let spawn =
+    Spawn(
+      ..spawn_support.battle_beast(number: 1, x: 0.0),
+      creature_id: Creature2Id(starter),
     )
-  let state =
-    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
-  entered(state, 1, 0.0)
+  entered(standing_at(spawn, [event]), 1, 0.0)
 }
 
 /// The talk the player of connection 1 had with spawn 1.

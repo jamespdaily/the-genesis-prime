@@ -69,6 +69,7 @@ import support/content_support
 import support/creature_news_support
 import support/database_support
 import support/dungeon_scene_support as scene
+import support/floor_list
 import support/map_spawn_support as spawns
 import support/owned_key
 import support/place_support
@@ -1020,22 +1021,11 @@ pub fn no_event_attacker_stands_in_farside_outside_its_event_test() -> Nil {
   assert count(38_712) == 2
 }
 
-/// The floors at each place of `test/fixture/siphon_floors.tsv`: its x and z, and the heights.
-fn siphon_floors() -> List(#(Float, Float, List(Float))) {
-  let assert Ok(text) = simplifile.read("test/fixture/siphon_floors.tsv")
-    as "the list is committed"
-  let assert [_header, ..lines] = string.split(string.trim_end(text), "\n")
-  list.map(lines, fn(line) {
-    let assert [x, z, heights] = string.split(line, "\t") as line
-    #(metres(x), metres(z), list.map(string.split(heights, " "), metres))
-  })
-}
-
 pub fn the_siphons_and_their_attackers_stand_on_the_caves_floor_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let #(_, tables) = loaded()
-  let floors = siphon_floors()
+  let floors = floor_list.read(path: "test/fixture/siphon_floors.tsv")
   use event_id <- list.each([336, 337, 338])
   let event = held(tables, event_id)
   let places =

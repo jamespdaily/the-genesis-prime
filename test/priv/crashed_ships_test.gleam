@@ -31,14 +31,13 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/string
-import simplifile
 import support/character_tables
 import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/floor_list
 import support/route_notice_support
-import support/route_world_data
 import support/whole_data
 import tools/owned_test
 import unitest
@@ -124,24 +123,9 @@ fn within(ten radius: Float, x x: Float, z z: Float, row row: Row) -> Bool {
   )
 }
 
-/// The floors the client's files give at each place, by x and z.
-fn floors() -> List(#(Float, Float, List(Float))) {
-  let assert Ok(text) = simplifile.read("test/fixture/crashed_ship_floors.tsv")
-    as "the list is committed"
-  let assert [_header, ..lines] = string.split(string.trim_end(text), "\n")
-  list.map(lines, fn(line) {
-    let assert [x, z, heights] = string.split(line, "\t") as line
-    #(
-      route_world_data.number(x),
-      route_world_data.number(z),
-      list.map(string.split(heights, " "), route_world_data.number),
-    )
-  })
-}
-
 pub fn each_of_the_crew_stands_on_a_floor_of_the_clients_map_test() -> Nil {
   use <- owned_test.run(60_000)
-  let floors = floors()
+  let floors = floor_list.read(path: "test/fixture/crashed_ship_floors.tsv")
   let close = fn(one, other) {
     float.loosely_equals(one, with: other, tolerating: 0.01)
   }

@@ -119,28 +119,11 @@ pub fn the_facts_mark_exactly_the_units_an_open_talk_goal_holds_test() -> Nil {
   ]
   |> list.each(fn(row) {
     let #(why, held, marked) = row
-    let assert #(
-      _,
-      [out.ToCharacter(message: character_message.Forwarded(facts:, ..))],
-    ) =
-      forward.forwarded(
+    let found =
+      marked_by(
         entered: unit_state.State(..entered, goals: held),
         tables: unit_settings.tables,
-        now: world_entry_support.now(),
-        seq: 1,
-        intent: intent_character.LootVacuum,
       )
-      as "one message for the character"
-    let found =
-      dict.to_list(facts.units)
-      |> list.filter_map(fn(one) {
-        case one.1 {
-          unit_facts.Object(talkable:) if talkable.event_talk -> Ok(one.0)
-          unit_facts.Object(..)
-          | unit_facts.Creature(..)
-          | unit_facts.AnotherPlayer(..) -> Error(Nil)
-        }
-      })
     assert #(why, found) == #(why, marked)
   })
 }
