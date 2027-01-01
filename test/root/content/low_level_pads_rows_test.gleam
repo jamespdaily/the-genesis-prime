@@ -145,8 +145,7 @@ fn measured() -> Measured {
 
 /// Every unit of the selection by its spawn row.
 fn started(selection: spawn.Selection) -> Dict(SpawnId, creature_spawn.Spawn) {
-  dict.values(selection.worlds)
-  |> list.flat_map(fn(world) { dict.values(world.by_id) })
+  spawn_support.started_spawns(selection)
   |> list.map(fn(one) { #(one.id, one) })
   |> dict.from_list
 }
