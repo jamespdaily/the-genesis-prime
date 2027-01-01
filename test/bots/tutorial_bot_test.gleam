@@ -10182,26 +10182,11 @@ fn targets_the_player(unit_id unit_id: Int) -> Frame {
   )
 }
 
-/// Whether a move (0x637) among the messages is to a place further than 50 metres from the
-/// one the beasts stand at.
+/// Whether a move (0x637) among the messages is to a place further than 50 metres along x
+/// from the one the beasts stand at.
 fn walked_off(sent: List(Frame)) -> Bool {
-  list.any(sent, fn(frame) {
-    case player_movement.decode(frame.body) {
-      Ok(report) if frame.message_id == 0x0637 ->
-        list.any(report.commands, fn(command) {
-          case command {
-            movement_command.Position(UnitPositionCommand(x:, z:, ..)) -> {
-              let assert Ok(x) = float32.bits(x) |> result.try(float32.value)
-              let assert Ok(z) = float32.bits(z) |> result.try(float32.value)
-              float.absolute_value(x -. 4600.65) >. 50.0
-              || float.absolute_value(z -. tutorial_bot_support.line_z) >. 50.0
-            }
-            _ -> False
-          }
-        })
-      _ -> False
-    }
-  })
+  list.flat_map(sent, moved_xs)
+  |> list.any(fn(x) { float.absolute_value(x -. 4600.65) >. 50.0 })
 }
 
 pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {

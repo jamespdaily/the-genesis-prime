@@ -135,7 +135,8 @@ pub fn took(
 }
 
 /// The bot's foes after the frames: each new creature's health, the crowd control put on the
-/// bot's unit and ended, and what the fight events say.
+/// bot's unit and ended, and what the fight events say. A death of the bot's unit and a world
+/// entry end every state on it with no 0x880.
 fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
   let told =
     list.fold(frames, bot.foes, fn(foes, frame) {
@@ -185,6 +186,13 @@ fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
         fight_plan.Foes(..foes, held:)
       },
     )
+  let cleared =
+    list.contains(game_client.deaths_in(frames:), #(bot.own, True))
+    || option.is_some(world_in(frames:))
+  let told = case cleared {
+    True -> fight_plan.Foes(..told, held: dict.new())
+    False -> told
+  }
   fight_plan.heard(
     foes: told,
     events: game_client.fight_in(frames:),
