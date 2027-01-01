@@ -126,6 +126,7 @@ import genesis_prime/data/table/world
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
+import genesis_prime/data/world/quest_creature
 import genesis_prime/data/world/spawn_id.{
   type LoadedSpawns, type SpawnId, LoadedSpawns, SpawnId,
 }
@@ -1858,7 +1859,8 @@ fn catalog(
       healths: dict.new(),
       objective_named: dict.keys(sets.by_creature)
         |> set.from_list
-        |> set.union(dungeon_event.standing_creatures(tables:)),
+        |> set.union(dungeon_event.standing_creatures(tables:))
+        |> set.union(quest_creature.standing_creatures(tables:)),
       tables:,
       captures: captures_of(tables:, rows:),
       overrides: overrides(rows: creature2_override_properties.all(tables)),
