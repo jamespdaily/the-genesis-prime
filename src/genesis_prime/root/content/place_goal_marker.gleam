@@ -8,6 +8,7 @@
 //// ```
 
 import genesis_prime/character/quest/place_goal_marker.{type Row, Row}
+import genesis_prime/character/quest/place_objective.{type StoredPlace}
 import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/root/content/sql
 import gleam/dict.{type Dict}
@@ -23,18 +24,19 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
       Row(
         objective_id: row.objective_id,
         world_location2_id: row.world_location2_id,
+        reach: row.reach,
       )
     })
   })
 }
 
 /// Writes each goal's places under the key, once.
-pub fn put(key key: Key, places places: Dict(Int, List(Int))) -> Nil {
+pub fn put(key key: Key, places places: Dict(Int, List(StoredPlace))) -> Nil {
   store.put_content(key:, table: place_goal_marker.table, id: 0, value: places)
 }
 
 /// The places the load put under the key. The load puts the term before the tree starts, so a
 /// reader that finds none is a bug and crashes.
-pub fn places(key key: Key) -> Dict(Int, List(Int)) {
+pub fn places(key key: Key) -> Dict(Int, List(StoredPlace)) {
   store.content(key:, table: place_goal_marker.table, id: 0)
 }

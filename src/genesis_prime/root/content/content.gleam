@@ -628,6 +628,10 @@ fn read(
       exit_goals: exit_rows
         |> list.filter_map(fn(row) { option.to_result(row.objective_id, Nil) })
         |> set.from_list,
+      elsewhere: objective_set.held_elsewhere(
+        rows: objective_rows,
+        table: place_goal_marker.table,
+      ),
     )
   let place_refusals = result.unwrap_error(places, or: [])
   let standing = standing_creature.select(rows: standing_rows, tables:)
@@ -1399,7 +1403,7 @@ fn event_summoned(
 /// a place where no spawn of their group stands, where reaching the place counts nothing.
 fn log_place_objectives(
   tables tables: store.Tables,
-  stored stored: dict.Dict(Int, List(Int)),
+  stored stored: dict.Dict(Int, List(place_objective.StoredPlace)),
   standings standings: List(unit_standing.Standing),
 ) -> Nil {
   log_objective_ids(

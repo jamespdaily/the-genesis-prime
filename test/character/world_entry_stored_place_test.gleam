@@ -6,11 +6,13 @@
 
 import character/world_entry_support
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/place_objective
 import genesis_prime/data/message/quest_log as quest_message
 import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/world_location2
 import gleam/dict
 import gleam/list
+import gleam/option.{None}
 import support/character_tables
 import support/place_support
 import support/quest_support
@@ -49,7 +51,11 @@ pub fn a_login_at_a_stored_place_counts_the_open_goal_test() -> Nil {
       ),
       scripts: objective.ScriptRows(
         ..objective.no_rows(),
-        stored_places: dict.from_list([#(9088, [24_938])]),
+        stored_places: dict.from_list([
+          #(9088, [
+            place_objective.StoredPlace(world_location2_id: 24_938, reach: None),
+          ]),
+        ]),
       ),
     )
   let frame =

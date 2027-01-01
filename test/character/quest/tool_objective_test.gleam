@@ -23,6 +23,10 @@
 ////   cast group.
 ////   8366 (quest 5594, pane 7684) has no tool row: its one pane creature, 39962, has flags bit 0
 ////   set and the spell 31056 has no cast group, so every press is refused 89.
+//// - A goal with no reward pane takes a spell cast on the caster alone: 9215 (quest 5887) and
+////   9219 (quest 5888) are type 5, count 4, pane 0, and Spell4 31895 ("Q5887 and Q5888") is
+////   cast on the caster (Spell4TargetMechanics 1, targetType 0). Item2 14762 and 14763 name
+////   those goals and have itemSpecialId00 0, so a use of one casts nothing.
 //// - A row of the migration is a `server_choice`.
 
 import genesis_prime/character/quest/arrival_objective
@@ -55,6 +59,9 @@ const tool_ids = [
 
 /// The objectives migration 0200 adds, in id order.
 const button_ids = [8753, 13_480, 13_544, 13_987, 14_488]
+
+/// The objectives migration 0206 adds: the extractor robot of quests 5887 and 5888.
+const robot_ids = [9215, 9219]
 
 /// What a row of the table does to the load.
 type Outcome {
@@ -95,9 +102,9 @@ fn selected(
     ids:,
     tables:,
     elsewhere: set.from_list(elsewhere),
-    aimed: fn(spell4_id) {
-      shortcut_spell.aimed_or_why(shortcuts:, spell4_id:)
-      |> result.map_error(shortcut_spell.not_aimed_in_words)
+    press_target: fn(spell4_id) {
+      shortcut_spell.press_target(shortcuts:, spell4_id:)
+      |> result.map_error(shortcut_spell.not_planned_in_words)
     },
   )
 }
@@ -301,7 +308,43 @@ fn cases() -> List(Case) {
       objective: 4_000_000,
       outcome: Refused("QuestObjective table has no row"),
     ),
+    Case(
+      ..base,
+      why: "9215 has no pane and spell 31895 is made one that takes a unit (target mechanic 3, as spell 28447's)",
+      edits: [
+        #("Spell4Base", 18_193, [#("spell4TargetMechanicId", Integer(3))]),
+      ],
+      objective: 9215,
+      outcome: Refused("has no reward pane"),
+    ),
+    Case(
+      ..base,
+      why: "Item2 14762, which names 9215, is given an ItemSpecial, so a use of it casts",
+      edits: [#("Item2", 14_762, [#("itemSpecialId00", Integer(4364))])],
+      objective: 9215,
+      outcome: Refused("an item names it"),
+    ),
   ]
+}
+
+pub fn the_load_takes_a_goal_with_no_pane_whose_spell_is_cast_on_the_caster_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base =
+    Case(
+      why: "quest 5887's objective 9215: Spell4 31895, cast on the caster, and an item that casts nothing names it",
+      edits: [],
+      objective: 9215,
+      elsewhere: [],
+      outcome: Accepted,
+    )
+  checked(cases: [
+    base,
+    Case(
+      ..base,
+      why: "quest 5888's objective 9219, the Dominion's",
+      objective: 9219,
+    ),
+  ])
 }
 
 pub fn the_load_refuses_a_button_the_player_cannot_press_test() -> Nil {
@@ -403,8 +446,9 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
   let ids =
     objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
-  assert ids == list.sort(list.append(tool_ids, button_ids), int.compare)
-    as "the table holds the 14 rows of migration 0067 and the 5 of migration 0200"
+  assert ids
+    == list.sort(list.flatten([tool_ids, button_ids, robot_ids]), int.compare)
+    as "the table holds the 14 rows of migration 0067, the 5 of migration 0200 and the 2 of migration 0206"
   let elsewhere =
     list.flat_map(
       [
@@ -417,10 +461,10 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
     )
   assert selected(ids:, tables: client_tables.shared(), elsewhere:)
     == Ok(set.from_list(ids))
-    as "each row is a visible, required, marked goal that no item names and no other table holds, with one aimed spell its group can be pressed at, over the client's own rows"
+    as "each row is a visible, required, marked goal that no item that casts a spell names and no other table holds, with one spell a press can finish it by, over the client's own rows"
 }
 
-pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
+pub fn the_tool_migrations_seed_server_choice_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, rows) = migrated()
   assert objective_set.ids(rows:, table: tool_objective.table)
@@ -432,6 +476,6 @@ pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
       database:,
       sql: "select count(*) from tool_objective where source = 'server_choice' and source_row is null",
     )
-    == 19
-    as "each row, of migration 0067 and of migration 0200, is the server's choice"
+    == 21
+    as "each row, of migrations 0067, 0200 and 0206, is the server's choice"
 }

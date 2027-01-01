@@ -1898,6 +1898,11 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
         True,
       ),
       #(
+        "the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test",
+        "quest-walk",
+        True,
+      ),
+      #(
         "the_committed_files_are_what_the_generator_makes_from_the_client_test",
         "client-suite",
         True,
@@ -1976,6 +1981,7 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
       "bot-measure-exile",
       "bot-measure-dominion",
       "vendor-sweep",
+      "quest-walk",
       "quest-walk",
       "client-suite",
       "world-data",

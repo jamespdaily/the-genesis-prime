@@ -2,10 +2,11 @@
 //// rooms of Drusera's receivers: the objects of Northern Wilds, Everstar Grove, Crimson Isle
 //// and Levian Bay, the ships of Thayd, Illium, Wilderrun and Malgrave, the Departments'
 //// consoles of Western Grimvault, and the levers, doors and panels under Thayd and Illium,
-//// that ask the player yes or no and take it to another place. The client's
-//// rows hold the question (`ClientSideInteraction.interactionType` 4) and no place the yes
-//// leads to, so each landing is a row of the `zone_exit` content table with its source; a
-//// later exit is a new row.
+//// that ask the player yes or no (`ClientSideInteraction.interactionType` 4) and take it to
+//// another place; and the Unstable Ground of Flamedancer Enclave (Creature2 36236), whose
+//// press asks nothing. The client's rows hold no place a press leads to, so each landing is a
+//// row of the `zone_exit` content table with its source; a later exit is a new row. "The
+//// yes" below is the press where no question is asked.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Exits | refusals (the load stops)
@@ -39,7 +40,7 @@
 ////
 //// | What goes wrong | What happens | Where |
 //// |---|---|---|
-//// | A row's creature has no Creature2 row, or no activate spell that asks yes or no | The load stops, naming the row | `select` |
+//// | A row's creature has no Creature2 row, or no activate spell that asks yes or no, or nothing | The load stops, naming the row | `select` |
 //// | A row's landing has no WorldLocation2 row in a world | The load stops, naming the row | `select` |
 //// | A row's objective is in no quest, or its reward pane does not list the creature | The load stops, naming the row | `select` |
 //// | A creature with no row | No landing | `landing` |
@@ -63,6 +64,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -75,6 +77,9 @@ pub const table = "zone_exit"
 
 /// The `ClientSideInteraction.interactionType` of the yes-or-no question.
 const yes_or_no = 4
+
+/// No `ClientSideInteraction`: the spell asks the player nothing. No row of the table has it.
+const no_interaction = 0
 
 /// One row of the zone_exit table as the load reads it.
 pub type Row {
@@ -140,12 +145,12 @@ fn exit_of_row(
   tables tables: table_store.Tables,
   listed listed: Listed,
 ) -> Result(Exit, List(String)) {
-  let creature_broken = case asks_yes_or_no(tables:, id: row.creature_id) {
+  let creature_broken = case presses_to_leave(tables:, id: row.creature_id) {
     True -> []
     False -> [
       "Creature2 "
       <> int.to_string(row.creature_id)
-      <> " has no yes-or-no activate spell",
+      <> " has no activate spell that asks yes or no, or nothing",
     ]
   }
   let landing =
@@ -173,18 +178,21 @@ fn exit_of_row(
   }
 }
 
-/// Whether one of the creature's activate spells asks yes or no.
-fn asks_yes_or_no(tables tables: table_store.Tables, id id: Int) -> Bool {
+/// Whether one of the creature's activate spells asks yes or no, or asks nothing: the yes,
+/// or the press, is then all the player does to leave.
+fn presses_to_leave(tables tables: table_store.Tables, id id: Int) -> Bool {
   case creature2.get(tables:, id: Creature2Id(id)) {
     Error(Nil) -> False
     Ok(row) ->
       list.any(activate.creature_of(row:).columns, fn(column) {
-        interaction_type(tables:, spell4_id: column.spell4_id) == Ok(yes_or_no)
+        let asked = interaction_type(tables:, spell4_id: column.spell4_id)
+        asked == Ok(yes_or_no) || asked == Ok(no_interaction)
       })
   }
 }
 
-/// The `interactionType` of the interaction the spell's base names.
+/// The `interactionType` of the interaction the spell's base names, `no_interaction` for a
+/// base that names none.
 fn interaction_type(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -194,10 +202,9 @@ fn interaction_type(
     tables:,
     id: spell4.spell4_base_id_base_spell(spell),
   ))
-  use interaction <- result.map(client_side_interaction.get(
-    tables:,
-    id: spell4_base.client_side_interaction_id(base),
-  ))
+  let named = spell4_base.client_side_interaction_id(base)
+  use <- bool.guard(named.value == 0, Ok(no_interaction))
+  use interaction <- result.map(client_side_interaction.get(tables:, id: named))
   interaction.interaction_type
 }
 

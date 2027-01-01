@@ -3099,8 +3099,8 @@ class PartLimitTest(unittest.TestCase):
         rows = part_limits()
         self.assertEqual(
             [part for part, *_ in rows],
-            ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "client-suite",
-             "world-data", "spawn-counts", "real-process"],
+            ["bot-measure-exile", "bot-measure-dominion", "vendor-sweep", "quest-walk", "quest-walk",
+             "client-suite", "world-data", "spawn-counts", "real-process"],
         )
         for part, limit, tests, reason in rows:
             self.assertGreaterEqual(limit, 60000, part)

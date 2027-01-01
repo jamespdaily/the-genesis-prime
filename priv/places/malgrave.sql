@@ -13,6 +13,10 @@
 -- and one stand in each area, no two within 150, of a creature of CreationTypeEnum 0 that gives,
 -- receives or is talked to in a quest.
 --
+-- Kevo (Creature2 36265) and the constructs of TargetGroup 4491 are left out: they are the
+-- creatures of Exo-Lab XC42, and stand there (exo_lab_xc42.sql), not beside the way in.
+-- tools/import_zone would write their rows here again.
+--
 -- A creature added to this file later stands double on a database whose retail stands were
 -- imported before, until that import runs again.
 --
@@ -119,16 +123,7 @@ values
   ('retail_record', 0, 34740, 1061, 1848, 1887.185, -955.84, 3887.204, 0.265, 0, 0, 26017, 9026, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/ol-higgins-42', '20170916042348', false),
   ('retail_record', 0, 34765, 1061, 1848, 1876.068, -955.84, 3890.658, 0.0527, 0, 0, 26324, 9000, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/ma-higgins-42', '20160411224852', false),
   ('retail_record', 10, 36163, 1061, 1946, 2987.634, -842.51, 3682.858, 0.0, 0, 0, 24688, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/deactivated-probe-42', '20170916034953', true),
-  ('client', 0, 36265, 1061, 1948, 2230.322, -868.12, 3768.204, 0.0, 0, 0, 26075, 9548, 1064, 1064, 0, 0, null, null, false),
   ('bezgelor', 0, 42671, 1061, 427, 1663.127, -818.95, 2865.57, 0.0, 0, 0, 25236, 9080, 170, 170, 0, 0, null, null, false),
-  ('bezgelor', 0, 35924, 1061, 1948, 2230.322, -868.15, 3773.698, 0.0, 0, 0, 30426, 0, 1115, 1115, 0, 0, null, null, false),
-  ('bezgelor', 0, 35924, 1061, 1948, 2234.207, -867.9, 3764.319, 0.0, 0, 0, 30426, 0, 1115, 1115, 0, 0, null, null, false),
-  ('bezgelor', 0, 35925, 1061, 1948, 2226.437, -868.13, 3772.089, 0.0, 0, 0, 30426, 0, 233, 233, 0, 0, null, null, false),
-  ('bezgelor', 0, 35926, 1061, 1948, 2230.322, -867.83, 3762.71, 0.0, 0, 0, 30425, 0, 233, 233, 0, 0, null, null, false),
-  ('bezgelor', 0, 35926, 1061, 1948, 2234.207, -868.17, 3772.089, 0.0, 0, 0, 30425, 0, 233, 233, 0, 0, null, null, false),
-  ('bezgelor', 0, 35927, 1061, 1948, 2226.437, -868.03, 3764.319, 0.0, 0, 0, 30425, 0, 233, 233, 0, 0, null, null, false),
-  ('bezgelor', 0, 35927, 1061, 1948, 2235.816, -867.96, 3768.204, 0.0, 0, 0, 30425, 0, 233, 233, 0, 0, null, null, false),
-  ('bezgelor', 0, 35928, 1061, 1948, 2224.828, -868.12, 3768.204, 0.0, 0, 0, 30421, 0, 233, 233, 0, 0, null, null, false),
   ('retail_record', 0, 35877, 1061, 1939, 2294.7, -804.01, 3058.407, 0.0, 0, 0, 27619, 0, 363, 363, 0, 0, 'http://www.jabbithole.com/npcs/marshal-yatish-42', '20170916043226', true),
   ('retail_record', 0, 35921, 1061, 1941, 2012.282, -675.26, 3250.719, 0.0, 0, 0, 22757, 0, 1238, 1238, 0, 0, 'http://www.jabbithole.com/npcs/broodlord-morkhel-42', '20170902002346', true),
   ('retail_record', 0, 43059, 1061, 1936, 1821.441, -385.87, 3183.037, 0.0, 0, 0, 21328, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/whirlygig-42', '20170902082825', true),
@@ -157,7 +152,6 @@ join (values
   (35683, 31),
   (35877, 49),
   (35921, 43),
-  (36265, 46),
   (41904, 40),
   (42626, 42),
   (42671, 50),

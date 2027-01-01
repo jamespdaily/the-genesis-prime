@@ -110,10 +110,15 @@ fn checks() -> List(Check) {
     }),
     #(tool_objective.table, fn(ids, tables, elsewhere) {
       let shortcuts = shortcut_spell.shortcuts(tables:)
-      tool_objective.select(ids:, tables:, elsewhere:, aimed: fn(spell4_id) {
-        shortcut_spell.aimed_or_why(shortcuts:, spell4_id:)
-        |> result.map_error(shortcut_spell.not_aimed_in_words)
-      })
+      tool_objective.select(
+        ids:,
+        tables:,
+        elsewhere:,
+        press_target: fn(spell4_id) {
+          shortcut_spell.press_target(shortcuts:, spell4_id:)
+          |> result.map_error(shortcut_spell.not_planned_in_words)
+        },
+      )
     }),
   ]
 }
@@ -145,7 +150,7 @@ pub fn check(rows rows: Rows, tables tables: store.Tables) -> Checked {
 }
 
 /// The objectives the tables other than `table` hold.
-fn held_elsewhere(rows rows: Rows, table table: String) -> Set(Int) {
+pub fn held_elsewhere(rows rows: Rows, table table: String) -> Set(Int) {
   tables()
   |> list.filter(fn(other) { other != table })
   |> list.flat_map(fn(other) { ids(rows:, table: other) })

@@ -390,8 +390,8 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
     ),
     ObjectiveTable(
       table: tool_objective.table,
-      size: 19,
-      members: [7367, 7224, 13_904, 8753, 14_488],
+      size: 21,
+      members: [7367, 7224, 13_904, 8753, 14_488, 9215, 9219],
       not_a_member: 7515,
       carried: fn(settings) { settings.script_rows.tools },
       refused: 4_000_000,
