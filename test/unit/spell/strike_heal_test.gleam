@@ -2766,7 +2766,7 @@ pub fn a_heal_tick_on_a_player_in_sight_tells_its_connection_the_row_with_the_am
     as "a heal tick draws two 4-byte words: the critical and multi-heal rolls of its row"
 }
 
-pub fn a_heal_tick_told_to_a_player_rolls_one_word_per_row_test() -> Nil {
+pub fn a_heal_tick_told_to_a_player_rolls_its_own_words_for_each_row_test() -> Nil {
   use <- owned_test.run(60_000)
   // A tick tells one row, so it draws the critical and multi-heal words of that row (the
   // caster's own heal tick draws both too, `cast_tick.heal_rolls_needed`): critical when the
