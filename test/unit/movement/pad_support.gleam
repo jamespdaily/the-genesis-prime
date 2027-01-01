@@ -83,8 +83,9 @@ pub fn none() -> Pads {
   none
 }
 
-/// The four rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
-/// stores them: the Jumpshrooms' spells and bezgelor's spheres.
+/// The five rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
+/// and `0197_ship_pads.sql` store them: the Jumpshrooms' and the ships' jump pad's spells
+/// with bezgelor's spheres.
 pub fn step_on_rows() -> List(pad.StepOnRow) {
   [
     pad.StepOnRow(
@@ -98,6 +99,12 @@ pub fn step_on_rows() -> List(pad.StepOnRow) {
       spell4_id: 40_649,
       height: 2.9,
       radius: 2.3,
+    ),
+    pad.StepOnRow(
+      creature_id: 38_965,
+      spell4_id: 41_115,
+      height: 0.0,
+      radius: 4.6,
     ),
     pad.StepOnRow(
       creature_id: 51_462,
@@ -114,11 +121,11 @@ pub fn step_on_rows() -> List(pad.StepOnRow) {
   ]
 }
 
-/// The Jumpshrooms over the client's fixture tables, with no pad.
+/// The throws of the five rows over the client's fixture tables, with no pad.
 pub fn caps() -> Pads {
   let assert Ok(by_creature) =
     pad.select_step_ons(rows: step_on_rows(), tables: fixture_tables.shared())
-    as "the four rows select"
+    as "the five rows select"
   cave_pads.Pads(..none(), by_creature:)
 }
 
