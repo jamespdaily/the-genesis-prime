@@ -105,15 +105,15 @@ pub fn an_item_spell_is_planned_or_refused_by_its_rows_test() -> Nil {
 /// An item spell whose row the plan refuses stays unplanned: the item's use of Spell4 35022 plays
 /// it (its type 11 row 69997 holds a type 18 parameter, which the plan reads), and the same row
 /// with a parameter of type 6, a factor on the weapon that the plan leaves open, cannot be
-/// planned, so the use names the row and its parameter and the press-aim answer is the plan not
-/// built (`aimed_or_why`). The edit is on the real row: `table_rows -- Spell4Effects 69997`.
+/// planned, so the use names the row and its parameter and the press answer is the plan not
+/// built (`press_target`). The edit is on the real row: `table_rows -- Spell4Effects 69997`.
 pub fn an_item_spell_with_a_weapon_factor_row_cannot_be_planned_and_is_refused_test() -> Nil {
   use <- owned_test.run(60_000)
-  assert shortcut_spell.aimed_or_why(
+  assert shortcut_spell.press_target(
       shortcuts: shortcut_spell.shortcuts(tables: fixture_tables.shared()),
       spell4_id: 35_022,
     )
-    == Error(shortcut_spell.AimedAtTheCaster)
+    == Ok(shortcut_spell.OnTheCaster)
     as "Spell4 35022 plans as it is, aimed at the caster"
   fixture_tables.changed(
     table: "Spell4Effects",
@@ -127,9 +127,9 @@ pub fn an_item_spell_with_a_weapon_factor_row_cannot_be_planned_and_is_refused_t
       assert string.contains(why, "69997")
         && string.contains(why, "parameter of type 6")
         as "the reason names the row and its parameter"
-      assert shortcut_spell.aimed_or_why(shortcuts:, spell4_id: 35_022)
+      assert shortcut_spell.press_target(shortcuts:, spell4_id: 35_022)
         == Error(shortcut_spell.PlanNotBuilt(why:))
-        as "the press-aim answer is the plan not built, with the same reason"
+        as "the press answer is the plan not built, with the same reason"
     },
   )
 }

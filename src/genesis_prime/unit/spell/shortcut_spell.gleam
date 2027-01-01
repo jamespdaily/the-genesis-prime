@@ -15,8 +15,8 @@
 ////   player's target for 1, 3, 5 and 8 (`0x14055bdc0`, fact `opcode.0x9d`).
 //// - **A tool's spell**, the spell of a type 5 objective that may ask for a use of a tool (the
 ////   spells `derivation` is given), is planned with the objectives' spells, so the press of its
-////   button is judged as a cast of an objective's spell is; `aimed_or_why` says whether its
-////   plan takes a unit.
+////   button is judged as a cast of an objective's spell is; `press_target` says whether its
+////   plan takes a unit or is cast on the caster.
 //// - **The plans** are built once when the tables load, as `spell_plan.spell_alone` plans a
 ////   spell that no ability roots.
 //// - **An item's spell** (ItemSpecial.spell4IdOnActivate) of a Caster kind is planned with the
@@ -218,10 +218,16 @@ pub fn item_refusal_of(
   dict.get(shortcuts.item_refusals, spell4_id)
 }
 
-/// Why a spell is not one a press can aim at a unit.
-pub type NotAimed {
-  /// The spell is aimed at the caster, not at a unit the press names.
-  AimedAtTheCaster
+/// Whom a press of a planned spell is cast at.
+pub type PressTarget {
+  /// The press names a unit.
+  TakesAUnit
+  /// The spell is cast on the caster and its press names no unit.
+  OnTheCaster
+}
+
+/// Why the shortcut plan holds no press of a spell.
+pub type NotPlanned {
   /// The Spell4 table has no row for the spell.
   HasNoSpell4Row
   /// The spell's tree cannot be planned: the reason in words.
@@ -230,25 +236,23 @@ pub type NotAimed {
   HoldsNoPlan
 }
 
-/// A reason a spell is not aimed, in words.
-pub fn not_aimed_in_words(not_aimed not_aimed: NotAimed) -> String {
-  case not_aimed {
-    AimedAtTheCaster ->
-      "it is aimed at the caster, not at a unit the press names"
+/// The reason a spell has no planned press, in words.
+pub fn not_planned_in_words(not_planned not_planned: NotPlanned) -> String {
+  case not_planned {
     HasNoSpell4Row -> "it has no Spell4 row"
     PlanNotBuilt(why:) -> "its plan is not built: " <> why
     HoldsNoPlan -> "the shortcut plan holds no plan for it"
   }
 }
 
-/// Whether the spell is planned as one that takes a unit the press names, or why not.
-pub fn aimed_or_why(
+/// Whom a press of the planned spell is cast at, or why there is no planned press.
+pub fn press_target(
   shortcuts shortcuts: Shortcuts,
   spell4_id spell4_id: Int,
-) -> Result(Nil, NotAimed) {
+) -> Result(PressTarget, NotPlanned) {
   case planned_of(shortcuts:, spell4_id:) {
-    Ok(Aimed(..)) -> Ok(Nil)
-    Ok(Planned(..)) -> Error(AimedAtTheCaster)
+    Ok(Aimed(..)) -> Ok(TakesAUnit)
+    Ok(Planned(..)) -> Ok(OnTheCaster)
     Ok(NoSpell4Row) -> Error(HasNoSpell4Row)
     Ok(CannotBePlanned(why:)) -> Error(PlanNotBuilt(why:))
     Error(Nil) -> Error(HoldsNoPlan)

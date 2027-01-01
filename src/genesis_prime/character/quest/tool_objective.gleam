@@ -48,6 +48,7 @@ import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
+import genesis_prime/unit/spell/shortcut_spell
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -58,13 +59,14 @@ import gleam/set.{type Set}
 pub const table = "tool_objective"
 
 /// The QuestObjective ids the table's rows hold, or every row the load refuses. `elsewhere`
-/// holds the objectives of the other script tables; `aimed` says whether the spell's plan
-/// takes a unit the press names, or why not.
+/// holds the objectives of the other script tables; `press_target` says whom a press of the
+/// spell is cast at by its plan, or why there is none.
 pub fn select(
   ids ids: List(Int),
   tables tables: table_store.Tables,
   elsewhere elsewhere: Set(Int),
-  aimed aimed: fn(Int) -> Result(Nil, String),
+  press_target press_target: fn(Int) ->
+    Result(shortcut_spell.PressTarget, String),
 ) -> Result(Set(Int), List(Refusal)) {
   objective_row.select(
     table:,
@@ -77,7 +79,7 @@ pub fn select(
         index:,
         objective: listed_objective,
         elsewhere:,
-        aimed:,
+        press_target:,
       )
     },
   )
@@ -133,7 +135,8 @@ fn broken_by(
   index index: Int,
   objective listed_objective: quest_row.Objective,
   elsewhere elsewhere: Set(Int),
-  aimed aimed: fn(Int) -> Result(Nil, String),
+  press_target press_target: fn(Int) ->
+    Result(shortcut_spell.PressTarget, String),
 ) -> List(String) {
   case
     tables_broken(
@@ -152,7 +155,7 @@ fn broken_by(
           index:,
           objective: listed_objective,
         ),
-        aimed:,
+        press_target:,
       )
     broken -> broken
   }
@@ -319,7 +322,8 @@ fn link_broken(
 /// Why the plan of the link's spell cannot take a unit the press names: none, or its words.
 fn aim_broken(
   link link: Result(tool_link.Link, tool_link.Why),
-  aimed aimed: fn(Int) -> Result(Nil, String),
+  press_target press_target: fn(Int) ->
+    Result(shortcut_spell.PressTarget, String),
 ) -> List(String) {
   case link {
     Error(tool_link.NoSpellNames)
@@ -327,16 +331,25 @@ fn aim_broken(
     | Error(tool_link.SeveralMatch)
     | Error(tool_link.SeveralAdvance) -> []
     Ok(tool_link.Link(spell4_id:, ..)) ->
-      case aimed(spell4_id) {
-        Ok(Nil) -> []
-        Error(why) -> [
-          "spell "
-          <> int.to_string(spell4_id)
-          <> " is not one a press can aim at a unit: "
-          <> why,
+      case press_target(spell4_id) {
+        Ok(shortcut_spell.TakesAUnit) -> []
+        Ok(shortcut_spell.OnTheCaster) -> [
+          not_aimed(
+            spell4_id:,
+            why: "it is aimed at the caster, not at a unit the press names",
+          ),
         ]
+        Error(why) -> [not_aimed(spell4_id:, why:)]
       }
   }
+}
+
+/// The rule a spell breaks that a press cannot aim at a unit.
+fn not_aimed(spell4_id spell4_id: Int, why why: String) -> String {
+  "spell "
+  <> int.to_string(spell4_id)
+  <> " is not one a press can aim at a unit: "
+  <> why
 }
 
 /// Whether a press of the linked spell at the creature can pass the client's cast-group test

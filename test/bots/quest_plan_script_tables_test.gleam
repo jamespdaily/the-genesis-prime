@@ -48,6 +48,7 @@ import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
+import support/fixture_tables
 import support/place_support
 import support/quest_plan_support
 import support/quest_support
@@ -568,14 +569,36 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
   let rows = sources.scripts.rows
-  assert set.size(rows.tools) == 19
-    as "the tool table the migrations seed holds the 19 rows"
+  assert set.size(rows.tools) == 21
+    as "the tool table the migrations seed holds the 21 rows"
   let slots =
     list.filter(required_slots(tables:), fn(slot) {
       set.contains(rows.tools, slot.objective.objective_id)
     })
-  assert list.length(slots) == 18
+  assert list.length(slots) == 20
     as "each type 5 row is a required slot of one quest; the checklist row 13987 is no scripted slot"
+  // The two rows with no pane ask for no unit: they are the extractor robot's
+  // (`the_bot_presses_the_extractor_button_at_its_marker_test`).
+  let #(with_no_pane, slots) =
+    list.partition(slots, fn(slot) { slot.objective.reward_pane == 0 })
+  assert list.map(with_no_pane, fn(slot) { slot.objective.objective_id })
+    == [9215, 9219]
+    as "the rows with no pane"
+  assert list.all(with_no_pane, fn(slot) {
+    case
+      quest_plan.slot_action(
+        sources:,
+        quest_id: slot.quest.id,
+        slot: slot.index,
+        objective: slot.objective,
+        stored: 0,
+      )
+    {
+      quest_plan.UseToolAlone(..) -> True
+      _ -> False
+    }
+  })
+    as "a row with no pane is a press with no target"
   let wrong =
     list.filter_map(slots, fn(slot) {
       let planned =
@@ -762,4 +785,102 @@ pub fn the_bot_presses_the_button_of_a_goal_a_spell_advances_test() -> Nil {
         }
     },
   )
+}
+
+pub fn the_bot_presses_the_extractor_button_at_its_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let sources = quest_plan_support.sources()
+  // Spell4 31895 has castTime 1500, and the first marker of 9215 and 9219 is WorldLocation2
+  // 19453.
+  list.each([#(5887, 9215), #(5888, 9219)], fn(row) {
+    let #(quest_id, objective_id) = row
+    let objective =
+      quest_support.objective_at(tables: sources.tables, quest_id:, index: 0)
+    assert objective.objective_id == objective_id
+    assert quest_plan.slot_action(
+        sources:,
+        quest_id:,
+        slot: 0,
+        objective:,
+        stored: 0,
+      )
+      == quest_plan.UseToolAlone(
+        quest_id:,
+        slot: 0,
+        spell4_id: 31_895,
+        place: quest_plan_support.place_of(19_453),
+        cast_ms: 1500,
+      )
+      as {
+        "quest "
+        <> int.to_string(quest_id)
+        <> "'s first goal is the press with no target at its marker"
+      }
+  })
+}
+
+/// A kill goal of a creature the client holds Friendly, and what the bot does for it.
+type FriendlyCase {
+  FriendlyCase(
+    why: String,
+    sources: quest_plan.Sources,
+    quest: Int,
+    slot: Int,
+    action: quest_plan.Action,
+  )
+}
+
+pub fn the_bot_fights_a_friendly_kill_target_that_fights_on_sight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let standing = fn(sources, creatures) {
+    quest_plan_support.with_units(
+      sources:,
+      units: list.map(creatures, fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
+  }
+  let exile = quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  let dominion =
+    quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
+  // Creature2 26042 (the Silverscale Dreadnaught) is of faction 219, Friendly To All, has
+  // flags 16388 (bit 0 clear), uiFlags 0 and no activate spell, and the kill goals 8936 and
+  // 8938 name it (`combatant.fights_on_sight`). Creature2 24255 and 24452 are of faction 219
+  // too and have the activate spell 35719, so they are pressed.
+  let cases = [
+    FriendlyCase(
+      why: "the Exile's Dreadnaught fights on sight, so it is fought",
+      sources: standing(exile, [26_042]),
+      quest: 5895,
+      slot: 1,
+      action: quest_plan.Slay(5895, 1, [26_042]),
+    ),
+    FriendlyCase(
+      why: "the Dominion's Dreadnaught fights on sight, so it is fought",
+      sources: standing(dominion, [26_042]),
+      quest: 5896,
+      slot: 1,
+      action: quest_plan.Slay(5896, 1, [26_042]),
+    ),
+    FriendlyCase(
+      why: "a friendly creature with an activate spell does not fight on sight, so it is pressed",
+      sources: standing(dominion, [24_255, 24_452]),
+      quest: 5583,
+      slot: 0,
+      action: PressOneOf(5583, 0, [
+        quest_plan.Way(24_255, 1000),
+        quest_plan.Way(24_452, 1000),
+      ]),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    assert quest_plan_support.plan_at(
+        sources: row.sources,
+        quest: row.quest,
+        slot: row.slot,
+      )
+      == row.action
+      as row.why
+  })
 }

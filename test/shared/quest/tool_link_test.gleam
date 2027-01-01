@@ -246,8 +246,13 @@ fn shipped() -> List(#(Int, Int, Int, tool_link.Rule)) {
     #(13_480, 6650, 39_690, ByAdvance),
     #(8753, 5825, 31_748, ByAdvance),
     #(13_987, 7782, 41_170, ByCastGroup),
+    #(9215, 5887, 31_895, ByOnlyName),
+    #(9219, 5888, 31_895, ByOnlyName),
   ]
 }
+
+/// The spell of the extractor robot (`shipped`), the one tool spell cast on the caster.
+const caster_spell = 31_895
 
 pub fn the_link_of_each_shipped_tool_row_is_the_spell_measured_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -345,8 +350,18 @@ pub fn the_tool_spells_are_planned_aimed_test() -> Nil {
     list.map(shipped(), fn(row) { row.2 })
     |> list.unique
     |> list.sort(int.compare)
-  assert list.length(spells) == 17 as "the 19 rows use 17 spells"
-  list.each(spells, fn(spell4_id) { aimed(shortcuts:, spell4_id:) })
+  assert list.length(spells) == 18 as "the 21 rows use 18 spells"
+  list.each(spells, fn(spell4_id) {
+    case spell4_id == caster_spell {
+      // Spell4TargetMechanics 1 has targetType 0, the caster.
+      True -> {
+        assert shortcut_spell.press_target(shortcuts:, spell4_id:)
+          == Ok(shortcut_spell.OnTheCaster)
+          as "spell 31895 is planned as cast on the caster"
+      }
+      False -> aimed(shortcuts:, spell4_id:)
+    }
+  })
   assert list.all(spells, fn(spell4_id) {
     list.contains(tool_objective.candidate_spells(tables:), spell4_id)
   })

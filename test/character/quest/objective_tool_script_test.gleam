@@ -37,6 +37,12 @@
 //// The spawn counts given to `objective_units.reused` are the test's own.
 //// - `0x140611680`: the client counts a unit of a checklist by the bit of its checklist index.
 ////
+//// The client's rows of the extractor robot (`test/fixture/client_topics/extractor_robot.tsv`):
+//// - quest 5887: objective 9215 (type 5, count 4, flags 0, no pane), 9218 (type 5, hidden,
+////   flags 11) and 8858 (type 32, count 25, flags 5, pane 4196, which lists Creature2 26034).
+////   Quest 5888, the Dominion's: 9219, 9220 (flags 3) and 8859. Spell4 31895 ("Q5887 and
+////   Q5888") is their button, and it is cast on the caster (Spell4TargetMechanics 1).
+////
 //// The client's rows of quest 5881 (`table_rows -- Quest2 5881`, not in the fixture): its three
 //// objectives 8855, 8965 and 8966 are type 5, count 3, flags 20, panes 3956, 3957 and 3958,
 //// and Spell4 31721 names it.
@@ -47,11 +53,11 @@ import genesis_prime/character/quest/objective.{
 import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/table/id.{Spell4Id}
+import genesis_prime/data/table/id.{Creature2DifficultyId, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_advance.{Advance}
-import genesis_prime/shared/quest/objective_event.{Cast}
+import genesis_prime/shared/quest/objective_event.{Cast, Killed}
 import genesis_prime/shared/quest/quest_view
 import gleam/dict
 import gleam/int
@@ -62,7 +68,9 @@ import gleam/set
 import support/character_tables
 import support/client_tables
 import support/fixture_tables
+import support/inbound_support
 import support/quest_support
+import support/settle_support
 import tools/owned_test
 import unitest
 
@@ -838,4 +846,173 @@ pub fn a_relogged_player_is_given_the_button_and_the_count_of_a_tool_row_still_o
   assert third.effects
     == [SendProgress(quest_id: the_quest, objective_index: 0, progress: 3)]
     as "the next press counts from 2 to 3"
+}
+
+/// The button of the extractor robot.
+const robot_spell = 31_895
+
+/// A creature of TargetGroup 4196, the pane of the samples of quests 5887 and 5888.
+const an_ikthian = 26_034
+
+/// A side of the extractor robot: its quest, the robot goal and the samples.
+type Side {
+  Side(quest: Int, robot: Int, samples: Int)
+}
+
+const sides = [
+  Side(quest: 5887, robot: 9215, samples: 8858),
+  Side(quest: 5888, robot: 9219, samples: 8859),
+]
+
+/// A cast and whether the objective counts it.
+type CountCase {
+  CountCase(
+    why: String,
+    event: objective_event.Event,
+    quest: Int,
+    objective: Int,
+    tools: List(Int),
+    counts: Bool,
+  )
+}
+
+pub fn a_tool_goal_with_no_pane_counts_a_cast_on_the_caster_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let base =
+    CountCase(
+      why: "the cast of Spell4 31895 names no unit and counts for 9215, which has no pane",
+      event: Cast(spell4_id: Spell4Id(robot_spell), target: None),
+      quest: 5887,
+      objective: 9215,
+      tools: [9215],
+      counts: True,
+    )
+  let cases = [
+    base,
+    CountCase(
+      ..base,
+      why: "the cast of another spell",
+      event: Cast(spell4_id: Spell4Id(the_spell), target: None),
+      counts: False,
+    ),
+    CountCase(
+      ..base,
+      why: "the cast at a unit: a goal with no pane names no unit",
+      event: quest_support.cast_at_unit(
+        spell: robot_spell,
+        creature: an_ikthian,
+        unit_id: 1,
+      ),
+      counts: False,
+    ),
+    CountCase(
+      ..base,
+      why: "the goal without its tool row",
+      tools: [],
+      counts: False,
+    ),
+    CountCase(
+      why: "a tool goal with a pane (7367) and no unit",
+      event: Cast(spell4_id: Spell4Id(the_spell), target: None),
+      quest: the_quest,
+      objective: the_objective,
+      tools: [the_objective],
+      counts: False,
+    ),
+  ]
+  list.each(cases, fn(row) {
+    let objective =
+      quest_support.objective_at(tables:, quest_id: row.quest, index: 0)
+    assert objective.objective_id == row.objective
+    assert objective.counts(
+        tables:,
+        event: row.event,
+        quest_id: row.quest,
+        index: 0,
+        objective:,
+        scripts: tool_rows(objectives: row.tools),
+      )
+      == row.counts
+      as row.why
+  })
+}
+
+pub fn four_summons_finish_the_goal_and_open_the_samples_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  use side <- list.each(sides)
+  let rows =
+    objective.ScriptRows(
+      ..tool_rows(objectives: [side.robot]),
+      virtual_panes: set.from_list([side.samples]),
+    )
+  let step = fn(log, event) {
+    let counted =
+      objective.advance(
+        log:,
+        tables:,
+        event:,
+        reused: set.new(),
+        scripts: rows,
+        now_ms: 0,
+      )
+    let settled =
+      settle_support.settled(
+        log: counted.log,
+        tables:,
+        items: [],
+        place: inbound_support.place(),
+        arrivals: set.new(),
+        rows:,
+        held: set.new(),
+      )
+    #(settled.log, counted.effects, settled.effects)
+  }
+  let progress = fn(log) {
+    let view = quest_log.view(log:)
+    list.map([0, 1, 2], fn(index) {
+      quest_view.objective_progress(
+        view:,
+        quest: quest_support.quest_of(id: side.quest),
+        index:,
+      )
+    })
+  }
+  let summon = Cast(spell4_id: Spell4Id(robot_spell), target: None)
+  let kill =
+    Killed(
+      target: quest_support.unit_of(creature: an_ikthian),
+      checklist_index: -1,
+      difficulty: Creature2DifficultyId(1),
+      hostile: True,
+    )
+  let accepted = quest_support.logged(tables:, quest_id: side.quest, done: [])
+  let #(log, effects, _) = step(accepted, kill)
+  assert effects == [] as "a kill before the robot is summoned counts nothing"
+  let log =
+    list.fold([1, 2, 3, 4], log, fn(log, count) {
+      let #(log, effects, _) = step(log, summon)
+      assert effects
+        == [
+          SendProgress(
+            quest_id: side.quest,
+            objective_index: 0,
+            progress: count,
+          ),
+        ]
+        as { "summon " <> int.to_string(count) <> " of 4 counts one" }
+      log
+    })
+  let assert [4, second, 0] = progress(log)
+    as "4 summons finish the goal, and no sample is counted by a summon"
+  assert second == 4 as "the second slot stands in once the first is done"
+  assert objective.buttons(log:, tables:, scripts: rows) == set.new()
+    as "the finished goal has no button"
+  let #(log, effects, _) = step(log, summon)
+  assert effects == [] as "a fifth summon counts nothing"
+  let #(_, effects, _) = step(log, kill)
+  assert effects
+    == [SendProgress(quest_id: side.quest, objective_index: 2, progress: 1)]
+    as "a kill of a listed Ikthian now counts a sample"
 }

@@ -1259,11 +1259,11 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
     == [
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
-      #(objective.NamedAction, 66),
+      #(objective.NamedAction, 64),
       #(objective.PlaceScript, 72),
       #(objective.KillScript, 10),
       #(objective.ClickScript, 6),
-      #(objective.ToolScript, 18),
+      #(objective.ToolScript, 20),
       #(objective.StandInOnAccept, 394),
       #(objective.StandInWithQuest, 606),
     ]
