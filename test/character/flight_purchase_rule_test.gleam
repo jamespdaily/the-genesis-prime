@@ -124,6 +124,11 @@ const row_taxis = [
   #(37, shuttle_creature),
 ]
 
+/// The one-time build's name for the book without the routes of `without`.
+fn flight_paths_key(without without: List(Int)) -> String {
+  "flight_paths_without_" <> string.join(list.map(without, int.to_string), "_")
+}
+
 /// `tables` naming a flight book with a path for every route of TaxiRoute but those of `without`.
 /// The paths hold no node: the purchase asks only whether a route has one. Tables name one content
 /// key, so it holds the built dungeons too, which a player's entry reads. A book is put once for
@@ -133,25 +138,22 @@ fn with_paths(
   without without: List(Int),
 ) -> table_store.Tables {
   let key =
-    database_support.once(
-      "flight_paths_without_" <> string.inspect(without),
-      fn() {
-        let key = owned_key.new_shared_key()
-        dungeon_content.put(key:)
-        let paths =
-          taxi_route.all(tables)
-          |> list.filter(fn(route) { !list.contains(without, route.id) })
-          |> list.map(fn(route) {
-            #(route.id, flight_book.Path(spline_id: route.id, nodes: []))
-          })
-          |> dict.from_list
-        flight_book.put(
-          key:,
-          book: flight_book.FlightBook(paths:, left_out: without),
-        )
-        key
-      },
-    )
+    database_support.once(flight_paths_key(without:), fn() {
+      let key = owned_key.new_shared_key()
+      dungeon_content.put(key:)
+      let paths =
+        taxi_route.all(tables)
+        |> list.filter(fn(route) { !list.contains(without, route.id) })
+        |> list.map(fn(route) {
+          #(route.id, flight_book.Path(spline_id: route.id, nodes: []))
+        })
+        |> dict.from_list
+      flight_book.put(
+        key:,
+        book: flight_book.FlightBook(paths:, left_out: without),
+      )
+      key
+    })
   table_store.with_content(tables:, key:)
 }
 
