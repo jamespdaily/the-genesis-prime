@@ -94,7 +94,17 @@ pub fn stored_spawns(database database: String) -> List(Row) {
 pub fn stored_goal_places(
   tables tables: table_store.Tables,
 ) -> Dict(Int, List(StoredPlace)) {
-  let database = database_support.new_database(on: database_support.shared())
+  stored_goal_places_in(
+    database: database_support.new_database(on: database_support.shared()),
+    tables:,
+  )
+}
+
+/// The places stored for quest goals in the database, as `stored_goal_places` gives them.
+pub fn stored_goal_places_in(
+  database database: String,
+  tables tables: table_store.Tables,
+) -> Dict(Int, List(StoredPlace)) {
   let assert Ok(rows) = content_place_goal_marker.rows(connect(database:))
     as "the stored places read"
   let assert Ok(stored) =

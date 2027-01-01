@@ -19,7 +19,7 @@
 //// | the kill, click, tool, arrival or held table holds the goal | the load stops, naming the row |
 //// | a zone_exit row counts the goal: its yes would count it twice over | the load stops, naming the row |
 //// | the place has no WorldLocation2 row in a world | the load stops, naming the row |
-//// | the row's reach is 0 or less (no reach is none, not 0) | the load stops, naming the row |
+//// | the row's reach is 0 or less (the table's check refuses one too) | the load stops, naming the row |
 //// | the same goal and place twice | the load stops, naming the row |
 
 import genesis_prime/character/quest/objective

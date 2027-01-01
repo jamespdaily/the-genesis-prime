@@ -102,8 +102,8 @@ pub fn the_stored_place_and_creature_rows_are_taken_by_the_load_test() -> Nil {
   let db = content_support.connect(database:)
   let assert Ok(places) = content_place_goal_marker.rows(db)
   // The pads' 11, the wider circle of Deepfreeze Containment (migration 0204), the four
-  // of Exo-Lab XC42 (0205) and the place of With Great Power's first goal (0207).
-  assert list.length(places) == 17
+  // of Exo-Lab XC42 (0205) and the two of With Great Power's first goal (0207).
+  assert list.length(places) == 18
   let assert Ok(taken) =
     place_goal_marker.select(
       rows: places,
@@ -112,7 +112,7 @@ pub fn the_stored_place_and_creature_rows_are_taken_by_the_load_test() -> Nil {
       elsewhere: set.new(),
     )
     as "the load takes every stored place"
-  assert dict.size(taken) == 16 as "12734 has two places"
+  assert dict.size(taken) == 16 as "12734 and 15041 have two places each"
   let assert Ok(creatures) = content_standing_creature.rows(db)
   let assert Ok(standing) = standing_creature.select(rows: creatures, tables:)
     as "the load takes every stored creature"

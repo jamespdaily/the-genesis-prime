@@ -2,8 +2,8 @@
 //// stored for the first. The button of the second is pressed on a running connection in
 //// `game_connection_objective_cast_test`. Expected values come from these places.
 //// - `QuestObjective` 15041 (type 22, no marker): "Engage the Defiled World Destroyer on the
-////   surface of the Phagelabs". Where it counts is a guess of this server: within 100 m of
-////   WorldLocation2 33909, to the side and above and below.
+////   surface of the Phagelabs". It counts in the circle its text links, and, a guess of this
+////   server, within 100 m of WorldLocation2 33909, to the side and above and below.
 //// - `QuestObjective` 15042 (type 36, count 75, flags 3, pane 5455 of Creature2 42070, marker
 ////   33909): each cast of Spell4 66920 at the destroyer counts one; flags 3 keep it closed
 ////   until 15041 is done.
@@ -19,13 +19,13 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
+import pog
 import shared/creature/spawn_support
 import support/content_support
 import support/database_support
@@ -95,10 +95,24 @@ pub fn the_engage_goal_counts_near_the_destroyer_test() -> Nil {
       quest_plan_support.place_of(33_744),
       True,
     ),
-    #("beside the destroyer, 60 m below the marker", at_the_destroyer(), True),
+    #(
+      "at the destroyer itself, 60 m below the marker",
+      at_the_destroyer(),
+      True,
+    ),
     #(
       "the circle the goal's text links",
       quest_plan_support.place_of(34_961),
+      True,
+    ),
+    #(
+      "the platform a player stands on, 52 m above the destroyer",
+      in_grimvault(x: -570.7, y: -914.7, z: -4366.9),
+      True,
+    ),
+    #(
+      "101 m to the side of the marker",
+      in_grimvault(x: -462.0, y: -906.1, z: -4362.3),
       False,
     ),
     #(
@@ -148,17 +162,18 @@ pub fn a_reach_of_0_or_less_is_refused_by_the_load_test() -> Nil {
     as "no reach: the marker's own circle"
   let assert Ok(_) = selected([row(Some(100.0))]) as "a reach above 0"
 
-  // A stored value below 0 reaches the check as it is.
+  // The table refuses such a reach before the load does.
   let database = database_support.new_database(on: database_support.shared())
-  content_support.change(
-    database:,
-    sql: "update place_goal_marker set reach = -1 where objective_id = 15041",
-  )
-  let assert Ok(rows) =
-    content_place_goal_marker.rows(content_support.connect(database:))
-    as "the stored places read"
-  let assert Error([refusal]) = selected(rows) as "the stored -1 is refused"
-  assert refusal.row == RowId(engage_goal)
+  list.each([0, -1], fn(reach) {
+    let assert Error(pog.ConstraintViolated(constraint:, ..)) =
+      pog.query(
+        "update content.place_goal_marker set reach = "
+        <> int.to_string(reach)
+        <> " where objective_id = 15041",
+      )
+      |> pog.execute(on: content_support.connect(database:))
+    assert constraint == "place_goal_marker_reach_is_positive"
+  })
 }
 
 pub fn with_great_power_is_achieved_after_75_casts_test() -> Nil {

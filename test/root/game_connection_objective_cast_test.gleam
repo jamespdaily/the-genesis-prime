@@ -30,11 +30,11 @@
 ////   the node's end, after those frames; a spell that finishes at its go writes the 0x7fe
 ////   before the count (`cast_shortcut_test`).
 //// - With Great Power: quest 8357's objective 15041 (type 22, no marker) counts within 100 m
-////   of WorldLocation2 33909 (migration 0207, a guess) and opens 15042 (type 36, count 75,
+////   of WorldLocation2 33909 (migration 0207, a guess) and in the circle of 34961, which its
+////   text links some 530 m from the destroyer, and opens 15042 (type 36, count 75,
 ////   pane 5455 of Creature2 42070), whose button is Spell4 66920. The world database stands
 ////   the one Creature2 42070 at (-570.7, -966.7, -4366.9) in World 1061; its display is
-////   Creature2DisplayInfo 27186 (Creature2DisplayGroupEntry 28087). WorldLocation2 34961, which
-////   the text of 15041 links, is some 530 m from it.
+////   Creature2DisplayInfo 27186 (Creature2DisplayGroupEntry 28087).
 
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
@@ -73,7 +73,6 @@ import support/game_connection_support as connection_support
 import support/message_support
 import support/place_support
 import support/planted_table.{Integer}
-import support/quest_plan_support
 import support/quest_support
 import support/vendor_support
 import tools/owned_test
@@ -1409,14 +1408,20 @@ pub fn the_button_of_goal_15042_casts_at_the_destroyer_test() -> Nil {
       ),
       reused_unit_objectives: reused,
     )
-  // In the circle the goal's text links, where nothing counts it.
+  // 150 m to the side of marker 33909, where nothing counts the goal.
   let #(state, _) =
     connection_support.entered_as_with_quests_in(
       settings:,
       character: Character(
         ..connection_support.world_character(),
         level: 50,
-        place: Some(quest_plan_support.place_of(34_961)),
+        place: Some(place_support.at(
+          world_id: 1061,
+          world_zone_id: 2313,
+          x: -413.0,
+          y: -906.1,
+          z: -4362.3,
+        )),
       ),
       quests: [quest_support.accepted(quest_id: 8357, progress: [0, 0])],
     )

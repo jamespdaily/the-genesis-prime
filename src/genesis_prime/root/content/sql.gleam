@@ -1487,7 +1487,7 @@ pub type LoadPlaceGoalMarkersRow {
   LoadPlaceGoalMarkersRow(
     objective_id: Int,
     world_location2_id: Int,
-    reach: Float,
+    reach: Option(Float),
   )
 }
 
@@ -1503,7 +1503,7 @@ pub fn load_place_goal_markers(
   let decoder = {
     use objective_id <- decode.field(0, decode.int)
     use world_location2_id <- decode.field(1, decode.int)
-    use reach <- decode.field(2, decode.float)
+    use reach <- decode.field(2, decode.optional(decode.float))
     decode.success(LoadPlaceGoalMarkersRow(
       objective_id:,
       world_location2_id:,

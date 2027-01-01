@@ -99,9 +99,9 @@ pub type StoredPlace {
 }
 
 /// How far above or below its point a stored place counts a goal when it has no reach and
-/// its row gives no limit: a choice of this server, the height a teleporter pad has. Most stored places are
-/// landings in a lab under ground, and the client, which names none of them for the goal,
-/// gives no height. The cave over a lab and the surface over that are 150 or more higher.
+/// its row gives no limit: a choice of this server, the height a teleporter pad has. Most
+/// stored places are landings in a lab under ground, and the client, which names none of them
+/// for the goal, gives no height. The cave over a lab and the surface over that are 150 or more higher.
 const stored_half_height = 8.0
 
 /// The places where the objective counts by the player's position: its markers, then the

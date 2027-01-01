@@ -6,7 +6,7 @@
 -- the one entry of the creature's display group, and Drusera's level is the only one of its
 -- Creature2 row.
 --
--- Gap: in Grimvault's quest 8357 With Great Power the player keeps their own body and casts the spell of goal 15042 from the quest's button, as the server does not have Drusera's form
+-- Gap: in Grimvault's quest 8357 With Great Power the player keeps their own body and casts the spell of goal 15042 from the quest's button, and the destroyer does not fight back, as the server does not have Drusera's form
 -- Gap: the Entity (Creature2 51017), its shades at the consoles and the scene in which Drusera drives it out are not shown, so goal 16146 of quest 8356 is done as soon as it opens
 -- Gap: the two portals of The Core (Creature2 51458 and 51459) do not stand, so the way out is the pad at its entrance
 -- Gap: the Defiled Probes of The Core do not stand, and no goal needs them
