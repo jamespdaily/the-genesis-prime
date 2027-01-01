@@ -8366,6 +8366,40 @@ pub fn a_route_stands_where_a_moving_unit_is_still_in_reach_when_the_press_lands
     as { "stood for the place at the landing: " <> float.to_string(stood_at) }
 }
 
+pub fn a_press_the_server_never_answers_still_stops_the_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server takes each press and writes nothing for it. The bot waits the queue window
+  // past the press's strike, the 500 ms a press is held for (`0x1403b14c0`), and only then
+  // says it had no answer. Three hunts that fail in a row end the hunt with the last words.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 3)
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2400,
+        creature_id: 11_070,
+      )),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.hunt_over {
+          None -> tutorial_bot.HuntOne([11_070])
+          Some(_) -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(_) { [] },
+    )
+  let assert Ok(ended) = list.last(stood) as "the route asked for turns"
+  let assert Some(tutorial_bot.CouldNotFight(words:)) = ended.hunt_over
+    as "the hunt ended"
+  assert string.ends_with(words, "had no answer") as words
+  let presses = list.length(killer_cast_ids(run.sent))
+  assert presses == 3 as "one press in each hunt"
+  assert list.count(run.advances, fn(ms) { ms == 500 }) == presses
+    as { "each press waited out the window: " <> string.inspect(run.advances) }
+}
+
 pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
   use <- owned_test.run(60_000)
   // Each press kills; the client takes the dropped money with 0x1ad, which has no body.
