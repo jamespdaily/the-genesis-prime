@@ -54,7 +54,8 @@
 ////   14079 and 14182, which flags 3 keep closed behind the three before them.
 //// - quest 8848: 15882 and 16136 (type 14, count 6) and 16147 (type 32, count 6).
 //// - quest 6794: slot 0 a use, slot 1 11491 (held, `held_objective`), slot 4 11509 (type 10,
-////   count 9).
+////   count 9, hidden), which Creature2 31416 links (questAnimStateId 6794, index 4), as
+////   31557 and 31558 do in the client's table.
 //// - quest 7759 slot 2 (18011): hidden, with a marker and TargetGroup 8911 as its data.
 
 import character/world_entry_support
@@ -1909,12 +1910,19 @@ pub fn a_quest_with_a_held_goal_stays_accepted_beside_its_hidden_goal_test() -> 
       0,
       0,
     ])
+  assert script(
+      tables:,
+      quest_id: 6794,
+      index: 4,
+      rows: rows_standing(tables:, standing: []),
+    )
+    == objective.NotScripted
+    as "Creature2 31416 links 11509, so it has a source and is no goal nothing can count"
   let done = settled_hidden(log:, tables:, held: [11_491])
-  assert done.effects
-    == [SendProgress(quest_id: 6794, objective_index: 4, progress: 511)]
-    as "11509 is done beside the held 11491, at the mask of its count of 9"
+  assert done == Advanced(log:, effects: [])
+    as "11509 is not finished beside the held 11491"
   assert quest_log.stored_state(log: done.log, quest_id: 6794) == 1
-    as "the held goal keeps the quest Accepted"
+    as "the quest stays Accepted"
 }
 
 pub fn lucidos_last_nap_is_achieved_by_the_kill_alone_test() -> Nil {

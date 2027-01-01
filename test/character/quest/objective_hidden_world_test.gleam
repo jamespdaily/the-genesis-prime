@@ -4,7 +4,7 @@
 ////
 //// - quest 5633 (Into the Wild) slot 1 is QuestObjective 8565 (type 5, flags 8, no marker),
 ////   linked by Creature2 24399 alone, of which the world database holds no spawn.
-//// - The other 27 name nothing to count: hidden, required, no marker, no reward pane, no
+//// - The other 26 name nothing to count: hidden, required, no marker, no reward pane, no
 ////   creature link. A new row of the client that is one joins this list by a decision.
 
 import genesis_prime/character/quest/objective
@@ -15,7 +15,7 @@ import support/world_content_support
 import tools/owned_test
 import unitest
 
-pub fn the_hidden_goals_nothing_can_count_are_these_28_test() -> Nil {
+pub fn the_hidden_goals_nothing_can_count_are_these_27_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.world_content()])
@@ -27,7 +27,6 @@ pub fn the_hidden_goals_nothing_can_count_are_these_28_test() -> Nil {
       // Type 10 with data 0.
       7805,
       10_516,
-      11_509,
       13_432,
       14_169,
       14_170,
