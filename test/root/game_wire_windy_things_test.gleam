@@ -13,10 +13,8 @@
 //// - Quest state 2 is Achieved and 3 Completed.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
-import bots/bot_frames
 import bots/game_client
 import genesis_prime
-import genesis_prime/data/message/spell_started
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
@@ -91,7 +89,7 @@ fn finished_by_rides(
     as { side <> ": each of the eight kills counts" }
 
   let #(play, rides) = ridden_six_times(play)
-  assert list.length(throws_of(rides, play.player)) == 6
+  assert list.length(throws_of(rides)) == 6
     as { side <> ": each of the six steps throws" }
   assert progress_of(rides, windy_things) == list.repeat(1, 6)
     as { side <> ": each ride counts goal 13938" }
@@ -106,7 +104,7 @@ fn rides_without_the_quest(tables: table_store.Tables) -> Nil {
   let #(play, started) =
     entered(tables:, name: "Idle Rider", faction: exile, held: [])
   let #(play, rides) = ridden_six_times(play)
-  assert list.length(throws_of(rides, play.player)) == 6
+  assert list.length(throws_of(rides)) == 6
     as "a player without the quest is thrown all the same"
   assert progress_of(rides, windy_things) == [] as "and nothing counts"
   game_client.close(play.game)
@@ -184,11 +182,11 @@ fn ridden_six_times(play: Play) -> #(Play, List(Frame)) {
   })
 }
 
-/// The frames' casts of the dust devil's throw on the player.
-fn throws_of(frames: List(Frame), player: Int) -> List(Int) {
-  bot_frames.decoded(frames, spell_started.message_id, spell_started.decode)
-  |> list.filter(fn(start) {
-    start.spell4_id == 39_913 && start.primary_target_unit_id == player
-  })
-  |> list.map(fn(start) { start.cast_id })
+/// The casts of the dust devil's throw among the frames: one player is on the server, so
+/// each is a throw of that player.
+fn throws_of(frames: List(Frame)) -> List(#(Int, Int)) {
+  game_client.starts_of(
+    events: game_client.casts_in(frames:),
+    spell4_id: 39_913,
+  )
 }
