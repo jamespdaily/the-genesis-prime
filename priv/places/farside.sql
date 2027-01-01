@@ -18,6 +18,8 @@
 -- the retail record saw one 1 from it. The Sandhoof 38713 and the Spinedragon 38714, which
 -- the record saw while a Defend event of `farside_events` ran, have no row: the events bring
 -- them. The Snapperling 38712 keeps its rows, since quests 7746 and 7747 count its kills.
+-- The Scavenger 38134 at (4276, -1380) and the Snapper 38126 at (4274, -1378) have no row: they
+-- would fight the player at the starter 38707, 3 and 4 from it.
 --
 -- Gap: the use steps of Farside's quests 9144 and 9145, at a display in Illium and one in Thayd, cannot be done, as no unit stands for either display
 -- Gap: five steps of Farside's quests (objectives 9907, 9987, 14140, 14486 and 15690) are done on units the server stands at their circle, not on creatures where retail had them
@@ -132,7 +134,6 @@ values
   ('retail_record', 10, 21793, 1421, 1424, 4712.0, -610.46, -6864.0, 0.0, 0, 0, 28076, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/crafting-station-28', '20181115191820', true),
   ('retail_record', 10, 38861, 1421, 2031, 4396.0, -931.47, -1834.0, 0.0, 0, 0, 27955, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/relic-crate-75', '20170913130732', true),
   ('retail_record', 10, 38861, 1421, 2093, 4616.0, -949.47, -1152.0, 0.0, 0, 0, 27955, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/relic-crate-75', '20170913130732', true),
-  ('retail_record', 0, 38134, 1421, 2030, 4276.0, -909.09, -1380.0, 0.0, 0, 0, 21895, 0, 199, 199, 0, 0, 'http://www.jabbithole.com:80/npcs/desert-scavenger-75', '20180729155041', true),
   ('retail_record', 0, 38134, 1421, 2029, 4022.0, -951.53, -1535.0, 0.0, 0, 0, 21895, 0, 199, 199, 0, 0, 'http://www.jabbithole.com:80/npcs/desert-scavenger-75', '20180729155041', true),
   ('retail_record', 0, 38134, 1421, 2029, 4212.0, -933.03, -1405.0, 0.0, 0, 0, 21895, 0, 199, 199, 0, 0, 'http://www.jabbithole.com:80/npcs/desert-scavenger-75', '20180729155041', true),
   ('retail_record', 0, 38134, 1421, 2029, 4082.0, -929.97, -1752.0, 0.0, 0, 0, 21895, 0, 199, 199, 0, 0, 'http://www.jabbithole.com:80/npcs/desert-scavenger-75', '20180729155041', true),
@@ -1538,7 +1539,6 @@ values
   ('retail_record', 10, 38594, 1421, 2035, 1503.0, -893.5, -1097.0, 0.0, 0, 0, 24320, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/charge-target-74', '20170912114253', true),
   ('retail_record', 0, 38126, 1421, 2029, 4158.0, -932.59, -1433.0, 0.0, 0, 0, 21714, 0, 549, 549, 0, 0, 'http://www.jabbithole.com/npcs/desert-snapper-75', '20170902012809', true),
   ('retail_record', 0, 38126, 1421, 2030, 4243.0, -917.15, -1360.0, 0.0, 0, 0, 21714, 0, 549, 549, 0, 0, 'http://www.jabbithole.com/npcs/desert-snapper-75', '20170902012809', true),
-  ('retail_record', 0, 38126, 1421, 2030, 4274.0, -909.47, -1378.0, 0.0, 0, 0, 21714, 0, 549, 549, 0, 0, 'http://www.jabbithole.com/npcs/desert-snapper-75', '20170902012809', true),
   ('retail_record', 0, 38126, 1421, 2029, 4111.0, -930.4, -1763.0, 0.0, 0, 0, 21714, 0, 549, 549, 0, 0, 'http://www.jabbithole.com/npcs/desert-snapper-75', '20170902012809', true),
   ('retail_record', 0, 38126, 1421, 2029, 3856.0, -940.28, -1327.0, 0.0, 0, 0, 21714, 0, 549, 549, 0, 0, 'http://www.jabbithole.com/npcs/desert-snapper-75', '20170902012809', true),
   ('retail_record', 0, 38126, 1421, 2029, 4144.0, -931.65, -1749.0, 0.0, 0, 0, 21714, 0, 549, 549, 0, 0, 'http://www.jabbithole.com/npcs/desert-snapper-75', '20170902012809', true),

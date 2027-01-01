@@ -16,6 +16,7 @@
 -- Gap: the counts, the order, the points and the pause of the Defend events of Farside's quests 7744 and 7745 are guesses of this server
 -- Gap: the levels of the creatures of the Defend events of Farside's quests 7744 and 7745 are guesses of this server, taken from the quest's level
 -- Gap: the ring on the ground (Creature2 16585) and the spoken lines of the Defend events of Farside's quests 7744 and 7745 are not played
+-- Gap: a Snapperling 38712 of quests 7746 and 7747 stands 2 to 4 from each starter of Farside's Defend events, so it joins their fights
 
 insert into content.soldier_event (event_id, starter_creature_id, pause_ms, attacks, source)
 values

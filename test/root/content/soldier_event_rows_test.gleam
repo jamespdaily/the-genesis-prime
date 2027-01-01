@@ -732,6 +732,7 @@ pub fn the_defended_units_of_a_guessed_event_lose_no_more_than_the_recorded_ones
   let #(key, tables) = loaded()
   // Every attacker that still lives strikes while the player kills them in turn, as in
   // the measure of the player's own health, and here the blows fall on the defended units.
+  // It compares, and does not prove a win.
   let lost = fn(one: #(Int, support.Fight)) {
     int.to_float({ one.1 }.damage_taken)
     /. support.defended_health(content: key, event: held(tables, one.0))
@@ -1019,6 +1020,19 @@ pub fn no_event_attacker_stands_in_farside_outside_its_event_test() -> Nil {
   assert list.map([38_713, 38_714], count) == [0, 0]
   // 38712 counts for the kill goals of quests 7746 and 7747, so its two stands stay.
   assert count(38_712) == 2
+  // It alone may fight the player who walks up to a starter: every other creature within the
+  // range a creature attacks from is of faction 219, Friendly to both sides.
+  use starter <- list.each([38_707, 38_710])
+  let assert [at] = list.filter(stands, fn(row) { row.creature_id == starter })
+    as "one stand of the starter"
+  let near =
+    list.filter(stands, fn(row) {
+      row.faction_id != 219
+      && float.absolute_value(row.x -. at.x) <=. 10.0
+      && float.absolute_value(row.z -. at.z) <=. 10.0
+    })
+  assert #(starter, list.map(near, fn(row) { row.creature_id }))
+    == #(starter, [38_712])
 }
 
 pub fn the_siphons_and_their_attackers_stand_on_the_caves_floor_test() -> Nil {

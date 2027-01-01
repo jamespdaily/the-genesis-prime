@@ -845,6 +845,16 @@ pub fn a_talk_with_a_starter_that_has_no_activate_spell_starts_its_event_test() 
   let #(_, wave) = fired(state, first, 5000, pressed_ms + 5000)
   assert list.length(spawns.starts(wave)) == 1
     as "the talk starts the event, whose first wave brings its creature"
+  // A dead player's talk starts nothing.
+  let #(state, _) =
+    spawns.life(
+      state: with_talker(20_078),
+      at_ms: pressed_ms,
+      connection: 1,
+      alive: False,
+    )
+  let #(_, answered) = talked(state, pressed_ms)
+  assert spawns.timers(answered) == []
   // A use starts a starter with an activate spell, and a talk with it does not.
   let #(_, answered) = talked(with_talker(35_857), pressed_ms)
   assert spawns.timers(answered) == []

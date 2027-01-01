@@ -10,7 +10,7 @@
 ////   intent against the unit as it was when the client sent it (`unit_state.facts_of`).
 //// - **A unit an open talk goal holds is marked** (`event_talk`), from the goals the unit's player
 ////   is told of, so that the character answers a talk to it with no quest of its own.
-//// - **So is the starter a talk starts** (`soldier_event.started_by_talk`), while the player's
+//// - **So is the starter a talk starts** (`soldier_event.talk_starter`), while the player's
 ////   quest log holds its event's goal open: the character then tells the map of the talk.
 //// - **A prop's report carries the unit's own facts alone,** as its entry in the message schema
 ////   says (`own_facts_alone`): its rule reads no other unit, and the client sends one for each of
@@ -21,7 +21,7 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/client_request
-import genesis_prime/data/table/id.{type PathSoldierEventId}
+import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/world/public_event
@@ -91,7 +91,7 @@ fn talk_marked(
         False -> Error(Nil)
       }
     })
-  let awaited = awaited_events(quests:, tables:)
+  let awaited = awaited_starters(quests:, tables:)
   // Most intents are taken with no such goal open, so no unit is read.
   use <- bool.guard(when: groups == [] && awaited == [], return: facts)
   let marked = fn(talkable: unit_facts.Talkable) {
@@ -106,13 +106,7 @@ fn talk_marked(
     unit_facts.Talkable(
       ..talkable,
       event_talk: list.any(groups, target_group.holds(_, unit))
-        || list.any(
-          soldier_event.started_by_talk(
-            tables:,
-            creature_id: talkable.creature_id,
-          ),
-          list.contains(awaited, _),
-        ),
+        || list.contains(awaited, talkable.creature_id),
     )
   }
   unit_facts.Facts(
@@ -127,18 +121,20 @@ fn talk_marked(
   )
 }
 
-/// The Soldier events whose goals are open in the player's quest log.
-fn awaited_events(
+/// The creatures a talk with which starts a Soldier event whose goal is open in the player's
+/// quest log.
+fn awaited_starters(
   quests quests: QuestView,
   tables tables: table_store.Tables,
-) -> List(PathSoldierEventId) {
+) -> List(Creature2Id) {
   use quest_id <- list.flat_map(quest_view.active_ids(view: quests))
   let quest = quest_view.quest_of(tables:, quest_id:)
   use #(_, objective) <- list.filter_map(quest_view.open_objectives(
     view: quests,
     quest:,
   ))
-  objective_kind.soldier_event(objective.kind)
+  use event_id <- result.try(objective_kind.soldier_event(objective.kind))
+  soldier_event.talk_starter(tables:, event_id:)
 }
 
 /// The request, when the message's entry in the message schema names its feature.

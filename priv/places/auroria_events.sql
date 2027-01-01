@@ -27,8 +27,8 @@
 --
 -- Quest 6421 (PathSoldierEvent 254) is a Defend event. Its starter 28632 stands from
 -- migration 0201 at the goal's marker (WorldLocation2 22094). It defends the researcher
--- 28636, one, at a guessed place. The four XT-9 kinds are the ones the retail record saw
--- within 45 of the marker, and some of them may belong to the land round it. How many come,
+-- 28636, one, at a guessed place. The XT-9 kinds are ones the retail record saw within 45 of
+-- the marker; it saw four, and the Augmentor 28648 does not come. Some of them may belong to the land round it. How many come,
 -- when, the two points and the 5 s pause are guesses (`server_choice`). A guess that would
 -- take more of the defended unit's health than the recorded Defend events 293 and 489 do has
 -- attackers left out, the weakest first: one comes in each wave.

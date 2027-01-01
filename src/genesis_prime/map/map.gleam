@@ -2705,17 +2705,18 @@ fn talked_in_copy(
 }
 
 /// The press of each event a talk with the unit at `spawn` starts. The unit marks such a
-/// starter for a talk only while the player's goal of its event is open.
+/// starter for a talk only while the player's goal of its event is open. A dead player's talk
+/// starts none, as a dead player can press nothing.
 fn talk_pressed(
   state state: State,
   from from: UnitAddress,
   spawn spawn: SpawnId,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let events = case stored_unit(state:, spawn:) {
-    Ok(StoredUnit(creature_id:, ..)) ->
+  let events = case dict.get(state.players, from), stored_unit(state:, spawn:) {
+    Ok(Player(life: Alive, ..)), Ok(StoredUnit(creature_id:, ..)) ->
       soldier_rows.started_by_talk(tables: state.settings.tables, creature_id:)
-    Error(Nil) -> []
+    Ok(Player(life: Dead, ..)), Ok(_) | Error(Nil), _ | _, Error(Nil) -> []
   }
   list.fold(events, #(state, []), fn(done, event_id) {
     let #(state, pressed) =
