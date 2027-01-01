@@ -1067,16 +1067,16 @@ fn kept_for_others(
       target_group.placed_creatures(tables:, placed: pair.1)
     })
   let collected =
-    list.filter_map(quest_objective.all(tables), fn(objective) {
-      case objective_kind.of_row(objective) {
-        objective_kind.CollectItem(..)
-        | objective_kind.CollectVirtualItem(..) ->
-          Ok(target_group.listed_creatures(
-            tables:,
-            group: quest_objective.target_group_id_reward_pane(objective).value,
-          ))
-        _ -> Error(Nil)
-      }
+    list.filter(quest_objective.all(tables), fn(objective) {
+      let kind = objective_kind.of_row(objective)
+      objective_kind.is_virtual_item(kind)
+      || result.is_ok(objective_kind.collected_item(kind))
+    })
+    |> list.map(fn(objective) {
+      target_group.listed_creatures(
+        tables:,
+        group: quest_objective.target_group_id_reward_pane(objective).value,
+      )
     })
   list.append(counted, collected)
   |> list.filter_map(fn(creatures) {
@@ -1110,13 +1110,22 @@ fn kept_of(
 
 /// Whether what is reported as left out stands after all (`kept_for_others`).
 fn is_kept(skipped skipped: Skipped, kept kept: List(Kept)) -> Bool {
-  list.any(kept, fn(one) {
-    case skipped.why {
-      GroupCreatureStored(creature_id:, world_id:, ..) ->
+  case left_out_in(skipped.why) {
+    Ok(#(world_id, creature_id)) ->
+      list.any(kept, fn(one) {
         creature_id == one.creature_id && world_id == one.world_id
-      _ -> False
-    }
-  })
+      })
+    Error(Nil) -> False
+  }
+}
+
+/// The world and the creature a stored member of its group leaves out.
+fn left_out_in(why: Why) -> Result(#(Int, Int), Nil) {
+  case why {
+    GroupCreatureStored(creature_id:, world_id:, ..) ->
+      Ok(#(world_id, creature_id))
+    _ -> Error(Nil)
+  }
 }
 
 /// The job's creatures left out of each world where a stored member serves a marker, each
