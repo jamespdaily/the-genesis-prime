@@ -32,6 +32,7 @@ import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/fixture_tables
+import support/route_notice_support
 import support/route_world_data
 import support/whole_data
 import tools/owned_test
@@ -109,10 +110,13 @@ pub fn no_ten_metres_of_the_entry_deck_hold_more_than_seven_of_the_crew_test() -
   })
 }
 
+/// Whether the row is within `radius` of the place on x and z.
 fn within(ten radius: Float, x x: Float, z z: Float, row row: Row) -> Bool {
-  let across = row.x -. x
-  let down = row.z -. z
-  across *. across +. down *. down <=. radius *. radius
+  route_notice_support.within(
+    place: #(row.x, 0.0, row.z),
+    target: #(x, 0.0, z),
+    range: radius,
+  )
 }
 
 /// The floors the client's files give at each place, by x and z.
@@ -133,8 +137,8 @@ fn floors() -> List(#(Float, Float, List(Float))) {
 pub fn each_of_the_crew_stands_on_a_floor_of_the_clients_map_test() -> Nil {
   use <- owned_test.run(60_000)
   let floors = floors()
-  let close = fn(one: Float, other: Float) {
-    float.absolute_value(one -. other) <. 0.01
+  let close = fn(one, other) {
+    float.loosely_equals(one, with: other, tolerating: 0.01)
   }
   let off =
     list.filter(crew(), fn(row) {
