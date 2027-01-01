@@ -1,58 +1,580 @@
 [roots]
 table	id	name	used_by
-Creature2	24359	a quest person of the open worlds	standing_creature_test
-Creature2	13993	a quest person of the open worlds	objective_test
-Creature2	24376	a quest person of the open worlds	objective_test
-Creature2	41796	a quest person of the open worlds	objective_test
-Quest2	3970	a quest whose goals a quest person counts	standing_creature_test
-Quest2	5544	a quest whose goals a quest person counts	standing_creature_test
-Quest2	5547	a quest whose goals a quest person counts	standing_creature_test
-Quest2	7142	a quest whose goals a quest person counts	standing_creature_test
-QuestObjective	5207	a goal a quest person counts	standing_creature_test
-QuestObjective	8209	a goal a quest person counts	standing_creature_test
-QuestObjective	8212	a goal a quest person counts	standing_creature_test
-QuestObjective	14877	a goal a quest person counts	standing_creature_test
+Creature2	13663	a quest person of the open worlds	low_level_pads_test
+Creature2	13809	a quest person of the open worlds	low_level_pads_test
+Creature2	13993	a quest person of the open worlds	low_level_pads_test
+Creature2	24119	a quest person of the open worlds	low_level_pads_test
+Creature2	24120	a quest person of the open worlds	low_level_pads_test
+Creature2	24121	a quest person of the open worlds	low_level_pads_test
+Creature2	24122	a quest person of the open worlds	low_level_pads_test
+Creature2	24358	a quest person of the open worlds	low_level_pads_test
+Creature2	24359	a quest person of the open worlds	low_level_pads_test
+Creature2	24360	a quest person of the open worlds	low_level_pads_test
+Creature2	24361	a quest person of the open worlds	low_level_pads_test
+Creature2	24362	a quest person of the open worlds	low_level_pads_test
+Creature2	24376	a quest person of the open worlds	low_level_pads_test
+Creature2	26210	a quest person of the open worlds	low_level_pads_test
+Creature2	26286	a quest person of the open worlds	low_level_pads_test
+Creature2	26717	a quest person of the open worlds	low_level_pads_test
+Creature2	30224	a quest person of the open worlds	low_level_pads_test
+Creature2	31054	a quest person of the open worlds	low_level_pads_test
+Creature2	33720	a quest person of the open worlds	low_level_pads_test
+Creature2	33887	a quest person of the open worlds	low_level_pads_test
+Creature2	34727	a quest person of the open worlds	low_level_pads_test
+Creature2	35625	a quest person of the open worlds	low_level_pads_test
+Creature2	37790	a quest person of the open worlds	low_level_pads_test
+Creature2	39374	a quest person of the open worlds	low_level_pads_test
+Creature2	41796	a quest person of the open worlds	low_level_pads_test
+Creature2	42418	a quest person of the open worlds	low_level_pads_test
+Creature2	47030	a quest person of the open worlds	low_level_pads_test
+Creature2	48657	a quest person of the open worlds	low_level_pads_test
+Creature2	51479	a quest person of the open worlds	low_level_pads_test
+Creature2	58572	a quest person of the open worlds	low_level_pads_test
+Creature2	58989	a quest person of the open worlds	low_level_pads_test
+Creature2	62404	a quest person of the open worlds	low_level_pads_test
+Creature2	62418	a quest person of the open worlds	low_level_pads_test
+Creature2	63359	a quest person of the open worlds	low_level_pads_test
+Creature2	70251	a quest person of the open worlds	low_level_pads_test
+Creature2	71582	a quest person of the open worlds	low_level_pads_test
+Quest2	3891	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	3902	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	3970	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5539	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5543	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5544	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5545	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5546	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5547	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5832	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5836	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	5854	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	6343	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	6371	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	6587	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	6625	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	6972	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	7006	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	7142	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	7685	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	7754	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	8539	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	8823	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	9400	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	9491	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	9503	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	9614	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	9958	a quest whose goals a quest person counts	low_level_pads_test
+Quest2	10097	a quest whose goals a quest person counts	low_level_pads_test
+QuestObjective	5078	a goal a quest person counts	low_level_pads_test
+QuestObjective	5084	a goal a quest person counts	low_level_pads_test
+QuestObjective	5207	a goal a quest person counts	low_level_pads_test
+QuestObjective	8209	a goal a quest person counts	low_level_pads_test
+QuestObjective	8211	a goal a quest person counts	low_level_pads_test
+QuestObjective	8212	a goal a quest person counts	low_level_pads_test
+QuestObjective	8239	a goal a quest person counts	low_level_pads_test
+QuestObjective	8240	a goal a quest person counts	low_level_pads_test
+QuestObjective	8241	a goal a quest person counts	low_level_pads_test
+QuestObjective	8242	a goal a quest person counts	low_level_pads_test
+QuestObjective	8315	a goal a quest person counts	low_level_pads_test
+QuestObjective	8318	a goal a quest person counts	low_level_pads_test
+QuestObjective	8857	a goal a quest person counts	low_level_pads_test
+QuestObjective	8933	a goal a quest person counts	low_level_pads_test
+QuestObjective	9047	a goal a quest person counts	low_level_pads_test
+QuestObjective	9793	a goal a quest person counts	low_level_pads_test
+QuestObjective	10271	a goal a quest person counts	low_level_pads_test
+QuestObjective	12521	a goal a quest person counts	low_level_pads_test
+QuestObjective	12918	a goal a quest person counts	low_level_pads_test
+QuestObjective	12987	a goal a quest person counts	low_level_pads_test
+QuestObjective	13061	a goal a quest person counts	low_level_pads_test
+QuestObjective	13201	a goal a quest person counts	low_level_pads_test
+QuestObjective	13978	a goal a quest person counts	low_level_pads_test
+QuestObjective	14405	a goal a quest person counts	low_level_pads_test
+QuestObjective	14703	a goal a quest person counts	low_level_pads_test
+QuestObjective	14877	a goal a quest person counts	low_level_pads_test
+QuestObjective	15118	a goal a quest person counts	low_level_pads_test
+QuestObjective	16114	a goal a quest person counts	low_level_pads_test
+QuestObjective	16133	a goal a quest person counts	low_level_pads_test
+QuestObjective	17906	a goal a quest person counts	low_level_pads_test
+QuestObjective	18122	a goal a quest person counts	low_level_pads_test
+QuestObjective	18267	a goal a quest person counts	low_level_pads_test
+QuestObjective	18422	a goal a quest person counts	low_level_pads_test
+QuestObjective	19002	a goal a quest person counts	low_level_pads_test
+QuestObjective	19316	a goal a quest person counts	low_level_pads_test
 TargetGroup	4163	the checklist group of goal 8209	standing_creature_test
+[stale]
+table	id	target_table	target_id
+Quest2	9400	WorldZone	4162
+Quest2	9491	WorldZone	4162
+Quest2	9503	WorldZone	4162
 [Creature2]
 ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+13663	0	Auroria - 2 - Q3891 - Livestock Theft Prevention Analyst - Quest NPC	123458	2	103	2	25	1	42	23926	0	9508	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24593	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	255	15	15	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	123459	0	0	0	0	0	0	0	0	0	0	0	0	0	82	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+13809	0	Cubig Accommodations Manager - Quest NPC	124637	2	103	4	25	1	42	23926	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16801939	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	255	15	15	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	82	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 13993	0	Auroria - 2 - Q3970 - Flywheel - Quest NPC	126172	1	207	4	25	1	28	26053	0	0	0x3f8ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16801809	15	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	256	17	17	0	0	15	0	459	0	7	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	158	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24119	0	Lopp Groomsman 1-1 (snoglug goo) Personal Phase Q5539 - Whitevale Tract 3 Ep 4 - KLW	203192	2	135	2	25	1	423	30640	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	4	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	590	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24120	0	Lopp Groomsman 2-1 (barfing in hay) Personal Phase Q5539 - Whitevale Tract 3 Ep 4 - KLW	203193	2	135	2	25	1	423	30640	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	4	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	885	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24121	0	Lopp Groomsman 3-1 (granok bodies) Personal Phase Q5539 - Whitevale Tract 3 Ep 4 - KLW	203194	2	135	2	25	1	423	30640	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	4	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24122	0	Lopp Groomsman 4-1 (loves snow lopp)  Personal Phase Q5539 - Whitevale Tract 3 Ep 4 - KLW	203195	2	135	2	25	1	423	30640	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	4	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	885	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24358	0	Lopp Shaman Achal 1 - Town Flavor - Whitevale Tract 3 Ep 4 - KLW	204724	2	172	2	25	1	663	24398	0	8130	0x3f8ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	595	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	71	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 24359	0	Lopp Hunt-Master Toshan 1 - Town Flavor - Whitevale Tract 3 Ep 4 - KLW	204725	2	135	2	25	1	659	24397	0	8130	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	6	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	593	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24360	0	Lopp Kurg-Tender Gagan 1 - Town Flavor - Whitevale Tract 3 Ep 4 - KLW	204726	2	135	2	25	1	659	24397	0	8130	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24361	0	Lopp Far-Trader Zopa 1 - Town Flavor - Whitevale Tract 3 Ep 4 - KLW	204727	2	172	2	25	1	663	24398	0	8130	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	80	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+24362	0	Lopp Treasure Hunter Ram 1 - Town Flavor - Whitevale Tract 3 Ep 4 - KLW	204728	2	135	2	25	1	423	24397	0	8130	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 24376	0	Lopp DakBuun Relic Holder Ramesh - Q5547 - Whitevale Tract 3 Ep 4 - KLW	204901	2	135	2	25	1	659	24397	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	30	30	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+26210	0	Game Show Host - Whitevale Tract 4.1 - BB3	223581	2	103	3	25	1	375	24164	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	224253	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	255	30	30	0	0	82	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	82	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+26286	0	Protostar Employee - Q5836 - Whitevale Tract 4.1 - BB3	224377	2	103	2	25	1	375	24164	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	255	30	30	0	0	82	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	82	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+26717	0	Chieftain Rain-Fighterr - Whitevale T4 - Ep3 - JBN	231477	2	299	3	20	1	0	29332	0	0	0x3fa66666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	64	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	945	30	30	0	0	298	2089	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	235490	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+30224	0	Elder Spirit-Walker - Q6587 - Ellevar Tract 1.2 - BB5	259568	2	87	3	29	1	0	25023	0	10782	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	7	7	0	0	298	2090	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+31054	0	Q6625 - Suspicious Bush (Wandering) - Celestion - Tract 1 (Quest Target)	267346	2	37	3	29	1	0	29062	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	24723	15	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	8	8	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1122	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33720	0	Q6972 - Red Caretaker (Personal) - Celestion T2E2 (Quest Target)	300867	2	0	4	25	1	0	27541	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x41000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	73875	8	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	10	10	0	0	323	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	122	0	0	0	4	0	0	0	0	151	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33887	0	Q6972 - Green Caretaker (Personal) - Celestion T2E2 (Quest Flavor)	302628	2	0	4	25	1	0	27570	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8339	8	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	10	10	0	0	323	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	121	0	0	0	4	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+34727	0	Deputy Bingsocket - Quest NPC - Malgrave - LM	310266	2	210	3	11	1	24	26063	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	40	42	0	0	0	0	0	0	0	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	196	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+35625	0	Q7006 - Kurg Caravan Dealer - Celestion - Tract 2 - Quest NPC	321345	2	135	3	25	1	0	30644	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8323	4096	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	363	9	9	0	0	0	593	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	75	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+37790	0	Q7685 - Captain Sabes - Grimvault T1E3 - MLB1	349742	2	69	4	25	1	0	34438	9714	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65553	3	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	45	45	0	0	19	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7090	353675	7090	0	0	0	0	0	0	0	0	0	366192	7297	366193	101	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+39374	0	Researcher Greta - Quest Actor - Wilderrun - 2 - MB - Unarmed - Standard	362074	2	70	3	10	1	4759	34368	9753	28928	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24979	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	35	35	0	0	317	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	362121	0	0	0	0	0	0	0	0	0	0	362117	0	0	105	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 41796	0	Malgrave - 1 - Deputy G0M3R - Quest NPC - JMR	383175	2	210	3	11	1	24	38063	0	0	0x3f4ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	40	42	0	0	0	0	0	0	0	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	159	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+42418	0	Q8539 - Captain Sabes Lower Deck Waiting - Grimvault T1E3 - MLB1	389832	2	69	18	25	1	0	34438	9714	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	81937	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	45	45	0	0	19	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7090	389833	7090	0	0	0	0	0	0	0	0	0	389834	7297	389835	101	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+47030	0	Commander Vaxul - Lower Level Runner - Grimvault T1E3 - MLB1/CSC1	430949	2	71	1	10	1	1658	34461	10607	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	21	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48657	0	Acolyte Renish - Q6343 Obj 1 - Wilderrun - Tract 1 - Fort Vigilance - RR	442309	2	69	1	11	1	4412	30569	10326	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	35	37	0	0	27	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	102	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+51479	0	Q7685 - Captain Sabes Sitting at Helm - Grimvault T1E3 - MLB1	470578	2	69	4	25	1	0	34438	9714	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65585	3	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	45	45	0	0	19	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7090	470579	7090	0	0	0	0	0	0	0	0	0	470580	7297	470581	101	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+58572	0	Wilderrun - T1 - Deathbringer Sybil - Q6371 	551319	2	70	1	25	1	0	28328	9839	0	0x3ff33333	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	963	38	38	0	0	292	2351	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	166	0	2	0	0	0	48	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+58989	0	The Caretaker - Artifact Weapon 2 - Item Imbuement - MBC	560575	2	159	23	23	1	4575	27570	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65553	68	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24301	0	24358	24355	24352	24346	24354	24351	24359	24356	24350	24347	0	0	0	121	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+62404	0	The Caretaker - Q9491 - Raid Key	584469	2	159	23	23	1	4575	27570	0	30713	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65553	68	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	121	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+62418	0	Grimvault - Raid Attunement - The Caretaker (torso) - CSG	584544	2	0	5	29	1	0	27692	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20513	7	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+63359	0	Doctor Rose - Q9614/Q9615 Quest NPC - Daily - Grimvault Tract 4 - BB10	592816	2	70	6	25	1	0	28759	10866	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65553	1024	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	106	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+70251	0	Kaffee - Q9958 Obj 3 - The Defile - WK	678998	2	204	6	25	1	0	26053	0	37323	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	20613	678999	20638	20640	20642	20639	20641	0	0	0	0	0	679000	0	0	159	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+71582	0	Collegium Researcher - AlphaSanctum TalkTo Target Auroria - STH	699756	2	78	1	25	1	0	28332	9753	18	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24979	15	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	50	50	0	0	130	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	65	0	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
 [Creature2DisplayGroupEntry]
 id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+21824	24398	21811	1
 23479	26053	23466	1
+23489	26063	23476	1
+24967	27541	24954	1
+27153	28759	26533	1
+29649	30569	27273	1
+29738	30644	28128	1
+36749	34368	32603	1
+36939	34438	32672	1
+36976	34461	32688	1
+42344	29062	36801	1
 42580	38063	36944	1
 [Creature2DisplayInfo]
 ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+21811	0	Art\\NPC\\Lopp\\Lopp_Base\\Lopp_Base.m3	Art\\NPC\\Lopp\\Lopp_ColdWeatherOutfit_F\\NPC_Lopp_ColdWeatherOutfit_F_01_Color.tex	Art\\NPC\\Lopp\\Lopp_ColdWeatherOutfit_F\\NPC_Lopp_ColdWeatherOutfit_F_01_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	78	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
 23466	0	Art\\Creature\\AgressorBot\\AgressorBot.m3	Art\\Creature\\AgressorBot\\miningbot_neutral_02_color.tex	Art\\Creature\\AgressorBot\\miningbot_neutral_02_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3fb33333	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	2	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	77	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23476	0	Art\\Creature\\AgressorBot\\AgressorBot.M3	Art\\Creature\\AgressorBot\\Protostar\\agressorbot_protostar_color.tex	Art\\Creature\\AgressorBot\\Protostar\\agressorbot_protostar_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3fb33333	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	2	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24954	0	Art\\Creature\\EldanCaretaker\\EldanCaretaker.m3	Art\\Creature\\EldanCaretaker\\EldanCaretaker_Red_Color.tex						1	0	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x40400000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	77	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26533	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	1	1	1424	1417	2385	1558	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28128	0	Art\\NPC\\Lopp\\Lopp_Base\\Lopp_Base.m3	Art\\NPC\\Lopp\\Lopp_GeneralOutfit\\Lopp_GeneralOutfit_M_002_Color.tex	Art\\NPC\\Lopp\\Lopp_GeneralOutfit\\lopp_generaloutfit_f_000_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	82	124	0	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000
+32603	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	1	1	1426	1446	1587	6601	1565	6602	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+32672	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	1	0	187	199	204	762	6929	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+32688	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	7	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	3	0	880	899	6407	972	1837	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+36801	0	Art\\Prop\\Natural\\Bush\\TreeRoundLeafy\\PRP_bush_TreeRoundLeafy_teal_001.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	10	0x3f800000	0x40000000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0xbf800000
 36944	0	Art\\Creature\\AgressorBot\\AgressorBot.m3	Art\\Creature\\AgressorBot\\Protostar\\saboteurbot_protostar_color.tex	Art\\Creature\\Saboteurbot\\Saboteurbot_001_Normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3fb33333	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	2	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	78	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[Creature2OutfitGroupEntry]
+ID	creature2OutfitGroupId	creature2OutfitInfoId	weight
+10737	10326	9568	1
+11430	10607	9915	1
+12698	10866	10360	1
+[HookAsset]
+ID	asset	scale	offsetX	offsetY	offsetZ	rotationX	rotationY	rotationZ
+2297	Art\\Prop\\Constructed\\Quest\\AlphaSanctum\\PRP_EldanOrders_Evokers_000.m3	0x3f800000	0x00000000	0xc0a66666	0x00000000	0x00000000	0x00000000	0x00000000
+[HousingDecorInfo]
+ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	costCurrencyTypeId	creature2IdActiveProp	prerequisiteIdUnlock	spell4IdInteriorBuff	housingDecorLimitCategoryId	altPreviewAsset	altEditAsset	minScale	maxScale
+2305	39	12	712418	0	2297	10000	1	0	38675	0	0			0x3e4ccccd	0x41000000
+[Item2]
+ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+14480	3	34	0	3	0	0	1	1	6	3899	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	215654	0		ClientSprites:Icon_ItemArmorHands_glove_0001	0
+14513	3	16	0	3	0	0	1	2	9	1236	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	216118	0		Icon_ItemArmorLegs_pants_0001	0
+15696	3	16	0	3	0	0	1	1	4	3882	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	240181	0		Icon_ItemArmorShoulders_shoulder_0001	0
+15715	3	17	0	3	0	0	2	8	51	3243	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	240229	0		Icon_ItemWeaponSword_UI_Item_Greatsword_001	0
+15718	3	17	0	3	0	0	2	22	46	1356	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	240233	0		Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+15728	3	17	0	3	0	0	2	12	79	3287	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	240250	0		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
+16326	3	17	0	3	0	0	2	108	204	3413	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	255975	0		IconSprites:Icon_ItemWeapon_Launcher_05	0
+16362	9	32	0	3	0	0	2	24	48	3358	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	256012	373021		Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+17718	3	8	0	4	0	0	1	2	9	4138	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	281734	393414		Icon_ItemArmorLegs_pants_0002	0
+17719	3	8	0	4	0	0	1	3	20	3854	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	281735	393415		Icon_ItemArmorHands_UI_Item_Arcane_Glove_001	0
+17781	3	8	0	3	0	0	2	16	45	3162	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	282007	282008		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+17796	3	8	0	3	0	0	2	24	48	3353	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	282037	282038		Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+17801	3	8	0	3	0	0	2	22	46	1353	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	282047	282048		Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+19046	3	8	0	3	0	0	2	12	79	3276	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	307246	0		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
+27033	3	35	0	3	0	0	1	3	17	4420	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	408661	417762		IconSprites:Icon_ItemArmor_Heavy_Armor_Helm_01	0
+27041	6	39	0	3	0	0	1	3	18	4413	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	408669	417770		IconSprites:Icon_ItemArmor_Heavy_Armor_Shoulders_02	0
+27044	3	54	0	3	0	0	1	2	13	667	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	408672	417773		IconSprites:Icon_ItemArmor_Medium_Armor_Gloves_02	0
+27049	3	35	0	3	0	0	1	1	6	3924	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	408677	417778		IconSprites:Icon_ItemArmor_Light_Armor_Gloves_01	0
+27065	3	35	0	3	0	0	1	2	11	4207	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	408693	417794		IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03	0
+27075	9	39	0	3	0	0	1	1	5	3917	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	409545	417803		IconSprites:Icon_ItemArmor_Light_Armor_Boots_03	0
+28086	3	8	0	3	0	0	2	108	204	3401	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	431217	0		IconSprites:Icon_ItemWeapon_Launcher_01	0
+28098	3	8	0	3	0	0	2	8	51	1867	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	431229	0		Icon_ItemWeaponSword_UI_Item_Greatsword_001	0
+28293	3	8	0	4	0	0	1	1	1	83	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	433468	0		Icon_ItemArmorChest_shirt_0003	0
+28416	7	53	0	3	0	0	1	2	12	4157	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	434155	0		Icon_ItemArmorFeet_UI_Item_Battle_Boot_001	0
+28418	3	34	0	3	0	0	1	3	20	4177	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	434157	0		Icon_ItemArmorHands_UI_Item_Focal_Glove_001	0
+28432	3	34	0	3	0	0	1	1	1	3827	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	434171	0		Icon_ItemArmorChest_shirt_0003	0
+28597	3	34	0	3	0	0	1	3	17	4186	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	435303	0		Icon_ItemArmorHead_goggles_0004	0
+28642	3	17	0	3	0	0	2	16	45	466	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	435466	0		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+28646	9	33	0	3	0	0	1	3	15	4243	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	435470	0		Icon_ItemArmorChest_shirt_0003	0
+28683	8	61	0	3	0	0	1	2	11	4148	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	435550	0		Icon_ItemArmorShoulders_shoulder_0001	0
+37908	3	37	0	3	0	0	2	8	51	3479	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	527294	0		IconSprites:Icon_ItemWeaponSword_sword2H_0004	0
+37909	3	37	0	3	0	0	2	108	204	3442	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	527295	0		IconSprites:Icon_ItemWeapon_Magma_RocketLauncher	0
+37910	3	37	0	3	0	0	2	12	79	3644	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	527296	0		IconSprites:Icon_ItemWeapon_Resonator_01	0
+37911	3	37	0	3	0	0	2	24	48	3602	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	527297	0		IconSprites:Icon_ItemWeapon_Claws_01	0
+37912	3	37	0	3	0	0	2	16	45	3521	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	527298	0		IconSprites:Icon_ItemWeapon_Pistol_01	0
+37913	3	37	0	3	0	0	2	22	46	3562	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	527299	0		IconSprites:Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+37914	3	54	0	3	0	0	2	8	51	3479	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	527300	0		IconSprites:Icon_ItemWeaponSword_sword2H_0004	0
+37915	3	54	0	3	0	0	2	108	204	3442	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	527301	0		IconSprites:Icon_ItemWeapon_Magma_RocketLauncher	0
+37916	9	48	0	3	0	0	2	12	79	3644	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	527302	0		IconSprites:Icon_ItemWeapon_Resonator_01	0
+37917	3	54	0	3	0	0	2	24	48	3602	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	527303	0		IconSprites:Icon_ItemWeapon_Claws_01	0
+37918	7	48	0	3	0	0	2	16	45	3521	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	527304	0		IconSprites:Icon_ItemWeapon_Pistol_01	0
+37919	8	48	0	3	0	0	2	22	46	3562	77	0	0	0	48	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	527305	0		IconSprites:Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+42174	3	15	0	3	0	0	2	8	51	1867	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566616	0		Icon_ItemWeaponSword_UI_Item_Greatsword_001	0
+42175	3	15	0	3	0	0	2	108	204	3401	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566617	0		IconSprites:Icon_ItemWeapon_Launcher_03	0
+42176	3	10	0	3	0	0	2	12	79	3276	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566618	0		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
+42177	3	15	0	3	0	0	2	24	48	3353	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566619	0		Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+42178	3	10	0	3	0	0	2	16	45	3162	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566620	0		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+42179	3	10	0	3	0	0	2	22	46	1353	77	0	0	0	10	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566621	0		Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+42210	8	32	0	3	0	0	2	8	51	3243	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566872	0		Icon_ItemWeaponSword_UI_Item_Greatsword_001	0
+42211	10	32	0	3	0	0	2	108	204	3413	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566873	0		IconSprites:Icon_ItemWeapon_Launcher_04	0
+42212	3	24	0	3	0	0	2	12	79	3287	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566874	0		Icon_ItemWeaponPowerglove_UI_Item_Powerfist_001	0
+42213	3	17	0	3	0	0	2	24	48	3358	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	566875	0		Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+42214	3	24	0	3	0	0	2	16	45	466	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566876	0		Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+42215	3	24	0	3	0	0	2	22	46	1356	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	566877	0		Icon_ItemWeaponPsyblade_UI_Item_Psyblade_001	0
+76715	3	15	0	4	0	0	1	2	9	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693442	0			0
+76716	3	12	0	4	0	0	1	2	9	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693443	0			0
+76717	3	12	0	4	0	0	1	1	1	0	77	0	0	0	9	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693444	0			0
+76950	5	33	0	3	0	0	1	2	9	0	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693677	0			0
+76951	3	23	0	3	0	0	1	2	9	0	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693678	0			0
+76952	3	23	0	3	0	0	1	1	4	0	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693679	0			0
+76953	3	16	0	3	0	0	1	3	15	0	77	0	0	0	16	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693680	0			0
+76974	3	30	0	3	0	0	1	3	15	0	77	0	0	0	35	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693701	0			0
+76975	6	19	0	3	0	0	1	1	4	0	77	0	0	0	35	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693702	0			0
+76976	9	19	0	3	0	0	1	2	9	0	77	0	0	0	35	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693703	0			0
+76977	3	22	0	3	0	0	1	2	9	0	77	0	0	0	35	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693704	0			0
+77137	3	54	0	3	0	0	1	3	20	0	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693864	0			0
+77138	3	34	0	3	0	0	1	2	12	0	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693865	0			0
+77139	3	54	0	3	0	0	1	2	12	0	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693866	0			0
+77140	5	53	0	3	0	0	1	1	1	0	77	0	0	0	25	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693867	0			0
+77174	3	34	0	3	0	0	1	2	11	0	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693901	0			0
+77175	8	51	0	3	0	0	1	2	11	0	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693902	0			0
+77176	6	51	0	3	0	0	1	1	6	0	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693903	0			0
+77177	6	61	0	3	0	0	1	3	17	0	77	0	0	0	28	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693904	0			0
+77405	3	54	0	3	0	0	1	3	18	0	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694132	0			0
+77406	7	39	0	3	0	0	1	2	13	0	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	694133	0			0
+77407	5	52	0	3	0	0	1	2	13	0	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694134	0			0
+77408	4	52	0	3	0	0	1	1	5	0	77	0	0	0	37	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694135	0			0
+77436	9	53	0	3	0	0	1	1	6	0	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694163	0			0
+77437	7	62	0	3	0	0	1	3	17	0	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694164	0			0
+77438	8	62	0	3	0	0	1	2	11	0	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694165	0			0
+77439	10	53	0	3	0	0	1	2	11	0	77	0	0	0	39	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694166	0			0
+83312	0	0	0	3	0	0	20	67	155	0	0	0	0	0	15	0	0	0	0	99	0	0	0	0	0	0	0	2305	0	0	257	8	1	0	0	0	0	0	0	0	0	0	0x00000000	713111	713115		IconSprites:Icon_ItemMisc_EldanInsignia	0
+[ItemColorSet]
+ID	dyeColorRampId00	dyeColorRampId01	dyeColorRampId02
+68	268	0	0
+69	269	0	0
+71	271	0	0
+74	275	0	0
+76	277	0	0
+105	158	140	127
+150	122	98	158
+151	98	158	98
+[ItemDisplay]
+ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+899	CHR_Granok_M_Face_BlueCrystal_05	63					0	0	Art\\Character\\Granok\\Male\\Heads\\Face_05_Granok_M.M3				0	0		0			0	0	24	1		Art\\Character\\Granok\\Male\\Textures\\CHR_Granok_M_Face_BlueCrystal_05_Color.tex	Art\\Character\\Granok\\Male\\Textures\\CHR_Granok_M_Face_BlueCrystal_05_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1155	AMR_Reflex_Reflex_004B_Boots	37					0	0	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_Reflex_004_Boots.M3				0	0		0			0	0	16777216	110						Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Color.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Normal.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+1156	AMR_Reflex_Reflex_004B_Chest	33					0	0	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_Reflex_004_Chest.M3				0	0		0			0	0	2392064	110						Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Color.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Normal.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_dye.tex	66	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1157	AMR_Reflex_Reflex_004B_Gloves	38					0	0	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_Reflex_004_Gloves.M3				0	0		0			0	0	8388608	120						Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Color.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Normal.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_dye.tex	0	0	0	0	0	0	0	0	5	0	0x00000000	0	0
+1158	AMR_Reflex_Reflex_004B_Pants	34					0	0	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_Reflex_004_Pants.M3				0	0		0			0	0	524288	100						Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Color.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Normal.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_dye.tex	0	0	0	0	0	0	0	0	2	0	0x00000000	0	0
+1160	AMR_Reflex_Reflex_004B_Shoulders	36					0	0	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_Reflex_004_Shoulders.M3				0	0		0			0	0	131072	120						Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Color.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_Normal.tex	Art\\Item\\Armor\\Reflex\\Reflex_004\\AMR_Reflex_004B_dye.tex	0	0	0	0	0	0	0	0	1	0	0x00000000	0	0
+1446	CHR_Human_F_Face_Yellow_08	63					0	0	Art\\Character\\Human\\Female\\Heads\\Face_08.M3				0	0		0			0	0	540	0		Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Face_Yellow_08_Color.tex	Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Face_08_Normal.tex						14	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1565	CHR_Human_F_Hair_Red_15	66					0	0	Art\\Character\\Human\\Female\\Heads\\Hair_15.M3				0	0		0			0	0	30	20	Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Hair_15_Mask.tex	Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Hair_Red_15_Color.tex	Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Hair_15_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1867	WPN_A_Sword2H_Generic_004F	51	Art\\Item\\Weapon\\Sword_2Hand\\Sword_2H_004\\WPN_Sword2H_Generic_004.m3		Art\\Item\\Weapon\\Sword_2Hand\\Sword_2H_004\\WPN_Sword_2H_004F_color.tex	Art\\Item\\Weapon\\Sword_2Hand\\Sword_2H_004\\WPN_Sword_2H_004F_Normal.tex	3	4					0	0		0			0	0	0	0									166	170	0	0	1	0	0	0	0	0	0x00000000	0	0
+3162	WPN_A_Pistols1H_Generic_016	45	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1h_016\\WPN_Pistols1H_Generic_016.m3	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1h_016\\WPN_Pistols1H_Generic_016.m3	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1h_016\\pistols_1h_016_color.tex	Art\\Item\\Weapon\\Pistols_1H\\Pistols_1h_016\\pistols_1h_016_normal.tex	3	4					0	0		0			0	0	0	0									166	170	0	0	21	0	0	0	0	0	0x00000000	0	0
+3401	WPN_A_Launcher_Generic_000	204	Art\\Item\\Weapon\\HeavyGun\\Launcher_000\\WPN_HeavyGun_Generic_000.m3				0	0					0	0		0			0	0	0	0									166	170	0	0	21	0	0	0	0	0	0x00000000	0	0
+3479	WPN_D_Sword2H_Generic_018B	51	Art\\Item\\Weapon\\Sword_2Hand\\Sword_2H_018\\WPN_Sword2H_Generic_018.m3		Art\\Item\\Weapon\\Sword_2Hand\\Sword_2H_018\\Textures\\WPN_Sword_2H_018B_color.tex	Art\\Item\\Weapon\\Sword_2Hand\\Sword_2H_018\\Textures\\WPN_Sword_2H_018B_Normal.tex	3	4					0	0		0			0	0	0	0									166	170	0	0	1	0	0	0	0	0	0x00000000	0	0
+3602	WPN_D_Claws_Generic_013B	348	Art\\Item\\Weapon\\Claws\\Claws_013\\WPN_Claws_Generic_013.m3	Art\\Item\\Weapon\\Claws\\Claws_013\\WPN_Claws_Generic_013.m3	Art\\Item\\Weapon\\Claws\\Claws_013\\Textures\\WPN_Claws_013B_Color.tex	Art\\Item\\Weapon\\Claws\\Claws_013\\Textures\\WPN_Claws_013B_Normal.tex	3	4					0	0		0			0	0	0	120									166	170	0	0	20	0	0	0	0	0	0x00000000	0	0
+3644	WPN_D_Resonator_Generic_013B	79	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\WPN_Resonator_Generic_013.m3	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\WPN_Resonator_Generic_013.m3	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\Textures\\WPN_Resonator_013B_Color.tex	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\Textures\\WPN_Resonator_013B_normal.tex	3	4					0	0		0			0	0	0	0									166	170	0	0	21	0	0	0	0	0	0x00000000	0	0
+3917	AMR_D_Light_009A_Boots	5					0	0	Art\\Item\\Armor\\Light\\Light_009\\AMR_Light_Light_009_Boots.M3				0	0		0			0	0	16777216	110						Art\\Item\\Armor\\Light\\Light_009\\AMR_Light_009A_Color.tex	Art\\Item\\Armor\\Light\\Light_009\\AMR_Light_009A_Normal.tex	Art\\Item\\Armor\\Light\\Light_009\\AMR_Light_009A_Dye.tex	0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+6407	CHR_Granok_M_Eye_White	64					0	0					0	0		0			0	0	256	15		Art\\Character\\Granok\\Male\\Textures\\CHR_Eyes_White_Color.tex	Art\\Character\\Granok\\Male\\Textures\\CHR_Granok_M_Eyemouth_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+6929	CHR_Human_M_FacialHair_Black_12	71					0	0					0	0		0			0	0	16	20	Art\\Character\\Human\\Male\\Textures\\CHR_Human_M_Facialhair_12_Mask.tex	Art\\Character\\Human\\Male\\Textures\\CHR_Human_M_FacialHair_Black_12_Color.tex	Art\\Character\\Human\\Male\\Textures\\CHR_Human_M_Facialhair_12_Normal.tex						115	0	0	0	0	0	0	0	0	0	0x00000000	0	0
 [Prerequisite]
 ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
 8130	0	68	0	0	2	0	0	5547	0	0	0	0	0	0
+9508	1	6	6	0	2	2	0	3891	3891	0	2	3	0	0
+10781	1	6	6	0	1	1	0	6587	6587	0	2	3	0	0
+10782	0	6	11	0	2	2	0	6588	10781	0	3	0	0	0
+15744	0	6	0	0	1	0	0	6400	0	0	1	0	0	0
 26627	1	68	68	0	1	1	0	7202	7204	0	2	2	0	0
+28928	1	6	6	0	1	1	0	7752	7752	0	2	3	0	0
+30713	0	6	0	0	1	0	0	9491	0	0	1	0	0	0
+36743	0	6	0	0	2	0	0	6807	0	0	2	0	0	0
+37309	1	6	6	43	1	1	1	9958	9958	9958	2	3	3	0
+37322	0	6	6	0	2	2	1	9960	9960	9958	3	2	3	0
+37323	0	11	11	0	1	1	1	37309	37322	9958	3	3	3	0
+38675	1	6	6	0	1	1	0	10096	10097	0	3	3	0	0
 [Quest2]
 ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+3891	123376	123457	396	16	11	13	0	3890	0	0	0	0	1	697	123503	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8981	5062	5064	5066	5078	13059	123475	0	123847	123476	228123	123846	0	0	0	0	0	0	0	0	false	false	false	0	0	0	123474	123477	9734	0	0	0	0	0	0	0	0	0	123469	0	508615	2	0	0	1	-1	226157	83	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	916	0	0x00000000	0x00000000	39	508614	0	1	0	0	0
+3902	124075	124161	0	16	0	13	0	5944	0	0	0	0	1	697	124142	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13069	5172	5084	0	0	0	124140	306494	306496	124166	306495	306497	0	0	0	0	0	0	0	0	false	false	false	0	0	0	124141	124167	9806	0	0	0	0	0	0	0	0	0	124162	508593	508594	3	0	0	1	-1	306493	13	227995	0	0	0	0	227996	0	0	0	0	418	0	0	0	1	0	0	0	-125	-1	-1	-1	182	916	0	0x00000000	0x00000000	39	508592	0	1	0	0	0
 3970	126173	126176	8	16	0	13	0	5843	0	0	0	0	1	697	126174	0	0	0	0	0	0	0	0	0	0	0	0	0	0	5207	0	0	0	0	0	126178	128393	128292	126179	306986	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	126183	126184	9806	0	0	0	0	0	0	0	0	0	126177	509985	509986	1	0	0	1	-1	226178	13	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	916	754	0x00000000	0x43160000	39	306987	0	1	0	0	0
+5543	202906	202907	0	25	0	22	0	5544	0	0	0	0	2	143	202918	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8208	8315	0	0	0	0	202909	0	202912	202913	202910	202914	0	0	0	0	0	0	0	0	false	false	false	0	0	0	202915	202916	17752	0	0	0	0	0	0	0	0	0	202908	0	202917	3	0	0	1	-1	202919	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	202911	0	1	0	0	0
 5544	202922	202923	0	25	0	22	0	0	0	0	0	0	2	143	202934	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8209	0	0	0	0	0	202925	0	202928	202929	202926	202930	0	0	0	0	0	0	0	0	false	false	false	0	0	0	202931	202932	17752	0	0	0	0	0	0	0	0	0	202924	0	202933	3	0	0	1	-1	202935	0	207408	0	0	0	0	207409	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	202927	0	1	0	0	0
+5545	202938	202939	0	25	0	22	0	5544	0	0	0	0	2	143	202950	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8210	8316	8317	8318	0	0	202941	0	202944	202945	202942	202946	0	0	0	0	0	0	0	0	false	false	false	0	0	0	202947	202948	17752	0	0	0	0	0	0	0	0	0	202940	0	202949	4	0	0	1	-1	202951	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	202943	0	1	0	0	0
+5546	202954	202955	512	25	0	22	0	5544	0	0	0	0	2	143	202966	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8211	8340	8319	8320	8321	8322	202957	0	202960	202961	202958	202962	0	0	0	0	0	0	0	0	false	false	false	0	0	0	202963	202964	17752	0	0	0	0	0	0	0	0	0	202956	0	202965	4	0	0	1	-1	202967	0	530924	530926	0	0	0	530925	530927	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	202959	0	1	0	0	0
+5832	221954	227778	4	26	0	23	0	0	0	0	0	0	2	203	223232	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8857	8872	0	0	0	0	227265	0	380774	227291	227266	227293	0	0	0	0	0	0	0	0	false	false	false	0	0	0	237138	237139	19549	0	0	0	0	0	0	0	0	0	227779	0	535615	2	0	0	1	-1	223233	0	311943	311944	311945	311950	313264	311947	311948	311949	311951	313265	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	237127	0	1	0	0	0
+5836	221958	227792	4	26	0	23	0	5835	0	0	0	0	2	203	223239	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8933	0	0	0	0	0	227314	0	373124	227316	227315	227317	0	0	0	0	0	0	0	0	false	false	false	0	0	0	237145	237146	19549	0	0	0	0	0	0	0	0	0	227793	0	535687	3	0	0	1	-1	223240	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	237130	0	1	0	0	0
+5854	222271	222272	136	28	0	25	0	5853	0	0	0	0	2	203	222279	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8902	9047	8919	0	0	0	222274	0	222275	222276	536962	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	222277	222278	0	0	0	0	0	0	0	0	0	0	222273	0	536963	5	0	0	1	-1	222280	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	919	0x00000000	0x00000000	40	374694	0	1	0	0	0
+6343	244003	245308	0	35	0	32	0	0	0	0	0	0	1	1405	245313	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14640	9778	9793	15946	15947	15948	245310	0	375453	245316	245315	442205	0	0	0	0	0	0	0	0	false	false	false	0	0	0	245311	245312	21702	0	0	0	0	0	0	0	0	0	245309	0	546681	3	0	15744	1	-1	245314	15	375451	0	0	0	0	375452	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	920	942	0x00000000	0x00000000	45	442204	0	1	0	0	0
+6371	245131	377151	0	37	0	34	0	6368	6369	0	0	0	2	1405	377422	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14703	14704	0	0	0	0	377153	377414	377156	377407	377154	377408	0	0	0	0	0	0	0	0	false	false	false	0	0	0	377157	377409	44697	0	0	0	0	0	0	0	0	0	377152	548554	548555	4	0	0	1	-1	377423	0	553872	553874	0	0	0	553873	553875	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	907	920	0x00000000	0x00000000	45	377155	0	1	0	0	0
+6587	259374	266902	0	7	0	6	0	6606	0	0	0	0	1	78	260782	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11564	10271	10241	10240	10242	16235	266573	266583	472891	266612	266581	266613	0	0	0	0	0	0	0	0	false	false	false	0	0	0	266582	266615	23348	0	0	0	0	0	0	0	0	0	266903	472892	472893	3	0	36743	1	-1	260783	0	0	0	0	0	0	0	0	0	0	0	0	908	0	0	0	0	0	0	-1	-126	-1	-1	0	915	942	0x00000000	0x00000000	37	420341	0	1	0	0	0
+6625	261808	267506	12	7	11	4	0	0	0	0	0	0	0	1557	267512	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12521	10299	0	0	0	0	277869	0	277872	277873	277870	417938	0	0	0	0	0	0	0	0	false	false	false	0	0	0	267509	267510	23429	0	0	0	0	0	0	0	0	0	267507	0	277876	2	0	13632	1	-1	267513	75	277874	478027	0	0	0	277875	478028	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	533	0	0x00000000	0x00000000	35	277871	0	1	0	0	0
+6972	290450	306292	12	10	0	7	0	6971	0	0	0	0	0	1580	305830	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13012	12842	12840	12919	12918	13061	299179	299187	299183	299189	299182	299190	0	0	0	0	0	0	0	0	false	false	false	0	0	0	306310	306311	25235	0	0	0	0	0	0	0	0	0	306298	306312	306313	4	0	0	1	-1	305831	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	533	0	0x00000000	0x00000000	35	416803	0	1	0	0	0
+7006	291850	304445	2097152	9	0	6	0	7003	7002	0	0	0	0	1580	298955	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12987	16393	0	0	0	0	298954	350632	484063	299063	316762	484064	0	0	0	0	0	0	0	0	false	false	false	0	0	0	304559	304560	25828	0	0	0	0	0	0	0	0	0	304730	484068	484069	1	0	0	1	-1	298956	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	216	533	0	0x00000000	0x00000000	35	350631	0	1	0	0	0
 7142	310067	313151	0	42	0	39	0	0	0	0	0	0	2	1890	312629	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14877	13201	13443	0	0	0	312717	382907	318218	312733	312732	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	313084	387649	27896	0	0	0	0	0	0	0	0	0	382904	532702	532703	1	0	26627	1	-1	312633	0	387650	387652	0	0	0	387651	387653	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	909	922	0x00000000	0x00000000	46	428942	0	1	0	0	0
+7685	349473	349474	131084	48	0	45	0	7684	7691	0	0	0	1	2121	349484	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13978	14346	15027	0	0	0	349476	349477	350724	349480	349478	349481	0	0	0	0	0	0	0	0	false	false	false	0	0	0	349482	349483	0	30349	32758	0	16222	16223	0	414	0	0	349475	0	559321	4	0	0	1	-1	349485	13	460527	476957	0	0	0	460528	476958	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	925	0	0x00000000	0x00000000	48	349479	0	1	0	0	0
+7754	350707	361435	0	39	0	36	0	7752	0	0	0	0	1	1406	361829	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14405	14406	18060	14407	0	0	361437	0	361440	361441	361438	550346	0	0	0	0	0	0	0	0	false	false	false	0	0	0	469593	469594	45042	0	0	0	0	0	0	0	0	0	361436	0	550353	1	0	0	1	-1	361830	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	907	920	0x00000000	0x00000000	45	361439	0	1	0	0	0
+8823	429385	429386	131080	48	0	45	0	8095	0	0	0	0	0	2121	429396	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15839	15840	15841	16133	0	0	429388	0	429391	429392	429389	429393	0	0	0	0	0	0	0	0	false	false	false	0	0	0	429394	429395	0	32566	40799	0	19045	22133	0	2051	0	0	429387	0	559712	2	0	0	1	-1	429397	0	429413	557629	557632	0	0	429414	557630	557636	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	913	0	0x00000000	0x00000000	48	429390	0	1	0	0	0
+9400	546621	563884	262144	1	11	1	0	0	0	0	0	0	2	4162	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17906	17907	17908	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	563891	0	0	6	0	0	0	-1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	62	0	0	1	0	0	0
+9491	570111	570112	2359296	50	4	1	0	0	0	0	0	0	2	4162	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	18122	18263	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	584824	0	0	6	0	0	1	-1	0	51	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	62	0	0	1	0	0	0
+9503	570551	570552	2359296	50	4	1	0	0	0	0	0	0	2	4162	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	18148	18267	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	584630	0	0	6	0	0	1	-1	0	51	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	62	0	0	1	0	0	0
+9614	592545	596036	8	50	11	50	0	0	0	0	0	0	0	2228	592550	0	0	0	0	0	0	0	0	0	0	0	0	0	0	18375	18377	18395	18396	18397	18422	596020	0	596025	596027	596021	596030	0	0	0	0	0	0	0	0	false	false	false	0	0	0	596028	596029	44017	0	0	0	0	0	0	0	0	0	596058	0	615538	3	0	0	1	-1	592551	0	596031	596033	0	0	0	596032	596034	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	1341	0	0x435c0000	0x00000000	74	596024	0	1	0	0	0
+9958	678941	678990	0	50	11	50	0	0	0	0	0	0	2	2228	678974	0	0	0	0	0	0	0	0	0	0	0	0	0	0	18999	19000	19003	19002	19001	19035	678942	678943	0	678946	678944	679254	0	0	0	0	0	0	0	0	false	false	false	0	0	0	678947	678948	49803	0	0	0	0	0	0	0	0	0	679252	679421	0	3	0	0	1	-1	678975	0	679729	679733	0	0	0	679730	679734	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	76	678945	0	1	0	0	0
+10097	700231	700333	2098188	15	6	15	0	0	0	0	0	0	1	2191	700232	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19315	19316	19317	19318	0	0	700343	700344	718516	700348	700345	700370	0	0	0	0	0	0	0	0	false	false	false	0	0	0	700335	700361	0	0	0	0	0	0	0	0	0	0	700334	731451	731452	1	0	0	0	-1	700233	0	718721	718722	0	0	0	700342	718723	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	60	700347	0	1	0	0	0
 [Quest2Reward]
 ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
+2567	3902	1	15728	1	1
+2815	5545	1	28418	1	1
+2884	5545	1	28416	1	1
+2885	5545	1	28432	1	1
+2896	5854	1	28683	1	1
+2897	5854	1	14480	1	1
+2915	5854	1	28597	1	1
+2948	3902	1	15715	1	1
+2951	3902	1	16362	1	1
+2954	3902	1	16326	1	1
+2957	3891	1	14513	1	1
+3152	3902	1	15718	1	1
+3153	3891	1	15696	1	1
+3336	3902	1	28642	1	1
+3600	6587	1	17718	1	1
+3601	6587	1	17719	1	1
+3682	6972	1	17781	1	1
+3693	3891	1	28646	1	1
+3778	6587	1	28293	1	1
+3982	6972	1	19046	1	1
+3983	6972	1	28086	1	1
+4003	6972	1	17796	1	1
+4021	6972	1	17801	1	1
+4080	6972	1	28098	1	1
+4095	6371	1	27041	1	1
+4096	6371	1	27044	1	1
+4097	6371	1	27075	1	1
+4648	7754	1	27049	1	1
+4654	7754	1	27033	1	1
+4655	7754	1	27065	1	1
+5515	7685	1	37908	1	1
+5516	7685	1	37909	1	1
+5517	7685	1	37910	1	1
+5518	7685	1	37911	1	1
+5519	7685	1	37912	1	1
+5520	7685	1	37913	1	1
+5521	7685	1	37914	1	1
+5522	7685	1	37915	1	1
+5523	7685	1	37916	1	1
+5524	7685	1	37917	1	1
+5525	7685	1	37918	1	1
+5526	7685	1	37919	1	1
+5907	6972	1	42174	1	1
+5908	6972	1	42175	1	1
+5909	6972	1	42176	1	1
+5910	6972	1	42177	1	1
+5911	6972	1	42178	1	1
+5912	6972	1	42179	1	1
+5943	3902	1	42210	1	1
+5944	3902	1	42211	1	1
+5945	3902	1	42212	1	1
+5946	3902	1	42213	1	1
+5947	3902	1	42214	1	1
+5948	3902	1	42215	1	1
+6309	3891	2	755	50	0
+6312	3902	2	755	50	0
+6331	5832	2	755	100	0
+6335	5836	2	755	100	0
+6359	5543	2	927	50	0
 6360	5544	2	927	50	0
+6361	5545	2	927	50	0
+6362	5546	2	927	50	0
+7515	6587	1	76715	1	1
+7516	6587	1	76716	1	1
+7517	6587	1	76717	1	1
+7750	3891	1	76950	1	1
+7751	3891	1	76951	1	1
+7752	3891	1	76952	1	1
+7753	3891	1	76953	1	1
+7774	6343	1	76974	1	1
+7775	6343	1	76975	1	1
+7776	6343	1	76976	1	1
+7777	6343	1	76977	1	1
+7937	5545	1	77137	1	1
+7938	5545	1	77138	1	1
+7939	5545	1	77139	1	1
+7940	5545	1	77140	1	1
+7974	5854	1	77174	1	1
+7975	5854	1	77175	1	1
+7976	5854	1	77176	1	1
+7977	5854	1	77177	1	1
+8205	6371	1	77405	1	1
+8206	6371	1	77406	1	1
+8207	6371	1	77407	1	1
+8208	6371	1	77408	1	1
+8236	7754	1	77436	1	1
+8237	7754	1	77437	1	1
+8238	7754	1	77438	1	1
+8239	7754	1	77439	1	1
+8676	10097	1	83312	1	0
+8872	6343	1	15709	1	1
+8873	6343	1	16351	1	1
+8874	6343	1	28648	1	1
 [QuestObjective]
 ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+5062	12	19	13664	1	123494	9765	0	0	0	0	229823	0	0
+5064	12	19	13665	1	123495	9764	0	0	0	0	229824	0	0
+5066	12	19	13666	1	123496	9763	0	0	0	0	229825	0	0
+5078	3	19	13663	1	123498	9750	0	0	0	0	226159	0	0
+5084	3	19	13809	1	124139	9855	0	0	0	0	232356	0	574
+5172	12	3	13712	1	125416	19642	0	0	0	0	232355	0	0
 5207	3	0	13993	1	126175	10060	0	0	0	0	235655	0	0
+8208	32	4	291	9	202920	17926	17927	17928	0	0	202921	4138	0
 8209	18	128	4163	5	202936	0	0	0	0	0	202937	0	225
+8210	32	4	162	8	202952	17926	17927	17928	0	0	202953	3621	0
+8211	3	0	24362	1	202968	17935	0	0	0	0	202969	4134	0
+8315	3	3	24358	1	204769	17931	0	0	0	0	204770	6250	0
+8316	32	4	161	8	204773	17926	17927	17928	0	0	204774	3622	0
+8317	32	4	160	8	204775	17926	17927	17928	0	0	204776	3623	0
+8318	3	3	24361	1	204771	17934	0	0	0	0	204772	6243	0
+8319	32	3	288	1	204795	17943	0	0	0	0	204796	4135	0
+8320	32	3	289	1	204797	17944	0	0	0	0	204798	4136	0
+8321	32	3	290	1	204799	17945	0	0	0	0	204800	4137	0
+8322	3	3	24376	1	204801	17946	0	0	0	0	204802	6242	0
+8340	32	264	287	1	205331	0	0	0	0	0	205332	4134	0
+8857	3	41	26210	1000	223421	45805	0	0	0	0	223422	0	0
+8872	5	1024	0	3	223567	45805	0	0	0	0	223568	7655	0
+8902	22	0	3124	1	223906	20102	0	0	0	0	223907	0	0
+8919	2	7	26126	1	224141	19484	0	0	0	0	224142	0	0
+8933	3	4	26286	8	224386	19297	0	0	0	0	224387	2800	0
+8981	3	18	14042	1	226782	10242	0	0	0	0	226783	0	0
+9047	3	7	26717	1	231484	20102	0	0	0	0	231485	6369	0
+9778	5	3	0	1	245326	39105	0	0	0	0	245359	8879	0
+9793	3	3	48657	1	245360	39020	0	0	0	0	245393	0	0
+10240	24	1	6592	1	259423	40888	0	0	0	0	259424	0	0
+10241	24	3	6593	1	259425	40887	0	0	0	0	259426	0	0
+10242	24	1	6594	1	259418	40886	0	0	0	0	259419	0	0
+10271	3	3	30224	1	261234	23348	0	0	0	0	261235	6298	0
+10299	2	516	30600	5	267514	24043	0	0	0	0	267515	3570	0
+11564	32	0	908	3	281135	24531	0	0	0	0	281136	8314	0
+12521	11	32	34684	5	284723	24043	0	0	0	0	284728	3570	0
+12840	3	39	33720	1	299204	25544	0	0	0	0	299205	0	0
+12842	22	3	3985	1	294454	25544	0	0	0	0	294455	0	0
+12918	3	147	33720	1	300868	25544	0	0	0	0	300869	0	0
+12919	10	23	0	2	300951	26029	26030	0	0	0	300952	4021	0
+12987	3	48	35625	1	305493	26439	0	0	0	0	305494	0	0
+13012	22	0	4051	1	304890	26495	0	0	0	0	304891	0	0
+13059	5	56	0	1	0	0	0	0	0	0	0	0	0
+13061	3	147	33887	1	305832	26598	0	0	0	0	305833	0	0
+13069	17	3	698	1	306041	9931	0	0	0	0	306042	0	0
 13201	3	3	34727	1	312388	27220	0	0	0	0	312630	0	0
 13443	3	3	45292	1	320915	37206	0	0	0	0	320916	0	0
+13978	3	2	51479	1	350406	32779	0	0	0	0	350407	0	366
+14346	22	3	4988	1	359432	32779	0	0	0	0	359433	0	423
+14405	3	0	39374	1	361821	45039	0	0	0	0	361822	0	0
+14406	12	3	39272	1	361831	45040	0	0	0	0	361832	0	0
+14407	12	3	39273	1	361833	45041	0	0	0	0	361834	0	0
+14640	3	2	48639	1	372022	39021	0	0	0	0	372023	0	0
+14703	3	0	58572	1	377375	21643	0	0	0	0	377376	0	0
+14704	25	3	452	1	377377	32819	0	0	0	0	377378	0	0
 14877	3	0	41796	1	383217	33527	0	0	0	0	383265	0	0
+15027	12	3	42057	1	387361	32779	0	0	0	0	387362	0	469
+15839	3	2	40731	1	429398	40246	0	0	0	0	429399	7512	715
+15840	11	3	41218	1	429400	40245	0	0	0	0	429401	7332	714
+15841	22	3	5622	1	429402	38169	0	0	0	0	429403	0	812
+15946	5	3	0	1	643500	39106	0	0	0	0	643501	8880	0
+15947	3	3	48659	1	641389	39019	0	0	0	0	641390	0	0
+15948	5	3	0	1	442659	39107	0	0	0	0	442721	8881	0
+16133	3	3	47030	1	466339	38169	0	0	0	0	559607	7513	813
+16235	14	40	7850	3	482626	0	0	0	0	0	0	0	0
+16393	22	0	6772	1	493882	49466	0	0	0	0	493883	0	0
+17906	3	2	58989	1	546718	45022	0	0	0	0	546719	8735	0
+17907	12	35	58351	1	546720	45096	0	0	0	0	546721	8736	0
+17908	5	1537	56948	1	546722	45097	0	0	0	0	546723	8737	0
+18060	5	3	0	1	561536	45035	0	0	0	0	561537	0	0
+18122	3	0	62404	1	570113	46264	0	0	0	0	570114	0	0
+18148	2	132	59545	1	570553	46283	0	0	0	0	570554	9041	0
+18263	5	3	0	1	584470	46264	0	0	0	0	584471	0	0
+18267	3	3	62418	1	584559	46286	0	0	0	0	584560	0	0
+18375	12	0	63334	1	592588	46689	0	0	0	0	592589	0	0
+18377	12	3	63334	1	592612	46720	0	0	0	0	592613	0	0
+18395	12	3	63334	1	593883	46721	46722	46723	0	0	593884	0	0
+18396	25	3	606	1	593885	46725	46726	46727	0	0	593886	10902	0
+18397	22	3	7554	1	593887	46728	46729	46730	0	0	593888	0	0
+18422	3	3	63359	1	595691	46790	0	0	0	0	595692	0	0
+18999	22	0	8146	1	678976	49799	0	0	0	0	678977	0	0
+19000	32	3	1198	1	678978	49800	0	0	0	0	678979	12886	0
+19001	32	268	1197	5	678980	0	0	0	0	0	678981	0	0
+19002	3	3	70251	1	678982	49802	0	0	0	0	678983	0	0
+19003	14	135	12869	5	678996	49881	0	0	0	0	678997	12869	2405
+19035	10	8	0	5	0	0	0	0	0	0	0	0	0
+19315	22	0	8303	1	700234	50602	0	0	0	0	700235	0	0
+19316	3	3	71582	1	700236	50616	0	0	0	0	700237	0	0
+19317	12	3	71610	1	700238	50602	0	0	0	0	700239	0	0
+19318	5	3	0	1	700240	50602	0	0	0	0	700241	0	0
 [TargetGroup]
 ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+2800	0	1	26286	0	0	0	0	0	0
+3570	0	1	31054	31055	0	0	0	0	0
+3621	270756	1	24068	61968	0	0	0	0	0
+3622	270761	1	24070	15382	0	0	0	0	0
+3623	270762	1	24069	61971	0	0	0	0	0
+4021	0	1	33721	0	0	0	0	0	0
+4134	308123	1	24362	0	0	0	0	0	0
+4135	308124	1	24370	25044	0	0	0	0	0
+4136	308125	1	24371	0	0	0	0	0	0
+4137	308126	1	24372	0	0	0	0	0	0
+4138	308138	1	24335	0	0	0	0	0	0
 4163	309756	1	24358	24359	24360	24361	24362	0	0
+6243	417880	1	24361	0	0	0	0	0	0
+6250	418071	1	24358	0	0	0	0	0	0
+6298	420521	1	30224	0	0	0	0	0	0
+6369	423234	1	26717	0	0	0	0	0	0
+7332	460148	1	39073	0	0	0	0	0	0
+7512	0	1	40731	0	0	0	0	0	0
+7513	0	1	47030	0	0	0	0	0	0
+7655	0	1	26210	0	0	0	0	0	0
+8314	0	1	30307	0	0	0	0	0	0
+8735	0	1	56168	0	0	0	0	0	0
+8736	0	1	58351	0	0	0	0	0	0
+8737	0	1	56948	0	0	0	0	0	0
+8879	0	1	48653	0	0	0	0	0	0
+8880	0	1	48654	0	0	0	0	0	0
+8881	0	1	48655	0	0	0	0	0	0
+9041	0	1	59545	0	0	0	0	0	0
+10902	0	1	63334	0	0	0	0	0	0
+12869	0	1	70247	70248	70249	0	0	0	0
+12886	0	1	70250	0	0	0	0	0	0
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+9734	0x40a00001	0x00000000	0xc4fc3388	0xc45b05b8	0xc5001e57	0x00000000	0xb3666665	0x00000000	0x3f800000	22	858	1
 17752	0x3f800000	0x00000000	0x45589a08	0xc46b5a56	0xc3ea0cda	0x00000000	0x3f4b4d94	0x00000000	0x3f1b9371	51	227	-1
+21702	0x3f800000	0x00000000	0x44a5e3fb	0xc4343126	0xc4e76fa2	0x00000000	0xbf416da9	0x00000000	0x3f27b1d0	22	1404	-1
+23348	0x3f800000	0x00000000	0xc534c41e	0xc44cf5db	0xc559e212	0x00000000	0x3e895a08	0x00000000	0x3f769dca	22	393	-1
 27896	0x41841c15	0x00000000	0x4473cd0a	0xc4723e87	0x456d9d8b	0x00000000	0x00000000	0x00000000	0x3f800000	1061	1856	-1
+40799	0x3f800000	0x00000000	0x446c6f61	0xc47f0787	0xc581499f	0x3d96403f	0x3f1b583c	0x3d66fc62	0x3f4a18a2	1061	2751	-1
+44017	0x3f800000	0x00000000	0x4578de13	0xc4697f2e	0xc588c8fa	0x00000000	0xbeef512c	0x00000000	0x3f625047	1061	4158	-1
+44697	0x3f800000	0x00000000	0x4508c72f	0xc4312747	0xc5570d1e	0x00000000	0x00000000	0x00000000	0x3f800000	22	1443	-1
+45042	0x3f800000	0x00000000	0x4522a70f	0xc4420d84	0xc586052b	0x00000000	0x00000000	0x00000000	0x3f800000	22	2068	-1
+49803	0x3f800000	0x00000000	0x4591d723	0xc478a7a4	0xc5819287	0x00000000	0x00000000	0x00000000	0x3f800000	1061	3019	-1
 [WorldZone]
 ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocation2IdExit	flags	zonePvpRulesEnum	rewardRotationContentId
 1856	310624	1850	true	10480174	0	0	0	0	0
+[Creature2OutfitInfo]
+ID	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemColorSetId00	itemColorSetId01	itemColorSetId02	itemColorSetId03	itemColorSetId04	itemColorSetId05
+9568	1156	1158	1160	1155	1157	0	105	105	105	105	105	0
+9915	3260	3261	3262	3263	0	0	0	0	0	0	0	0
+10360	2344	2638	0	0	0	0	0	0	0	0	0	0
