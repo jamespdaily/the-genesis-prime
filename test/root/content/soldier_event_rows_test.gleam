@@ -11,10 +11,9 @@
 
 import genesis_prime
 import genesis_prime/data/content/refusal
-import genesis_prime/data/table/id.{PathSoldierEventId, WorldLocation2Id}
+import genesis_prime/data/table/id.{PathSoldierEventId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/soldier_event as rule
@@ -33,6 +32,7 @@ import map/map_support
 import shared/creature/spawn_support
 import simplifile
 import support/character_tables
+import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/owned_key
@@ -164,36 +164,59 @@ pub fn every_event_names_a_client_event_and_its_waves_test() -> Nil {
   })
 }
 
+/// The attackers that attack no one first, as the gap lines of their place files say. The
+/// three of quest 5905 (26326, 26327, 26630) have Creature2 uiFlags bit 0x4000, which the
+/// server's combatant rule keeps out of a fight. The client's faction of the three
+/// Tunnelweb of quest 6606 and the three Webwood of quest 6890 is Neutral to the Dominion,
+/// so they fight only a player who strikes them.
+const attack_no_one_first = [
+  26_326, 26_327, 26_630, 31_023, 31_024, 31_025, 34_385, 34_386, 34_387,
+]
+
 pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let #(key, tables) = loaded()
-  let attackers =
+  let built =
     list.flat_map(events, fn(one) {
-      list.flat_map(held(tables, one.0).waves, fn(wave) {
-        list.map(wave.attackers, fn(attacker) { #(attacker, one.3) })
+      let #(event_id, _, _, side) = one
+      list.flat_map(held(tables, event_id).waves, fn(wave) { wave.attackers })
+      |> list.map(fn(attacker) {
+        let assert Ok(built) =
+          spawn.summoned(
+            checks: content_spawn.summon_checks(key),
+            summoned: spawn_source.Summoned(
+              id: SpawnId(-1),
+              creature_id: attacker.creature_id,
+              level: Some(attacker.level),
+              place: attacker.place,
+            ),
+          )
+          as "the load's checks take the attacker"
+        let #(attackable, hostile) = case side {
+          Exile -> #(
+            built.combat.attackable.exile,
+            built.combat.hostile_to.exile,
+          )
+          Dominion -> #(
+            built.combat.attackable.dominion,
+            built.combat.hostile_to.dominion,
+          )
+        }
+        #(
+          attacker.creature_id.value,
+          attackable,
+          built.combat.fights && hostile,
+        )
       })
     })
-  assert list.filter(attackers, fn(one) {
-      let #(attacker, side) = one
-      let assert Ok(built) =
-        spawn.summoned(
-          checks: content_spawn.summon_checks(key),
-          summoned: spawn_source.Summoned(
-            id: SpawnId(-1),
-            creature_id: attacker.creature_id,
-            level: Some(attacker.level),
-            place: attacker.place,
-          ),
-        )
-        as "the load's checks take the attacker"
-      let hostile = case side {
-        Exile -> built.combat.hostile_to.exile
-        Dominion -> built.combat.hostile_to.dominion
-      }
-      !{ built.combat.fights && hostile }
-    })
-    == []
+  assert list.filter(built, fn(one) { !one.1 }) == []
+    as "the goal's side can strike every attacker"
+  assert list.filter(built, fn(one) { !one.2 })
+    |> list.map(fn(one) { one.0 })
+    |> list.unique
+    |> list.sort(int.compare)
+    == attack_no_one_first
 }
 
 pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
@@ -360,9 +383,7 @@ pub fn three_starters_stand_at_their_goals_markers_test() -> Nil {
   let stands = list.filter(rows, fn(row) { row.creature_id == creature })
   let assert [stand] = stands
     as { "Creature2 " <> int.to_string(creature) <> " stands once" }
-  let assert Ok(marker) =
-    world_location2.get(tables:, id: WorldLocation2Id(location))
-    as "the fixture holds the marker"
+  let marker = collect.circle_of(tables:, circle_id: location)
   assert stand.world_id == marker.world_id
   assert stand.area_id == marker.world_zone_id
   assert float.loosely_equals(stand.x, marker.position0, tolerating: 0.001)
