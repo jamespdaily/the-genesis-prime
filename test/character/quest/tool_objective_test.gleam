@@ -371,6 +371,21 @@ pub fn the_load_takes_a_checklist_and_a_goal_a_spell_advances_test() -> Nil {
     ),
     Case(
       ..base,
+      why: "a spell effect that reaches the primary target alone names 13544: a press is at a creature, so no quest advances by it",
+      edits: [#("Spell4Effects", 166_903, [#("targetFlags", Integer(2))])],
+      outcome: Refused("a spell effect names it"),
+    ),
+    Case(
+      ..base,
+      why: "13987 given a QuestDirection is counted by a visit too",
+      edits: [
+        #("QuestObjective", 13_987, [#("questDirectionId", Integer(1))]),
+      ],
+      objective: 13_987,
+      outcome: Refused("would count it a second way"),
+    ),
+    Case(
+      ..base,
       why: "41170's cast group is another group than the checklist's",
       edits: [
         #("Spell4Base", 25_373, [#("targetGroupIdCastGroup", Integer(2049))]),

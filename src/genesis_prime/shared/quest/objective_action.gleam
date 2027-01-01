@@ -33,8 +33,10 @@ import gleam/result
 import gleam/set.{type Set}
 
 /// The (quest id, objective index) pairs of each source, kept apart so that each can be
-/// told from the other: by a spell effect with the Spell4 ids of the rows that reach the
-/// caster (`effect_kind.is_row_read`), and by an item.
+/// told from the other: by a spell effect, with the Spell4 ids of the rows that reach the
+/// caster (bit 1 of `Spell4Effects.targetFlags`), each once and in order, and by an item. A row
+/// aimed at the primary target alone names the objective, but a cast at a creature advances no
+/// quest by it.
 type Named {
   Named(by_effect: Dict(#(Int, Int), List(Int)), by_item: Set(#(Int, Int)))
 }
@@ -55,16 +57,14 @@ pub fn derivation() -> table_store.Derivation {
         |> list.fold(dict.new(), fn(named, row) {
           dict.upsert(named, #(row.data_bits00, row.data_bits01), fn(spells) {
             let spells = option.unwrap(spells, [])
-            case
-              effect_kind.is_row_read(
-                effect_type: row.effect_type,
-                target_flags: row.target_flags,
-              )
-            {
+            case int.bitwise_and(row.target_flags, 1) == 1 {
               True -> [row.spell_id, ..spells]
               False -> spells
             }
           })
+        })
+        |> dict.map_values(fn(_, spells) {
+          list.sort(list.unique(spells), int.compare)
         }),
       by_item: item2.all(tables)
         |> list.filter(fn(row) {
@@ -106,8 +106,6 @@ pub fn advancing_spells(
     index,
   ))
   |> result.unwrap([])
-  |> list.unique
-  |> list.sort(int.compare)
 }
 
 /// Whether an item needs the quest's objective at `index` open.

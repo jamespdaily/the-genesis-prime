@@ -148,7 +148,8 @@ fn takes_the_advance(
             quest_id: quest.id,
             index:,
             objective:,
-            // The cast's own event is a use or a cast, which no script table changes.
+            // A tool goal is left out above, and a click goal (the other table a use or a cast
+            // is asked of) is one no spell effect names (`click_objective`).
             scripts: objective.no_rows(),
           )
         None -> True

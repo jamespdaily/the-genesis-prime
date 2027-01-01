@@ -1309,6 +1309,10 @@ pub fn the_button_of_a_named_goal_comes_counts_and_goes_test() -> Nil {
 
 pub fn a_unit_gone_before_the_go_counts_nothing_test() -> Nil {
   use <- owned_test.run(10_000)
+  use #(how, news) <- list.each([
+    #("died", unit_news.Died),
+    #("left the player's sight", unit_news.Removed),
+  ])
   let #(state, _) =
     with_tools(tools: [served_goal], tables: fixture_tables.shared(), quests: [
       quest_support.accepted(quest_id: served_quest, progress: [0]),
@@ -1347,15 +1351,16 @@ pub fn a_unit_gone_before_the_go_counts_nothing_test() -> Nil {
     connection_support.at(
       state:,
       ms: 50,
-      event: connection_support.news_sent_by_a_peer(
-        unit_id: 40,
-        news: unit_news.Died,
-      ),
+      event: connection_support.news_sent_by_a_peer(unit_id: 40, news:),
     )
   let #(_, after) =
     connection_support.casts_run(state:, pending:, until_ms: 4000, steps: [])
   assert list.flat_map(after, fn(taken) { connection_support.written(taken:) })
     |> list.filter(fn(frame) { frame.message_id == 0x0361 })
     == []
-    as "neither the press nor row 166903 counts a unit that died before the go"
+    as {
+      "neither the press nor row 166903 counts a unit that "
+      <> how
+      <> " before the go"
+    }
 }

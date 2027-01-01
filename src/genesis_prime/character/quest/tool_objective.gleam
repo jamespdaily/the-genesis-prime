@@ -28,7 +28,7 @@
 ////   is set (`activate.passes_cast_group`). Objective 8366 (quest 5594) is such a row, so it has
 ////   no tool row; it is a click on that creature (genesis_prime/character/quest/click_objective).
 //// - **A checklist's group** lists only creatures the client offers no use of
-////   (`place_count.never_offers`), and is the spell's cast group.
+////   (`place_count.never_offers`), no visit counts it, and it is the spell's cast group.
 ////
 //// The failure points are those of `objective_row`.
 
@@ -39,8 +39,9 @@ import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/place_count
@@ -182,7 +183,12 @@ fn tables_broken(
           index:,
           objective: listed_objective,
         ),
-        checklist_broken(tables:, link:, group: group.value),
+        checklist_broken(
+          tables:,
+          link:,
+          objective_id: listed_objective.objective_id,
+          group: group.value,
+        ),
       ])
     Error(Nil) ->
       list.flatten([
@@ -241,13 +247,21 @@ fn effect_broken(
 }
 
 /// What is wrong with a checklist's group and the link's cast group: a creature of the group
-/// the client offers a use of would count by that use, and a spell whose cast group is another
-/// would not be let through at the group's units.
+/// the client offers a use of would count by that use, a goal with a place counts by a visit
+/// (`place_count`), and a spell whose cast group is another would not be let through at the
+/// group's units.
 fn checklist_broken(
   tables tables: table_store.Tables,
   link link: Result(tool_link.Link, tool_link.Why),
+  objective_id objective_id: Int,
   group group: Int,
 ) -> List(String) {
+  let visited =
+    quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+    |> result.map(fn(row) {
+      place_count.is_place_counted(tables:, objective: row)
+    })
+    |> result.unwrap(or: False)
   let name = "TargetGroup " <> int.to_string(group)
   list.flatten([
     case place_count.never_offers(tables:, group:) {
@@ -256,6 +270,12 @@ fn checklist_broken(
         name
         <> " lists no creature, or one the client offers a use of, so no press of a tool is what counts it",
       ]
+    },
+    case visited {
+      True -> [
+        "a unit that stands in a place of its QuestDirection counts it, so a press would count it a second way",
+      ]
+      False -> []
     },
     // A row with no link is `link_broken`'s to report.
     result.map(link, fn(link) {
