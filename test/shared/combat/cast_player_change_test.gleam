@@ -2508,6 +2508,7 @@ fn ally_healed() -> cast_state.Struck {
         vital: effect_kind.Health,
         split: heal_parts.Split(amount: 10, shield: 0, health: 10, overheal: 0),
         critical: False,
+        extra: None,
       ),
     ]),
     descriptions: [],

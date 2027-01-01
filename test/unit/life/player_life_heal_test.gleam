@@ -115,6 +115,7 @@ pub fn a_shield_heal_raises_the_shield_capped_at_its_maximum_and_tells_the_clien
       life: struck_to_400(),
       amount: 30,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.shield(life:) == 430 as "400 and 30"
   assert effects
@@ -129,6 +130,7 @@ pub fn a_shield_heal_raises_the_shield_capped_at_its_maximum_and_tells_the_clien
       life:,
       amount: 60,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.shield(life:) == 450
     as "430 and 60 is 490: the maximum is 450"
@@ -158,6 +160,7 @@ pub fn a_shield_heal_on_a_full_shield_writes_nothing_test() -> Nil {
       life:,
       amount: 60,
       properties: unmodified(),
+      extra: None,
     )
   assert healed == life && effects == []
     as "a change that moves nothing is not told"
@@ -167,6 +170,7 @@ pub fn a_shield_heal_on_a_full_shield_writes_nothing_test() -> Nil {
       life: struck_to_400(),
       amount: 0,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.shield(life: healed) == 400 && effects == []
     as "an amount of 0 moves nothing either"
@@ -182,6 +186,7 @@ pub fn a_shield_heal_on_a_dead_player_changes_nothing_test() -> Nil {
       life: dead,
       amount: 60,
       properties: unmodified(),
+      extra: None,
     )
   assert healed == dead && effects == []
     as "a dead player takes no change but coming back"
@@ -195,6 +200,7 @@ pub fn a_shield_heal_leaves_the_shield_clock_as_it_was_test() -> Nil {
       life: struck_to_400(),
       amount: 30,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.shield(life:) == 430 as "400 and 30"
   assert player_life_support.timers(effects) == []
@@ -229,6 +235,7 @@ pub fn self_heal_uses_healing_multipliers_test() -> Nil {
       life: struck_to_400(),
       amount: 40,
       properties: both,
+      extra: None,
     )
   assert player_life.shield(life:) == 430 as "40 x 1.5 x 0.5 = 30 on 400"
   assert effects
@@ -243,6 +250,7 @@ pub fn self_heal_uses_healing_multipliers_test() -> Nil {
       life: struck_to_400(),
       amount: 40,
       properties: scaled(properties: unmodified(), property: 163, factor: 0.5),
+      extra: None,
     )
   assert player_life.shield(life:) == 420 as "incoming 0.5 alone: 20"
   let #(life, _) =
@@ -251,6 +259,7 @@ pub fn self_heal_uses_healing_multipliers_test() -> Nil {
       life: struck_to_400(),
       amount: 40,
       properties: scaled(properties: unmodified(), property: 162, factor: 0.5),
+      extra: None,
     )
   assert player_life.shield(life:) == 420 as "outgoing 0.5 alone: 20"
   let #(life, effects) =
@@ -259,6 +268,7 @@ pub fn self_heal_uses_healing_multipliers_test() -> Nil {
       life: struck_to_400(),
       amount: 40,
       properties: scaled(properties: unmodified(), property: 163, factor: 0.0),
+      extra: None,
     )
   assert player_life.shield(life:) == 400 && effects == []
     as "a multiplier of 0 heals nothing and tells nothing"
@@ -317,6 +327,7 @@ pub fn a_health_heal_raises_health_capped_and_tells_the_client_test() -> Nil {
       vital: effect_kind.Health,
       amount: 100,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.health(life:) == 670 as "570 and 100"
   assert effects == health_told(health: 670)
@@ -330,6 +341,7 @@ pub fn a_health_heal_raises_health_capped_and_tells_the_client_test() -> Nil {
       vital: effect_kind.Health,
       amount: 500,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.health(life:) == 736
     as "670 and 500 is 1170: the maximum is 736"
@@ -343,6 +355,7 @@ pub fn a_health_heal_raises_health_capped_and_tells_the_client_test() -> Nil {
       vital: effect_kind.Health,
       amount: 5,
       properties: scaled(properties: unmodified(), property: 162, factor: 1.5),
+      extra: None,
     )
   assert player_life.health(life:) == 578
     as "570 and round(7.5) = 8: the healing multipliers apply to a health heal as to a shield one"
@@ -364,6 +377,7 @@ pub fn a_health_heal_at_full_health_or_dead_writes_nothing_test() -> Nil {
       vital: effect_kind.Health,
       amount: 60,
       properties: unmodified(),
+      extra: None,
     )
   assert healed == full && effects == []
     as "a change that moves nothing is not told"
@@ -373,6 +387,7 @@ pub fn a_health_heal_at_full_health_or_dead_writes_nothing_test() -> Nil {
       vital: effect_kind.Health,
       amount: 0,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.health(life: healed) == 570 && effects == []
     as "an amount of 0 moves nothing either"
@@ -384,6 +399,7 @@ pub fn a_health_heal_at_full_health_or_dead_writes_nothing_test() -> Nil {
       vital: effect_kind.Health,
       amount: 60,
       properties: unmodified(),
+      extra: None,
     )
   assert healed == dead && effects == []
     as "a dead player takes no change but coming back"
@@ -403,6 +419,7 @@ pub fn a_heal_with_shield_conversion_splits_between_shield_and_health_test() -> 
       vital: effect_kind.Shield,
       amount: 30,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.shield(life:) == 430
   let #(life, effects) =
@@ -411,6 +428,7 @@ pub fn a_heal_with_shield_conversion_splits_between_shield_and_health_test() -> 
       vital: effect_kind.Health,
       amount: 100,
       properties: converting(share: 0.5),
+      extra: None,
     )
   assert player_life.shield(life:) == 450
     as "20 to the shield, up to its maximum"
@@ -430,6 +448,7 @@ pub fn a_heal_with_shield_conversion_splits_between_shield_and_health_test() -> 
       vital: effect_kind.Health,
       amount: 5,
       properties: converting(share: 0.5),
+      extra: None,
     )
   assert player_life.shield(life:) == 402
     as "int(5 x 0.5) = 2 to the shield (rounding would give 3)"
@@ -446,6 +465,7 @@ pub fn a_heal_with_shield_conversion_splits_between_shield_and_health_test() -> 
       vital: effect_kind.Health,
       amount: 100,
       properties: converting(share: 1.2),
+      extra: None,
     )
   assert player_life.shield(life:) == 344
     as "the shield rises by the heal's 100 at most, not by int(100 x 1.2) = 120"
@@ -474,6 +494,7 @@ pub fn a_heal_with_shield_conversion_at_full_shield_all_goes_to_health_test() ->
       vital: effect_kind.Health,
       amount: 100,
       properties: converting(share: 0.5),
+      extra: None,
     )
   assert player_life.shield(life:) == 450
     as "max shield - shield is 0, so converted is 0"
@@ -503,6 +524,7 @@ fn nearly_full() -> Life {
       vital: effect_kind.Health,
       amount: 165,
       properties: unmodified(),
+      extra: None,
     )
   let #(life, _) =
     player_life.healed(
@@ -510,6 +532,7 @@ fn nearly_full() -> Life {
       vital: effect_kind.Shield,
       amount: 48,
       properties: unmodified(),
+      extra: None,
     )
   assert player_life.health(life:) == 735 && player_life.shield(life:) == 448
   life
@@ -577,6 +600,7 @@ pub fn a_heal_told_by_another_player_reads_the_healers_outgoing_and_the_targets_
           life: case_.life,
           vital: case_.vital,
           amount: case_.amount,
+          extra: None,
           outgoing: case_.healer_outgoing,
           properties: case_.target,
         )
@@ -694,6 +718,7 @@ pub fn heal_rows_told_by_another_player_are_applied_in_order_each_on_the_life_th
             vital: row.0,
             split:,
             critical: False,
+            extra: None,
           )
         })
       assert outcome == strike_tell.HealsLanded(heals:) as case_.reason
@@ -738,6 +763,7 @@ fn told_row(
     amount:,
     critical:,
     delay_ms: 0,
+    extra: None,
   )
 }
 
@@ -804,6 +830,7 @@ pub fn a_critical_heal_told_by_another_player_is_scaled_by_outgoing_then_incomin
         vital: effect_kind.Health,
         split: Split(amount: 135, shield: 50, health: 85, overheal: 0),
         critical: True,
+        extra: None,
       ),
     ])
     as "the amount the player applies is the told one x outgoing x incoming, split by its conversion"
@@ -962,4 +989,65 @@ pub fn a_told_heal_with_a_delay_is_answered_now_and_raises_health_after_it_test(
     })
   assert player_life.shield(life: after) == 450 && news == []
     as "a heal of a full vital moves nothing"
+}
+
+/// A multi-heal's two heals are one rise of the health (character sheet, LocalizedText
+/// 711608: the heal is "applied an additional time"), the second in the room the first
+/// left: `missing_150` takes 121 whole and 29 of the extra 36, so 7 is overheal.
+pub fn a_multi_heal_raises_the_health_by_both_heals_and_tells_it_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let told =
+    strike_tell.HealTell(
+      ..told_row(
+        index: 0,
+        vital: effect_kind.Health,
+        amount: 121,
+        critical: False,
+      ),
+      extra: Some(36),
+    )
+  let #(life, outcome, effects) =
+    player_life.heals_taken(
+      life: missing_150(),
+      properties: unmodified(),
+      strike: told_rows(rows: [told], outgoing: 1.0),
+    )
+  assert outcome
+    == strike_tell.HealsLanded(heals: [
+      strike_tell.HealLanded(
+        effect_id: Spell4EffectsId(62_019),
+        vital: effect_kind.Health,
+        split: Split(amount: 121, shield: 0, health: 121, overheal: 0),
+        critical: False,
+        extra: Some(Split(amount: 36, shield: 0, health: 29, overheal: 7)),
+      ),
+    ])
+    as "the extra heal is split from the room the main heal left"
+  let full = player_life.max_health(life: missing_150())
+  assert player_life.health(life:) == full as "never over the full health"
+  let raised_once = [
+    ToClient(OwnHealth(health: full)),
+    ToViewers(unit_news.Health(health: full, dead: False)),
+  ]
+  assert effects == raised_once as "the health is told once, with both heals"
+  let #(life, own) =
+    player_life.healed(
+      life: missing_150(),
+      vital: effect_kind.Health,
+      amount: 121,
+      extra: Some(36),
+      properties: unmodified(),
+    )
+  assert #(player_life.health(life:), own) == #(full, raised_once)
+    as "the player's own multi-heal rises the same way"
+  let #(_, outcome, _) =
+    player_life.heals_taken(
+      life: missing_150(),
+      properties: scaled(properties: unmodified(), property: 163, factor: 0.0),
+      strike: told_rows(rows: [told], outgoing: 1.0),
+    )
+  let assert strike_tell.HealsLanded(heals: [landed]) = outcome
+    as "a living player answers the row it applied"
+  assert landed.extra == None
+    as "an extra heal the incoming multiplier takes whole is none"
 }

@@ -105,5 +105,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Casting",
       missing: "A health heal whose HealToShieldConversion is above 1 gives the shield at most the heal's amount and the health 0, a server's guess because the client's reader wraps there; the client is still sent the property as computed, so its floater and combat log show the uncapped shield part and a health part below 0.",
     ),
+    gap.Entry(
+      area: "Casting",
+      missing: "The client shows the extra heal of a multi-heal whole as health: its reader takes a HealToShieldConversion off the main heal alone, while the server gives the shield its part of the extra heal too.",
+    ),
   ]
 }

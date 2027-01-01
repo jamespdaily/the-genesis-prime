@@ -14,12 +14,15 @@
 ////   go lists the units in selection order; an answer for a round that is closed or a
 ////   place that is filled is dropped.
 
-import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/data/table/id.{
+  type UnitProperty2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/combat/heal_parts.{Split}
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{
   type PlayerAnswered, type PlayerOutcome, HealLanded, HealsLanded,
   PlayerAnswered, PlayerDead,
@@ -30,7 +33,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/shared/unit/unit_properties
+import genesis_prime/shared/unit/unit_properties.{type Properties}
 import genesis_prime/unit/cast/state.{GoAsked} as cast_state
 import genesis_prime/unit/sight/player_address.{
   type PlayerAddress, PlayerAddress,
@@ -1281,7 +1284,7 @@ pub fn a_child_cast_on_an_ally_selects_its_area_around_that_ally_and_the_caster_
         sight: list.map([31, 32, 33], fn(id) { ally(unit_id: id) }),
       ),
       formulas: rating_support.formulas(),
-      entropy: <<>>,
+      entropy: strike_support.seed_for(selection: barrier),
       gate: strike_support.passes_all(),
       now: at(ms: 1000),
     )
@@ -1687,6 +1690,26 @@ const a_quarter = 1_073_741_824
 /// deflect of 0.1).
 const a_fifth = 858_993_459
 
+/// `properties` with `flat` added to `property` by the effect `effect_id` of cast 163.
+fn with_flat(
+  properties properties: Properties,
+  property property: UnitProperty2Id,
+  flat flat: Float,
+  effect_id effect_id: Int,
+) -> Properties {
+  properties_support.with_modifier(
+    properties:,
+    source: cast_support.source_of(cast_id: 163, effect_id:),
+    modifier: unit_properties.Change(
+      property:,
+      mode: 1,
+      multiplier: 0.0,
+      flat:,
+      per_level: 0.0,
+    ),
+  )
+}
+
 /// The caster `healer` with a crit chance of `chance` at the severity 1.5 (Spell4Effects
 /// 62019 x 1.5: 121 is 182).
 fn critical_healer(
@@ -1694,28 +1717,11 @@ fn critical_healer(
   chance chance: Float,
 ) -> Attacker {
   let base = healer(sight:)
-  let with_property = fn(properties, property, flat, effect_id) {
-    properties_support.with_modifier(
-      properties:,
-      source: cast_support.source_of(cast_id: 163, effect_id:),
-      modifier: unit_properties.Change(
-        property:,
-        mode: 1,
-        multiplier: 0.0,
-        flat:,
-        per_level: 0.0,
-      ),
-    )
-  }
   strike.Attacker(
     ..base,
     properties: base.properties
-      |> with_property(unit_properties.base_crit_chance, chance, 1901)
-      |> with_property(
-        unit_properties.critical_hit_severity_multiplier,
-        1.5,
-        1902,
-      ),
+      |> with_flat(unit_properties.base_crit_chance, chance, 1901)
+      |> with_flat(unit_properties.critical_hit_severity_multiplier, 1.5, 1902),
   )
 }
 
@@ -1760,6 +1766,7 @@ fn told_row(
     amount:,
     critical:,
     delay_ms: 0,
+    extra: None,
   )
 }
 
@@ -1791,9 +1798,22 @@ fn begun_rolling(
     selection:,
     attacker:,
     formulas: rating_support.formulas(),
-    entropy: list.fold(words, <<0:size({ prefix * 8 })>>, fn(seed, word) {
-      <<seed:bits, word:size(32)>>
-    }),
+    // The words after the ones given miss every chance, up to the bytes the go counts.
+    entropy: list.fold(
+      list.append(
+        words,
+        list.repeat(
+          strike_support.missing_word,
+          {
+            strike.entropy_needed(selection:, caster: attacker.unit_id) - prefix
+          }
+            / 4
+            - list.length(words),
+        ),
+      ),
+      <<0:size({ prefix * 8 })>>,
+      fn(seed, word) { <<seed:bits, word:size(32)>> },
+    ),
     gate: strike_support.passes_all(),
     now: at(ms: 1000),
   )
@@ -1823,8 +1843,8 @@ pub fn a_heal_told_to_a_player_is_critical_when_its_roll_is_below_the_casters_cr
       selection:,
       caster: strike_support.caster_unit_id,
     )
-    == 4
-    as "one 4-byte word for the one heal row told to the one player"
+    == 8
+    as "a critical and a multi-heal word for the one heal row told to the one player"
   list.each(
     [
       #(
@@ -1913,15 +1933,17 @@ pub fn a_heal_told_to_a_player_ignores_any_deflect_test() -> Nil {
 pub fn a_shield_heal_told_to_a_player_takes_no_critical_roll_test() -> Nil {
   use <- owned_test.run(60_000)
   // A marked guess: no client code is traced for a shield heal's critical, and bezgelor's
-  // heal formula for a shield heal has none, so a shield row draws no word and is plain.
+  // heal formula for a shield heal has none, so a shield row draws no critical word and is
+  // never critical; it draws its multi-heal word alone, since the character sheet puts a
+  // multi-heal on "each application of damage or healing".
   let selection = selection_of(units: [], heals: [shield_row()])
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
   assert strike.entropy_needed(
       selection:,
       caster: strike_support.caster_unit_id,
     )
-    == 0
-    as "a shield row draws no seed word"
+    == 4
+    as "a shield row draws its multi-heal word alone"
   assert told_to_the_ally(selection:, attacker:, words: [below_a_quarter])
     == [
       strike_tell.HealTell(
@@ -1930,6 +1952,7 @@ pub fn a_shield_heal_told_to_a_player_takes_no_critical_roll_test() -> Nil {
         amount: 50,
         critical: False,
         delay_ms: 0,
+        extra: None,
       ),
     ]
     as "a shield row is a plain 50 even when a word below the chance is in the seed"
@@ -1943,21 +1966,22 @@ pub fn a_shield_heal_told_to_a_player_takes_no_critical_roll_test() -> Nil {
         ),
       ),
     )
-    == 0
-    as "a shield heal tick draws no seed word either"
+    == 4
+    as "a shield heal tick draws its multi-heal word alone too"
 }
 
 pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
   use <- owned_test.run(60_000)
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
-  // A health row and a shield row: only the health row takes a word.
+  // A health row and a shield row: only the health row takes a critical word, and each row
+  // takes a multi-heal word.
   let mixed = selection_of(units: [], heals: [health_row(), shield_row()])
   assert strike.entropy_needed(
       selection: mixed,
       caster: strike_support.caster_unit_id,
     )
-    == 4
-    as "one 4-byte word for the health row, none for the shield row"
+    == 12
+    as "the health row's critical word and a multi-heal word for each row"
   let shield =
     strike_tell.HealTell(
       effect_id: Spell4EffectsId(62_020),
@@ -1965,6 +1989,7 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
       amount: 50,
       critical: False,
       delay_ms: 0,
+      extra: None,
     )
   assert told_to_the_ally(selection: mixed, attacker:, words: [below_a_quarter])
     == [
@@ -1978,8 +2003,8 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
       selection:,
       caster: strike_support.caster_unit_id,
     )
-    == 8
-    as "one 4-byte word for each of the two rows"
+    == 16
+    as "a critical and a multi-heal word for each of the two rows"
   assert told_to_the_ally(selection:, attacker:, words: [
       below_a_quarter,
       strike_support.missing_word,
@@ -2003,7 +2028,7 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
       told_row(index: 1, vital: effect_kind.Health, amount: 75, critical: True),
     ]
     as "the words swapped: the rows swap"
-  // Two rows and two players: the word of a row and a player is at
+  // Two rows and two players: the critical word of a row and a player is at
   // (row_index x players + player_index) x 4 bytes, rows in the plan's order and players in
   // the selection's, so the four words are (row 0, 9), (row 0, 12), (row 1, 9), (row 1, 12).
   let area = fn(row) {
@@ -2022,8 +2047,8 @@ pub fn a_go_with_two_heal_rows_told_to_a_player_rolls_each_row_test() -> Nil {
       selection: two_players,
       caster: strike_support.caster_unit_id,
     )
-    == 16
-    as "a word for each of the two rows and each of the two players"
+    == 32
+    as "a critical and a multi-heal word for each of the two rows and each of the two players"
   let #(_, effects) =
     begun_rolling(selection: two_players, attacker:, prefix: 0, words: [
       strike_support.missing_word,
@@ -2097,8 +2122,8 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
       selection:,
       caster: strike_support.caster_unit_id,
     )
-    == 24 + 2 * 8 + 2 * 4 + 2 * 4
-    as "24 bytes for the 2 units, 16 for the throws, a word for the one row and each of the 2 players, then each unit's multi-hit word"
+    == 24 + 2 * 8 + 2 * 4 + 2 * 4 + 2 * 4
+    as "24 bytes for the 2 units, 16 for the throws, a critical word for the one row and each of the 2 players, each unit's multi-hit word, then a multi-heal word for the row and each player"
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
   let seed = <<
     0:size(96),
@@ -2108,6 +2133,8 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
     0xC0000000:size(32),
     0x20000000:size(32),
     below_a_quarter:size(32),
+    strike_support.missing_word:size(32),
+    strike_support.missing_word:size(32),
     strike_support.missing_word:size(32),
     strike_support.missing_word:size(32),
     strike_support.missing_word:size(32),
@@ -2186,8 +2213,8 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
       selection: with_caster,
       caster: strike_support.caster_unit_id,
     )
-    == 24 + 2 * 8 + 4 + 2 * 4
-    as "the caster in the area is no player to roll for: one heal word, and the two creatures' multi-hit words"
+    == 24 + 2 * 8 + 4 + 2 * 4 + 4
+    as "the caster in the area is no player to roll for: one critical word, the two creatures' multi-hit words and one multi-heal word"
   assert list.filter_map(told(effects: begun_on(with_caster)), fn(entry) {
       case entry {
         ToldPlayer(address:, strike:) -> Ok(#(address.unit_id, strike.heals))
@@ -2229,6 +2256,7 @@ fn first_heal() -> strike_tell.HealLanded {
     vital: effect_kind.Health,
     split: Split(amount: 121, shield: 0, health: 100, overheal: 21),
     critical: False,
+    extra: None,
   )
 }
 
@@ -2238,6 +2266,7 @@ fn second_heal() -> strike_tell.HealLanded {
     vital: effect_kind.Shield,
     split: Split(amount: 50, shield: 50, health: 0, overheal: 0),
     critical: False,
+    extra: None,
   )
 }
 
@@ -2578,7 +2607,7 @@ fn heal_tick_rolling(
     asked:,
     attacker:,
     formulas: rating_support.formulas(),
-    entropy: <<word:size(32)>>,
+    entropy: <<word:size(32), strike_support.missing_word:size(32)>>,
     now: at(ms: now_ms),
   )
 }
@@ -2612,6 +2641,7 @@ fn tick_strike_of(
         amount:,
         critical:,
         delay_ms: 0,
+        extra: None,
       ),
     ],
   )
@@ -2742,20 +2772,21 @@ pub fn a_heal_tick_on_a_player_in_sight_tells_its_connection_the_row_with_the_am
       assert told(effects:) == expected as reason
     },
   )
-  assert strike.tick_entropy_needed(asked: tick_one) == 4
-    as "a heal tick draws one 4-byte word: the critical roll of its row"
+  assert strike.tick_entropy_needed(asked: tick_one) == 8
+    as "a heal tick draws two 4-byte words: the critical and multi-heal rolls of its row"
 }
 
-pub fn a_heal_tick_told_to_a_player_rolls_one_word_per_row_test() -> Nil {
+pub fn a_heal_tick_told_to_a_player_rolls_its_own_words_for_each_row_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A tick tells one row, so it draws the one 4-byte word of that row (the caster's own
-  // heal tick draws one too, `cast_tick.heal_rolls_needed`): critical when the word's roll
+  // A tick tells one row, so it draws the critical and multi-heal words of that row (the
+  // caster's own heal tick draws both too, `cast_tick.heal_rolls_needed`): critical when the
+  // first word's roll
   // is below the caster's chance 0.25, 73 x 1.5 = 109.5 is 110 (half away from zero).
   let tick_one = heal_tick_asked(effect_id: 80_077, tick: 1, unit_id: 9)
   let second_row = heal_tick_asked(effect_id: 80_078, tick: 1, unit_id: 9)
-  assert strike.tick_entropy_needed(asked: tick_one) == 4
-    && strike.tick_entropy_needed(asked: second_row) == 4
-    as "each row of a tick takes a word of its own"
+  assert strike.tick_entropy_needed(asked: tick_one) == 8
+    && strike.tick_entropy_needed(asked: second_row) == 8
+    as "each row of a tick takes words of its own"
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
   let told_by = fn(asked, word) {
     let #(_, effects) =
@@ -2889,6 +2920,7 @@ pub fn a_late_answer_to_a_critical_heal_is_dropped_test() -> Nil {
             vital: effect_kind.Health,
             split: Split(amount: 182, shield: 0, health: 100, overheal: 82),
             critical: True,
+            extra: None,
           ),
         ]),
       ),
@@ -2915,6 +2947,7 @@ fn applied_heal() -> strike_tell.HealLanded {
     vital: effect_kind.Health,
     split: Split(amount: 73, shield: 0, health: 60, overheal: 13),
     critical: False,
+    extra: None,
   )
 }
 
@@ -3398,4 +3431,136 @@ pub fn a_delayed_heal_at_the_area_is_read_for_each_ally_test() -> Nil {
         as { why <> ": the delayed row is told" }
     },
   )
+}
+
+/// `critical_healer` with the multi-heal chance and size of a player's base properties, 0.05
+/// (`UnitProperty2` 154) and 0.3 (112), which an unfitted unit's properties hold as 0.
+fn multi_healer() -> Attacker {
+  let base = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
+  strike.Attacker(
+    ..base,
+    properties: base.properties
+      |> with_flat(unit_properties.base_multi_hit_chance, 0.05, 1903)
+      |> with_flat(unit_properties.base_multi_hit_amount, 0.3, 1904),
+  )
+}
+
+/// A row told as `told_row` with the extra heal of a multi-heal.
+fn multi_row(
+  index index: Int,
+  vital vital: effect_kind.Vital,
+  amount amount: Int,
+  critical critical: Bool,
+  extra extra: Int,
+) -> strike_tell.HealTell {
+  strike_tell.HealTell(
+    ..told_row(index:, vital:, amount:, critical:),
+    extra: Some(extra),
+  )
+}
+
+pub fn a_heal_told_to_a_player_carries_the_extra_heal_its_multi_roll_gives_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Size 0.3 of the amount before any critical: round(0.3 x 121) = 36. The words of a go
+  // of one health row and one player are its critical roll, then its multi-heal roll.
+  let selection = selection_of(units: [], heals: [health_row()])
+  let miss = strike_support.missing_word
+  list.each(
+    [
+      #(
+        "a multi roll of 0 adds the extra heal",
+        [miss, 0],
+        multi_row(
+          index: 0,
+          vital: effect_kind.Health,
+          amount: 121,
+          critical: False,
+          extra: 36,
+        ),
+      ),
+      #(
+        "a critical heal's extra is of the amount before the critical",
+        [0, 0],
+        multi_row(
+          index: 0,
+          vital: effect_kind.Health,
+          amount: 182,
+          critical: True,
+          extra: 36,
+        ),
+      ),
+      #(
+        "a multi roll above the chance adds none",
+        [miss, miss],
+        told_row(
+          index: 0,
+          vital: effect_kind.Health,
+          amount: 121,
+          critical: False,
+        ),
+      ),
+    ],
+    fn(row) {
+      let #(why, words, expected) = row
+      assert told_to_the_ally(selection:, attacker: multi_healer(), words:)
+        == [expected]
+        as why
+    },
+  )
+}
+
+pub fn the_multi_heal_word_moves_no_older_roll_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let miss = strike_support.missing_word
+  let attacker = multi_healer()
+  // A go of a health row and a shield row: the health row's critical word, then a
+  // multi-heal word for each row.
+  let selection = selection_of(units: [], heals: [health_row(), shield_row()])
+  assert strike.entropy_needed(
+      selection:,
+      caster: strike_support.caster_unit_id,
+    )
+    == 12
+  assert told_to_the_ally(selection:, attacker:, words: [0, miss, 0])
+    == [
+      told_row(index: 0, vital: effect_kind.Health, amount: 182, critical: True),
+      strike_tell.HealTell(
+        effect_id: Spell4EffectsId(62_020),
+        vital: effect_kind.Shield,
+        amount: 50,
+        critical: False,
+        delay_ms: 0,
+        extra: Some(15),
+      ),
+    ]
+    as "the first word is still the health row's critical roll, and the third the shield row's multi-heal roll"
+  // A tick: the critical word, then the multi-heal word; a shield tick has the second
+  // alone.
+  let asked = heal_tick_asked(effect_id: 80_077, tick: 1, unit_id: 9)
+  assert strike.tick_entropy_needed(asked:) == 8
+  assert strike.tick_entropy_needed(
+      asked: cast_state.TickAsked(
+        ..asked,
+        what: cast_state.TellHeal(
+          vital: effect_kind.Shield,
+          formula: damage.Formula(multiplier: 1.0, base: 50.0, parameters: []),
+          passed_in: None,
+        ),
+      ),
+    )
+    == 4
+  // The caster's own heals: every critical word comes before the first multi-heal word.
+  let word = fn(n) { n * 0x10000000 }
+  let fraction = fn(n) { Some(int.to_float(n) /. 16.0) }
+  assert hit.heal_draw_bytes(count: 2) == 16
+  assert hit.heal_draws_of(bytes: <<
+      word(1):size(32),
+      word(2):size(32),
+      word(3):size(32),
+      word(4):size(32),
+    >>)
+    == [
+      hit.HealDraw(critical: fraction(1), multi: fraction(3)),
+      hit.HealDraw(critical: fraction(2), multi: fraction(4)),
+    ]
 }

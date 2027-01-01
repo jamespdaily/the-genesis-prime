@@ -226,9 +226,11 @@ pub fn every_harvest_spawn_starts_or_is_left_out_with_its_reason_test() -> Nil {
   let served =
     list.count(nodes, fn(creature) {
       result.is_ok(harvest_node.of_creature(tables:, creature:))
+      || harvest_node.is_plant(tables:, creature:)
     })
   assert selection.refusals == [] as "no node row fails the load"
-  assert started == served as "every node of a served tradeskill starts"
+  assert started == served
+    as "every node of a served tradeskill and every plant starts"
   list.each(
     [
       harvest_node.NoHarvestingInfo,
@@ -240,6 +242,7 @@ pub fn every_harvest_spawn_starts_or_is_left_out_with_its_reason_test() -> Nil {
       assert unserved(selection:, why:)
         == list.count(nodes, fn(creature) {
           harvest_node.of_creature(tables:, creature:) == Error(why)
+          && !harvest_node.is_plant(tables:, creature:)
         })
         as "each other node is counted under its reason"
     },

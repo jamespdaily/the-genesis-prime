@@ -290,6 +290,23 @@ pub fn multi_hit_of(
   )
 }
 
+/// A player's chances of a critical and of a multi-hit or multi-heal.
+pub type Chances {
+  Chances(critical: Critical, multi: MultiHit)
+}
+
+/// The chances of a player of `level` that holds `properties`.
+pub fn chances_of(
+  formulas formulas: Formulas,
+  level level: Int,
+  properties properties: Properties,
+) -> Chances {
+  Chances(
+    critical: critical_of(formulas:, level:, properties:),
+    multi: multi_hit_of(formulas:, level:, properties:),
+  )
+}
+
 /// The formulas the tables' load built.
 pub fn formulas(tables tables: table_store.Tables) -> Formulas {
   table_store.derived(tables:, key: formulas_key)

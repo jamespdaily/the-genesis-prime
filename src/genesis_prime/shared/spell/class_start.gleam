@@ -59,10 +59,6 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Class start passives",
-      missing: "the server rolls no multi-heal, so the Medic's passive never gives the effect Dual Shock waits for (Spell4Effects 141665)",
-    ),
-    gap.Entry(
-      area: "Class start passives",
       missing: "rows of the start passives whose event the server does not raise are left out: a glance or a blow taken (Warrior 119202, Engineer 178862 and 204049), a crowd control (Engineer 187651), and Proc kinds with no reading (Warrior 230417 of kind 6, Esper 194025 of kind 206, Medic 203650 of kind 95 and 210374 of kind 4, Spellslinger 228820 and 228831 of kind 214); the shield spell each passive starts (Spell4 29461) plays only its visual for a depleted shield, not those for damage, a shield raised or an overload",
     ),
     gap.Entry(

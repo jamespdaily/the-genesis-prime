@@ -30,6 +30,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Request}
 import gleam/list
+import gleam/option.{None}
 import map/map_support
 import support/connection_rule_support as rule_support
 import support/game_connection_support as support
@@ -115,12 +116,14 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
           vital: effect_kind.Shield,
           split: Split(amount: 10, shield: 2, health: 0, overheal: 8),
           critical: False,
+          extra: None,
         ),
         HealLanded(
           effect_id: Spell4EffectsId(62_020),
           vital: effect_kind.Health,
           split: Split(amount: 40, shield: 0, health: 1, overheal: 39),
           critical: False,
+          extra: None,
         ),
       ]),
     )
@@ -171,6 +174,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
               vital: effect_kind.Health,
               split: Split(amount: 40, shield: 0, health: 0, overheal: 40),
               critical: False,
+              extra: None,
             ),
           ]),
         ),
@@ -216,6 +220,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
                 amount: 40,
                 critical: False,
                 delay_ms: 0,
+                extra: None,
               ),
             ],
           ),
@@ -234,6 +239,7 @@ pub fn a_heal_told_by_another_player_raises_the_targets_health_and_is_answered_t
               vital: effect_kind.Health,
               split: Split(amount: 40, shield: 0, health: 1, overheal: 39),
               critical: False,
+              extra: None,
             ),
           ]),
         ),
