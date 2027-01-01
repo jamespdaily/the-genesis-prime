@@ -170,6 +170,7 @@ import support/map_spawn_support as spawns
 import support/message_support
 import support/place_support
 import support/planted_table
+import support/strike_record_support
 import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
@@ -4024,20 +4025,15 @@ pub fn a_creatures_blow(
       ),
       from: fighter(),
       striker: spawn_support.beast_striker(),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 62_159,
-            damage_type:,
-            damage: Worked(damage),
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
+      offence: Offence(..strike_record_support.offence, blows: [
+        Blow(
+          spell4_effects_id: 62_159,
+          damage_type:,
+          damage: Worked(damage),
+          delay_ms: 0,
+          threat_multiplier: 1.0,
+        ),
+      ]),
       controls: [],
       gates: [],
       stack: None,

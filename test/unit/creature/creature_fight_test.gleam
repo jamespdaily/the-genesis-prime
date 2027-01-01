@@ -99,6 +99,7 @@ import support/map_spawn_support
 import support/place_support
 import support/planted_table
 import support/route_walk_support as route_support
+import support/strike_record_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -348,9 +349,10 @@ fn strike_of(
       seq: 1,
       hit_radius: place_support.player_hit_radius,
       dead: False,
-      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+      rolls: strike_record_support.rolls,
     ),
     offence: Offence(
+      ..strike_record_support.offence,
       blows: list.map(blows, fn(blow) {
         Blow(
           spell4_effects_id: blow.0,
@@ -360,9 +362,6 @@ fn strike_of(
           threat_multiplier: blow.2,
         )
       }),
-      crit_chance: 0.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
     ),
     controls: [],
     gates: [],
@@ -3365,7 +3364,7 @@ pub fn a_deflected_stun_only_strike_lands_no_state_and_sends_no_0x87f_test() -> 
           seq:,
           hit_radius: place_support.player_hit_radius,
           dead: False,
-          rolls: Rolls(crit: 0.5, deflect: 0.0, glance: 0.5),
+          rolls: Rolls(..strike_record_support.rolls, deflect: 0.0),
         ),
       ),
     )
@@ -10248,7 +10247,7 @@ pub fn each_hit_strikes_the_fighters_and_the_blows_that_name_its_go_test() -> Ni
       attack: creature_combat.Attack(
         ..two_rows.attack,
         offence: Offence(
-          blows: [blow(107_436), blow(107_454)],
+          ..strike_record_support.striking([blow(107_436), blow(107_454)]),
           crit_chance: 0.25,
           crit_severity: 1.75,
           strikethrough: 0.125,

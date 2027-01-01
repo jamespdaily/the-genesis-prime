@@ -34,6 +34,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import qcheck
+import support/strike_record_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -57,7 +58,9 @@ const beast =
     magic_taken: hit.as_dealt,
   )
 
-const no_luck = Rolls(crit: 0.9, deflect: 0.9, glance: 0.9)
+fn no_luck() -> hit.Rolls {
+  strike_record_support.every_roll(0.9)
+}
 
 pub fn the_seed_bytes_make_three_fractions_of_two_to_the_32_test() -> Nil {
   use <- owned_test.run(5000)
@@ -66,7 +69,9 @@ pub fn the_seed_bytes_make_three_fractions_of_two_to_the_32_test() -> Nil {
       2_147_483_648:size(32),
       3_221_225_472:size(32),
     >>)
-    == Ok(Rolls(crit: 0.0, deflect: 0.5, glance: 0.75))
+    == Ok(
+      Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5, glance: 0.75),
+    )
   assert hit.rolls_of(bytes: <<1, 2, 3>>) == Error(Nil)
     as "any other length is no roll"
 }
@@ -90,7 +95,7 @@ pub fn health_stays_in_range_and_killed_is_set_exactly_at_zero_test() -> Nil {
             crit_chance: 0.1,
           ),
           defence: hit.unprotected,
-          rolls: no_luck,
+          rolls: no_luck(),
           least_health: 0,
         )
       assert left == int.max(0, health - damage) as "health stays in [0, max]"
@@ -115,7 +120,7 @@ pub fn a_crit_lands_only_when_its_roll_is_below_the_crit_chance_test() -> Nil {
           crit_chance: 0.1,
         ),
         defence: hit.unprotected,
-        rolls: Rolls(..no_luck, crit: roll),
+        rolls: Rolls(..no_luck(), crit: roll),
         least_health: 0,
       )
     description.damage
@@ -154,7 +159,7 @@ pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_te
           crit_chance: 0.1,
         ),
         defence: Defence(..hit.unprotected, crit_deflect_chance: deflect),
-        rolls: Rolls(..no_luck, crit: 0.05),
+        rolls: Rolls(..no_luck(), crit: 0.05),
         least_health: 0,
       )
     description.damage.combat_result
@@ -203,7 +208,7 @@ pub fn a_deflect_lands_when_its_roll_is_below_the_targets_chance_test() -> Nil {
         crit_chance: 0.1,
       ),
       defence: beast,
-      rolls: Rolls(..no_luck, deflect: roll),
+      rolls: Rolls(..no_luck(), deflect: roll),
       least_health: 0,
     )
   }
@@ -227,7 +232,7 @@ pub fn strikethrough_takes_off_the_deflect_chance_and_crit_deflect_the_crit_chan
       absorbs: [],
       offence: piercing,
       defence: beast,
-      rolls: Rolls(..no_luck, deflect: 0.0),
+      rolls: Rolls(..no_luck(), deflect: 0.0),
       least_health: 0,
     )
     != Deflected
@@ -242,7 +247,7 @@ pub fn strikethrough_takes_off_the_deflect_chance_and_crit_deflect_the_crit_chan
         crit_chance: 0.1,
       ),
       defence: Defence(..hit.unprotected, crit_deflect_chance: 0.1),
-      rolls: Rolls(..no_luck, crit: 0.0),
+      rolls: Rolls(..no_luck(), crit: 0.0),
       least_health: 0,
     )
   assert description.damage.combat_result == combat_result.Hit
@@ -265,7 +270,7 @@ pub fn a_glance_takes_the_glance_amount_off_the_damage_test() -> Nil {
         glance_chance: 1.0,
         glance_amount: 0.25,
       ),
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   assert description.damage.glance == 5 && health == 37
@@ -286,7 +291,7 @@ pub fn mitigation_takes_its_damage_types_share_off_the_damage_test() -> Nil {
           crit_chance: 0.1,
         ),
         defence: armoured,
-        rolls: no_luck,
+        rolls: no_luck(),
         least_health: 0,
       )
     #(
@@ -310,7 +315,7 @@ pub fn the_beasts_numbers_pass_a_blow_through_unchanged_test() -> Nil {
         crit_chance: 0.1,
       ),
       defence: beast,
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   assert list.length(descriptions) == 1 && health == 34
@@ -377,7 +382,7 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
       absorbs: [pool(cast_id: 1, left: 50, mask: 7)],
       offence: strike_of(damages: [90]),
       defence: shielded,
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   assert description.damage.absorbed == 0 + 50
@@ -393,7 +398,7 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
       absorbs: [pool(cast_id: 1, left: 50, mask: 7)],
       offence: strike_of(damages: [100]),
       defence: Defence(..shielded, magic_mitigation: 0.1),
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   assert mitigated.damage.absorbed == 10 + 50
@@ -424,7 +429,7 @@ pub fn a_shield_never_takes_more_than_the_blow_test() -> Nil {
           absorbs: [],
           offence: strike_of(damages: [19]),
           defence: barrier,
-          rolls: no_luck,
+          rolls: no_luck(),
           least_health: 0,
         )
         as name
@@ -448,7 +453,7 @@ pub fn a_blow_of_a_type_outside_the_mask_passes_the_absorb_test() -> Nil {
           crit_chance: 0.0,
         ),
         defence: hit.unprotected,
-        rolls: no_luck,
+        rolls: no_luck(),
         least_health: 0,
       )
     #(
@@ -483,7 +488,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
         absorbs: pools,
         offence: strike_of(damages: [damage]),
         defence: hit.unprotected,
-        rolls: no_luck,
+        rolls: no_luck(),
         least_health: 0,
       )
     #(description.damage.absorbed, health, absorbs)
@@ -510,7 +515,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
       ],
       offence: strike_of(damages: [20]),
       defence: hit.unprotected,
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   assert absorbs
@@ -538,7 +543,7 @@ pub fn an_absorb_used_up_by_one_blow_leaves_the_next_blow_of_the_strike_to_the_s
       absorbs: [pool(cast_id: 1, left: 30, mask: 7)],
       offence: strike_of(damages: [30, 40]),
       defence: shielded,
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   assert #(
@@ -563,7 +568,7 @@ pub fn a_deflected_strike_leaves_the_absorbs_test() -> Nil {
       absorbs: [pool(cast_id: 1, left: 50, mask: 7)],
       offence: strike_of(damages: [90]),
       defence: Defence(..shielded, deflect_chance: 1.0),
-      rolls: Rolls(..no_luck, deflect: 0.5),
+      rolls: Rolls(..no_luck(), deflect: 0.5),
       least_health: 0,
     )
     == Deflected
@@ -741,7 +746,11 @@ fn drawn_cases() -> qcheck.Generator(Drawn) {
         mitigation: kinds.1,
         shield_max: kinds.2,
         glance_amount:,
-        rolls: Rolls(crit: rolled.0, deflect: rolled.1, glance: rolled.2),
+        rolls: Rolls(
+          ..strike_record_support.every_roll(rolled.0),
+          deflect: rolled.1,
+          glance: rolled.2,
+        ),
       )
     },
   )
@@ -752,6 +761,7 @@ fn drawn_cases() -> qcheck.Generator(Drawn) {
 fn agree(drawn drawn: Drawn, share share: fn(Float) -> Int) -> Bool {
   let offence =
     Offence(
+      ..strike_record_support.offence,
       blows: list.map(drawn.damages, fn(damage) {
         Blow(
           spell4_effects_id: 62_159,
@@ -762,8 +772,6 @@ fn agree(drawn drawn: Drawn, share share: fn(Float) -> Int) -> Bool {
         )
       }),
       crit_chance: 0.3,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
     )
   let defence =
     Defence(
@@ -819,7 +827,7 @@ pub fn the_comparison_with_the_old_rule_fails_on_a_planted_difference_test() -> 
           mitigation: 0.0,
           shield_max: 0.625,
           glance_amount: 0.0,
-          rolls: Rolls(crit: 0.9, deflect: 0.9, glance: 0.9),
+          rolls: strike_record_support.every_roll(0.9),
         ),
         share: float.truncate,
       )
@@ -865,7 +873,7 @@ fn after_blow(
       absorbs: [],
       offence: typed_strike(damage_type:, damage:),
       defence:,
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   #(left, kept, description.damage.absorbed)
@@ -989,7 +997,7 @@ fn after_blows(
       absorbs: [],
       offence: Offence(..strike_of(damages: []), blows:),
       defence: beast,
-      rolls: no_luck,
+      rolls: no_luck(),
       least_health: 0,
     )
   #(health, killed)
@@ -1087,7 +1095,7 @@ pub fn a_strike_that_may_leave_one_health_never_kills_test() -> Nil {
         absorbs: [],
         offence: strike_of(damages: [80, 30]),
         defence: hit.unprotected,
-        rolls: no_luck,
+        rolls: no_luck(),
         least_health:,
       )
     #(

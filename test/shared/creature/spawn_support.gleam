@@ -78,6 +78,7 @@ import support/literal_area
 import support/owned_key
 import support/place_support
 import support/planted_table
+import support/strike_record_support
 import unit/cast/class_resource_support
 import unit/movement/pad_support
 import unit/movement/projector_support
@@ -844,6 +845,7 @@ pub fn beast_attack() -> Attack {
   Attack(
     spell4_id: Spell4Id(5649),
     offence: Offence(
+      ..strike_record_support.offence,
       blows: [
         Blow(
           spell4_effects_id: 184_741,
@@ -853,9 +855,7 @@ pub fn beast_attack() -> Attack {
           threat_multiplier: 1.0,
         ),
       ],
-      crit_chance: 0.0,
       crit_severity: 1.0,
-      strikethrough: 0.0,
     ),
     run_speed: 10.0,
     reach: 8.0,
@@ -1370,6 +1370,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
     attack: creature_combat.Attack(
       spell4_id: Spell4Id(55_317),
       offence: Offence(
+        ..strike_record_support.offence,
         blows: [
           Blow(
             spell4_effects_id: 131_967,
@@ -1379,9 +1380,7 @@ pub fn earthen_roar(hold_ms hold_ms: Int) -> creature_combat.Special {
             threat_multiplier: 1.0,
           ),
         ],
-        crit_chance: 0.0,
         crit_severity: 1.0,
-        strikethrough: 0.0,
       ),
       run_speed: 10.0,
       reach: 5.5,
@@ -1467,6 +1466,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
     attack: creature_combat.Attack(
       spell4_id: Spell4Id(55_635),
       offence: Offence(
+        ..strike_record_support.offence,
         blows: [
           Blow(
             spell4_effects_id: 132_757,
@@ -1476,9 +1476,7 @@ pub fn ice_breath(hold_ms hold_ms: Int) -> creature_combat.Special {
             threat_multiplier: 1.0,
           ),
         ],
-        crit_chance: 0.0,
         crit_severity: 1.0,
-        strikethrough: 0.0,
       ),
       run_speed: 10.0,
       reach: 5.5,

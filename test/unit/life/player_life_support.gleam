@@ -24,6 +24,7 @@ import gleam/option.{None, Some}
 import shared/creature/spawn_support
 import support/character_tables
 import support/properties_support
+import support/strike_record_support
 
 /// The shield's regeneration timer: the connection's free id 9.
 pub const shield_timer = TimerId(9)
@@ -42,7 +43,7 @@ pub const regeneration =
 
 /// Rolls the defence of `defence` never reads: its properties list the gear alone, so its
 /// deflect, crit deflect and glance are 0, and the Beast's offence has no crit chance.
-pub const rolls = Rolls(crit: 0.5, deflect: 0.0, glance: 0.0)
+pub const rolls = Rolls(..strike_record_support.rolls, deflect: 0.0, glance: 0.0)
 
 /// The player's unit in these rules: the unit the Beast's strikes name.
 pub const own_unit = 20
@@ -127,12 +128,7 @@ pub fn struck_with(
 
 /// A strike with no blow: it carries states alone.
 pub fn without_blows() -> Offence {
-  hit.Offence(
-    blows: [],
-    crit_chance: 0.0,
-    crit_severity: 1.0,
-    strikethrough: 0.0,
-  )
+  hit.Offence(..strike_record_support.offence, crit_severity: 1.0)
 }
 
 /// A level 1 Dominion Warrior's defence, from the client's novice set.
@@ -178,6 +174,7 @@ pub fn offence_of(
   crit_chance crit_chance: Float,
 ) -> Offence {
   hit.Offence(
+    ..strike_record_support.offence,
     blows: [
       hit.Blow(
         spell4_effects_id: 62_159,
@@ -188,8 +185,6 @@ pub fn offence_of(
       ),
     ],
     crit_chance:,
-    crit_severity: 1.5,
-    strikethrough: 0.0,
   )
 }
 
