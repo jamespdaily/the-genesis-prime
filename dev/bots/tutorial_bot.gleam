@@ -3928,7 +3928,12 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
         None -> bot
       }
     }
-    Error(Nil) -> gone(bot:, cast_ms:)
+    Error(Nil) -> {
+      let tables = bot.env.sources.tables
+      let death_ms =
+        quest_plan.activation_death_ms(tables:, creature:, subject:)
+      gone(bot:, cast_ms: cast_ms + death_ms)
+    }
   }
 }
 

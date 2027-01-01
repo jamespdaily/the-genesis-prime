@@ -2955,6 +2955,37 @@ pub fn activation_cooldown_ms(
   spell_cooldown_ms(tables:, spell4_id:)
 }
 
+/// How long after its go the unit the creature's activate spell is pressed on dies
+/// (`activate.Dies`), 0 for a spell that destroys none. The server counts the kill then.
+pub fn activation_death_ms(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  subject subject: prerequisite.Subject,
+) -> Int {
+  {
+    use #(_, spell4_id) <- result.try(activation_of(
+      tables:,
+      creature:,
+      subject:,
+    ))
+    use planned <- result.map(activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id:,
+    ))
+    case planned {
+      activate.Planned(despawns:, ..) ->
+        list.fold(despawns, 0, fn(longest, despawn) {
+          case despawn.end {
+            activate.Dies -> int.max(longest, despawn.delay_ms)
+            activate.Leaves -> longest
+          }
+        })
+      activate.NoSpell4Row | activate.CannotBePlanned(..) -> 0
+    }
+  }
+  |> result.unwrap(0)
+}
+
 /// The cooldown the spell's global cooldown row starts (`spell_plan.global_cooldown_of`), 0
 /// when it starts none.
 pub fn spell_cooldown_ms(
