@@ -42,6 +42,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/pair
 import gleam/set
 import root/unit_take_support
 import shared/creature/spawn_support
@@ -126,9 +127,14 @@ fn stepped_again(
 
 /// The waits of the timers the outs start.
 fn waits(outs: List(Out)) -> List(Int) {
+  list.map(timers(outs), pair.second)
+}
+
+/// The timers the outs start, each with its wait.
+fn timers(outs: List(Out)) {
   list.filter_map(outs, fn(one) {
     case one {
-      out.StartTimer(after_ms:, ..) -> Ok(after_ms)
+      out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
       _ -> Error(Nil)
     }
   })
@@ -322,14 +328,7 @@ fn told_properties(outs: List(Out)) -> List(Int) {
 
 /// The one timer the outs start and its wait.
 fn timer_started(outs: List(Out)) -> #(unit_input.Input, Int) {
-  let assert [#(timer, after_ms)] =
-    list.filter_map(outs, fn(one) {
-      case one {
-        out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
-        _ -> Error(Nil)
-      }
-    })
-    as "one timer starts"
+  let assert [#(timer, after_ms)] = timers(outs) as "one timer starts"
   assert timer == step_on.timer
   #(unit_input.TimerFired(timer: unit_input.ThrowTimer), after_ms)
 }
