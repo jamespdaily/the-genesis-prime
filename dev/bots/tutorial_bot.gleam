@@ -92,7 +92,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2
-import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
@@ -5055,8 +5054,9 @@ fn route_of(
   use z <- result.try(half_float.client_value(bits: walk.offset_z))
   creature_route.build(
     curve: spline_kind.kind_of(spline.spline_type),
-    nodes: spline2_node.all(tables)
-      |> list.filter(fn(node) { node.spline_id == walk.spline_id })
+    nodes: creature_route_book.node_rows(tables:, of: fn(spline_id) {
+      spline_id == walk.spline_id
+    })
       |> creature_route_book.ordered_nodes,
     mode_number: walk.mode,
     speed:,

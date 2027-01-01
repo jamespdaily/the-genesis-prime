@@ -64,8 +64,7 @@ fn nodes_of(
         Straight(..) | Pause(..) -> Error(Nil)
       }
     })
-  spline2_node.all(tables)
-  |> list.filter(fn(node) { list.contains(splines, node.spline_id) })
+  creature_route_book.node_rows(tables:, of: list.contains(splines, _))
 }
 
 fn legs_along(
