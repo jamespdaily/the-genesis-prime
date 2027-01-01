@@ -1982,6 +1982,7 @@ pub fn a_listed_test_is_named_with_its_part_its_measured_time_and_its_reason_tes
       "bot-measure-dominion",
       "vendor-sweep",
       "quest-walk",
+      "quest-walk",
       "client-suite",
       "world-data",
       "spawn-counts",
