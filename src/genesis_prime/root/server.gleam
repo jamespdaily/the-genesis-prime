@@ -1854,26 +1854,31 @@ pub fn spawn_of_start(
     spawn_source.Stored(id:) ->
       content_spawn.world(spawns, wanted.map.world_id).by_id
       |> dict.get(id)
-    spawn_source.RunOnly(summoned:) -> {
-      let assert Ok(built) =
-        spawn.summoned(
+    spawn_source.RunOnly(summoned:) ->
+      Ok(
+        built_again(spawn.summoned(
           checks: content_spawn.summon_checks(spawns),
           summoned:,
-        )
-        as "the map checked this summon with the same checks, so the creature's start finds no refusal"
-      Ok(built)
-    }
-    spawn_source.OfEvent(summoned:, duty:) -> {
-      let assert Ok(built) =
-        spawn.brought(
+        )),
+      )
+    spawn_source.OfEvent(summoned:, duty:) ->
+      Ok(
+        built_again(spawn.brought(
           checks: content_spawn.summon_checks(spawns),
           summoned:,
           duty:,
-        )
-        as "the map checked this event's creature with the same checks, so the creature's start finds no refusal"
-      Ok(built)
-    }
+        )),
+      )
   }
+}
+
+/// A run-only spawn built for a creature's start.
+fn built_again(
+  built: Result(creature_spawn.Spawn, spawn.SummonRefusal),
+) -> creature_spawn.Spawn {
+  let assert Ok(built) = built
+    as "the map checked this spawn with the same checks, so the creature's start finds no refusal"
+  built
 }
 
 /// The route a creature walks: the one its stored spawn has in the route book the load put, none for a
