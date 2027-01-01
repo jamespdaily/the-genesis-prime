@@ -4724,12 +4724,13 @@ pub fn every_quest_of_the_receiver_scope_has_a_stand_or_a_named_skip_test() -> N
   })
   let computed =
     list.filter(placed.stand_rows, fn(row: Row) { row.world_id != world })
-  // 256 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 618
-  // the talk, use and choice stands, each count measured from the real tables. Three more
+  // 256 of them are the receivers' stands (one of them Creature2 47082 in World 1336) and 617
+  // the talk, use and choice stands, each count measured from the real tables; the use stand
+  // of Creature2 28632 (QuestObjective 9866) is none, as migration 0201 stores it. Three more
   // stand for a quest whose stored receiver hides once it is achieved, which is out of the
   // scope above: 21263 (Quest2 3765), 19017 (4929) and 20803 (5057).
-  assert list.length(computed) == 256 + 3 + 618
-    as "259 receiver stands and 618 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
+  assert list.length(computed) == 256 + 3 + 617
+    as "259 receiver stands and 617 talk, use and choice stands (world, creature, circle) outside World 3460, the circles that lie within one circle's radius of another of the creature left out"
 }
 
 pub fn no_computed_stand_duplicates_a_creature_a_stored_row_serves_in_its_world_test() -> Nil {
