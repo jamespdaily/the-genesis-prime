@@ -22,16 +22,13 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option
-import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
@@ -47,11 +44,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "The two places of the goal reached at either wing have no height limit, so it also counts on a floor above or below them.",
+      missing: "A goal with a stored place counts within 8 m above or below it, a limit that is a guess of this server.",
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "35 goals to reach a place have no marker and no stored place, so nothing completes them.",
+      missing: "34 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
     ),
   ]
 }
@@ -146,10 +143,7 @@ fn place_broken(
   tables tables: table_store.Tables,
   location_id location_id: Int,
 ) -> List(String) {
-  let found =
-    world_location2.get(tables:, id: WorldLocation2Id(location_id))
-    |> result.try(fn(row) { start_place.of_row(row:) })
-  case found {
+  case start_place.place_of_row(tables:, location_id:) {
     Ok(_) -> []
     Error(Nil) -> [
       "the place "

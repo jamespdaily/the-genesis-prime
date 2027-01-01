@@ -235,3 +235,39 @@ pub fn a_goal_with_a_stored_place_is_not_unmarked_test() -> Nil {
     as "the client gives 9088 no marker"
   assert !list.contains(unmarked(stored_places()), 9088)
 }
+
+pub fn a_stored_place_does_not_count_on_the_floors_above_it_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // #(what, the goal, its place, metres above it, whether it counts)
+  [
+    #("the landing in Exo-Lab 79", 8489, 20_522, 0.0, True),
+    #("the jump's end in its pad's height", 8489, 20_522, 7.9, True),
+    #("the cave over the lab, -996.6", 8489, 20_522, 200.5, False),
+    #("the hive entrance on the surface, -957", 8489, 20_522, 240.1, False),
+    #("the ground over Exo-Lab 78, -920", 8609, 20_521, 163.9, False),
+    #("the lab floor under a wing, -961.6", 12_734, 25_993, -110.0, False),
+    // 12971's own marker is the pad's, and the client tests no height there.
+    #("the goal's own marker", 12_971, 25_383, 200.0, True),
+  ]
+  |> list.each(fn(row) {
+    let #(what, objective_id, location, above, counts) = row
+    let centre = quest_plan_support.place_of(location)
+    let assert Ok(place) =
+      start_place.place(
+        world_id: start_place.world_id(centre),
+        world_zone_id: start_place.world_zone_id(centre),
+        x: start_place.x(centre),
+        y: start_place.y(centre) +. above,
+        z: start_place.z(centre),
+        facing: start_place.facing(centre),
+      )
+    assert place_objective.at_marker(
+        tables: fixture_tables.shared(),
+        stored: stored_places(),
+        objective_id:,
+        place:,
+      )
+      == counts
+      as what
+  })
+}

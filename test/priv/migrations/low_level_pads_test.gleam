@@ -7,12 +7,12 @@
 //// - The goals: `QuestObjective` type 22 and its text, which names the place to reach.
 
 import genesis_prime/character/quest/place_goal_marker
+import genesis_prime/character/quest/standing_creature
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/id.{WorldZoneId}
 import genesis_prime/data/table/world_zone
 import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/standing_creature as content_standing_creature
-import genesis_prime/character/quest/standing_creature
 import gleam/dict
 import gleam/int
 import gleam/list

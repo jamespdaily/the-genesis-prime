@@ -88,18 +88,34 @@ pub fn markers(
   quest_row.marker_ids(objective:) |> place_count.locations(tables:)
 }
 
+/// How far above or below its point a stored place counts a goal when its row gives no
+/// limit: a choice of this server, the height a teleporter pad has. Most stored places are
+/// landings in a lab under ground, and the client, which names none of them for the goal,
+/// gives no height. The cave over a lab and the surface over that are 150 or more higher.
+const stored_half_height = 8.0
+
 /// The places where the objective counts by the player's position: its markers, then the
-/// places `stored` holds for it (the place_goal_marker rows, by goal).
+/// places `stored` holds for it (the place_goal_marker rows, by goal), each with a limit
+/// to its height.
 pub fn places_of(
   tables tables: table_store.Tables,
   stored stored: Dict(Int, List(Int)),
   objective objective: QuestObjective,
 ) -> List(WorldLocation2) {
   let added = dict.get(stored, objective.id) |> result.unwrap([])
-  list.append(
-    markers(tables:, objective:),
-    place_count.locations(ids: added, tables:),
-  )
+  let bounded =
+    place_count.locations(ids: added, tables:)
+    |> list.map(fn(location) {
+      case location.max_vertical_distance >. 0.0 {
+        True -> location
+        False ->
+          world_location2.WorldLocation2(
+            ..location,
+            max_vertical_distance: stored_half_height,
+          )
+      }
+    })
+  list.append(markers(tables:, objective:), bounded)
 }
 
 /// The objectives of type 22 with no place (`places_of`): nothing tells where they are done.

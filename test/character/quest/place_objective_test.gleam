@@ -125,7 +125,7 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
       list.map(rows, fn(row) { row.world_location2_id })
     })
   assert list.length(place_objective.unmarked(tables:, stored:)) == 35
-    as "the stored places of migration 0199 give 8 of the 43 a place, so the start reports 35"
+    as "the stored places of migration 0199 give 8 of the 43 a place, so the start reports 35; the yes at an exit counts one of them, 14634"
   let selection =
     spawn.select(
       kills: set.new(),

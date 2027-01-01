@@ -6,11 +6,11 @@
 ////   reward pane, TargetGroup 3509, lists 30808).
 //// - Creature2 32975 (faction 363): a Friendly creature that no row of the ones passed names.
 
+import genesis_prime/character/quest/standing_creature.{Row}
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
-import genesis_prime/character/quest/standing_creature.{Row}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -18,6 +18,8 @@ import gleam/set
 import shared/combat/rating_support
 import shared/creature/spawn_support
 import support/character_tables
+import support/fixture_tables
+import support/planted_table.{Integer}
 import tools/owned_test
 
 /// Whether the load starts one row of the creature with these standing creatures.
@@ -45,7 +47,7 @@ fn starts(creature_id creature_id: Int, standing standing: List(Int)) -> Bool {
   })
 }
 
-pub fn a_creature_a_talk_or_cast_goal_names_starts_though_friendly_to_both_test() -> Nil {
+pub fn a_creature_of_the_table_starts_though_friendly_to_both_test() -> Nil {
   use <- owned_test.run(60_000)
   list.each([32_970, 33_183, 30_808], fn(creature) {
     let name = "Creature2 " <> int.to_string(creature)
@@ -73,4 +75,22 @@ pub fn a_standing_creature_row_the_client_would_not_allow_is_refused_by_the_load
     Row(creature_id: 32_970, objective_id: 12_707),
     "a goal that names another creature",
   )
+  // The reward pane of goal 10369 lists 30808. Only a cast goal (type 11) names by its pane,
+  // and not one of type 35 or 36, whose cast is counted elsewhere.
+  let named = Row(creature_id: 30_808, objective_id: 10_369)
+  let assert Ok(_) = standing_creature.select(rows: [named], tables:)
+    as "a cast goal"
+  list.each([35, 36], fn(kind) {
+    use changed <- fixture_tables.changed(
+      table: "QuestObjective",
+      id: 10_369,
+      with: [#("type", Integer(kind))],
+    )
+    let assert Error([_]) =
+      standing_creature.select(
+        rows: [named],
+        tables: character_tables.content_over(tables: changed),
+      )
+      as { "a goal of type " <> int.to_string(kind) }
+  })
 }

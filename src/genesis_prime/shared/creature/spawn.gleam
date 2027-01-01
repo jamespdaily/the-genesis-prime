@@ -740,7 +740,7 @@ type Catalog {
     /// The Creature2 rows an objective needs to stand, whatever their faction: those the
     /// dungeons' events name (`dungeon_event.standing_creatures`), those the creature_set
     /// table gives a set, which a goal tests, and those of the standing_creature table
-    /// (genesis_prime/shared/creature/standing_creature).
+    /// (genesis_prime/character/quest/standing_creature).
     objective_named: Set(Int),
     /// The captured healths of the rows the load was given (`captures_of`).
     captures: Dict(#(Int, Int), #(Int, Int)),

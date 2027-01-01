@@ -45,6 +45,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest creatures",
+      missing: "34 creatures that a quest asks the player to talk to or to cast at do not stand, as the client has them friendly to both sides.",
+    ),
+    gap.Entry(
+      area: "Quest creatures",
       missing: "The attackers of Celestion's quest to defend the Red Caretaker do not come.",
     ),
     gap.Entry(

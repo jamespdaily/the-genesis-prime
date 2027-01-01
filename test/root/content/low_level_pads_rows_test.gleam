@@ -186,7 +186,7 @@ fn needs() -> List(whole_data.Need) {
   ]
 }
 
-pub fn the_creatures_started_because_a_goal_names_them_are_these_test() -> Nil {
+pub fn the_stored_standing_creatures_are_these_test() -> Nil {
   // deadline: the import and two selections over every stored row
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
