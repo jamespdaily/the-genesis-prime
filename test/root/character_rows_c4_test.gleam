@@ -1114,10 +1114,11 @@ pub fn tutorial_rows_1_test() -> Nil {
 
 pub fn innate_rows_1_test() -> Nil {
   use <- owned_test.run(60_000)
-  // A camp or the Holocrypt drops the passive, so the next join starts it again, with the
+  // A camp or the Holocrypt drops the passives, so the next join starts them again, with the
   // innate's item and 0x19F sent as at a play: the join's burst holds 0x19F, and the unit it
-  // builds wants the class's passive among its standing spells (Class.spell4IdInnateAbilityPassive00:
-  // the Warrior's is Spell4 44926, of Spell4Base 29035).
+  // builds wants the class's innate passive among its standing spells
+  // (Class.spell4IdInnateAbilityPassive00: the Warrior's is Spell4 44926, of Spell4Base 29035)
+  // and its start passive (`class_start`: Spell4 46707, of Spell4Base 30683).
   let tables = character_tables.shared()
   let #(_, played, entered) =
     world_entry_support.entering_played(class_id: 1, level: 1)
@@ -1140,8 +1141,8 @@ pub fn innate_rows_1_test() -> Nil {
   assert list.map(wanted.standing, fn(standing) {
       standing.spell.spell4_base_id.value
     })
-    == [29_035]
-    as "the rejoined player wants the Warrior's passive, so the unit starts it again"
+    == [29_035, 30_683]
+    as "the rejoined player wants the Warrior's passives, so the unit starts them again"
 }
 
 // ---- the ability builder's save ----
