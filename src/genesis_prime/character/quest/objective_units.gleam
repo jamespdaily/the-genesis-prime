@@ -28,12 +28,12 @@
 ////   objective whose count is above 1 and whose supply is below it is reused; a supply of
 ////   none counts as below. A count of 1 is finished by any unit.
 
-import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -171,12 +171,13 @@ fn only_the_terminals_choice(
 /// have fewer spawn rows in `spawn_counts` (the rows of each Creature2 id) than the count,
 /// across every quest of the tables. An objective that two quests share is in the set when
 /// it is short in either. A spawn import that adds units takes an objective out of the
-/// set.
+/// set. The supply of a touch goal is the creatures the player moves through for it
+/// (`touches`), which no use or cast names.
 pub fn reused(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
-  touches _touches: List(TouchGoal),
+  touches touches: List(TouchGoal),
 ) -> Set(Int) {
   list.fold(quest2.all(tables), set.new(), fn(reused, row) {
     let quest_id = quest2.id(row).value
@@ -188,6 +189,7 @@ pub fn reused(
               tables:,
               spawn_counts:,
               placed_counts:,
+              touches:,
               quest_id:,
               index:,
               objective:,
@@ -210,6 +212,7 @@ fn is_short(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
+  touches touches: List(TouchGoal),
   quest_id quest_id: Int,
   index index: Int,
   objective objective: quest_row.Objective,
@@ -225,9 +228,19 @@ fn is_short(
           < objective.count
       }
     True, _ ->
-      case units_of(tables:, quest_id:, index:, objective:) {
-        Listed(creatures) -> supply(spawn_counts:, creatures:) < objective.count
-        Unlisted | NoUnitEvent -> False
+      case
+        touch_goal.creatures_of(
+          goals: touches,
+          objective_id: objective.objective_id,
+        )
+      {
+        [] ->
+          case units_of(tables:, quest_id:, index:, objective:) {
+            Listed(creatures) ->
+              supply(spawn_counts:, creatures:) < objective.count
+            Unlisted | NoUnitEvent -> False
+          }
+        touched -> supply(spawn_counts:, creatures: touched) < objective.count
       }
   }
 }

@@ -20,6 +20,7 @@ import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
 import genesis_prime/platform/store/store.{Character}
 import genesis_prime/shared/creature/creature_combat
@@ -265,6 +266,21 @@ pub fn tresaynes_late_arrival_is_finished_on_the_wire_test() -> Nil {
       message_id: quest_turn_in_message.message_id,
       body: turn_in,
     ))
+  // The turn-in asks the store; the frames follow its answer.
+  let assert Ok(asked) = list.last(run.steps) as "a step was taken"
+  let #(_, answered) =
+    connection_support.answer(
+      state: run.state,
+      taken: asked,
+      outcome: step.Answer(
+        FromStore(
+          store.ForItems(
+            store.TurnedIn(credits: 0, made: [], account_currencies: []),
+          ),
+        ),
+      ),
+    )
+  let run = Run(..run, steps: list.append(run.steps, [answered]))
   assert list.contains(quest_frames(run, seen), state(3))
     as "the Caretaker takes the quest"
 }

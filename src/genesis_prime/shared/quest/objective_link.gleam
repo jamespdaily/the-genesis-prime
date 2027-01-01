@@ -26,7 +26,7 @@
 ////   (`0x140479560.anim_state_exit`).
 
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
@@ -58,6 +58,23 @@ pub fn links(
         ),
       )
   }
+}
+
+/// The objectives the creature's `prerequisiteIdVisibility` names as open, as (quest id,
+/// objective index): the client is shown the creature while they are
+/// (genesis_prime/shared/quest/visibility). A link of another kind than `links`, which the
+/// client offers a use by.
+/// None where the creature names no row the tables can load.
+pub fn visibility_links(
+  tables tables: table_store.Tables,
+  row row: creature2.Creature2,
+) -> List(#(Int, Int)) {
+  prerequisite.load(
+    id: PrerequisiteId(row.prerequisite_id_visibility),
+    lookups: prerequisite.lookups_of(tables:),
+  )
+  |> result.map(fn(held) { prerequisite.objective_links(prerequisite: held) })
+  |> result.unwrap([])
 }
 
 /// The key of the linked objectives in the tables' store: for each (quest id, objective
