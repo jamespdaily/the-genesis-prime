@@ -24,7 +24,9 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
-import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Told,
+}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/soldier_event as content_soldier_event
@@ -221,6 +223,23 @@ pub fn entered(
   let #(state, _) =
     spawns.join_of_faction(state:, at_ms: 6000, connection:, x:, faction_id:)
   spawns.ready(state:, at_ms: 6000, connection:).0
+}
+
+/// The firing, at `at_ms`, of the timer the step started to run for `after_ms`.
+pub fn fired(
+  state: State,
+  taken: QuietServiceStep(map_message.Outgoing),
+  after_ms: Int,
+  at_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let assert Ok(#(number, _)) =
+    list.find(spawns.timers(taken), fn(timer) { timer.1 == after_ms })
+    as "the step started the event's timer"
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
+  )
 }
 
 /// The map's step when the connection's player presses the event's starter, spawn 1.

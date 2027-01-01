@@ -51,7 +51,7 @@ import genesis_prime/map/soldier_event as rule
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started,
+  type QuietServiceStep, OwnEvent, Started,
 }
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -368,17 +368,12 @@ type Stepped {
   )
 }
 
-/// The map's timer the step started, fired when it is due.
+/// The map's one timer the step started, fired when it is due.
 fn due(stepped: Stepped) -> Stepped {
-  let assert [#(number, after_ms)] = spawns.timers(stepped.taken)
+  let assert [#(_, after_ms)] = spawns.timers(stepped.taken)
     as "the step started the event's timer"
   let at_ms = stepped.at_ms + after_ms
-  let #(map, taken) =
-    spawns.feed(
-      state: stepped.map,
-      at_ms:,
-      event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
-    )
+  let #(map, taken) = support.fired(stepped.map, stepped.taken, after_ms, at_ms)
   Stepped(map:, taken:, at_ms:)
 }
 
