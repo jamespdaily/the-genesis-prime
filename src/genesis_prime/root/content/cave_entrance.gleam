@@ -11,7 +11,6 @@ import genesis_prime/unit/movement/pad.{
   type Row, type StepOnRow, type TeleporterRow, Row, StepOnRow, TeleporterRow,
 }
 import gleam/list
-import gleam/option.{None}
 import gleam/result
 import pog
 
@@ -39,8 +38,8 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
   })
 }
 
-/// Every row of the teleporter_pad table, in the order of the pad's marker, or why the
-/// query failed.
+/// Every row of the teleporter_pad table, in the order of the pad's marker and its side, or
+/// why the query failed.
 pub fn teleporter_rows(
   db db: pog.Connection,
 ) -> Result(List(TeleporterRow), pog.QueryError) {
@@ -50,7 +49,7 @@ pub fn teleporter_rows(
       TeleporterRow(
         from_world_location2_id: row.from_world_location2_id,
         to_world_location2_id: row.to_world_location2_id,
-        faction_id: None,
+        faction_id: row.faction_id,
       )
     })
   })

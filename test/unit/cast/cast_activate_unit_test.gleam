@@ -40,6 +40,7 @@ import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
 import gleam/int
@@ -655,9 +656,17 @@ fn clicked(
       creature_id: creature,
       place: portal_support.along_x(unit: player, metres: edge +. radius +. 4.0),
     )
+  used_by_press(shown, settings:)
+}
+
+/// What the player's 0xb3 for `portal_support.portal_unit` counts, by the unit's take.
+fn used_by_press(
+  player: unit_state.State,
+  settings settings: UnitSettings,
+) -> List(objective_event.Event) {
   let #(_, outs) =
     unit_take_support.take_under(
-      state: shown,
+      state: player,
       monotonic_ms: 0,
       unit_settings: settings,
       input: unit_input.Intended(
@@ -684,6 +693,13 @@ pub fn a_press_of_an_exit_portal_is_activated_test() -> Nil {
     as "the press of the exit is a use, with no goal that wants the portal"
   assert press(with_exits(zone_exit.none())) == []
     as "a portal with no exit row is not offered, and counts for nothing"
+  // A portal the visibility rule hides is not among the units the client is shown.
+  assert used_by_press(
+      portal_support.player_of(faction: 167, level: 28),
+      settings: with_stored_exits(),
+    )
+    == []
+    as "a press of a hidden portal does nothing"
 }
 
 pub fn a_ship_with_no_spell_for_the_player_is_not_offered_test() -> Nil {
