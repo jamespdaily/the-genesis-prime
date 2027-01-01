@@ -41,7 +41,7 @@
 -- Creature2 range.
 --
 -- Guess of this server: a facing of 0, as no record gives where a flare or a unit of the crew
--- faces.
+-- faces. A jump pad's facing of 0 is bezgelor's.
 --
 -- Left out, as the retail record saw none of the name within 5 in either ship: bezgelor's
 -- Mutated Legionnaire (46468) at (1455.5, -4081.5) of the Fist; its Mutated Trooper (46467) at

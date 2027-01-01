@@ -5,9 +5,12 @@ import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/root/content/cave_entrance
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/state as unit_state
 import gleam/list
+import gleam/option.{type Option}
 import support/character_tables
 import support/content_support
 import support/database_support
@@ -183,4 +186,15 @@ pub fn placements(outs: List(Out)) -> List(Int) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// What `pad.walked` gives for the player's move between two places of the world.
+pub fn walked(
+  entered entered: unit_state.State,
+  pads pads: Pads,
+  from from: Place,
+  to to: Place,
+) -> Option(pad.Carry) {
+  let at = movement.placed(state: entered.movement, place: _)
+  pad.walked(entered:, pads:, from: at(from), to: at(to))
 }

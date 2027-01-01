@@ -18,7 +18,11 @@
 //// - `WorldLocation2` 33429: a spot of World 1061 the tests stand a mushroom on.
 
 import bots/bot_frames
+import bots/game_client
 import genesis_prime/data/content/refusal.{RowId}
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/spell_finished.{type SpellFinished}
 import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
@@ -32,6 +36,7 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/step_on
@@ -258,6 +263,46 @@ pub fn who_is_on_a_jump_pad_test() -> Nil {
       })
     assert throws == expected as name
   })
+}
+
+pub fn a_player_who_boards_a_jump_pad_outside_its_sphere_is_thrown_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The pad is a platform: from 4.9 m beside it, outside the sphere, the client names it and
+  // sends the places in its frame (`opcode.0x637.kind_1`).
+  let #(unit, outs) =
+    walk(unit: player_beside_pad(), to: pad_side(4.9), at_ms: 0)
+  assert starts(outs) == []
+  let #(unit, outs) = board(unit:, unit_id: mushroom_unit, x: 4.55, at_ms: 125)
+  assert list.length(starts(outs)) == 1 as "the step aboard throws"
+  let #(_, outs) = board(unit:, unit_id: mushroom_unit, x: 4.0, at_ms: 4000)
+  assert starts(outs) == [] as "a step on the pad is no step onto it"
+  let other = player_beside(jumpshroom)
+  let #(_, outs) =
+    board(unit: other, unit_id: mushroom_unit + 1, x: 4.55, at_ms: 125)
+  assert starts(outs) == [] as "a platform that is no pad throws nobody"
+}
+
+/// The unit after the client's move onto the platform `unit_id`, `x` m from its middle.
+fn board(
+  unit unit: unit_state.State,
+  unit_id unit_id: Int,
+  x x: Float,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  take(
+    unit:,
+    at_ms:,
+    input: unit_input.Intended(
+      intent: intent_unit.Moving(
+        movement: intent_unit.PlayerMoved(
+          moves: PlayerMovement(client_clock: 2000 + at_ms, commands: [
+            movement_command.Platform(MovementPlatform(unit_id:)),
+            game_client.position_command(x:, y: 0.0, z: 0.0),
+          ]),
+        ),
+      ),
+    ),
+  )
 }
 
 fn settings() -> UnitSettings {

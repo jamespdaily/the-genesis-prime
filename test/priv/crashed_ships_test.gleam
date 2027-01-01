@@ -140,7 +140,7 @@ pub fn the_entry_deck_of_each_ship_holds_the_units_its_goals_count_test() -> Nil
   })
 }
 
-pub fn no_ten_metres_of_the_entry_deck_hold_more_than_seven_of_the_crew_test() -> Nil {
+pub fn no_ten_metres_of_a_deck_hold_more_than_seven_of_the_crew_test() -> Nil {
   use <- owned_test.run(60_000)
   let crew = crew()
   // The upper decks' crews are in zones of their own, so a ship is told by its x.

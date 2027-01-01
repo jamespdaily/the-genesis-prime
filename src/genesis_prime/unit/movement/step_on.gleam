@@ -252,7 +252,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Jumpshrooms",
-      missing: "Only the four Jumpshrooms throw: the other units that throw or speed up a player who steps on them are not served.",
+      missing: "Only the four Jumpshrooms and the jump pad of the crashed ships throw: the other units that throw or speed up a player who steps on them are not served.",
     ),
     gap.Entry(
       area: "Jumpshrooms",

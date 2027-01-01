@@ -57,7 +57,6 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
-import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
@@ -524,8 +523,8 @@ fn intended(
         pad.walked(
           entered: sprinting,
           pads: unit_settings.cave_pads,
-          from: movement.place(state: state.movement),
-          to: movement.place(state: moved.movement),
+          from: state.movement,
+          to: moved.movement,
         )
       {
         Some(pad.WithinTheMap(place:)) ->

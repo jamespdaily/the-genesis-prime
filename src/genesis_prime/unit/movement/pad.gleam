@@ -19,6 +19,8 @@
 ////   5 above their pads.
 //// - **On a Jumpshroom** is within a sphere round a point above the unit, the middle of its
 ////   cap, sizes by creature from the step_on_spell table (bezgelor's).
+//// - **On a ship's jump pad** is within its sphere, or aboard it: the pad is a platform, and
+////   the client names the platform a player stands on.
 //// - **It fires on the step in.** A player who arrives on the other end's pad is already on
 ////   it, so it moves nobody until the player walks off and back. Off is past the same 4 m:
 ////   this server's own guess, where bezgelor waits for 2 m more.
@@ -75,6 +77,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
@@ -441,25 +444,54 @@ fn ends_of(
   ])
 }
 
-/// Where the player's move from `from` to `to` takes them: by the shown cave pad or
-/// Jumpshroom, or by the teleporter pad, that the move stepped onto.
+/// Where the player's move from `from` to `to` takes them: by the shown unit that throws and
+/// that the move boarded, or by the shown cave pad or Jumpshroom, or the teleporter pad, that
+/// it stepped onto.
 pub fn walked(
   entered entered: unit_state.State,
   pads pads: Pads,
-  from from: Place,
-  to to: Place,
+  from from: movement.State,
+  to to: movement.State,
 ) -> Option(Carry) {
   use <- bool.guard(
     player_life.state(life: entered.life) == player_life.Dead
-      || entered.departing != None
-      || from == to,
+      || entered.departing != None,
     None,
   )
-  shown_step(entered:, pads:, from:, to:)
+  boarded(entered:, pads:, from:, to:)
   |> result.lazy_or(fn() {
+    let from = movement.place(state: from)
+    let to = movement.place(state: to)
+    use <- bool.guard(from == to, Error(Nil))
+    use <- result.lazy_or(shown_step(entered:, pads:, from:, to:))
     teleporter_landing(pads:, from:, to:) |> result.map(carried(_, to:))
   })
   |> option.from_result
+}
+
+/// The throw of the unit the move took the player aboard. A ship's jump pad is a platform: the
+/// client sends the places of a player on it in the pad's own frame (`opcode.0x637.kind_1`),
+/// so the player's place in the world stays where the last step beside it was, which may be
+/// outside the pad's sphere.
+fn boarded(
+  entered entered: unit_state.State,
+  pads pads: Pads,
+  from from: movement.State,
+  to to: movement.State,
+) -> Result(Carry, Nil) {
+  let platform = fn(state) {
+    movement.aboard(state:)
+    |> option.map(fn(aboard) { aboard.0 })
+    |> option.to_result(Nil)
+  }
+  use unit_id <- result.try(platform(to))
+  use <- bool.guard(platform(from) == Ok(unit_id), Error(Nil))
+  case dict.get(entered.shown, unit_id) {
+    Ok(shown.ShownObject(creature_id:, place:, ..)) ->
+      dict.get(pads.by_creature, creature_id)
+      |> result.map(Thrown(unit_id:, place:, throw: _))
+    _ -> Error(Nil)
+  }
 }
 
 /// The move to `place` for a player who is in the world of `to`.

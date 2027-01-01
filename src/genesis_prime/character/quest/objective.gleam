@@ -591,12 +591,12 @@ pub fn counts(
       }
       || {
         !by_item
+        && zone_exit.goal(tables:, creature_id: target.creature_id)
+        == Some(objective.objective_id)
         && place_objective.is_unmarked(
           tables:,
           objective_id: objective.objective_id,
         )
-        && zone_exit.goal(tables:, creature_id: target.creature_id)
-        == Some(objective.objective_id)
       }
     Cast(spell4_id:, target:) ->
       {
