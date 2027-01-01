@@ -7,7 +7,7 @@
 //// the counted slots ─▶ objectives ─▶ ScriptRows.virtual_panes ─▶ objective.counts (a kill)
 ////
 //// pane ─▶ listed creatures ─────────────┐
-////      └▶ set words ─▶ creatures of Sets ┴▶ one stands? ─▶ one is fought? ─▶ Counted
+////      └▶ set words ─▶ creatures of Sets ┴▶ one stands? ─▶ one is fought or a plant? ─▶ Counted
 //// ```
 ////
 //// - **The client counts no virtual item.** A type 32 objective is done only by the server's
@@ -30,8 +30,8 @@
 //// - **A slot is stopped** when it has no reward pane (`NoPane`), its pane has no creature
 ////   (`PaneListsNoCreature`: a test of a faction, a race or a creature set no creature
 ////   carries), none of them stands (`NoPaneCreatureStands`: a stored `spawn` row of any
-////   world), no creature that stands is one the server fights (`NotFought`: creation type 0),
-////   or a spell effect advances it (`NamedByCast`, so a kill would count it twice). An item
+////   world), no creature that stands is one the server fights (creation type 0) or a plant,
+////   which it strikes (`harvest_node.is_plant`) (`NotFought`), or a spell effect advances it (`NamedByCast`, so a kill would count it twice). An item
 ////   that names the slot does not stop it: using such an item does nothing in the client
 ////   (`Item2.questObjectiveActivationRequired.type_32`).
 
@@ -40,9 +40,12 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set.{type Sets}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -205,11 +208,23 @@ fn own_class(
       case
         list.any(standing, fn(creature_id) {
           kill_objective.fights(tables:, creature_id:)
+          || is_plant(tables:, creature_id:)
         })
       {
         True -> Counted
         False -> Stopped(NotFought)
       }
+  }
+}
+
+/// Whether the creature of the id is a plant (`harvest_node.is_plant`).
+fn is_plant(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Int,
+) -> Bool {
+  case creature2.get(tables, Creature2Id(creature_id)) {
+    Ok(creature) -> harvest_node.is_plant(tables:, creature:)
+    Error(Nil) -> False
   }
 }
 
@@ -280,7 +295,7 @@ pub fn label(stop stop: Stop) -> String {
     NoPaneCreatureStands ->
       "no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest"
     NotFought ->
-      "no creature of its reward pane that stands is one the server fights (creation type 0)"
+      "no creature of its reward pane that stands is one the server fights (creation type 0) or a plant"
     NamedByCast ->
       "a spell effect advances it, so a cast counts it and a kill would count it twice"
     QuestHasAStoppedSlot ->
@@ -297,7 +312,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Virtual-item objectives",
-      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature and has no creature of a creature set, no pane creature with a stored spawn, none of those that stand fought by the server, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
+      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature and has no creature of a creature set, no pane creature with a stored spawn, none of those that stand fought by the server or a plant, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
     ),
     gap.Entry(
       area: "Virtual-item objectives",

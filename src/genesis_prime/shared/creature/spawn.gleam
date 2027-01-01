@@ -39,6 +39,9 @@
 //// - **Destructibles.** A row of entity type 2 starts as a NonPlayer row does, with its
 ////   0x262 of type 2, no movement and no fight: it picks none, strikes nobody and is
 ////   struck and dies with a creature's health.
+//// - **Plants.** A row of entity type 5 whose creature is a plant (`harvest_node.is_plant`)
+////   starts as a `Plant`: sent as type 5, fought as a destructible is, and in an area's reach.
+////   It needs no recorded health. Any other type 5 row is a harvest node.
 //// - **Creatures placed with a map object.** A NonPlayer row whose `active_prop_id`
 ////   is not 0 starts as any NonPlayer row does, with run speed 0 and its link in
 ////   `Spawn.world_object_id`, and never moves (`creature_unit_type.can_move`).
@@ -66,7 +69,8 @@
 ////   sends it as property 7 (`opcode.0x262.creature`). A creature stands, and comes back,
 ////   at its maximum, but for one whose every captured health at its level is above 0 and
 ////   below 99.9% of the formula: it stands as captured, a marked guess that it is wounded. A
-////   harvest node's health and maximum are its captured health.
+////   harvest node's health and maximum are its captured health, and so are a plant's; a plant
+////   with none has 0.44 of the formula's (`plant_health_per_mille`).
 //// - **A level outside its row's range** is kept and listed in an info line.
 //// - **Who takes part in combat** (`Combat.fights`, `Combat.area_pickable`): a creature the
 ////   client draws as a lying body (`Creature2.uiFlags.bit8`), or one a player cannot target
@@ -333,7 +337,13 @@ pub fn values_of(
         combat: harvest_node.combat(values.combat),
         max_shield: 0,
       )
-    NonPlayer | Turret | Destructible | Plant -> values
+    Plant ->
+      CreatureValues(
+        ..values,
+        combat: creature_combat.without_fight(values.combat),
+        max_shield: 0,
+      )
+    NonPlayer | Turret | Destructible -> values
   }
 }
 
@@ -1149,7 +1159,11 @@ fn light_row(
       let chosen = with_chosen_faction(factions:, row:)
       case vitals_of(catalog:, row: chosen, unit_type:) {
         Error(error) -> Barred(refusal_of(row:, error:))
-        Ok(#(Drawn(creature:, ..), Vitals(health:, health_source:, ..))) -> {
+        Ok(#(
+          Drawn(creature:, ..),
+          unit_type,
+          Vitals(health:, health_source:, ..),
+        )) -> {
           let #(attackable, _hostile) =
             reach_of(
               levels: catalog.factions,
@@ -1169,7 +1183,8 @@ fn light_row(
                 health:,
                 health_source:,
               )
-            NonPlayer | Turret | Destructible | Plant ->
+            Plant -> plant_left_out(health:)
+            NonPlayer | Turret | Destructible ->
               left_out_for(
                 attackable:,
                 creature:,
@@ -3296,7 +3311,8 @@ fn left_out_of(
         health: checked.spawn.health,
         health_source: checked.spawn.health_source,
       )
-    NonPlayer | Turret | Destructible | Plant ->
+    Plant -> plant_left_out(health: checked.spawn.health)
+    NonPlayer | Turret | Destructible ->
       left_out_for(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
@@ -3323,6 +3339,15 @@ fn node_left_out(
         Recorded, False | ClientDefault, _ ->
           Ok(UnservedNode(why: harvest_node.NoHealth))
       }
+  }
+}
+
+/// A plant starts with any health above 0, recorded or not; one recorded at 0 does not, since
+/// the client would create it dead.
+fn plant_left_out(health health: Int) -> Result(LeftOut, Nil) {
+  case health > 0 {
+    True -> Error(Nil)
+    False -> Ok(UnservedNode(why: harvest_node.NoHealth))
   }
 }
 
@@ -3642,6 +3667,27 @@ fn node_vitals(
   }
 }
 
+/// The share of the formula's health, in thousandths, that a plant with no recorded health
+/// has, a marked guess: this server's own choice.
+const plant_health_per_mille = 440
+
+/// A plant's vitals: its captured health is used as it is, as a node's is, and one with none
+/// has its share of the formula's.
+fn plant_vitals(
+  catalog catalog: Catalog,
+  creature creature: Creature2,
+  row row: Row,
+) -> Result(Vitals, SpawnError) {
+  use vitals <- result.map(node_vitals(catalog:, creature:, row:))
+  case vitals.health_source {
+    Recorded -> vitals
+    ClientDefault -> {
+      let health = int.max(1, vitals.health * plant_health_per_mille / 1000)
+      Vitals(..vitals, health:, max_health: health)
+    }
+  }
+}
+
 /// The lowest and highest captured health of each creature and level over the rows that
 /// record one, which `creature_vitals` reads.
 fn captures_of(
@@ -3756,20 +3802,30 @@ fn object_checks(
   ))
 }
 
-/// A NonPlayer row's checks that need no combat values: the client's (`client_checks`) and
-/// its level and health, a node's by `node_vitals` and any other's by `creature_vitals`.
+/// A NonPlayer row's checks that need no combat values: the client's (`client_checks`), the
+/// unit type its creature makes of the row's (a harvest node whose creature is a plant is a
+/// `Plant`) and its level and health, a node's by `node_vitals`, a plant's by `plant_vitals`
+/// and any other's by `creature_vitals`.
 fn vitals_of(
   catalog catalog: Catalog,
   row row: Row,
   unit_type unit_type: CreatureUnitType,
-) -> Result(#(Drawn, Vitals), SpawnError) {
+) -> Result(#(Drawn, CreatureUnitType, Vitals), SpawnError) {
   use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
+  let unit_type = case
+    unit_type == Harvest
+    && harvest_node.is_plant(tables: catalog.tables, creature:)
+  {
+    True -> Plant
+    False -> unit_type
+  }
   use vitals <- result.try(case unit_type {
     Harvest -> node_vitals(catalog:, creature:, row:)
-    NonPlayer | Turret | Destructible | Plant ->
+    Plant -> plant_vitals(catalog:, creature:, row:)
+    NonPlayer | Turret | Destructible ->
       creature_vitals(catalog:, creature:, row:)
   })
-  Ok(#(Drawn(creature:, place:), vitals))
+  Ok(#(Drawn(creature:, place:), unit_type, vitals))
 }
 
 /// A NonPlayer row through the client's checks (`client_checks`), with what the
@@ -3789,6 +3845,7 @@ fn load_checks(
   use
     #(
       Drawn(creature:, place:),
+      unit_type,
       Vitals(level:, health:, max_health:, health_source:),
     )
   <- result.try(vitals_of(catalog:, row:, unit_type:))
@@ -3848,8 +3905,8 @@ fn load_checks(
     Harvest -> harvest_node.combat(combat)
     // A creature's defence and armor, and areas pick it; that it picks no fight and
     // strikes nobody is a server choice (the client holds no rule for what it does).
-    Destructible -> creature_combat.without_fight(combat)
-    NonPlayer | Turret | Plant -> combat
+    Destructible | Plant -> creature_combat.without_fight(combat)
+    NonPlayer | Turret -> combat
   }
   Ok(#(
     Checked(

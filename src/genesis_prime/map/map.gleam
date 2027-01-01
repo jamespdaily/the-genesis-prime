@@ -929,6 +929,7 @@ import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/first_hit
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/killed_unit
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/creature/spawn_cell
@@ -2441,7 +2442,8 @@ fn blow_answered(
 }
 
 /// A creature's death with the players that hit it: each player the kill is owed to
-/// (genesis_prime/shared/combat/kill_share) is sent its credit, then the map's events take
+/// (genesis_prime/shared/combat/kill_share) is sent its credit, a plant's the quest credit
+/// alone (`harvest_node.is_plant`), then the map's events take
 /// the kill once, by every hitter still in the map and every player paid in full, and owed to
 /// those paid in full. Dropped for a creature the map no longer runs, and for one of a life
 /// started before the dungeon's copy was made new.
@@ -2489,6 +2491,19 @@ fn kill_shared(
         world_id: state.settings.map.world_id,
       ),
     )
+  // A broken plant gives its quests their count and nothing else.
+  let plant =
+    harvest_node.is_plant(
+      tables: state.settings.tables,
+      creature: spawn.row_of_spawned(
+        tables: state.settings.tables,
+        creature_id: credit.creature_id,
+      ),
+    )
+  let owed = case plant {
+    True -> list.map(owed, fn(one) { #(one.0, kill_credit.QuestOnly) })
+    False -> owed
+  }
   let sent =
     list.map(owed, fn(one) {
       let #(to, share) = one

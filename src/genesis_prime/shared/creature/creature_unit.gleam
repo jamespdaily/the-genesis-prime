@@ -124,14 +124,14 @@ pub fn body(
   unit_type unit_type: CreatureUnitType,
 ) -> Result(BitArray, EncodeError) {
   case unit_type {
-    NonPlayer | Plant -> unit_create_creature.encode(unit)
+    NonPlayer -> unit_create_creature.encode(unit)
     Destructible ->
       unit_create_destructible.encode(UnitCreateDestructible(
         unit_id: unit.unit_id,
         creature_id: unit.creature_id,
         tail: unit.tail,
       ))
-    Harvest ->
+    Harvest | Plant ->
       unit_create_harvest.encode(UnitCreateHarvest(
         unit_id: unit.unit_id,
         creature_id: unit.creature_id,

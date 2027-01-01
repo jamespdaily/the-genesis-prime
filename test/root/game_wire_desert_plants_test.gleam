@@ -151,7 +151,8 @@ fn server(
       recorded: genesis_prime.load_migrations(),
       content: character_tables.content_tables(),
       terrain: terrain_support.flat_reader(),
-      adjusted: fn(settings) { settings },
+      // The load's counted reward panes, as the server reads them.
+      adjusted: game_wire_support.with_script_rows,
     ),
   )
 }

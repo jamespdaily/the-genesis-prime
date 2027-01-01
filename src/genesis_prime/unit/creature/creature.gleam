@@ -339,7 +339,7 @@ import genesis_prime/shared/creature/creature_route_book.{type RouteKey}
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
-import genesis_prime/shared/creature/creature_unit_type.{Harvest}
+import genesis_prime/shared/creature/creature_unit_type.{Harvest, Plant}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/server_clock
@@ -2075,15 +2075,15 @@ fn hit_by(
     False, strike_tell.Immune(..) -> Some([])
     False, strike_tell.Deflected(..) | False, strike_tell.Refused(..) -> None
   }
+  let striker = case tell.striker, tell.from {
+    PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) -> [
+      kill_share.Hit(address: by, unit_id:, group_id:, away: False),
+    ]
+    PlayerStriker(..), _ | CreatureStriker(..), _ -> []
+  }
   let #(state, death) = case reaction.corpse_for_ms {
     Some(corpse_for_ms) -> {
       // The striker of the blow that kills is a hit before the kill is shared.
-      let striker = case tell.striker, tell.from {
-        PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) -> [
-          kill_share.Hit(address: by, unit_id:, group_id:, away: False),
-        ]
-        PlayerStriker(..), _ | CreatureStriker(..), _ -> []
-      }
       died(
         state:,
         life: reaction.life,
@@ -2122,6 +2122,16 @@ fn hit_by(
             ),
           ))
         _, _, _ -> None
+      }
+      // A plant starts no fight, so no fight lists who hit it: each strike that lands on it
+      // joins its striker to the hits.
+      let input = case
+        state.settings.spawn.unit_type == Plant,
+        landed,
+        striker
+      {
+        True, Some(_), [hit] -> Some(creature_fight.LastBlow(hit:))
+        True, _, _ | False, _, _ -> input
       }
       let #(state, fought) = case input {
         Some(input) -> fought(state:, input:, now_ms:)

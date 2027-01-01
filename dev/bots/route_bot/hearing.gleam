@@ -15,6 +15,7 @@ import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_static
+import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
 import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -252,14 +253,25 @@ pub fn health_after(
       0x0262 ->
         case game_client.created_unit(body: frame.body) {
           Ok(game_client.CreatureCreated(unit:)) ->
-            unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)
-            |> result.map(dict.insert(healths, unit.unit_id, _))
-            |> result.unwrap(healths)
+            with_health(healths, unit_id: unit.unit_id, tail: unit.tail)
+          Ok(game_client.HarvestCreated(unit:)) ->
+            with_health(healths, unit_id: unit.unit_id, tail: unit.tail)
           _ -> healths
         }
       _ -> healths
     }
   })
+}
+
+/// The healths with that of the unit its create's tail gives, when it gives one.
+fn with_health(
+  healths: Dict(Int, Int),
+  unit_id unit_id: Int,
+  tail tail: UnitCreateTail,
+) -> Dict(Int, Int) {
+  unit_fields.stat(tail:, stat_id: unit_fields.health_stat)
+  |> result.map(dict.insert(healths, unit_id, _))
+  |> result.unwrap(healths)
 }
 
 /// The float stats of the own unit after the frames: its creation's (0x262) and each change
@@ -412,12 +424,15 @@ pub fn spend(bot: Bot, unit_id: Int) -> Bot {
   Bot(..bot, used:, units: Units(..bot.units, spent:))
 }
 
-/// The Creature2 of the unit a 0x262 creates, when it creates a creature or an object.
+/// The Creature2 of the unit a 0x262 creates, when it creates a creature, a harvest node or an
+/// object.
 fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
   case frame.message_id {
     0x0262 ->
       case game_client.created_unit(body: frame.body) {
         Ok(game_client.CreatureCreated(unit:)) ->
+          dict.insert(creatures, unit.unit_id, unit.creature_id)
+        Ok(game_client.HarvestCreated(unit:)) ->
           dict.insert(creatures, unit.unit_id, unit.creature_id)
         Ok(game_client.ObjectCreated(unit_id:, ..)) ->
           unit_create_static.decode(frame.body)
@@ -428,7 +443,6 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
         Ok(game_client.PlayerCreated(..))
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))
-        | Ok(game_client.HarvestCreated(..))
         | Ok(game_client.DestructibleCreated(..))
         | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))
@@ -447,10 +461,11 @@ fn learn_faction(factions: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
           dict.insert(factions, unit.unit_id, unit.tail.faction_id)
         Ok(game_client.PlayerCreated(unit:)) ->
           dict.insert(factions, unit.unit_id, unit.tail.faction_id)
+        Ok(game_client.HarvestCreated(unit:)) ->
+          dict.insert(factions, unit.unit_id, unit.tail.faction_id)
         Ok(game_client.ObjectCreated(..))
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))
-        | Ok(game_client.HarvestCreated(..))
         | Ok(game_client.DestructibleCreated(..))
         | Ok(game_client.PlugCreated(..))
         | Ok(game_client.PetCreated(..))

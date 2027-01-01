@@ -920,7 +920,8 @@ pub type Input {
   TimerFired(timer: Timer)
   /// creature_life: a player's strike or press is about to kill the creature. That player joins
   /// the hits whatever it is to the creature (no viewer of it, dead, or a creature that does not
-  /// fight), so a kill by a player has an owner. Told before `Killed`.
+  /// fight), so a kill by a player has an owner. Told before `Killed`. A plant's life also
+  /// tells it for each strike that lands and does not kill, so everyone who hit it is on its kill.
   LastBlow(hit: kill_share.Hit)
   /// creature_life: a strike or a press killed the creature.
   Killed
