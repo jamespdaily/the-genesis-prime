@@ -34,6 +34,7 @@ import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/state as unit_state
+import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
@@ -98,10 +99,8 @@ const landings = [38_712, 38_927, 39_878, 48_762, 42_563]
 const exit_teleporter = 48_308
 
 fn capital_marker(faction faction: Int) -> Int {
-  case faction == exile {
-    True -> thayd_marker
-    False -> illium_marker
-  }
+  use <- bool.guard(faction == exile, thayd_marker)
+  illium_marker
 }
 
 pub fn each_drusera_portal_lands_in_the_zone_its_quest_asks_for_test() -> Nil {
