@@ -1159,17 +1159,14 @@ pub fn connection_is_told(
 /// those spells names its own, a 0x262 lists those of its unit.
 fn entry_cast_ids_of(frame frame: Frame) -> List(Int) {
   case frame.message_id {
-    0x07FF ->
-      case spell_started.decode(frame.body) {
-        Ok(started) ->
-          case
-            list.contains(connection_support.entry_spells(), started.spell4_id)
-          {
-            True -> [started.cast_id]
-            False -> []
-          }
-        Error(_) -> []
+    0x07FF -> {
+      let assert Ok(started) = spell_started.decode(frame.body)
+        as "a 0x7ff the connection wrote decodes"
+      case list.contains(connection_support.entry_spells(), started.spell4_id) {
+        True -> [started.cast_id]
+        False -> []
       }
+    }
     0x0262 -> {
       let assert Ok(created) = unit_create_player.decode(frame.body)
         as "a 0x262 the connection wrote decodes"
