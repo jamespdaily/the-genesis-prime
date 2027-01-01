@@ -12,7 +12,8 @@
 ////   cast (text 222406: a node is gathered, not fought).
 //// - The time away is drawn for each life (`harvest_node.kind_of_life`).
 //// - A plant (Creature2 38681, TradeskillHarvestingInfo 158) is struck as a destructible is:
-////   it strikes nobody and its kill is shared with everyone who hit it. No player gathers
+////   it strikes nobody and its kill holds everyone who hit it, the first hitter first. A
+////   viewer is told the first hitter's tag (0x93e) at the first strike. No player gathers
 ////   it.
 
 import genesis_prime/data/message/spell_hit_entry.{
@@ -243,6 +244,10 @@ fn kind_of(message: creature.Outgoing) -> String {
       "health"
     creature.Broadcast(news: PeerNews(news: unit_news.Died, ..), ..) -> "death"
     creature.Broadcast(news: PeerNews(news: Removed, ..), ..) -> "removal"
+    creature.Broadcast(
+      news: PeerNews(news: unit_news.Tagged(tagger_unit_id:, ..), ..),
+      ..,
+    ) -> "tag of unit " <> int.to_string(tagger_unit_id)
     _ -> "other"
   }
 }
@@ -321,6 +326,8 @@ pub fn a_struck_plant_dies_and_shares_its_kill_with_both_hitters_test() -> Nil {
       ),
     )
   assert timers_started(first) == [] as "a plant strikes nobody back"
+  assert list.contains(kinds_of(first), "tag of unit 1 to 5")
+    as "the second player is shown at once that the plant is the first hitter's"
   let #(_, killed) =
     told(
       state:,

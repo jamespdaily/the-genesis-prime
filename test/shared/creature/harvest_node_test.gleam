@@ -12,10 +12,11 @@
 ////   World 51) name no tier and no prerequisite. Row 80 (30872) has prerequisite 10971, row
 ////   10 names tier 27, which has no TradeskillTier row, and rows 11 and 25 name tiers 58
 ////   (tradeskill 20, Farmer) and 52 (19, Fishing).
-//// - A plant's health: a recorded health is used as it is. Without one it is 0.44 of the
-////   formula's, a guess of this server. The formula for 38681 at level 15 (`0x1404585c0`) is
-////   Base Health 6062.697 x 1.405 (archetype 29) x 0.387 (difficulty 1) + 14 x Stamina
-////   98.583 x 0.387 = 3830, and 0.44 of it is 1685.
+//// - A plant's health: a recorded health is used as it is. Without one it is the formula's.
+////   The formula for 38681 at level 15 (`0x1404585c0`) is Base Health 6062.697 x 1.405
+////   (archetype 29) x 0.387 (difficulty 1) + 14 x Stamina 98.583 x 0.387 = 3830. The Fallen
+////   Trees 30796 to 30799 hold a Base Health of 200 (Creature2OverrideProperties 12013 to
+////   12015), and their recorded 416 is the formula's value with it.
 //// Loads the client's committed rows, so it runs in CI, but for the whole sweep.
 
 import genesis_prime/data/table/creature2
@@ -173,9 +174,9 @@ pub fn a_plant_starts_with_and_without_a_recorded_health_test() -> Nil {
     })
     == [
       #(SpawnId(2), creature_unit_type.Plant, 416, 416),
-      #(SpawnId(1), creature_unit_type.Plant, 1685, 1685),
+      #(SpawnId(1), creature_unit_type.Plant, 3830, 3830),
     ]
-    as "the tree keeps its recorded health, the cactus gets its share of the formula's, and neither the ore node with none nor the deposit starts"
+    as "the tree keeps its recorded health, the cactus gets the formula's, and neither the ore node with none nor the deposit starts"
   assert list.all(spawns, fn(one) {
     !one.combat.fights
     && one.combat.area_pickable

@@ -136,8 +136,8 @@ fn map_with_a_plant(players: List(#(Int, Float, Int))) -> State {
 
 pub fn the_share_of_a_plant_is_quest_only_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Player 1 hit and is in group 7 with 2, near and idle, and 3, far off and idle. Player 4
-  // hit too, in no group, and 5 only watched.
+  // Players 1, 2 and 3 are group 7, 2 near and 3 far off, both idle. Player 4 is in no group
+  // and 5 only watches. Players 1 and 4 hit, in the order of their first strikes.
   let state =
     map_with_a_plant([
       #(1, 1.0, 7),
@@ -148,7 +148,7 @@ pub fn the_share_of_a_plant_is_quest_only_test() -> Nil {
     ])
   let at = fn(connection) { map_support.unit(state:, connection:) }
   let hits = [hit(at(1), 7), hit(at(4), 0)]
-  let shares = fn(spawn, creature_id) {
+  let shares = fn(spawn, creature_id, hits) {
     let #(unit_id, life) = spawns.creature_of(state:, spawn:)
     let #(_, taken) =
       spawns.share_kill(
@@ -162,14 +162,13 @@ pub fn the_share_of_a_plant_is_quest_only_test() -> Nil {
     spawns.credits_sent(taken)
     |> list.map(fn(sent) { #(sent.0, { sent.1 }.share) })
   }
-  assert shares(1, plant_creature)
-    == [
-      #(step.Unit(at(1)), QuestOnly),
-      #(step.Unit(at(2)), QuestOnly),
-      #(step.Unit(at(4)), QuestOnly),
-    ]
-    as "both who hit and the party member near get the quest credit alone; not the member far off, not the one who watched"
-  assert shares(2, pod_creature)
+  assert shares(1, plant_creature, hits)
+    == [#(step.Unit(at(1)), QuestOnly), #(step.Unit(at(2)), QuestOnly)]
+    as "the first hitter and the party member near get the quest credit alone, though a stranger struck after; not the member far off, not the one who watched"
+  assert shares(1, plant_creature, list.reverse(hits))
+    == [#(step.Unit(at(4)), QuestOnly)]
+    as "the stranger who hit first owns it alone, whoever struck after"
+  assert shares(2, pod_creature, hits)
     == [
       #(step.Unit(at(1)), Full(2)),
       #(step.Unit(at(2)), Full(2)),
