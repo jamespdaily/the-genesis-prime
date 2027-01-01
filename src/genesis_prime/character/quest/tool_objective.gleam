@@ -371,7 +371,7 @@ pub fn gaps() -> List(gap.Entry) {
       "the delay of a spell's effect after its go: a press of Spell4 41170 counts at the go, and its Activate comes 1.9 s later, a choice of the server",
       "the zone a spell requires (Spell4Base 23934: zone 1928; 24003: zone 79): the client asks for it at the press and the server does not",
       "a respawned unit, which is the same stand and does not count again",
-      "that a pane creature of a tool goal starts in its marker's world: the load has no spawn table to check it, so a row for a marker in a world with no stored spawn loads and keeps the quest from completing",
+      "that a pane creature of a tool goal starts in its marker's world: the load has no spawn table to check it, so a row for a marker in a world with no stored spawn loads and keeps the quest from completing, as quest 8000's goal 14488 in world 1421 does",
     ],
     fn(missing) { gap.Entry(area: "Tool objectives", missing:) },
   )
