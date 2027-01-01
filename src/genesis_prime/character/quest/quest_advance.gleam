@@ -14,9 +14,10 @@
 ////   in the log, an objective that is done or closed behind another, an index past the quest's
 ////   objectives (`quest_log.progressed`, `0x1405510d0`, `0x140553790`), and a checklist, whose
 ////   stored value is a mask of units and has no unit to set a bit for (a server choice).
-//// - **A tool goal takes no advance** (a server choice): an objective of the tool table is
-////   counted by the press of its button alone (`objective.counts`), so the spell's own row
-////   adds nothing to it and a unit that died before the go counts nothing.
+//// - **A tool or a kill goal takes no advance** (a server choice): an objective of the tool
+////   table is counted by the press of its button and one of the kill table by a kill
+////   (`objective.counts`), so a spell's row adds nothing to it: a unit that died before the
+////   go counts nothing, and no kill counts twice.
 //// - **One count per cast** (a server choice): an objective that the cast's own use or cast
 ////   counts (`objective.counts`) is skipped, so a creature's activate spell that also holds a
 ////   row for the objective its use counts does not count it twice. A use does not count a
@@ -128,7 +129,7 @@ fn quest_advanced(
 }
 
 /// Whether the advance goes on to the quest's objective: it exists, is no checklist, no tool
-/// goal and not one the cast's own event counts.
+/// or kill goal and not one the cast's own event counts.
 fn takes_the_advance(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
@@ -140,6 +141,7 @@ fn takes_the_advance(
     [objective, ..], index if index >= 0 ->
       !objective.checklist
       && !set.contains(scripts.tools, objective.objective_id)
+      && !set.contains(scripts.kills, objective.objective_id)
       && case with {
         Some(event) ->
           !objective.counts(
@@ -148,8 +150,8 @@ fn takes_the_advance(
             quest_id: quest.id,
             index:,
             objective:,
-            // A tool goal is left out above, and a click goal (the other table a use or a cast
-            // is asked of) is one no spell effect names (`click_objective`).
+            // Tool and kill goals are left out above, and a click goal (the other table a use
+            // or a cast is asked of) is one no spell effect names (`click_objective`).
             scripts: objective.no_rows(),
           )
         None -> True

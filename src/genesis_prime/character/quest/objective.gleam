@@ -1377,8 +1377,9 @@ pub type Script {
   /// Visible and optional (flag 0x20): the quest does not wait for it, and nothing here
   /// completes it.
   Optional
-  /// Visible, required and marked, and a spell effect or an item names it
-  /// (`objective_action.named`): it stays open until that cast counts for it.
+  /// Visible, required and marked, in neither the kill nor the tool table, and a spell
+  /// effect or an item names it (`objective_action.named`): it stays open until that cast
+  /// counts for it.
   NamedAction
   /// Visible and required, with a stored place (`ScriptRows.stored_places`), or marked and
   /// listed in the arrival table: done when the player stands at one of its places.
@@ -1413,9 +1414,9 @@ pub type Script {
 /// without a marker waits for the quest (a `worldLocationsIdIndicator` that names no
 /// WorldLocation2 row is no marker: no position is at it, `0x140485fa0`) unless the kill
 /// table holds it. A marked one sends the player to a place (`0x140553890`) and is the named
-/// action's (unless the tool table holds it), a place script (`arrival_objectives`), a kill
-/// script, a click script or a tool script (`scripts`) or a stand-in on accept, in that
-/// order. The held objectives are not looked at here: each rule leaves a held one open.
+/// action's (unless the tool or the kill table holds it), a place script
+/// (`arrival_objectives`), a kill script, a click script or a tool script (`scripts`) or a
+/// stand-in on accept, in that order. The held objectives are not looked at here: each rule leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1451,6 +1452,7 @@ pub fn script_of(
   )
   use <- bool.guard(
     !set.contains(scripts.tools, objective.objective_id)
+      && !set.contains(scripts.kills, objective.objective_id)
       && objective_action.named(tables:, quest_id:, index:),
     NamedAction,
   )

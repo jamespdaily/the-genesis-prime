@@ -18,7 +18,8 @@
 ////
 //// The sets are built once when the tables load, from every Spell4Effects and Item2 row.
 //// An objective in either set is one a cast does, so `objective.script_of` leaves a marked
-//// scripted one of them open until the cast counts for it, unless the tool table holds it.
+//// scripted one of them open until the cast counts for it, unless the tool or the kill table
+//// holds it.
 //// The spells of the rows that reach the caster are kept by objective, as the press of such
 //// a spell is a tool goal's button (genesis_prime/shared/quest/tool_link).
 

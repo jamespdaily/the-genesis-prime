@@ -17,6 +17,11 @@
 ////   every quest that lists it), its reward pane lists a creature of creation type 0,
 ////   which the server fights, and no spell effect or item names it (`objective_action.named`): an objective a cast
 ////   advances stays open until the cast counts, not when a creature dies.
+//// - **One spell is a kill credit.** An objective that no item names and whose rows on the
+////   caster come from Spell4 66449 alone (`objective_action.advancing_spells`) may be a row:
+////   the goals 14232 and 14583 of "I Shall Call Her..." (Spell4Effects 166924 and 166943).
+////   No row of the gun's spells (Spell4 41085 and 41925) starts 66449, so the server counts
+////   the kill, and a kill goal takes no advance from a spell (`quest_advance`).
 ////
 //// - **A pane creature's start and fight** are not checked by the load, which has no spawn
 ////   table; the world-data check of `./check` does. A goal with no marker has nothing
@@ -40,6 +45,11 @@ import gleam/set.{type Set}
 
 /// The table's name in the log and in a refusal.
 pub const table = "kill_objective"
+
+/// Spell4 66449 "Big Mama Blaster - Q7668/Q8058 Advance Obj", whose rows 166924 and 166943
+/// advance objectives 14232 and 14583 on the caster: the one spell whose goal a kill counts
+/// in its place.
+const big_mama_credit = 66_449
 
 /// The QuestObjective ids the table's rows hold, or every row the load refuses.
 pub fn select(
@@ -65,7 +75,7 @@ pub fn select(
           wanted: fights(tables:, creature_id: _),
           missing: "no creature of creation type 0, which the server fights",
         ),
-        case objective_action.named(tables:, quest_id: quest.id, index:) {
+        case cast_counts(tables:, quest_id: quest.id, index:) {
           True -> [
             "a spell effect or an item names it, so a cast advances it, not a kill",
           ]
@@ -74,6 +84,23 @@ pub fn select(
       ])
     },
   )
+}
+
+/// Whether a cast or an item does what the quest's objective at `index` asks, so that no
+/// kill may count it: one is named (`objective_action.named`), unless its only advance on
+/// the caster is `big_mama_credit` and no item names it. An objective that rows aimed at other
+/// units alone advance has no spell on the caster, so it is the cast's.
+fn cast_counts(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+) -> Bool {
+  objective_action.named(tables:, quest_id:, index:)
+  && {
+    objective_action.by_item(tables:, quest_id:, index:)
+    || objective_action.advancing_spells(tables:, quest_id:, index:)
+    != [big_mama_credit]
+  }
 }
 
 /// Whether the server fights the creature: a Creature2 row of creation type 0 (a non-player).
@@ -95,6 +122,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Kill objectives",
       missing: "that a creature of a kill objective's pane starts in its marker's world (in some world for a goal with no marker) and that a player can fight it: the load has no spawn table to check it, so a row for a creature that never starts loads and keeps the quest from completing",
+    ),
+    gap.Entry(
+      area: "Kill objectives",
+      missing: "the gun \"Big Mama\" that the last goal of \"I Shall Call Her...\" (quests 7668 and 8058) asks to use: the server gives no button for its spells (Spell4 41085 and 41925), and a kill of a creature of the goal's pane counts with any weapon or spell and anywhere, which is bezgelor's rule",
     ),
     gap.Entry(
       area: "Kill objectives",
