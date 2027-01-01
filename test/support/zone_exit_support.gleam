@@ -1,7 +1,9 @@
 //// The zone exits of the migration's rows, for a test whose tables come from no content load.
 
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/soldier_event
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/root/content/zone_exit as content_zone_exit
 import genesis_prime/shared/player/zone_exit
 import support/content_support
@@ -28,6 +30,7 @@ pub fn over(
   let key = owned_key.new_fixture_key()
   content_dungeon.put(key:, selected: dungeon_content.records())
   zone_exit.put(key:, exits:)
+  content_soldier_event.put(key:, events: soldier_event.indexed(events: []))
   store.with_content(tables:, key:)
 }
 

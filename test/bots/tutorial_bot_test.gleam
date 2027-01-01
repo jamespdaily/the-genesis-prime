@@ -8026,6 +8026,105 @@ pub fn a_third_death_on_a_route_sets_the_quest_aside_and_goes_on_test() -> Nil {
   assert abandoned(run:) == [3480]
 }
 
+pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 3480 is accepted and the creature at unit 0x2400 is pressed, which counts one of its three.
+  // The next, unit 0x2401, kills the bot three times: the quest is set aside and abandoned
+  // (0x35C state 6), and the level the server then tells (4) brings it back. The bot accepts
+  // it again and presses unit 0x2400 once more, which the retaken quest counts afresh
+  // (`quest_log.used`).
+  let own = exile_unit()
+  let pressed_through = fn(unit, kills, progress) {
+    deadly(unit:, kills:, through: fn(peer, client_cast_id) {
+      tutorial_bot_support.write_frames(peer:, frames: [
+        quest_plan_support.credited(quest: 3480, slot: 0, progress:),
+        ..case progress {
+          3 -> [quest_plan_support.told(quest: 3480, state: 3)]
+          _ -> []
+        }
+      ])
+      [
+        cast_frame.confirmed_frame(
+          client_cast_id:,
+          start: started(
+            cast_id: 70,
+            spell4_id: 1817,
+            root: 1817,
+            caster: 0x2001,
+          ),
+        ),
+      ]
+    })
+  }
+  let presses = process.new_subject()
+  let first_press = pressed_through(0x2400, 0, 1)
+  let again = pressed_through(0x2400, 0, 3)
+  let deadly_press = pressed_through(0x2401, 3, 2)
+  let killing = fn(spots) {
+    killing_at(own:, spots:, aftermath: Revives(dying_again: 0))
+  }
+  let before = killing([first_press, deadly_press])
+  let after = killing([again])
+  let abandons = process.new_subject()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flatten([
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2300,
+            creature_id: 11_061,
+          ),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: 11_070,
+          ),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2401,
+            creature_id: 11_070,
+          ),
+        ]),
+      ),
+      sources: wilds_sources([11_061, 11_063, 11_070]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        list.each(presses_at(sent:, unit: 0x2400), fn(_) {
+          process.send(presses, count(of: abandons))
+        })
+        case
+          list.any(sent, fn(frame) {
+            frame.message_id == quest_abandon.message_id
+          })
+        {
+          True -> {
+            process.send(abandons, Nil)
+            [
+              quest_plan_support.told(quest: 3480, state: 6),
+              quest_plan_support.level_told(unit: own, level: 4),
+            ]
+          }
+          False ->
+            case count(of: abandons) {
+              0 -> before(peer, sent)
+              _ -> after(peer, sent)
+            }
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as "the route goes on to its end"
+  assert abandoned(run:) == [3480]
+  assert list.length(sent_of(run:, id: quest_accept.message_id)) == 2
+    as "the quest is accepted, and taken again at level 4"
+  assert recorded(in: presses) == [0, 1]
+    as "unit 0x2400 is pressed once before the abandon and once after it"
+  // Level 4 also offers quest 3667, whose giver these sources do not spawn.
+  assert list.filter(played.aside, fn(aside) { aside.quest_id == 3480 }) == []
+    as "a quest that came back is not set aside"
+}
+
 pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
   use <- owned_test.run(60_000)
   // The bot dies at its first two presses, kills at the third and gains level 4, and dies at
@@ -10031,6 +10130,12 @@ pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() 
       four,
       four,
     ]),
+    // 27 is PlayerIsDead: a death between the bot's check and its save.
+    #("a save refused of a dead player keeps the old bar", [1, 27, 1], 3, [
+      three,
+      four,
+      four,
+    ]),
   ]
   list.each(rows, fn(row) {
     let #(name, results, hunts, saves) = row
@@ -10089,7 +10194,7 @@ pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() 
     // server accepted with it.
     let in_turn = case results, sent {
       [1, 1], [Saved(..), Pressed(2), Saved(..), Pressed(3)] -> True
-      [1, 30, 1],
+      [1, _, 1],
         [Saved(..), Pressed(2), Saved(..), Pressed(old), Saved(..), Pressed(3)]
       -> old != 3
       _, _ -> False

@@ -103,6 +103,7 @@ pub fn units_of(
     | objective_kind.VisitZone(_)
     | objective_kind.ReachPlace
     | objective_kind.FinishQuest(_)
+    | objective_kind.SoldierEvent(_)
     | objective_kind.Placeholder
     | objective_kind.Unconditional
     | objective_kind.LearnTradeskills

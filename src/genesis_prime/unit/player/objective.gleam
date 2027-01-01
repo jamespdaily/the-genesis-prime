@@ -34,6 +34,7 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/movement/departures as unit_departures
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/soldier_event
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings}
@@ -99,7 +100,20 @@ pub fn used(
     })
   let in_copy = used_in_copy(entered:, tables: unit_settings.tables, event:)
   let #(entered, counted_outs) = counted(entered:, unit_settings:, now:, event:)
-  let told = list.flatten([in_copy, counted_outs, waiting(start_exit)])
+  let pressed = case event {
+    objective_event.Used(unit:, by_item: False, ..) ->
+      soldier_event.pressed(
+        entered:,
+        tables: unit_settings.tables,
+        target:,
+        starter: unit.spawn_id,
+      )
+    objective_event.Used(by_item: True, ..)
+    | objective_event.TalkedTo(..)
+    | objective_event.Killed(..)
+    | objective_event.Cast(..) -> []
+  }
+  let told = list.flatten([in_copy, pressed, counted_outs, waiting(start_exit)])
   let to = case landing, start_exit, entered.departing {
     Ok(place), _, _ -> Some(place)
     Error(departures.NotATerminal), Ok(place), None -> Some(place)

@@ -38,8 +38,8 @@ const prelude_types = [
 /// The tables whose entry keeps the order of the file's records
 /// (`store.keeping_file_order`), by the client's name: the client walks the table
 /// by record index where that order decides what it does (`0x1405bcf90` lists a
-/// recipe's variants so).
-const file_order_tables = ["TradeskillSchematic2"]
+/// recipe's variants so; `0x140633380` loads a spline's nodes so).
+const file_order_tables = ["TradeskillSchematic2", "Spline2Node"]
 
 /// A column with its Gleam field name and its place in the record.
 type NamedField {

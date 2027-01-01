@@ -130,11 +130,22 @@ pub fn on_tables(
   kinds kinds: Kinds,
   events events: List(public_event.Record),
 ) -> State {
+  on_tables_with_objects(tables:, spawns:, objects: [], kinds:, events:)
+}
+
+/// The map of `on_tables` with these static objects too.
+pub fn on_tables_with_objects(
+  tables tables: table_store.Tables,
+  spawns spawns: List(Spawn),
+  objects objects: List(StaticObject),
+  kinds kinds: Kinds,
+  events events: List(public_event.Record),
+) -> State {
   built(
     map: ship,
     incarnation: 1,
     tables:,
-    world: spawn.world_spawns(spawns:, objects: []),
+    world: spawn.world_spawns(spawns:, objects:),
     kinds:,
     summons: spawn_support.summon_checks(),
     events:,

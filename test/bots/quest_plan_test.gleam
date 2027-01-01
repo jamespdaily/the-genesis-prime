@@ -4524,3 +4524,114 @@ pub fn a_state_that_starts_and_ends_within_one_read_still_rings_test() -> Nil {
     )
   assert quest_plan.offered(sources:, log:, quest_id: 5867) == Ok(Nil)
 }
+
+pub fn a_quest_lost_to_deaths_returns_once_the_level_reaches_it_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest2 3487 holds conLevel 5. Each row: the level at which it was set aside, the kind of
+  // the pass, the bot's level later, what returns and why.
+  let tables = fixture_tables.shared()
+  let deaths = aside_kind.RepeatedDeath
+  let rows = [
+    #(3, deaths, 4, [], "below the quest's conLevel"),
+    #(3, deaths, 5, [3487], "at the quest's conLevel"),
+    #(6, deaths, 6, [], "no level gained since the loss"),
+    #(6, deaths, 7, [3487], "one level above the loss"),
+    #(3, aside_kind.NoSpawnRow, 9, [], "set aside for another reason"),
+  ]
+  list.each(rows, fn(row) {
+    let #(lost_at, kind, level, expected, why) = row
+    let log =
+      quest_plan_support.heard(frames: [])
+      |> quest_plan.with_level(level: lost_at)
+      |> quest_plan.sent(action: Pass(3487, Some(2), kind, "lost"))
+      |> quest_plan.with_level(level:)
+    assert quest_plan.returns(tables:, log:) == expected as why
+  })
+}
+
+pub fn a_returned_quest_that_was_abandoned_starts_from_its_first_slot_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest 3487 with slots 0 and 1 done, set aside at its third slot. An abandon is told as
+  // 0x35C state 6 and drops the server's entry (`quest_log.hold`), and a retaken quest counts
+  // from nothing (`quest_log.used`). Each row: whether it was abandoned, the slot the plan
+  // plays once the quest returns, the progress of slot 0 and why.
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  let sources = quest_plan_support.sources_over(tables:)
+  let done = quest_plan_support.done_progress(quest: 3487, slot: 0)
+  let abandon = [quest_plan_support.told(quest: 3487, state: 6)]
+  let accept = [quest_plan_support.told(quest: 3487, state: 1)]
+  let rows = [
+    #(abandon, accept, 0, 0, "an abandoned quest starts again"),
+    #([], [], 2, done, "a quest never abandoned keeps its progress"),
+  ]
+  list.each(rows, fn(row) {
+    let #(dropped, taken, slot, progress, why) = row
+    let log =
+      quest_plan_support.heard(frames: quest_plan_support.holding_at(
+        quest: 3487,
+        slot: 2,
+        progress: 0,
+      ))
+      |> quest_plan.with_level(level: 3)
+      |> quest_plan.sent(action: Pass(
+        3487,
+        Some(2),
+        aside_kind.RepeatedDeath,
+        "lost",
+      ))
+      |> quest_plan.hear(frames: dropped)
+      |> quest_plan.with_level(level: 5)
+      |> quest_plan.returned(quest_id: 3487)
+      |> quest_plan.hear(frames: taken)
+    assert quest_plan.aside(log:) == [] as why
+    assert quest_plan.progress_of(log:, quest_id: 3487, slot: 0) == progress
+      as why
+    assert quest_plan.named(action: quest_plan.next(sources:, log:))
+      == Some(#(3487, Some(slot)))
+      as why
+  })
+}
+
+pub fn a_returned_quest_is_lost_at_its_first_death_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The bot's own rule: a quest is given up at its third death, and one that came back at
+  // its first, so a return costs one death at most. Each row: the log, the quest, its deaths,
+  // whether they give it up and why.
+  let fresh = quest_plan_support.heard(frames: [])
+  let back =
+    fresh
+    |> quest_plan.with_level(level: 5)
+    |> quest_plan.sent(action: Pass(
+      3487,
+      Some(2),
+      aside_kind.RepeatedDeath,
+      "lost",
+    ))
+    |> quest_plan.with_level(level: 6)
+    |> quest_plan.returned(quest_id: 3487)
+  let rows = [
+    #(fresh, 3487, 2, False, "a first loss, not yet at the third death"),
+    #(fresh, 3487, 3, True, "a first loss at the third death"),
+    #(back, 3487, 1, True, "a loss after a return at the first death"),
+    #(back, 3480, 2, False, "another quest keeps its three"),
+  ]
+  list.each(rows, fn(row) {
+    let #(log, quest_id, deaths, expected, why) = row
+    assert quest_plan.lost_to_deaths(log:, quest_id:, deaths:, limit: 3)
+      == expected
+      as why
+  })
+  // Set aside for another reason after its return, it is not brought back by a level.
+  let other =
+    back
+    |> quest_plan.sent(action: Pass(3487, None, aside_kind.NoSpawnRow, "gone"))
+    |> quest_plan.with_level(level: 50)
+  assert quest_plan.returns(tables: fixture_tables.shared(), log: other) == []
+}

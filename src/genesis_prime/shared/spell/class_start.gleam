@@ -59,7 +59,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Class start passives",
-      missing: "the server rolls no multi-hit, so the Medic's passive never gives the effect Atomize waits for (Spell4Effects 130893) or the one Dual Shock waits for (141665), and the Engineer's multi-hit row (139875) never fires",
+      missing: "the server rolls no multi-heal, so the Medic's passive never gives the effect Dual Shock waits for (Spell4Effects 141665)",
     ),
     gap.Entry(
       area: "Class start passives",

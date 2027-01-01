@@ -43,9 +43,12 @@
 ////   and the bot's own passes (a halt of a step that names its quest) are folded by `sent`
 ////   in the same way: `Log.aside` holds the quest, its slot and the words, once, in the
 ////   order set aside. `open_quest` and `candidate` skip a quest in it whatever its state, so
-////   the plan goes on to the next quest it is offered. A set-aside quest stays in the
-////   server's log: the bot sends no abandon. A stop that names no quest, or the quest of an
-////   earlier pass, still ends the run, and a plan with no zone family keeps every stop.
+////   the plan goes on to the next quest it is offered. The plan sends no abandon, which is its
+////   caller's to send. A stop that names no quest, or the quest of an earlier pass, still ends
+////   the run, and a plan with no zone family keeps every stop.
+//// - **Coming back.** A quest set aside for deaths is no longer set aside once the level
+////   reaches its `Quest2.conLevel` and is above the level it was lost at (`returns`), and is
+////   then given up at its first death (`lost_to_deaths`).
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
@@ -819,6 +822,8 @@ pub opaque type Log {
     /// The achievements the server told the bot it completed.
     achievements: Set(Int),
     aside: List(Aside),
+    /// The level at which each quest was last lost to deaths, kept once it comes back.
+    lost: Dict(Int, Int),
     /// The quests whose communicator call the bot has heard ring (`ring`): the client
     /// keeps each as Mentioned after the row's conditions end.
     rung: Set(Int),
@@ -1006,6 +1011,7 @@ pub fn new() -> Log {
     items: set.new(),
     achievements: set.new(),
     aside: [],
+    lost: dict.new(),
     rung: set.new(),
     character: None,
   )
@@ -1103,6 +1109,23 @@ fn state_of_number(state state: Int) -> QuestState {
   }
 }
 
+/// The log with the held quest changed in its place; a quest it does not hold is left alone.
+fn with_held(
+  log log: Log,
+  quest_id quest_id: Int,
+  change change: fn(Held) -> Held,
+) -> Log {
+  Log(
+    ..log,
+    quests: list.map(log.quests, fn(held) {
+      case held.quest_id == quest_id {
+        True -> change(held)
+        False -> held
+      }
+    }),
+  )
+}
+
 /// A quest told in a state: set in its place when held, else added last.
 fn told_state(
   log log: Log,
@@ -1112,15 +1135,7 @@ fn told_state(
   let log = Log(..log, reads_since_told: 0)
   case list.any(log.quests, fn(held) { held.quest_id == quest_id }) {
     True ->
-      Log(
-        ..log,
-        quests: list.map(log.quests, fn(held) {
-          case held.quest_id == quest_id {
-            True -> Held(..held, state:)
-            False -> held
-          }
-        }),
-      )
+      with_held(log:, quest_id:, change: fn(held) { Held(..held, state:) })
     False ->
       Log(
         ..log,
@@ -1138,39 +1153,41 @@ fn told_progress(
   slot slot: Int,
   progress progress: Int,
 ) -> Log {
-  Log(
-    ..log,
-    quests: list.map(log.quests, fn(held) {
-      case held.quest_id == quest_id {
-        True ->
-          Held(..held, progress: dict.insert(held.progress, slot, progress))
-        False -> held
-      }
-    }),
-  )
+  use held <- with_held(log:, quest_id:)
+  Held(..held, progress: dict.insert(held.progress, slot, progress))
 }
 
 /// The log after the bot sent the action: the reads counted since then start again, and a
 /// `Depart` makes the next 0xAD the departure's.
 pub fn sent(log log: Log, action action: Action) -> Log {
-  Log(
-    ..log,
-    reads_since_sent: 0,
-    reads_since_told: case action {
-      AwaitUpdate(Grant) -> 0
-      _ -> log.reads_since_told
-    },
-    departure_sent: log.departure_sent || is_departure(action:),
-    aside: case action {
-      Pass(quest_id:, slot:, kind:, reason:) ->
-        case is_set_aside(log:, quest_id:) {
-          True -> log.aside
-          False ->
-            list.append(log.aside, [Aside(quest_id:, slot:, kind:, reason:)])
-        }
-      _ -> log.aside
-    },
+  let log =
+    Log(
+      ..log,
+      reads_since_sent: 0,
+      reads_since_told: case action {
+        AwaitUpdate(Grant) -> 0
+        _ -> log.reads_since_told
+      },
+      departure_sent: log.departure_sent || is_departure(action:),
+    )
+  case action {
+    Pass(quest_id:, slot:, kind:, reason:) ->
+      set_aside(log:, aside: Aside(quest_id:, slot:, kind:, reason:))
+    _ -> log
+  }
+}
+
+/// The log with the quest set aside, unless it already is. One lost to deaths is kept with
+/// the level it was lost at, and one set aside for another reason is no longer held as lost.
+fn set_aside(log log: Log, aside aside: Aside) -> Log {
+  use <- bool.guard(
+    when: is_set_aside(log:, quest_id: aside.quest_id),
+    return: log,
   )
+  Log(..log, aside: list.append(log.aside, [aside]), lost: case aside.kind {
+    aside_kind.RepeatedDeath -> dict.insert(log.lost, aside.quest_id, log.level)
+    _ -> dict.delete(log.lost, aside.quest_id)
+  })
 }
 
 /// Whether the bot set the quest aside.
@@ -1198,6 +1215,58 @@ fn is_departure(action action: Action) -> Bool {
     | Pass(..)
     | Finished
     | Stop(..) -> False
+  }
+}
+
+/// The quests lost to deaths that the log's level brings back, in the order they were set
+/// aside: the level is at least the quest's `conLevel` and above the level it was lost at, so
+/// a quest is never tried twice at one level.
+pub fn returns(tables tables: table_store.Tables, log log: Log) -> List(Int) {
+  use aside <- list.filter_map(log.aside)
+  use lost_at <- result.try(dict.get(log.lost, aside.quest_id))
+  use row <- result.try(
+    quest2.get(tables:, id: Quest2Id(aside.quest_id))
+    |> result.replace_error(Nil),
+  )
+  case log.level >= int.max(row.con_level, lost_at + 1) {
+    True -> Ok(aside.quest_id)
+    False -> Error(Nil)
+  }
+}
+
+/// Whether this many deaths on a quest the log does not hold set aside give it up: `limit`
+/// of them, and the first for one that was lost before and came back, so that a return costs
+/// one death at most.
+pub fn lost_to_deaths(
+  log log: Log,
+  quest_id quest_id: Int,
+  deaths deaths: Int,
+  limit limit: Int,
+) -> Bool {
+  case dict.has_key(log.lost, quest_id) {
+    True -> deaths >= 1
+    False -> deaths >= limit
+  }
+}
+
+/// The quest state (0x35C) of an abandoned quest.
+const abandoned_state = 6
+
+/// The log with the quest no longer set aside, so that the plan takes it up again. One the
+/// server told Abandoned loses its stored progress, since the server counts a retaken quest
+/// from nothing (`quest_log.hold`).
+pub fn returned(log log: Log, quest_id quest_id: Int) -> Log {
+  let log =
+    Log(
+      ..log,
+      aside: list.filter(log.aside, fn(aside) { aside.quest_id != quest_id }),
+    )
+  case state_of(log:, quest_id:) {
+    Some(OtherState(state:)) if state == abandoned_state -> {
+      use held <- with_held(log:, quest_id:)
+      Held(..held, progress: dict.new())
+    }
+    _ -> log
   }
 }
 
@@ -2100,6 +2169,7 @@ pub fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.LearnTradeskills
+    | objective_kind.SoldierEvent(..)
     | objective_kind.Unread(..) -> unhandled
   }
 }

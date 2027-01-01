@@ -395,12 +395,12 @@ pub type CreatureStart {
     /// generation as it starts, so a burst of starts is not followed by a burst of
     /// `Seen` sends, and names the address in everything it relays to the player.
     viewers: List(#(UnitAddress, Generation)),
-    /// The ready, living, unstealthed players who stand in the spawn's ring as the
-    /// map starts the next life of a creature that expired, in the order of their
-    /// connections. The new creature takes them all in its `Started` step and starts one
-    /// fight over those of them that are its viewers. Empty for every other start: the
-    /// map then sends the creature an `Approached` for each player of the ring after it
-    /// started.
+    /// The ready, living, unstealthed players who stand in the spawn's ring, in the order
+    /// of their connections, for the next life of a creature that expired and for an
+    /// attacker a Soldier event brings. The new creature takes them all in its `Started`
+    /// step and starts one fight over those of them that are its viewers. Empty for every
+    /// other start: the map then sends the creature an `Approached` for each player of the
+    /// ring after it started.
     ring: List(RingMember),
   )
 }

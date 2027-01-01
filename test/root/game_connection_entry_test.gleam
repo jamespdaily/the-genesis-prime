@@ -333,6 +333,10 @@ pub fn message_0x262_carries_the_characters_values_its_health_its_place_its_body
           // 101's values, the server's guess of a player's base (gear.player_combat_bases).
           UnitProperty(property_id: 101, base: 0x3D4CCCCD, value: 0x3D4CCCCD),
           UnitProperty(property_id: 102, base: 0x3D4CCCCD, value: 0x3D4CCCCD),
+          // BaseMultiHitAmount (112) at 0.3 and BaseMultiHitChance (154) at 0.05:
+          // bezgelor's values, the server's guess (gear.player_combat_bases).
+          UnitProperty(property_id: 112, base: 0x3E99999A, value: 0x3E99999A),
+          UnitProperty(property_id: 154, base: 0x3D4CCCCD, value: 0x3D4CCCCD),
           UnitProperty(property_id: 175, base: 0x3F200000, value: 0x3F200000),
           UnitProperty(property_id: 176, base: 0x3E19999A, value: 0x3E19999A),
           UnitProperty(property_id: 178, base: 0x45A02800, value: 0x45A02800),

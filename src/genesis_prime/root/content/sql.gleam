@@ -1754,6 +1754,109 @@ order by spell4_base_id, phase, spell4_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_soldier_event_attackers` query
+/// defined in `./src/genesis_prime/root/content/sql/load_soldier_event_attackers.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadSoldierEventAttackersRow {
+  LoadSoldierEventAttackersRow(
+    event_id: Int,
+    wave_index: Int,
+    creature_id: Int,
+    level: Int,
+    world_id: Int,
+    world_zone_id: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    boss: Bool,
+  )
+}
+
+/// Runs the `load_soldier_event_attackers` query
+/// defined in `./src/genesis_prime/root/content/sql/load_soldier_event_attackers.sql`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_soldier_event_attackers(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadSoldierEventAttackersRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use wave_index <- decode.field(1, decode.int)
+    use creature_id <- decode.field(2, decode.int)
+    use level <- decode.field(3, decode.int)
+    use world_id <- decode.field(4, decode.int)
+    use world_zone_id <- decode.field(5, decode.int)
+    use x <- decode.field(6, decode.float)
+    use y <- decode.field(7, decode.float)
+    use z <- decode.field(8, decode.float)
+    use boss <- decode.field(9, decode.bool)
+    decode.success(LoadSoldierEventAttackersRow(
+      event_id:,
+      wave_index:,
+      creature_id:,
+      level:,
+      world_id:,
+      world_zone_id:,
+      x:,
+      y:,
+      z:,
+      boss:,
+    ))
+  }
+
+  "select event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss
+from content.soldier_event_attacker
+order by event_id, wave_index, x, z
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_soldier_events` query
+/// defined in `./src/genesis_prime/root/content/sql/load_soldier_events.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadSoldierEventsRow {
+  LoadSoldierEventsRow(event_id: Int, starter_creature_id: Int, pause_ms: Int)
+}
+
+/// Runs the `load_soldier_events` query
+/// defined in `./src/genesis_prime/root/content/sql/load_soldier_events.sql`.
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_soldier_events(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadSoldierEventsRow), pog.QueryError) {
+  let decoder = {
+    use event_id <- decode.field(0, decode.int)
+    use starter_creature_id <- decode.field(1, decode.int)
+    use pause_ms <- decode.field(2, decode.int)
+    decode.success(LoadSoldierEventsRow(
+      event_id:,
+      starter_creature_id:,
+      pause_ms:,
+    ))
+  }
+
+  "select event_id, starter_creature_id, pause_ms
+from content.soldier_event
+order by event_id
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_spawn_import` query
 /// defined in `./src/genesis_prime/root/content/sql/load_spawn_import.sql`.
 ///

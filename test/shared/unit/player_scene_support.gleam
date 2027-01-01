@@ -750,6 +750,7 @@ fn told_name(told told: map_message.Told) -> String {
     map_message.GroupChanged(..) -> "TellGroupChanged"
     map_message.VisibilityChanged(..) -> "TellVisibilityChanged"
     map_message.UsedInCopy(..) -> "TellUsedInCopy"
+    map_message.SoldierPressed(..) -> "TellSoldierPressed"
     map_message.TellCreature(..) -> "TellCreature"
     map_message.Snapshot(..)
     | map_message.Broadcast(..)

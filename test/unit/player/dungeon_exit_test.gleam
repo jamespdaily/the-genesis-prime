@@ -5,6 +5,8 @@
 import character/world_entry_support
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/dungeon
+import genesis_prime/data/world/soldier_event
+import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/shared/player/zone_exit
 import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/list
@@ -42,6 +44,7 @@ pub fn an_exit_two_dungeons_share_leaves_the_players_own_test() -> Nil {
     ]),
   )
   zone_exit.put(key:, exits: zone_exit.none())
+  content_soldier_event.put(key:, events: soldier_event.indexed(events: []))
   let settings = world_entry_support.unit_settings()
   let settings =
     UnitSettings(

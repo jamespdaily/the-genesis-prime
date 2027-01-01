@@ -1781,6 +1781,7 @@ fn kinds_read() -> List(#(Int, spell_plan.Trigger, String)) {
     #(152, spell_plan.FocusDrops, ".fairly_sure"),
     #(182, spell_plan.LandsTaunt, ".fairly_sure"),
     #(27, spell_plan.LandsSpell, ".27"),
+    #(251, spell_plan.LandsMultiHit, ".fairly_sure"),
     #(229, spell_plan.LandsPhysicalDamage, ".229_230_231"),
     #(230, spell_plan.LandsTechDamage, ".229_230_231"),
     #(231, spell_plan.LandsMagicDamage, ".229_230_231"),
@@ -1816,11 +1817,7 @@ fn kinds_waiting() -> List(#(Int, String, String)) {
     ),
     with_record([46], "a crowd control on the holder ending", ".fairly_sure"),
     with_record([2], "the holder killing a player", ".fairly_sure"),
-    with_record(
-      [251, 253],
-      "the holder landing a multi-hit strike or heal",
-      ".fairly_sure",
-    ),
+    with_record([253], "the holder landing a multi-heal", ".fairly_sure"),
     with_record([69], "a cast of a spell ending", ".69"),
     with_record([76], "a spell of another unit landing on the holder", ".76"),
   ])

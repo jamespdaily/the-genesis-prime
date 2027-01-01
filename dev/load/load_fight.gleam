@@ -854,7 +854,7 @@ fn strike_fighters(
             seq: step,
             hit_radius:,
             dead: False,
-            rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+            rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5, multi: 1.0),
           ),
           offence: hit.Offence(
             blows: [
@@ -869,6 +869,8 @@ fn strike_fighters(
             crit_chance: 0.0,
             crit_severity: 1.5,
             strikethrough: 0.0,
+            multi_chance: 0.0,
+            multi_size: 0.0,
           ),
           controls: case next % stun_every {
             0 -> [stun]

@@ -12,6 +12,9 @@
 ////   cast (text 222406: a node is gathered, not fought).
 //// - The time away is drawn for each life (`harvest_node.kind_of_life`).
 
+import genesis_prime/data/message/spell_hit_entry.{
+  type SpellHitEntry, SpellHitEntry,
+}
 import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId, Spell4Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message as map_message
@@ -23,7 +26,7 @@ import genesis_prime/platform/step/step.{
   Send, StartCreature, StartServiceTimer, Started, Stop, TimerId,
 }
 import genesis_prime/shared/combat/damage
-import genesis_prime/shared/combat/hit.{Blow, Offence, Worked}
+import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
 import genesis_prime/shared/combat/strike_tell.{
   Answered, Despawned, Key, Landed, Refused, Strike,
 }
@@ -446,4 +449,92 @@ pub fn a_broken_node_comes_back_after_its_drawn_time_test() -> Nil {
     })
     == ["expired 7 of life 3", "stop"]
     as "the timer's firing tells the map, which starts the node's next life"
+}
+
+/// A strike of one Magic blow of 100 with an extra hit of 0.3 on every roll below one
+/// half, on rolls no target deflects.
+fn multiplying_strike() -> creature.Message {
+  let tell = strike(cast_id: 1, blows: [])
+  let assert strike_tell.PlayerStriker(..) as striker = tell.striker
+    as "a player's strike"
+  creature.Strike(
+    tell: Strike(
+      ..tell,
+      offence: Offence(
+        ..strike_record_support.offence,
+        blows: [blow(damage_type: 3, damage: 100)],
+        multi_chance: 0.5,
+        multi_size: 0.3,
+      ),
+      striker: strike_tell.PlayerStriker(
+        ..striker,
+        rolls: Rolls(..strike_record_support.every_roll(0.0), deflect: 0.9),
+      ),
+    ),
+  )
+}
+
+/// What the creature answered the striker: each blow's health damage and extra hits.
+fn answered_damage(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(#(Int, List(SpellHitEntry))) {
+  list.flat_map(support.effects_of(taken), fn(effect) {
+    case effect {
+      OwnEffect(Send(
+        message: creature.Relay(
+          payload: map_message.Struck(answered: Answered(
+            outcome: Landed(descriptions:, ..),
+            ..,
+          )),
+          ..,
+        ),
+        ..,
+      )) ->
+        list.map(descriptions, fn(description) {
+          #(
+            description.damage.health_damage_with_overkill,
+            description.damage.hits,
+          )
+        })
+      _ -> []
+    }
+  })
+}
+
+pub fn a_harvest_node_takes_no_extra_hit_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A node's strikes are never critical and never multi-hit, a server choice: its blow
+  // takes what the blow itself does.
+  let #(_, on_node) =
+    told(state: iron(), at_ms: 6000, message: multiplying_strike())
+  assert answered_damage(on_node) == [#(100, [])] as "the blow alone"
+  // A creature with the node's health, which the blow does not kill.
+  let beast =
+    Spawn(
+      ..spawn_support.battle_beast(number: 1, x: 0.0),
+      health: 7700,
+      max_health: 7700,
+    )
+  let #(_, on_beast) =
+    told(
+      state: watched(spawn: beast),
+      at_ms: 6000,
+      message: multiplying_strike(),
+    )
+  assert answered_damage(on_beast)
+    == [
+      #(100, [
+        SpellHitEntry(
+          raw_damage: 30,
+          amount: 30,
+          overheal: 0,
+          absorption: 0,
+          shield: 0,
+          glance: 0,
+          overkill: 0,
+          kind: 2,
+        ),
+      ]),
+    ]
+    as "the same strike on a creature takes its extra hit of 30 too"
 }

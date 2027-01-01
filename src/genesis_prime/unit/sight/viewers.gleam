@@ -275,6 +275,7 @@ import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/duel
 import genesis_prime/unit/player/objective
+import genesis_prime/unit/player/soldier_event
 import genesis_prime/unit/ride/ride_step
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/sight/held_changes
@@ -775,6 +776,24 @@ pub fn map_sent(
       map_answered(entered:, unit_settings:, now:, answer:),
     ])
     map_message.Duel(news:) -> duel.told(entered:, unit_settings:, now:, news:)
+    map_message.SoldierEvent(news:) -> {
+      let #(frames, advances) =
+        soldier_event.told(entered:, tables: unit_settings.tables, news:)
+      case advances {
+        [] -> #(entered, frames)
+        [_, ..] -> {
+          let #(entered, told) =
+            objective.advanced(
+              entered:,
+              unit_settings:,
+              now:,
+              advances:,
+              with: None,
+            )
+          #(entered, list.append(frames, told))
+        }
+      }
+    }
     // The client does nothing for a unit it does not hold (opcode.0x755).
     map_message.ChairInUse(chair_unit_id:, in_use:) ->
       shown_frame(

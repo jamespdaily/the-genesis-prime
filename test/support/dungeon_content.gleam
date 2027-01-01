@@ -17,9 +17,13 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/root/content/soldier_event as content_soldier_event
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/player/zone_exit
+import gleam/dict
 import gleam/option.{None, Some}
 import support/database_support
 import support/owned_key
@@ -37,19 +41,30 @@ pub fn records() -> Selected {
 }
 
 /// Puts the records' dungeons and events under the key, once, as the content load puts the
-/// rows', with no zone exit.
+/// rows', with no zone exit and no Soldier event.
 pub fn put(key key: store.Key) -> Nil {
   content_dungeon.put(key:, selected: records())
   zone_exit.put(key:, exits: zone_exit.none())
+  content_soldier_event.put(key:, events: soldier_event.indexed(events: []))
 }
 
-/// `tables` naming a key that holds the built dungeons and their events, as a load's tables name
-/// its own. The terms are put once for the run.
+/// Puts a flight book under the key, once, in which no route has a path: a test that buys a flight
+/// puts its own.
+pub fn put_no_flight_paths(key key: store.Key) -> Nil {
+  flight_book.put(
+    key:,
+    book: flight_book.FlightBook(paths: dict.new(), left_out: []),
+  )
+}
+
+/// `tables` naming a key that holds the built dungeons and their events and a flight book with no
+/// path, as a load's tables name its own. The terms are put once for the run.
 pub fn named(tables tables: store.Tables) -> store.Tables {
   let key =
     database_support.once("built_dungeons_key", fn() {
       let key = owned_key.new_shared_key()
       put(key:)
+      put_no_flight_paths(key:)
       key
     })
   store.with_content(tables:, key:)

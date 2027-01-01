@@ -321,10 +321,10 @@ fn placed(
   held held: tbl_file.Table(Int),
   file file: List(#(Int, Int)),
 ) -> tbl_file.Table(Int) {
-  let next =
-    list.fold(tbl_file.rows(held), 0, fn(next, place) {
-      int.max(next, place + 1)
-    })
+  let places = tbl_file.rows(held)
+  // With none held, the places in the file are the places: no sort of a whole table.
+  use <- bool.guard(when: places == [], return: tbl_file.patch(held, file, []))
+  let next = list.fold(places, 0, fn(next, place) { int.max(next, place + 1) })
   let added =
     file
     |> list.filter(fn(row) { result.is_error(tbl_file.row(held, row.0)) })
