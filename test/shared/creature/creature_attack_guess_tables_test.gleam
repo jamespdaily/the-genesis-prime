@@ -332,17 +332,22 @@ pub fn the_named_creatures_set_matches_the_client_tables_test() -> Nil {
     as "each of them has a Creature2 row"
 }
 
-/// The 12 creatures the kill table's type 5 rows add to the kill set through their reward
-/// panes (measured on the client's tables and the migrated kill rows on 2026-12-04; 31856
-/// comes with objective 8249's row).
+/// The 42 creatures the kill table's type 5 rows add to the kill set through their reward
+/// panes (measured on the client's tables and the migrated kill rows on 2027-01-01; 31856
+/// comes with objective 8249's row, and 30 with TargetGroup 12709 of the rows 14232 and
+/// 14583).
 const pane_creatures = [
   9633, 9634, 15_756, 23_427, 23_588, 23_589, 26_037, 28_256, 29_639, 31_856,
-  33_767, 61_532,
+  33_767, 37_966, 37_969, 38_295, 38_297, 46_330, 46_356, 46_360, 46_424, 46_425,
+  46_549, 46_556, 46_557, 46_558, 46_561, 47_296, 47_297, 49_543, 53_107, 53_112,
+  56_129, 56_130, 56_133, 58_372, 58_373, 58_557, 58_674, 61_532, 62_132, 62_133,
+  62_136, 62_183,
 ]
 
 /// The kill table's QuestObjective ids the migrated database holds.
 const kill_table = [
-  8010, 8249, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996,
+  8010, 8249, 8281, 8537, 8866, 8867, 9252, 14_232, 14_583, 14_676, 14_681,
+  15_996,
 ]
 
 pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {
@@ -352,18 +357,18 @@ pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {
   let tables = client_tables.shared()
   let kills = content_support.objective_ids(table: kill_objective.table)
   assert list.sort(set.to_list(kills), int.compare) == kill_table
-    as "the 10 type 5 kill rows the migrations hold"
+    as "the 12 type 5 kill rows the migrations hold"
   let without = combatant.kill_named(tables:, kills: set.new())
   let with = combatant.kill_named(tables:, kills:)
   assert set.size(without) == 2945 as "types 2, 8 and 16 name 2945 creatures"
-  assert set.size(with) == 2957 as "the panes of the 10 kill rows add 12: 2957"
+  assert set.size(with) == 2987 as "the panes of the 12 kill rows add 42: 2987"
   assert list.sort(set.to_list(set.difference(with, without)), int.compare)
     == pane_creatures
-    as "the added creatures are the 12 the panes of TargetGroups 2451, 2539, 5256, 7021, 5243, 6336 and 7577 name that no type 2, 8 or 16 objective names"
+    as "the added creatures are the 42 the panes of TargetGroups 2451, 2539, 5256, 7021, 5243, 6336, 7577 and 12709 name that no type 2, 8 or 16 objective names"
   assert set.is_subset(without, with) as "nothing is taken out"
 }
 
-pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
+pub fn the_kill_table_does_not_change_the_other_pane_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
@@ -371,7 +376,7 @@ pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
   // 31856 is apart: it does not fight without the pane, the assert after the loop.
   let others =
     list.filter(pane_creatures, fn(id) { id != 28_256 && id != 31_856 })
-  assert list.length(others) == 10
+  assert list.length(others) == 40
   let kills = content_support.objective_ids(table: kill_objective.table)
   let without = combatant.kill_named(tables:, kills: set.new())
   let with = combatant.kill_named(tables:, kills:)
@@ -389,7 +394,7 @@ pub fn the_kill_table_does_not_change_the_other_ten_test() -> Nil {
     }
     assert fights(with) == fights(without)
       as { "fights, creature " <> int.to_string(creature_id) }
-    assert fights(with) as "all ten fight today, so the pane changes none"
+    assert fights(with) as "all forty fight today, so the pane changes none"
     let on_sight = fn(kill_named) {
       combatant.fights_on_sight(kill_named:, has_override: False, creature:)
     }

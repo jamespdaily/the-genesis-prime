@@ -75,7 +75,8 @@ pub fn barred_of(
         |> result.unwrap(False)
       creature_unit_type.NonPlayer
       | creature_unit_type.Turret
-      | creature_unit_type.Destructible -> False
+      | creature_unit_type.Destructible
+      | creature_unit_type.Plant -> False
     }
   }
 }

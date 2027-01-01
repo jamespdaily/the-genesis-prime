@@ -3,8 +3,10 @@
 //// creature. A NonPlayer creature (type 0) moves and fights; a Turret (type 13)
 //// fights from where it stands and never moves; a harvest node (type 5,
 //// `opcode.0x262.harvest`) never moves and never fights, and gives its items to the
-//// player who breaks it; a destructible (type 2) never moves and never fights, and
-//// is struck and dies as a creature does (`unit.destructible.death`). The client
+//// player who breaks it; a plant is a harvest node to the client that no tradeskill
+//// gathers (genesis_prime/shared/creature/harvest_node); a destructible (type 2)
+//// never moves and never fights, and is struck and dies as a creature does
+//// (`unit.destructible.death`), and so is a plant. The client
 //// reads the type data of the first two alike (`opcode.0x262.simple`) and that of
 //// the other two as the Creature2 id alone (`0x140080d30`).
 
@@ -22,6 +24,9 @@ pub type CreatureUnitType {
   /// Type 5: a harvest node, which never moves and picks no fight
   /// (genesis_prime/shared/creature/harvest_node).
   Harvest
+  /// Type 5: a plant, which never moves and picks no fight, and is struck as a
+  /// destructible is. Only a creature's row tells it from a harvest node.
+  Plant
 }
 
 /// The creature unit type of a unit type's number: types 0, 2, 5 and 13 are the
@@ -43,7 +48,7 @@ pub fn of_entity_type(
 pub fn is_fighting(entity_type entity_type: Int) -> Bool {
   case of_entity_type(entity_type:) {
     Ok(NonPlayer) | Ok(Turret) -> True
-    Ok(Destructible) | Ok(Harvest) | Error(Nil) -> False
+    Ok(Destructible) | Ok(Harvest) | Ok(Plant) | Error(Nil) -> False
   }
 }
 
@@ -70,12 +75,12 @@ pub fn entity_type(unit_type unit_type: CreatureUnitType) -> Int {
   case unit_type {
     NonPlayer -> 0
     Destructible -> 2
-    Harvest -> 5
+    Harvest | Plant -> 5
     Turret -> 13
   }
 }
 
-/// Whether a creature moves: a Turret, a destructible and a harvest node never do,
+/// Whether a creature moves: a Turret, a destructible, a harvest node and a plant never do,
 /// whatever its display's run speed, and a NonPlayer placed as part of a map object (`world_object_id` not 0,
 /// the spawn row's `active_prop_id`) never does either, as a bush, a burrow or a
 /// nest does not (a server choice with no client
@@ -87,6 +92,6 @@ pub fn can_move(
 ) -> Bool {
   case unit_type {
     NonPlayer -> world_object_id == 0
-    Destructible | Harvest | Turret -> False
+    Destructible | Harvest | Plant | Turret -> False
   }
 }

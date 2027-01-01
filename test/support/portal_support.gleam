@@ -5,8 +5,12 @@
 import bots/game_client
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_side_interaction_result.{
+  ClientSideInteractionResult,
+}
 import genesis_prime/data/message/instance_settings_hide
 import genesis_prime/data/message/instance_settings_show.{InstanceSettingsShow}
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/table/id.{Creature2Id}
@@ -89,6 +93,31 @@ pub fn confirmed(outs outs: List(Out)) -> List(Int) {
       }
     }
   })
+}
+
+/// The player's `answer` to the yes-or-no question of the cast `cast_id`, whose spell's base
+/// is `spell4_base_id`.
+pub fn question_answered(
+  unit unit: unit_state.State,
+  cast_id cast_id: Int,
+  answer answer: InteractionResult,
+  spell4_base_id spell4_base_id: Int,
+  unit_settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
+    state: unit,
+    monotonic_ms: 0,
+    unit_settings:,
+    input: unit_input.Intended(
+      intent: intent_unit.Casting(
+        cast: intent_unit.Answered(answer: ClientSideInteractionResult(
+          cast_id:,
+          result: answer,
+          spell4_base_id_plus_one: spell4_base_id + 1,
+        )),
+      ),
+    ),
+  )
 }
 
 /// `unit` shown an object of `creature_id` at `place`.

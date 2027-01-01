@@ -52,11 +52,14 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/unit/faction_level
+import gleam/dict
 import gleam/erlang/process
 import gleam/float
 import gleam/int
@@ -65,7 +68,9 @@ import gleam/option.{None, Some}
 import gleam/pair
 import gleam/set.{type Set}
 import gleam/string
+import shared/creature/spawn_support
 import simplifile
+import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support.{type Shared}
@@ -205,6 +210,53 @@ fn stand(
     ]),
     " ",
   )
+}
+
+/// The desert plants of Farside (World 1421) stand where the retail record saw them
+/// (Jabbithole: 35 usable places of the Prickly Cactus, 44 of the Valo Alera), of which at
+/// least the quest's 20 of each in WorldZone 2029, Arid Sands. The cacti at (3991, -1370)
+/// and (4000, -1375) have a cave floor about 340 below the ground: `dungeon_scan.py floors`
+/// gives -937.40 and -940.22 for the ground.
+pub fn the_desert_plants_stand_in_the_arid_sands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let plants =
+    content_support.stored_spawns(database:)
+    |> list.filter(fn(row) {
+      row.world_id == 1421
+      && { row.creature_id == 38_681 || row.creature_id == 38_682 }
+    })
+  assert list.all(plants, fn(row) { row.entity_type == 5 })
+    as "each is a harvest node"
+  let selection =
+    spawn_support.selection_of(
+      tables: character_tables.content_tables(),
+      rows: plants,
+      kinds: spawn_support.kinds(),
+      sets: creature_set.none(),
+    )
+  let assert Ok(farside) = dict.get(selection.worlds, 1421) as "they start"
+  assert list.count(dict.values(farside.by_id), fn(spawn) {
+      spawn.unit_type == creature_unit_type.Plant
+    })
+    == 79
+    as "the load starts every one as a plant"
+  list.each([#(38_681, 35), #(38_682, 44)], fn(plant) {
+    let #(creature_id, places) = plant
+    let stands = list.filter(plants, fn(row) { row.creature_id == creature_id })
+    assert list.length(stands) == places
+    assert list.count(stands, fn(row) { row.area_id == 2029 }) >= 20
+      as "the quest's twenty stand in the Arid Sands"
+  })
+  list.each([#(3991.0, -1370.0, -9374), #(4000.0, -1375.0, -9402)], fn(high) {
+    let #(x, z, decimetres) = high
+    let assert [cactus] =
+      list.filter(plants, fn(row) { row.x == x && row.z == z })
+      as "one cactus stands there"
+    assert float.round(cactus.y *. 10.0) == decimetres as "on the ground"
+  })
 }
 
 pub fn every_place_loads_over_the_clients_tables_test() -> Nil {
