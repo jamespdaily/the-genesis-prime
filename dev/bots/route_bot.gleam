@@ -38,6 +38,7 @@ import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
@@ -60,6 +61,11 @@ const level_kills = 100
 const prey_below = 2
 
 const prey_above = 1
+
+/// The most health a creature the bot hunts may have: a guess, so that no hunt is spent on a
+/// creature nobody kills in time. The health of a Solo creature on Jabbithole's pages is at most
+/// 1,390,014 or at least 10,089,284, a target dummy's 100,000,248.
+const prey_health_most = 2_000_000
 
 pub type Side {
   Exile
@@ -355,7 +361,8 @@ fn prerequisites(
 }
 
 /// The creatures a hunt may kill: those a stored spawn of the world places at a level near
-/// the bot's, that its faction may attack and that one player fights.
+/// the bot's, with no more health than `prey_health_most`, that its faction may attack, that a
+/// player can strike and that one player fights.
 pub fn prey(
   spawns spawns: WorldSpawns,
   tables tables: table_store.Tables,
@@ -372,21 +379,27 @@ pub fn prey(
       player: faction_id,
       unit: spawn.faction_id,
     )
-    && solo(tables:, creature: spawn.creature_id)
+    && spawn.max_health <= prey_health_most
+    && struck_and_fought_alone(tables:, creature: spawn.creature_id)
   })
   |> list.map(fn(spawn) { spawn.creature_id.value })
   |> list.unique
   |> list.sort(int.compare)
 }
 
-/// Whether one player fights the creature, by its difficulty row.
-fn solo(
+/// Whether the client lets a player target the creature and does not draw it as a lying body,
+/// which no area of the server picks (`combatant.area_pickable`), and whether one player fights
+/// it, by its difficulty row.
+fn struck_and_fought_alone(
   tables tables: table_store.Tables,
   creature creature: Creature2Id,
 ) -> Bool {
   case creature2.get(tables:, id: creature) {
     Ok(row) ->
-      case
+      !combatant.refused_as_target(creature: row)
+      && !combatant.untargetable(creature: row)
+      && !combatant.drawn_dead(creature: row)
+      && case
         creature2_difficulty.get(
           tables:,
           id: creature2.creature2_difficulty_id(row),

@@ -6,24 +6,32 @@
 ////   (WorldLocation2 16876, 23356 and 25102).
 //// - The world database's spawns: where the other starters stand.
 //// - A decision of 2026-12-30: one player of the quest's level can win a guessed wave alone.
-//// - Events 92, 97, 98, 148, 156, 285, 289 and 334 come from recordings of retail or its
-////   beta, so players won them; the waves of the others are guesses.
+//// - Events 92, 97, 98, 148, 156, 285, 289, 334, 365, 366 and 451 come from recordings of
+////   retail or its beta, so players won them; the waves of the others are guesses.
+//// - `Creature2.uiFlags` 0x4000: the client refuses a player's target at such a creature.
+//// - Creature2 40945, the Locked Cryo Pod: CreationTypeEnum 20, so it stands as unit type
+////   32, and its activate spell is Spell4 1817. Quest 8127's goals are the use of it (12) and
+////   then event 451 (25). Quests 8945 and 8954 each hold one goal, events 556 and 557, whose
+////   starters are the soldiers 50305 and 50591.
 //// - Events 293 (PathSoldierEvent type 1) and 316 are Defend events, of quests 6648 and
 ////   7000. The recordings show a defended unit of 293 falling to its attackers when no one
 ////   helps it.
 
+import character/world_entry_support
 import genesis_prime
 import genesis_prime/data/content/refusal
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, PathSoldierEventId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/soldier_event as rule
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/address/spawn_source
-import genesis_prime/platform/step/step
+import genesis_prime/platform/step/step.{OwnEvent, Started}
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/spawn as content_spawn
@@ -33,7 +41,9 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/unit/creature/creature
+import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/dict
 import gleam/float
 import gleam/int
@@ -49,6 +59,8 @@ import support/connection_rule_support as rule_support
 import support/content_support
 import support/creature_news_support
 import support/database_support
+import support/dungeon_scene_support as scene
+import support/map_spawn_support as spawns
 import support/owned_key
 import support/place_support
 import support/soldier_event_support as support
@@ -56,10 +68,11 @@ import support/world_content_support
 import tools/owned_test
 import unitest
 
-/// The player faction of an event's quest.
+/// The player factions of an event's quests.
 type Side {
   Exile
   Dominion
+  Both
 }
 
 /// Each event with its quest's level, its starter and its quest's side.
@@ -89,6 +102,16 @@ const events = [
   #(162, 25, 25_039, Dominion),
   #(165, 25, 34_206, Dominion),
   #(173, 25, 34_207, Dominion),
+  #(367, 44, 35_880, Both),
+  #(365, 45, 36_126, Both),
+  #(366, 45, 36_163, Both),
+  #(445, 48, 40_389, Exile),
+  #(397, 48, 38_200, Dominion),
+  #(451, 46, 40_945, Exile),
+  #(422, 46, 39_350, Dominion),
+  #(450, 47, 40_911, Both),
+  #(556, 47, 50_305, Exile),
+  #(557, 47, 50_591, Dominion),
   #(293, 12, 35_857, Dominion),
   #(316, 9, 33_075, Exile),
 ]
@@ -99,7 +122,7 @@ const defences = [293, 316]
 /// The place files of the events, without `.sql`.
 const places = [
   "algoroc_events", "deradune_events", "ellevar_events", "auroria_events",
-  "celestion_events", "whitevale_events",
+  "celestion_events", "whitevale_events", "malgrave_events", "grimvault_events",
 ]
 
 /// A database with the repository's migrations and those places, put in by the script:
@@ -207,14 +230,29 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
         let attackable = case side {
           Exile -> built.combat.attackable.exile
           Dominion -> built.combat.attackable.dominion
+          Both ->
+            built.combat.attackable.exile && built.combat.attackable.dominion
         }
-        // A player's area picks it too, which is all that reaches a creature the client
-        // refuses as a target.
-        #(attacker.creature_id.value, attackable && built.combat.area_pickable)
+        let assert Ok(creature) = creature2.get(tables, attacker.creature_id)
+          as "the fixture holds the attacker"
+        #(
+          attacker.creature_id.value,
+          // A player's area picks it too, which is all that reaches a creature the client
+          // refuses as a target.
+          attackable && built.combat.area_pickable,
+          combatant.refused_as_target(creature:),
+        )
       })
     })
   assert list.filter(built, fn(one) { !one.1 }) == []
     as "an area of the goal's side can strike every attacker"
+  // Quest 5905's three alone have Creature2 uiFlags bit 0x4000.
+  assert list.filter(built, fn(one) { one.2 })
+    |> list.map(fn(one) { one.0 })
+    |> list.unique
+    |> list.sort(int.compare)
+    == [26_326, 26_327, 26_630]
+    as "a player can target every other attacker"
 }
 
 /// Creature2 68811, the Xenobite Egg Small: a prop (unit race 37, archetype 29) that the
@@ -573,7 +611,7 @@ pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   // too, which players won. So it shows no win: the guessed event is held to the recorded
   // ones, and for each class it takes no larger a share of the player's time and health than
   // the hardest recorded one does.
-  let from_recordings = [92, 97, 98, 148, 156, 285, 289, 334]
+  let from_recordings = [92, 97, 98, 148, 156, 285, 289, 334, 365, 366, 451]
   let recorded = fights(from_recordings)
   let within = fn(guess: support.Fight, share: fn(support.Fight) -> Float) {
     list.any(recorded, fn(fight) {
@@ -603,6 +641,79 @@ pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
       |> list.map(fn(guess) { #(id, guess) })
     })
   assert harder == []
+}
+
+pub fn a_press_of_the_locked_cryo_pod_starts_its_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let settings =
+    UnitSettings(..world_entry_support.unit_settings(), tables: tables)
+  // The pod and the soldiers: a use of each, with its goal open, tells the map.
+  // #(the quest, the starter, the event)
+  list.each(
+    [
+      #(8127, 40_945, 451),
+      #(8945, 50_305, 556),
+      #(8954, 50_591, 557),
+    ],
+    fn(one) {
+      let #(quest_id, starter, event_id) = one
+      let open = support.logged(tables:, quest_id:, done: [])
+      let #(_, outs) =
+        scene.used_object_over(
+          unit: support.holding(open),
+          unit_settings: settings,
+          creature_id: starter,
+        )
+      assert list.contains(outs, support.pressed(event_id, open))
+        as { "a use of Creature2 " <> int.to_string(starter) }
+    },
+  )
+  // The pod as the world database holds it: a unit of type 32, which the server sends alive.
+  let row =
+    spawn.Row(
+      ..collect.stored(tables:, id: 1, creature_id: 40_945, world_id: 1061),
+      entity_type: 32,
+    )
+  let selection =
+    spawn_support.selection_of(
+      tables:,
+      rows: [row],
+      kinds: spawn_support.kinds(),
+      sets: creature_set.none(),
+    )
+  let assert Ok(world) = dict.get(selection.worlds, 1061) as "the pod stands"
+  let assert [pod] = dict.values(world.objects) as "as a static object"
+  assert pod.unit_type == static_object.SimpleCollidable
+  // In the map the press starts the event: its first wave is timed.
+  let state =
+    map_support.on_tables_with_objects(
+      tables:,
+      spawns: [],
+      objects: [
+        StaticObject(
+          ..pod,
+          place: place_support.at(
+            world_id: 3460,
+            world_zone_id: spawn_support.warfare_woods,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+          ),
+        ),
+      ],
+      kinds: spawns.default_kinds(),
+      events: [],
+    )
+  let state =
+    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
+  let state = support.entered(state:, connection: 1, x: 0.0, faction_id: 167)
+  let #(_, pressed) =
+    support.press_starter(state:, at_ms: 10_000, connection: 1, event_id: 451)
+  assert list.any(spawns.timers(pressed), fn(timer) {
+    timer.1 == held(tables, 451).first_ms
+  })
 }
 
 /// An attacker of a stored event: its event, the event's starter, and its world and place.
@@ -642,7 +753,14 @@ fn attackers_and_stands() -> #(List(Brought), List(spawn.Row)) {
   assert list.map(attackers, fn(one) { one.event }) |> list.unique
     == list.map(events, fn(one) { one.0 }) |> list.sort(int.compare)
     as "every event file's events, each with attackers"
-  #(attackers, world_content_support.stored_rows())
+  // The places' spawns too: the Luring Flares are a place's.
+  #(
+    attackers,
+    list.append(
+      world_content_support.stored_rows(),
+      content_support.stored_spawns(database:),
+    ),
+  )
 }
 
 /// Whether a spawn of the attacker's event starter stands within `range` metres of it.

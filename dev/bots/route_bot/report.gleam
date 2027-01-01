@@ -478,7 +478,8 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoTerminal
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
-    | aside_kind.NeedsRide -> Server
+    | aside_kind.NeedsRide
+    | aside_kind.EventNotStarted -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
@@ -493,7 +494,9 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoVirtualWay
     | aside_kind.WaitsOnQuest
     | aside_kind.NoCastPlace
-    | aside_kind.NoZoneMarker -> NotSettled
+    | aside_kind.NoZoneMarker
+    | aside_kind.EventLost
+    | aside_kind.EventWonUncounted -> NotSettled
   }
 }
 
@@ -536,12 +539,16 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     | tutorial_bot.GroupCreature(..)
     | tutorial_bot.BarRefused(..)
     | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
-    tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
+    tutorial_bot.MissingSpawn(..)
+    | tutorial_bot.QuestGranted(..)
+    | tutorial_bot.EventNotStarted(..) -> Server
     tutorial_bot.NoUnitStands(..)
     | tutorial_bot.UnitsStayedFighting(..)
     | tutorial_bot.StuckAfterTheLanding(..)
     | tutorial_bot.RideRefused(..)
-    | tutorial_bot.ChargeNotBroken(..) -> NotSettled
+    | tutorial_bot.ChargeNotBroken(..)
+    | tutorial_bot.EventLost(..)
+    | tutorial_bot.EventWonUncounted(..) -> NotSettled
     tutorial_bot.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
     tutorial_bot.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)

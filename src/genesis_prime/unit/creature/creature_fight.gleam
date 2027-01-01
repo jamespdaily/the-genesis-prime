@@ -188,7 +188,9 @@
 ////   (`crowd_control.instance_id`). A round that ends with no go naming a state tells the struck
 ////   unit the ids of that strike and no others: a state the written go lists is not told.
 //// - **Aggro** comes only from a viewer, by `Approached` while Resting: the map
-////   sends it for a hostile creature (faction level 0 to 2) only. A Neutral creature
+////   sends it for a hostile creature (faction level 0 to 2), and for an attacker of a
+////   Soldier event to that event's participants whatever its faction
+////   (genesis_prime/map/map `RingReach`). Any other Neutral creature
 ////   (3 to 7) enters a fight only by a player's strike (`0x1403ad540`). Any threat
 ////   above 0 shows the creature hostile (`0x14045a950`). The map leaves a stealthed
 ////   player out of every ring (genesis_prime/map/map `StealthChanged`, a

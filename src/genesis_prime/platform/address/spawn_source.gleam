@@ -11,7 +11,7 @@
 //// run-only RunOnly(summoned)   ─▶ the creature start builds it again with the world's
 ////                                 SummonChecks (genesis_prime/shared/creature/spawn `summoned`),
 ////                                 as the map did when it answered the summon
-//// of event OfEvent(summoned,   ─▶ the same, by `spawn.brought`, as the map did when the event
+//// of event OfEvent(summoned,   ─▶ the same, by `spawn.brought`, as the map did when the Soldier event
 ////          duty)                  brought it
 //// ```
 ////
@@ -45,7 +45,7 @@ pub type Summoned {
   )
 }
 
-/// What a creature that an event brings is there for.
+/// What a creature that a Soldier event brings is there for.
 pub type Duty {
   /// It attacks the event's participants, or the units they defend.
   Attacker
@@ -60,7 +60,8 @@ pub type SpawnSource {
   Stored(id: SpawnId)
   /// A spawn made for this run of the map only.
   RunOnly(summoned: Summoned)
-  /// A spawn that an event brought for this run of the map only.
+  /// A spawn that a Soldier event brought for this run of the map only. A public event's is
+  /// `RunOnly`.
   OfEvent(summoned: Summoned, duty: Duty)
 }
 

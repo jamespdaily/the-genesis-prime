@@ -1502,7 +1502,7 @@ pub fn summoned(
   }
 }
 
-/// The run-only spawn of a creature that an event brings. An event's attacker is checked as
+/// The run-only spawn of a creature that a Soldier event brings. An event's attacker is checked as
 /// `summoned` checks, and takes part in combat by `combatant.attacker_fights`; a destructible
 /// or a harvest node fights no one by its unit type (`load_checks`), which no event changes. A
 /// unit an event's players defend is checked as `called` checks, so one Friendly to both

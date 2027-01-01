@@ -302,7 +302,7 @@ pub fn beyond_leash(
         refusal.RowId(event.id.value),
         "an attacker stands beyond its leash of "
           <> float.to_string(leash_range)
-          <> " m from a unit it defends",
+          <> " m from a unit it goes for",
       ))
     EachDefended, False | OneDefended, False | Players, _ -> Error(Nil)
   }
