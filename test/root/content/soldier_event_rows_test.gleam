@@ -15,6 +15,16 @@
 ////   starters are the soldiers 50305 and 50591.
 //// - Events 293 (PathSoldierEvent type 1) and 316 are Defend events, of quests 6648 and
 ////   7000. No recording shows one lost.
+//// - Events 226, 254, 336 to 338, 412, 436, 485, 487 to 489 and 561 to 564 are the other
+////   Defend events of levels 12 to 48, of quests 5029, 6421, 6995, 7744, 7745, 8574 and 8984.
+////   Events 293 and 489 come from recordings, and the other Defend events are held to them.
+//// - The starters 28632 and 38707 stand at their goals' markers (WorldLocation2 22094 and
+////   30783).
+//// - `test/fixture/siphon_floors.tsv`: the floors the client's files give at the place of each
+////   unit of events 336 to 338, lowest first, made with
+////   `scripts/data/dungeon_scan.py floors 51 x,z ...`. The lowest is the cave's.
+//// - Quests 7746 and 7747 ask 16 kills of TargetGroup 10306, which holds 4803, which holds
+////   Creature2 38712 (QuestObjective 14225 and 14226).
 
 import character/world_entry_support
 import genesis_prime
@@ -113,15 +123,38 @@ const events = [
   #(557, 47, 50_591, Dominion),
   #(293, 12, 35_857, Dominion),
   #(316, 9, 33_075, Exile),
+  #(226, 23, 20_078, Exile),
+  #(254, 19, 28_632, Dominion),
+  #(336, 12, 36_175, Exile),
+  #(337, 12, 36_181, Exile),
+  #(338, 12, 36_182, Exile),
+  #(412, 30, 38_707, Exile),
+  #(436, 30, 38_710, Dominion),
+  #(485, 48, 42_933, Dominion),
+  #(487, 48, 42_937, Dominion),
+  #(488, 48, 42_938, Dominion),
+  #(489, 48, 42_939, Dominion),
+  #(561, 48, 59_236, Exile),
+  #(562, 48, 59_237, Exile),
+  #(563, 48, 59_238, Exile),
+  #(564, 48, 59_240, Exile),
 ]
 
 /// The Defend events: they are won by keeping a unit alive, not only by killing.
-const defences = [293, 316]
+const defences = [
+  293, 316, 226, 254, 336, 337, 338, 412, 436, 485, 487, 488, 489, 561, 562, 563,
+  564,
+]
+
+/// The Defend events whose waves come from recordings, with an attacker that goes for the
+/// defended units.
+const recorded_defences = [293, 489]
 
 /// The place files of the events, without `.sql`.
 const places = [
   "algoroc_events", "deradune_events", "ellevar_events", "auroria_events",
   "celestion_events", "whitevale_events", "malgrave_events", "grimvault_events",
+  "farside_events",
 ]
 
 /// A database with the repository's migrations and those places, put in by the script:
@@ -459,7 +492,21 @@ pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let #(content, tables) = loaded()
-  let event = held(tables, 293)
+  // The attackers of 316 go for the players, so its units are never struck.
+  let left =
+    list.filter(defences, fn(id) { id != 316 })
+    |> list.filter_map(fn(id) {
+      case left_standing(content:, event: held(tables, id)) {
+        0 -> Error(Nil)
+        count -> Ok(#(id, count))
+      }
+    })
+  assert left == [] as "every defended unit dies inside the event's time"
+}
+
+/// How many defended units of the event still live at its limit, when no one strikes an
+/// attacker.
+fn left_standing(content content: table_store.Key, event event: Event) -> Int {
   // Each unit by its row, as long as it lives.
   let units =
     list.index_map(event.defended, fn(unit, row) {
@@ -476,7 +523,7 @@ pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
     })
     |> dict.from_list
   let count = dict.size(units)
-  assert count == 4
+  assert count > 0 as "a Defend event has units to lose"
   // No attacker dies, so each wave comes at the longest gap after the last. Each attacker
   // walks to its unit and strikes it at its attack's pace until the event ends.
   let blows =
@@ -502,7 +549,11 @@ pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
         |> list.index_map(fn(_, strike) {
           Blow(
             at_ms: first + { strike + 1 } * interval,
-            row: number % count,
+            row: case event.attacks {
+              soldier_event.OneDefended -> 0
+              soldier_event.EachDefended | soldier_event.Players ->
+                number % count
+            },
             attacker: built,
           )
         })
@@ -550,8 +601,7 @@ pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
         }
       }
     })
-  assert dict.is_empty(left)
-    as "every defended unit dies inside the event's time"
+  dict.size(left)
 }
 
 /// A blow of the attacker's own attack on the unit, without the rows that ask something of a
@@ -590,56 +640,107 @@ fn blow_of(
   )
 }
 
+/// The holdouts whose waves come from recordings.
+const recorded_holdouts = [92, 97, 98, 148, 156, 285, 289, 334, 365, 366, 451]
+
+/// The fights of one player of each event's quest level, through each of these events.
+fn fights_of(
+  key key: table_store.Key,
+  tables tables: table_store.Tables,
+  ids ids: List(Int),
+) -> List(#(Int, support.Fight)) {
+  list.filter(events, fn(one) { list.contains(ids, one.0) })
+  |> list.flat_map(fn(one) {
+    let #(event_id, level, _, _) = one
+    support.won_alone(
+      tables:,
+      content: key,
+      event: held(tables, event_id),
+      level:,
+    )
+    |> list.map(fn(fight) { #(event_id, fight) })
+  })
+}
+
+/// The Defend events whose waves are guesses.
+fn guessed_defences() -> List(Int) {
+  list.filter(defences, fn(id) {
+    id != 316 && !list.contains(recorded_defences, id)
+  })
+}
+
+/// The guessed fights that take a larger share than every recorded fight with the same
+/// ability does, by one of these shares.
+fn harder_than(
+  recorded recorded: List(#(Int, support.Fight)),
+  guessed guessed: List(#(Int, support.Fight)),
+  shares shares: List(fn(#(Int, support.Fight)) -> Float),
+) -> List(#(Int, support.Fight)) {
+  list.filter(guessed, fn(guess) {
+    !list.all(shares, fn(share) {
+      list.any(recorded, fn(fight) {
+        { fight.1 }.ability == { guess.1 }.ability
+        && share(guess) <=. share(fight)
+      })
+    })
+  })
+}
+
 pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let #(key, tables) = loaded()
-  let fights = fn(ids) {
-    list.filter(events, fn(one) { list.contains(ids, one.0) })
-    |> list.flat_map(fn(one) {
-      let #(event_id, level, _, _) = one
-      support.won_alone(
-        tables:,
-        content: key,
-        event: held(tables, event_id),
-        level:,
-      )
-    })
-  }
+  let fights = fn(ids) { fights_of(key:, tables:, ids:) }
   // The measure's player, with no gear and one strike a press, loses the recorded events
-  // too, which players won. So it shows no win: the guessed event is held to the recorded
-  // ones, and for each class it takes no larger a share of the player's time and health than
-  // the hardest recorded one does.
-  let from_recordings = [92, 97, 98, 148, 156, 285, 289, 334, 365, 366, 451]
-  let recorded = fights(from_recordings)
-  let within = fn(guess: support.Fight, share: fn(support.Fight) -> Float) {
-    list.any(recorded, fn(fight) {
-      fight.ability == guess.ability && share(guess) <=. share(fight)
-    })
+  // too, which players won. So it shows no win: a guessed event is held to the recorded
+  // ones of its kind, and for each class it takes no larger a share of the player's time
+  // and health than the hardest recorded one does.
+  let time = fn(one: #(Int, support.Fight)) {
+    int.to_float({ one.1 }.took_ms) /. int.to_float({ one.1 }.limit_ms)
   }
-  let time = fn(fight: support.Fight) {
-    int.to_float(fight.took_ms) /. int.to_float(fight.limit_ms)
+  let health = fn(one: #(Int, support.Fight)) {
+    int.to_float({ one.1 }.damage_taken) /. int.to_float({ one.1 }.health)
   }
-  let health = fn(fight: support.Fight) {
-    int.to_float(fight.damage_taken) /. int.to_float(fight.health)
-  }
-  // A Defend event's player fights only the attackers that turn to it, so the measure of a
-  // player they all strike says nothing of one.
-  let others =
+  let holdouts =
     list.map(events, fn(one) { one.0 })
     |> list.filter(fn(id) {
-      !list.contains(from_recordings, id) && !list.contains(defences, id)
+      !list.contains(recorded_holdouts, id) && !list.contains(defences, id)
     })
-  let harder =
-    list.flat_map(others, fn(id) {
-      let guessed = fights([id])
-      assert list.length(guessed) == 6 as "a fight for each class"
-      list.filter(guessed, fn(guess) {
-        !{ within(guess, time) && within(guess, health) }
-      })
-      |> list.map(fn(guess) { #(id, guess) })
-    })
-  assert harder == []
+  let guessed = fights(list.append(holdouts, guessed_defences()))
+  assert list.length(guessed)
+    == 6 * list.length(list.append(holdouts, guessed_defences()))
+    as "a fight for each class"
+  assert list.append(
+      harder_than(
+        recorded: fights(recorded_holdouts),
+        guessed: fights(holdouts),
+        shares: [time, health],
+      ),
+      harder_than(
+        recorded: fights(recorded_defences),
+        guessed: fights(guessed_defences()),
+        shares: [time, health],
+      ),
+    )
+    == []
+}
+
+pub fn the_defended_units_of_a_guessed_event_lose_no_more_than_the_recorded_ones_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(key, tables) = loaded()
+  // Every attacker that still lives strikes while the player kills them in turn, as in
+  // the measure of the player's own health, and here the blows fall on the defended units.
+  let lost = fn(one: #(Int, support.Fight)) {
+    int.to_float({ one.1 }.damage_taken)
+    /. support.defended_health(content: key, event: held(tables, one.0))
+  }
+  assert harder_than(
+      recorded: fights_of(key:, tables:, ids: recorded_defences),
+      guessed: fights_of(key:, tables:, ids: guessed_defences()),
+      shares: [lost],
+    )
+    == []
 }
 
 pub fn a_press_of_the_locked_cryo_pod_starts_its_event_test() -> Nil {
@@ -799,17 +900,21 @@ pub fn a_player_at_the_starter_is_inside_every_attackers_ring_test() -> Nil {
     == []
 }
 
-pub fn three_starters_stand_at_their_goals_markers_test() -> Nil {
+pub fn the_stored_starters_stand_at_their_goals_markers_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows =
     content_support.stored_spawns(
-      database: database_support.new_database(on: database_support.shared()),
+      database: database_support.new_database_with_places(
+        on: database_support.shared(),
+      ),
     )
   let tables = character_tables.content_tables()
   use #(creature, location) <- list.each([
     #(23_394, 16_876),
     #(30_248, 23_356),
     #(32_551, 25_102),
+    #(28_632, 22_094),
+    #(38_707, 30_783),
   ])
   let stands = list.filter(rows, fn(row) { row.creature_id == creature })
   let assert [stand] = stands
@@ -896,4 +1001,60 @@ fn metres(text: String) -> Float {
     _, Ok(whole) -> int.to_float(whole)
     Error(Nil), Error(Nil) -> panic as { "a coordinate: " <> text }
   }
+}
+
+pub fn no_event_attacker_stands_in_farside_outside_its_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stands =
+    content_support.stored_spawns(
+      database: database_support.new_database_with_places(
+        on: database_support.shared(),
+      ),
+    )
+    |> list.filter(fn(row) { row.world_id == 1421 })
+  let count = fn(creature_id) {
+    list.count(stands, fn(row) { row.creature_id == creature_id })
+  }
+  assert list.map([38_713, 38_714], count) == [0, 0]
+  // 38712 counts for the kill goals of quests 7746 and 7747, so its two stands stay.
+  assert count(38_712) == 2
+}
+
+/// The floors at each place of `test/fixture/siphon_floors.tsv`: its x and z, and the heights.
+fn siphon_floors() -> List(#(Float, Float, List(Float))) {
+  let assert Ok(text) = simplifile.read("test/fixture/siphon_floors.tsv")
+    as "the list is committed"
+  let assert [_header, ..lines] = string.split(string.trim_end(text), "\n")
+  list.map(lines, fn(line) {
+    let assert [x, z, heights] = string.split(line, "\t") as line
+    #(metres(x), metres(z), list.map(string.split(heights, " "), metres))
+  })
+}
+
+pub fn the_siphons_and_their_attackers_stand_on_the_caves_floor_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let floors = siphon_floors()
+  use event_id <- list.each([336, 337, 338])
+  let event = held(tables, event_id)
+  let places =
+    list.append(
+      list.map(event.defended, fn(unit) { unit.place }),
+      list.flat_map(event.waves, fn(wave) {
+        list.map(wave.attackers, fn(attacker) { attacker.place })
+      }),
+    )
+  assert list.length(event.defended) == 1 as "one siphon"
+  use place <- list.each(places)
+  let assert Ok(#(_, _, [cave, ..above])) =
+    list.find(floors, fn(one) {
+      float.loosely_equals(one.0, start_place.x(place), tolerating: 0.01)
+      && float.loosely_equals(one.1, start_place.z(place), tolerating: 0.01)
+    })
+    as "the list holds the floors at each unit's place"
+  let y = start_place.y(place)
+  assert float.loosely_equals(y, cave, tolerating: 1.0)
+  assert list.all(above, fn(floor) { floor -. y >. 1.0 })
+    as "under the ground over the cave"
 }

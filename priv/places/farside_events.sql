@@ -1,0 +1,1 @@
+-- Farside's Soldier events (World 1421).
