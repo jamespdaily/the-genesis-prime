@@ -13,9 +13,11 @@
 //// - `opcode.0x361`, `opcode.0x176`, `opcode.0x9d`: the progress, the button and its press.
 
 import genesis_prime/character/quest/objective.{SendProgress, SendState}
+import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
@@ -29,6 +31,7 @@ import genesis_prime/platform/step/step.{OwnEvent}
 import genesis_prime/platform/store/store.{Character}
 import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/shared/creature/creature_combat.{Hostile}
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -76,6 +79,21 @@ fn stored_places() {
     )
     as "the load takes every stored place"
   stored
+}
+
+/// The objectives whose one unit counts again, as the load works them out for a world
+/// holding one destroyer (`objective_units.reused`).
+fn reused_with_one_destroyer() -> set.Set(Int) {
+  let reused =
+    objective_units.reused(
+      tables: fixture_tables.shared(),
+      spawn_counts: dict.from_list([#(destroyer, 1)]),
+      placed_counts: dict.new(),
+      touches: [],
+    )
+  assert set.contains(reused, blast_goal)
+    as "one destroyer is fewer than the 75 casts goal 15042 takes"
+  reused
 }
 
 /// A place in the destroyer's zone.
@@ -173,15 +191,20 @@ pub fn a_reach_of_0_or_less_is_refused_by_the_load_test() -> Nil {
 pub fn with_great_power_is_achieved_after_75_casts_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
+  let reused = reused_with_one_destroyer()
+  // Every cast is at the one destroyer.
   let cast = fn(log) {
-    quest_support.advanced(
-      tables:,
+    objective.advance(
       log:,
+      tables:,
       event: quest_support.cast_at_unit(
         spell: blast_spell,
         creature: destroyer,
         unit_id: destroyer_unit,
       ),
+      reused:,
+      scripts: objective.no_rows(),
+      now_ms: 0,
     )
   }
   let accepted = quest_support.logged(tables:, quest_id: quest, done: [])
@@ -241,10 +264,10 @@ fn progress_frame(
 }
 
 /// The 0x9d press of the blast at the destroyer's unit.
-fn press() -> BitArray {
+fn press(client_cast_id client_cast_id: Int) -> BitArray {
   let assert Ok(body) =
     cast_objective_ability.encode(CastObjectiveAbility(
-      client_cast_id: 7,
+      client_cast_id:,
       spell4_id: blast_spell,
       target_unit_id: destroyer_unit,
       position_x: 0,
@@ -267,6 +290,7 @@ pub fn the_button_of_goal_15042_casts_at_the_destroyer_test() -> Nil {
         ..objective.no_rows(),
         stored_places: stored_places(),
       ),
+      reused_unit_objectives: reused_with_one_destroyer(),
     )
   // In the circle the goal's text links, where nothing counts it.
   let #(state, _) =
@@ -323,19 +347,41 @@ pub fn the_button_of_goal_15042_casts_at_the_destroyer_test() -> Nil {
         hostile_to: Hostile(exile: True, dominion: True),
       ),
     )
+  // Two presses at the one destroyer, each run to its end.
+  let #(state, first) =
+    pressed(state:, ms: 0, client_cast_id: 7, until_ms: 20_000)
+  assert first == [progress_frame(index: 1, progress: 1)]
+    as "the press is not refused and counts one of the 75"
+  let #(_, second) =
+    pressed(state:, ms: 30_000, client_cast_id: 8, until_ms: 50_000)
+  assert second == [progress_frame(index: 1, progress: 2)]
+    as "the same destroyer counts again"
+}
+
+/// The press at `ms` and its cast's timers up to `until_ms`: the state after, and the
+/// progress and refusal frames written.
+fn pressed(
+  state state: game_connection.State,
+  ms ms: Int,
+  client_cast_id client_cast_id: Int,
+  until_ms until_ms: Int,
+) -> #(game_connection.State, List(#(Int, BitArray))) {
   let #(state, started) =
-    connection_support.at(state:, ms: 0, event: OwnEvent(step.Read(press())))
-  let #(_, steps) =
+    connection_support.at(
+      state:,
+      ms:,
+      event: OwnEvent(step.Read(press(client_cast_id:))),
+    )
+  let #(state, steps) =
     connection_support.casts_run(
       state:,
-      pending: connection_support.cast_timers(steps: [started], ms: 0),
-      until_ms: 20_000,
+      pending: connection_support.cast_timers(steps: [started], ms:),
+      until_ms:,
       steps: [started],
     )
-  let counted =
+  let frames =
     list.flat_map(steps, fn(taken) { connection_support.written(taken:) })
     |> list.map(fn(frame) { #(frame.message_id, frame.body) })
     |> list.filter(fn(pair) { list.contains([0x07FC, 0x0361], pair.0) })
-  assert counted == [progress_frame(index: 1, progress: 1)]
-    as "the press is not refused and counts one of the 75"
+  #(state, frames)
 }
