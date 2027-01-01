@@ -61,6 +61,7 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 
 /// The least time between the starts of two throws, in milliseconds: bezgelor's choice, a
 /// guess.
@@ -197,12 +198,14 @@ fn advances_of(
   list.filter_map(throw.advances, fn(row) {
     let passes = case row.gate {
       None -> True
-      Some(id) -> {
-        let assert Ok(gate) =
-          prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
-          as "the load read the row's prerequisite (pad.select_step_ons)"
-        prerequisite.check(prerequisite: gate, subject:) == prerequisite.Passes
-      }
+      // An id the server cannot load fails, as a client's does with no row.
+      Some(id) ->
+        prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
+        |> result.map(fn(gate) {
+          prerequisite.check(prerequisite: gate, subject:)
+          == prerequisite.Passes
+        })
+        |> result.unwrap(or: False)
     }
     use <- bool.guard(!passes, Error(Nil))
     Ok(Advance(
