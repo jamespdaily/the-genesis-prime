@@ -20,9 +20,11 @@ import bots/fight_plan
 import bots/quest_plan
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{
-  type Creature2Id, CharacterCreationId, ClassId,
+  type Creature2Id, CharacterCreationId, ClassId, PathSoldierEventId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/path_soldier_event
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -89,8 +91,19 @@ pub fn sources(
     ),
     reused: settings.game.settings().reused_unit_objectives,
     teleporters: settings.game.settings().cave_pads.by_place,
-    holdouts: [],
+    holdouts: holdouts(tables:, key: settings.world.spawns),
   )
+}
+
+/// The Soldier holdouts the server's content load holds under `key`, each an event of a
+/// PathSoldierEvent row.
+fn holdouts(
+  tables tables: table_store.Tables,
+  key key: table_store.Key,
+) -> List(soldier_event.Event) {
+  let loaded = table_store.with_content(tables:, key:)
+  use row <- list.filter_map(path_soldier_event.all(tables))
+  soldier_event.of_event(tables: loaded, event_id: PathSoldierEventId(row.id))
 }
 
 /// The Creature2 ids of the spawns the server loaded in a world: its creatures and its

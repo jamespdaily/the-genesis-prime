@@ -1180,6 +1180,7 @@ fn stand_in_run(
         | quest_plan.Project(..)
         | quest_plan.Slay(..)
         | quest_plan.DestroyTurret(..)
+        | quest_plan.Hold(..)
         | quest_plan.Depart(..)
         | quest_plan.TurnIn(..)
         | quest_plan.AwaitUpdate(..)
@@ -7766,7 +7767,12 @@ fn commands_before(
 ) -> List(movement_command.MovementCommand) {
   let #(before_the_press, _) =
     list.split_while(run.sent, fn(frame) { frame.message_id != press })
-  list.flat_map(before_the_press, fn(frame) {
+  commands_of(before_the_press)
+}
+
+/// The movement commands of these frames, in order.
+fn commands_of(frames: List(Frame)) -> List(movement_command.MovementCommand) {
+  list.flat_map(frames, fn(frame) {
     case player_movement.decode(frame.body) {
       Ok(report) if frame.message_id == 0x0637 -> report.commands
       _ -> []
@@ -11092,8 +11098,8 @@ fn holdout_ended(event event: Int, result result: SoldierEventResult) -> Frame {
 /// A run that reads the scripted server's holdout of `event`: `turns` turns play the quest
 /// told in `held`, beside a unit of the event's starter, and then the route ends. `pressed`
 /// is what the server writes with its confirmation of the `nth` use of a unit, `succeeded`
-/// what it writes to a window's yes, `struck` what it writes to the first strike after the
-/// `nth` use, and `chosen` to a resurrection choice.
+/// what it writes to a window's yes, `struck` what it writes to the `strike`th strike after
+/// the `nth` use, and `chosen` to a resurrection choice.
 fn holdout_run(
   event event: soldier_event.Event,
   starter starter: Int,
@@ -11101,7 +11107,7 @@ fn holdout_run(
   turns turns: Int,
   pressed pressed: fn(Int) -> List(Frame),
   succeeded succeeded: List(Frame),
-  struck struck: fn(Int) -> List(Frame),
+  struck struck: fn(Int, Int) -> List(Frame),
   chosen chosen: List(Frame),
 ) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
@@ -11162,14 +11168,12 @@ fn holdout_run(
           })
         let after_the_strike = case pressed_killer(sent) {
           True -> {
-            process.send(strikes, count(of: uses))
             let use_number = count(of: uses)
-            case
-              list.count(recorded(in: strikes), fn(at) { at == use_number })
-            {
-              1 -> struck(use_number)
-              _ -> []
-            }
+            process.send(strikes, use_number)
+            struck(
+              use_number,
+              list.count(recorded(in: strikes), fn(at) { at == use_number }),
+            )
           }
           False -> []
         }
@@ -11220,6 +11224,23 @@ fn asides_of(
   })
 }
 
+/// The places along the starter's line, farther than 40 m from it, that the bot moved to.
+fn strayed(run run: PeerRun) -> List(Float) {
+  let stood =
+    commands_of(run.sent)
+    |> list.filter_map(fn(command) {
+      case command {
+        movement_command.Position(UnitPositionCommand(x:, ..)) ->
+          float32.bits(x) |> result.try(float32.value)
+        _ -> Error(Nil)
+      }
+    })
+  assert stood != [] as "the bot moved"
+  list.filter(stood, fn(x) {
+    float.absolute_value(x -. holdout_starter_x) >. 40.01
+  })
+}
+
 pub fn a_soldier_goal_presses_its_starter_and_fights_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 4978 slot 1 (type 25) is PathSoldierEvent 99, started by Creature2 20727. The
@@ -11235,7 +11256,7 @@ pub fn a_soldier_goal_presses_its_starter_and_fights_test() -> Nil {
         [holdout_running(event: 99), ..holdout_wave(0x2400, 45.0)]
       },
       succeeded: [],
-      struck: fn(_) {
+      struck: fn(_, _) {
         list.append(holdout_kill(0x2400), [
           holdout_ended(event: 99, result: soldier_event_result.Success),
           quest_plan_support.credited(quest: 4978, slot: 1, progress: 1),
@@ -11248,21 +11269,38 @@ pub fn a_soldier_goal_presses_its_starter_and_fights_test() -> Nil {
     as "the starter is used once"
   assert list.any(run.sent, fn(frame) { frame.message_id == 0x009A })
     as "the attacker is struck"
-  // No message has the id 0, so these are all the movement commands of the run.
-  let stood =
-    commands_before(run:, press: 0)
-    |> list.filter_map(fn(command) {
-      case command {
-        movement_command.Position(UnitPositionCommand(x:, ..)) ->
-          float32.bits(x) |> result.try(float32.value)
-        _ -> Error(Nil)
-      }
-    })
-  assert stood != []
-    && list.all(stood, fn(x) {
-      float.absolute_value(x -. holdout_starter_x) <=. 40.01
-    })
-    as { "within 40 m of the starter: " <> string.inspect(stood) }
+  assert strayed(run:) == [] as "within 40 m of the starter"
+  // A unit that moves after the first strike: the bot stands again within 40 m.
+  let moved =
+    holdout_run(
+      event: holdout(event: 99, starter: 20_727, attacker: 20_971),
+      starter: 20_727,
+      held: quest_plan_support.holding(quest: 4978, credits: [#(0, 1)]),
+      turns: 1,
+      pressed: fn(_) {
+        [holdout_running(event: 99), ..holdout_wave(0x2400, -30.0)]
+      },
+      succeeded: [],
+      struck: fn(_, strike) {
+        case strike {
+          1 -> [
+            go_of(cast_id: 90, units: [0x2400]),
+            tutorial_bot_support.moved_to(
+              unit_id: 0x2400,
+              x: holdout_starter_x +. 45.0,
+            ),
+          ]
+          _ ->
+            list.append(holdout_kill(0x2400), [
+              holdout_ended(event: 99, result: soldier_event_result.Success),
+              quest_plan_support.credited(quest: 4978, slot: 1, progress: 1),
+            ])
+        }
+      },
+      chosen: [],
+    )
+  assert asides_of(run: moved) == [] as "the moved unit is killed"
+  assert strayed(run: moved) == [] as "within 40 m after the unit moved"
   // Quest2 4853 slot 1 uses console 18341, whose use starts PathSoldierEvent 97 (slot 2):
   // the event runs already, so the bot does not use the console again. The client's window of
   // the use is answered where its spell has one.
@@ -11285,7 +11323,7 @@ pub fn a_soldier_goal_presses_its_starter_and_fights_test() -> Nil {
       succeeded: [
         quest_plan_support.credited(quest: 4853, slot: 1, progress: 1),
       ],
-      struck: fn(_) {
+      struck: fn(_, _) {
         list.append(holdout_kill(0x2400), [
           holdout_ended(event: 97, result: soldier_event_result.Success),
           quest_plan_support.credited(quest: 4853, slot: 2, progress: 1),
@@ -11339,7 +11377,7 @@ pub fn a_failed_event_is_pressed_again_test() -> Nil {
         [holdout_running(event: 99), ..holdout_wave(0x2400 + press, 5.0)]
       },
       succeeded: [],
-      struck: fn(press) {
+      struck: fn(press, _) {
         case press {
           1 -> lost
           _ ->
@@ -11376,7 +11414,7 @@ pub fn a_bot_that_loses_three_times_reports_the_event_test() -> Nil {
   }
   // The results 1, 5 and 8 of 0x67c: out of time, out of the area and cancelled.
   let lost =
-    played(fn(press) {
+    played(fn(press, _) {
       let result = case press {
         1 -> soldier_event_result.FailTimeOut
         2 -> soldier_event_result.FailLeaveArea
@@ -11397,7 +11435,7 @@ pub fn a_bot_that_loses_three_times_reports_the_event_test() -> Nil {
     as reason
   // A win that the goal does not count went to a closed goal.
   let uncounted =
-    played(fn(press) {
+    played(fn(press, _) {
       list.append(holdout_kill(0x2400 + press), [
         holdout_ended(event: 99, result: soldier_event_result.Success),
       ])
@@ -11420,7 +11458,7 @@ pub fn a_press_that_starts_nothing_is_reported_test() -> Nil {
       turns: 1,
       pressed: fn(_) { [] },
       succeeded: [],
-      struck: fn(_) { [] },
+      struck: fn(_, _) { [] },
       chosen: [],
     )
   assert pressed_units(sent: run.sent) == [holdout_starter, holdout_starter]

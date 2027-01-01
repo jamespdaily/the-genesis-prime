@@ -58,6 +58,7 @@ import bots/quest_bot
 import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
+import bots/soldier_hold
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
@@ -83,6 +84,7 @@ import genesis_prime/data/message/quest_objective_progress.{
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
+import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_static
@@ -91,11 +93,14 @@ import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_movement
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/data/table/class
-import genesis_prime/data/table/id.{Quest2Id, Spell4Id, Spline2Id}
+import genesis_prime/data/table/id.{
+  type PathSoldierEventId, Quest2Id, Spell4Id, Spline2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
@@ -236,6 +241,13 @@ pub type Stop {
   /// The server answered the Save of the route's bar with this result of its 0x019D, neither
   /// accepted nor refused for a fight.
   BarRefused(result: Int)
+  /// The bot lost this Soldier holdout `soldier_hold.most_losses` times: the 0x67c result of
+  /// each loss, in order, a death as FailDeath.
+  EventLost(event_id: Int, results: List(Int))
+  /// No use of this starter brought the 0x67b of its Soldier holdout.
+  EventNotStarted(event_id: Int, starter: Int)
+  /// This Soldier holdout was won and its goal did not count: the win went to a closed goal.
+  EventWonUncounted(event_id: Int)
 }
 
 /// Why a route's hunt at a level, or in a leg, ends.
@@ -437,6 +449,25 @@ pub fn describe(stop stop: Stop) -> String {
     BarRefused(result:) ->
       "the server refused the save of the bar with result "
       <> int.to_string(result)
+    EventLost(event_id:, results:) ->
+      "the bot lost Soldier event "
+      <> int.to_string(event_id)
+      <> " "
+      <> int.to_string(list.length(results))
+      <> " times, with the 0x67c results "
+      <> string.join(list.map(results, int.to_string), " ")
+    EventNotStarted(event_id:, starter:) ->
+      "no use of Creature2 "
+      <> int.to_string(starter)
+      <> " started Soldier event "
+      <> int.to_string(event_id)
+      <> ": no 0x67b in "
+      <> int.to_string(soldier_hold.answer_wait_ms)
+      <> " ms"
+    EventWonUncounted(event_id:) ->
+      "Soldier event "
+      <> int.to_string(event_id)
+      <> " was won and its goal did not count"
   }
 }
 
@@ -480,6 +511,9 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | RideRefused(..)
     | BarRefused(..) -> None
     GroupCreature(..) -> Some(aside_kind.GroupCreature)
+    EventLost(..) -> Some(aside_kind.EventLost)
+    EventNotStarted(..) -> Some(aside_kind.EventNotStarted)
+    EventWonUncounted(..) -> Some(aside_kind.EventWonUncounted)
   }
 }
 
@@ -489,6 +523,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Row bot",
       missing: "the turret flow is not played over a real socket: a bot that treats a quiet window as pending ends at its first turret step with a stop and sends no press",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "an attacker of a Soldier holdout that stands farther from its starter than 40 m and the distance of the bot's strike is not struck, and one that moves farther out during its fight is followed past 40 m",
     ),
     gap.Entry(
       area: "Route bot",
@@ -834,6 +872,11 @@ pub opaque type Bot {
     strikes_refused: Int,
     /// The creatures a slay found standing nowhere, and until when (`fight_plan.emptied`).
     empty: Dict(Int, Int),
+    /// What the server last told of each Soldier holdout (`soldier_hold.heard`).
+    holdouts: Dict(PathSoldierEventId, soldier_hold.Told),
+    /// The starter of the holdout whose attacker the bot fights, so that it stands again
+    /// toward it (`soldier_hold.stand_toward`).
+    holding: Option(Point),
   )
 }
 
@@ -2215,6 +2258,11 @@ fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "await the server's credit of a stand-in" <> slot(at))
     quest_plan.AwaitUpdate(quest_plan.Grant) ->
       "the next quest: await the server's grant"
+    quest_plan.Hold(quest_id:, slot: at, event:, ..) ->
+      quest(
+        quest_id,
+        "hold the event of " <> creature(event.starter.value) <> slot(at),
+      )
     quest_plan.Pass(quest_id:, ..) -> quest(quest_id, "set aside")
     quest_plan.Finished -> "finished"
     quest_plan.Stop(..) -> "stopped"
@@ -2286,6 +2334,8 @@ fn carry_out(
     quest_plan.TurnIn(quest_id:, receivers:) ->
       turn_in(bot:, quest_id:, receivers:)
     quest_plan.AwaitUpdate(..) -> Ok(bot)
+    quest_plan.Hold(quest_id:, event:, cast_ms:, ..) ->
+      hold(bot, quest_id:, event:, cast_ms:, lost: [])
     quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
       Error(Blocked(
         bot:,
@@ -2326,7 +2376,8 @@ fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
   use <- bool.guard(when: option.is_none(bot.going), return: bot)
   let working = quest_plan.named(action:)
   let spent = case action {
-    quest_plan.Accept(..) | quest_plan.TurnIn(..) -> set.new()
+    quest_plan.Accept(..) | quest_plan.TurnIn(..) | quest_plan.Hold(..) ->
+      set.new()
     _ ->
       working
       |> option.then(fn(at) {
@@ -2556,6 +2607,8 @@ fn exhausted(
 ) -> Result(Bot, Halt) {
   case action {
     quest_plan.AwaitUpdate(quest_plan.Grant) -> Ok(bot)
+    quest_plan.Hold(event:, ..) ->
+      Error(Stopped(bot:, stop: EventWonUncounted(event_id: event.id.value)))
     quest_plan.Accept(..)
     | quest_plan.Visit(..)
     | quest_plan.Talk(..)
@@ -2663,6 +2716,8 @@ fn at_the_entry(
       ready_ms: dict.new(),
       strikes_refused: 0,
       empty: dict.new(),
+      holdouts: dict.new(),
+      holding: None,
     ),
     frames: entry,
     have:,
@@ -2936,6 +2991,7 @@ fn took(bot bot: Bot, frames frames: List(Frame), have have: BitArray) -> Bot {
     ),
     credits: bot_frames.credits_in(frames:, or: bot.credits),
     pools: pools_after(bot.pools, frames:, own: bot.own),
+    holdouts: soldier_hold.heard(told: bot.holdouts, frames:),
     log: quest_plan.with_achievements(
       log: bot.log,
       achievements: bot_frames.completed_after(
@@ -3943,13 +3999,7 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
   )
   // The cast time of the column the server casts for this player, which the plan, with no
   // log to check it for, may not name.
-  let cast_ms =
-    quest_plan.activation_cast_ms(
-      tables: bot.env.sources.tables,
-      creature:,
-      subject:,
-    )
-    |> result.unwrap(or: way.cast_ms)
+  let cast_ms = cast_ms_for(bot, creature:, planned: way.cast_ms)
   case
     quest_plan.cast_interaction_base(
       sources: bot.env.sources,
@@ -3978,6 +4028,17 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
       gone(bot:, cast_ms: cast_ms + death_ms)
     }
   }
+}
+
+/// The cast time of the creature's activate cast for the bot's player, `planned` where it
+/// cannot tell one.
+fn cast_ms_for(bot: Bot, creature creature: Int, planned planned: Int) -> Int {
+  quest_plan.activation_cast_ms(
+    tables: bot.env.sources.tables,
+    creature:,
+    subject: quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log),
+  )
+  |> result.unwrap(or: planned)
 }
 
 /// The most units the bot kills before one press: a bound of its own, a guess.
@@ -4067,6 +4128,27 @@ fn interacted(
   spell4_base_id spell4_base_id: Int,
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
+  let #(bot, progress) = windowed(bot:, cast_id:, spell4_base_id:, cast_ms:)
+  case progress, is_dead(bot:) {
+    [_, ..], _ -> Ok(bot)
+    [], True ->
+      Error(Blocked(
+        bot:,
+        reason: "the bot's own unit died (0x88c) in the interaction, which wrote no objective progress (0x361)",
+      ))
+    [], False -> went(bot:)
+  }
+}
+
+/// The bot after it answered the window of the cast as the client does: it began, the cast
+/// time passes and the player succeeded, at which the server sends the go; and the objective
+/// progress the last answer's read holds.
+fn windowed(
+  bot bot: Bot,
+  cast_id cast_id: Int,
+  spell4_base_id spell4_base_id: Int,
+  cast_ms cast_ms: Int,
+) {
   let answer = fn(bot: Bot, result: InteractionResult) {
     let #(answered, have) =
       quest_bot.answer_window(
@@ -4081,16 +4163,7 @@ fn interacted(
   }
   let #(bot, _) = answer(bot, interaction_result.Started)
   bot.env.advance(cast_ms)
-  let #(bot, progress) = answer(bot, interaction_result.Succeeded)
-  case progress, is_dead(bot:) {
-    [_, ..], _ -> Ok(bot)
-    [], True ->
-      Error(Blocked(
-        bot:,
-        reason: "the bot's own unit died (0x88c) in the interaction, which wrote no objective progress (0x361)",
-      ))
-    [], False -> went(bot:)
-  }
+  answer(bot, interaction_result.Succeeded)
 }
 
 /// The bot after the go of the cast it let the cast time of pass, read for the objective's new
@@ -4556,20 +4629,7 @@ fn slay_since(
   use <- unless_for_a_group(bot:, unit_id:)
   let unit = place_now(bot:, unit_id:, seen_at: at)
   let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
-  let bot = stand(bot:, from: stands, facing: unit)
-  // A press within the last press's cooldown is held, and answers nothing until it ends: the
-  // wait of the plan's killer holds the cooldown of its own spell, and an activation press
-  // before it holds the next press by its own spell's.
-  bot.env.advance(int.max(killer.wait_ms, bot.held_ms))
-  let bot = Bot(..bot, held_ms: 0)
-  use ready <- result.try(ready_to_strike(
-    bot: settle(bot),
-    unit_id:,
-    press: killer,
-    from: stands,
-    unit:,
-    tries: approach_tries,
-  ))
+  use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
   let again = fn(bot: Bot) {
     slay_since(bot: settle(bot), creatures:, groups:, kills:, before:)
   }
@@ -4598,6 +4658,249 @@ fn slay_since(
       again(bot)
     }
   }
+}
+
+/// The bot stood at `from` facing the unit, once the last press lets the next one go and the
+/// unit is in reach (`ready_to_strike`). A press within the last press's cooldown is held, and
+/// answers nothing until it ends: the wait of the plan's killer holds the cooldown of its own
+/// spell, and an activation press before it holds the next press by its own spell's.
+fn ready_at(
+  bot: Bot,
+  unit_id unit_id: Int,
+  unit unit: Point,
+  from from: Point,
+  killer killer: fight_plan.Press,
+) -> Result(Ready, Halt) {
+  let bot = stand(bot:, from:, facing: unit)
+  bot.env.advance(int.max(killer.wait_ms, bot.held_ms))
+  ready_to_strike(
+    bot: settle(Bot(..bot, held_ms: 0)),
+    unit_id:,
+    press: killer,
+    from:,
+    unit:,
+    tries: approach_tries,
+  )
+}
+
+// Soldier holdouts
+
+/// Holds the event until it is won (`soldier_hold`), one use of its starter at a time, and
+/// stops once `soldier_hold.most_losses` are lost. `lost` is the results of the losses so far,
+/// the latest first. Before a use the bot is out of its fight and rested.
+fn hold(
+  bot: Bot,
+  quest_id quest_id: Int,
+  event event: soldier_event.Event,
+  cast_ms cast_ms: Int,
+  lost lost: List(SoldierEventResult),
+) -> Result(Bot, Halt) {
+  use <- bool.guard(
+    when: list.length(lost) >= soldier_hold.most_losses,
+    return: Error(Stopped(
+      bot:,
+      stop: EventLost(
+        event_id: event.id.value,
+        results: list.reverse(list.map(lost, soldier_event_result.to_value)),
+      ),
+    )),
+  )
+  use bot <- result.try(case dict.get(bot.holdouts, event.id) {
+    Ok(soldier_hold.Running) -> Ok(bot)
+    _ -> {
+      let #(bot, _) = out_of_combat(bot, tries: save_combat_tries)
+      result.try(rested(bot:, before: None), with_bar)
+    }
+  })
+  use #(bot, starter) <- result.try(started(bot, event:, cast_ms:, uses: 1))
+  use #(bot, ending) <- result.try(held(
+    bot,
+    quest_id:,
+    event:,
+    starter:,
+    idle_ms: 0,
+  ))
+  case ending {
+    None -> Ok(bot)
+    Some(result) ->
+      hold(bot, quest_id:, event:, cast_ms:, lost: [result, ..lost])
+  }
+}
+
+/// The bot with the event running, and where its starter stands. An event that does not run,
+/// one whose use by a goal of its own did not already start it, is started by a use of the
+/// starter, and `uses` counts those.
+fn started(
+  bot: Bot,
+  event event: soldier_event.Event,
+  cast_ms cast_ms: Int,
+  uses uses: Int,
+) -> Result(#(Bot, Point), Halt) {
+  let starter = event.starter.value
+  let bot = Bot(..bot, units: Units(..bot.units, spent: set.new()))
+  use #(bot, _, at) <- result.try(find(bot, [starter], StoredSpawn))
+  case dict.get(bot.holdouts, event.id) {
+    Ok(soldier_hold.Running) -> Ok(#(bot, at))
+    _ -> {
+      let bot = Bot(..bot, holdouts: dict.delete(bot.holdouts, event.id))
+      use bot <- result.try(used_starter(bot, starter:, cast_ms:))
+      let bot = answered(bot, event_id: event.id, waited_ms: 0)
+      case dict.has_key(bot.holdouts, event.id) {
+        True -> Ok(#(bot, at))
+        False if uses < soldier_hold.most_uses ->
+          started(bot, event:, cast_ms:, uses: uses + 1)
+        False ->
+          Error(Stopped(
+            bot:,
+            stop: EventNotStarted(event_id: event.id.value, starter:),
+          ))
+      }
+    }
+  }
+}
+
+/// Uses the starter, through to the go of its cast.
+fn used_starter(
+  bot: Bot,
+  starter starter: Int,
+  cast_ms cast_ms: Int,
+) -> Result(Bot, Halt) {
+  use bot <- result.try(cleared(
+    bot,
+    creatures: [starter],
+    kills_left: kills_to_clear,
+  ))
+  use #(bot, cast_id, creature) <- result.map(
+    pressed_for_goal(bot, creatures: [starter]),
+  )
+  let cast_ms = cast_ms_for(bot, creature:, planned: cast_ms)
+  case
+    quest_plan.cast_interaction_base(
+      sources: bot.env.sources,
+      log: bot.log,
+      creature:,
+    )
+  {
+    Ok(spell4_base_id) -> windowed(bot:, cast_id:, spell4_base_id:, cast_ms:).0
+    Error(Nil) -> {
+      bot.env.advance(cast_ms)
+      settle(bot)
+    }
+  }
+}
+
+/// The bot after it read until the server told of the event, `soldier_hold.answer_wait_ms` of
+/// its time at most.
+fn answered(
+  bot: Bot,
+  event_id event_id: PathSoldierEventId,
+  waited_ms waited_ms: Int,
+) -> Bot {
+  use <- bool.guard(
+    when: dict.has_key(bot.holdouts, event_id)
+      || waited_ms >= soldier_hold.answer_wait_ms,
+    return: bot,
+  )
+  bot.env.advance(rest_step_ms)
+  answered(
+    settle_answering_controls(bot),
+    event_id:,
+    waited_ms: waited_ms + rest_step_ms,
+  )
+}
+
+/// Fights the running event until the server ends it: `None` for a win, else the result of the
+/// loss. `idle_ms` is how long no attacker has been in reach, which the event's own time limit
+/// bounds.
+fn held(
+  bot: Bot,
+  quest_id quest_id: Int,
+  event event: soldier_event.Event,
+  starter starter: Point,
+  idle_ms idle_ms: Int,
+) -> Result(#(Bot, Option(SoldierEventResult)), Halt) {
+  use plan <- result.try(plan_of(bot))
+  let killer = plan.killer
+  let units =
+    wanted_in_sight(
+      units: bot.units,
+      from: starter,
+      creatures: soldier_hold.attackers(event:),
+    )
+    |> list.map(fn(held) {
+      #(held.0, place_now(bot:, unit_id: held.0, seen_at: held.1))
+    })
+  case
+    soldier_hold.next(
+      told: dict.get(bot.holdouts, event.id),
+      dead: is_dead(bot:),
+      units:,
+      starter:,
+      from: bot.at,
+      stand_metres: killer.stand_metres,
+    )
+  {
+    soldier_hold.Done -> Ok(#(bot, None))
+    soldier_hold.Retry(result:) -> Ok(#(bot, Some(result)))
+    soldier_hold.Revive(result:) -> {
+      use bot <- result.map(answer_the_death(
+        bot:,
+        died: OnStep(quest_id: Some(quest_id)),
+        halt: died(bot),
+      ))
+      #(bot, Some(result))
+    }
+    soldier_hold.Strike(unit_id:, unit:, from:) ->
+      case struck(bot, unit_id:, unit:, from:, starter:, killer:) {
+        Ok(bot) -> held(bot, quest_id:, event:, starter:, idle_ms: 0)
+        // A death in the fight is the event's: the next look answers it.
+        Error(halt) ->
+          case is_dead(bot: halted_bot(halt)) {
+            True ->
+              held(halted_bot(halt), quest_id:, event:, starter:, idle_ms: 0)
+            False -> Error(halt)
+          }
+      }
+    soldier_hold.Wait -> {
+      use <- bool.guard(
+        when: idle_ms > event.limit_ms,
+        return: Error(Blocked(
+          bot:,
+          reason: "the event sent no end within its time limit",
+        )),
+      )
+      bot.env.advance(rest_step_ms)
+      held(
+        settle_answering_controls(bot),
+        quest_id:,
+        event:,
+        starter:,
+        idle_ms: idle_ms + rest_step_ms,
+      )
+    }
+  }
+}
+
+/// The fight of one attacker from `from`, as a route fights (`fight_by_turns`). A unit gone
+/// before the first press is left. The bot is `holding` the starter for this fight alone.
+fn struck(
+  bot: Bot,
+  unit_id unit_id: Int,
+  unit unit: Point,
+  from from: Point,
+  starter starter: Point,
+  killer killer: fight_plan.Press,
+) -> Result(Bot, Halt) {
+  let fought = {
+    let bot = Bot(..bot, holding: Some(starter))
+    use ready <- result.try(ready_at(bot, unit_id:, unit:, from:, killer:))
+    use bot, from <- when_there(ready:, gone: Ok)
+    fight_by_turns(bot, unit_id:, from:, unit:, killer:, turns: turns_at_most)
+  }
+  let let_go = fn(bot) { Bot(..bot, holding: None) }
+  fought
+  |> result.map(let_go)
+  |> result.map_error(in_halt(halt: _, change: let_go))
 }
 
 /// A unit of the first group that has one, the groups from that one on. A group none of whose
@@ -5112,7 +5415,14 @@ fn ready_to_strike(
         tries: tries - 1,
       )
     }
-    fight_plan.StandAt(place:) ->
+    fight_plan.StandAt(place:) -> {
+      let place =
+        option.map(bot.holding, soldier_hold.stand_toward(
+          unit:,
+          starter: _,
+          stand_metres: press.stand_metres,
+        ))
+        |> option.unwrap(place)
       ready_to_strike(
         bot: stand(bot:, from: place, facing: unit),
         unit_id:,
@@ -5121,6 +5431,7 @@ fn ready_to_strike(
         unit:,
         tries: tries - 1,
       )
+    }
   }
 }
 

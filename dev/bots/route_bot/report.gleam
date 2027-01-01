@@ -539,12 +539,16 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     | tutorial_bot.GroupCreature(..)
     | tutorial_bot.BarRefused(..)
     | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
-    tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
+    tutorial_bot.MissingSpawn(..)
+    | tutorial_bot.QuestGranted(..)
+    | tutorial_bot.EventNotStarted(..) -> Server
     tutorial_bot.NoUnitStands(..)
     | tutorial_bot.UnitsStayedFighting(..)
     | tutorial_bot.StuckAfterTheLanding(..)
     | tutorial_bot.RideRefused(..)
-    | tutorial_bot.ChargeNotBroken(..) -> NotSettled
+    | tutorial_bot.ChargeNotBroken(..)
+    | tutorial_bot.EventLost(..)
+    | tutorial_bot.EventWonUncounted(..) -> NotSettled
     tutorial_bot.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
     tutorial_bot.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)
