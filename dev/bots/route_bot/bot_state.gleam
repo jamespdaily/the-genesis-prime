@@ -328,6 +328,8 @@ pub type Going {
     exit_tried: Bool,
     completed_before: Int,
     abandoned: Set(Int),
+    /// The warnings of the casts that strike an area.
+    telegraphs: telegraph_step.Telegraphs,
   )
 }
 

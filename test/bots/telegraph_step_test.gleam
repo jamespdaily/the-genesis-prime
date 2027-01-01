@@ -24,6 +24,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import tools/owned_test
 
 import support/fixture_tables
 import support/message_support
@@ -128,6 +129,7 @@ fn strike_at(warning: Warning, at_ms: Int) -> Strike {
 }
 
 pub fn a_warning_holds_each_strikes_time_and_shape_test() -> Nil {
+  use <- owned_test.run(5000)
   let source = source()
   let circle = fn(radius) {
     InsideShapes([Placement(Circle(radius), 0.0, 0.0, 0.0)])
@@ -186,6 +188,7 @@ fn placed_at(
 }
 
 pub fn a_shape_stands_where_its_row_says_test() -> Nil {
+  use <- owned_test.run(5000)
   let source = source()
   let bot = #(0.0, 0.0, -10.0)
   let cast = fn(spell4_id, places) {
@@ -251,6 +254,7 @@ pub fn a_shape_stands_where_its_row_says_test() -> Nil {
 }
 
 pub fn a_spell_that_cannot_be_left_gives_no_warning_test() -> Nil {
+  use <- owned_test.run(5000)
   let source = source()
   let refused: telegraph_step.Source = fn(_) { Error(Nil) }
   let rows = [
@@ -356,6 +360,7 @@ fn apart(left: #(Float, Float, Float), right: #(Float, Float, Float)) -> Float {
 }
 
 pub fn the_bot_steps_to_the_nearest_place_outside_every_shape_test() -> Nil {
+  use <- owned_test.run(5000)
   let at = #(0.0, 0.0, 0.0)
   let step = fn(state) {
     telegraph_step.step(telegraphs: state, at:, now_ms: 1000, held: False)
@@ -381,7 +386,7 @@ pub fn the_bot_steps_to_the_nearest_place_outside_every_shape_test() -> Nil {
     shaped(1, #(0.0, 0.0), Circle(3.0), [3000]),
     shaped(2, #(6.0, 0.0), Circle(3.0), [3000]),
   ]
-  let _ = walk("two shapes", two, fight())
+  let _two_shapes = walk("two shapes", two, fight())
 
   // A creature not fighting stands 8 m along x: its ring is kept out of.
   let idle = telegraph_step.Fight(..fight(), idle: [#(8.0, 0.0, 0.0)])
@@ -421,6 +426,7 @@ pub fn the_bot_steps_to_the_nearest_place_outside_every_shape_test() -> Nil {
 }
 
 pub fn the_bot_stays_when_no_step_helps_test() -> Nil {
+  use <- owned_test.run(5000)
   let circle = fn(at_ms) {
     state_of([shaped(1, #(0.0, 0.0), Circle(3.5), [at_ms])], fight())
   }
@@ -439,6 +445,7 @@ pub fn the_bot_stays_when_no_step_helps_test() -> Nil {
 }
 
 pub fn no_press_starts_that_lands_after_the_last_moment_to_leave_test() -> Nil {
+  use <- owned_test.run(5000)
   let #(state, _) =
     told(
       source(),

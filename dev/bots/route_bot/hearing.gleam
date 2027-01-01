@@ -7,6 +7,7 @@ import bots/quest_plan
 import bots/route_bot/bot_state.{type Bot, type Halt, type Units, Bot, Units}
 import bots/route_bot/stops.{type Killer, Killer}
 import bots/soldier_hold
+import bots/telegraph_step
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
@@ -17,6 +18,7 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
 import gleam/bool
@@ -27,6 +29,19 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import tools/open_wait
+
+/// Whether the unit's faction is hostile to the faction `own`.
+pub fn hostile(
+  units units: Units,
+  levels levels: faction_level.Levels,
+  own own: Int,
+  unit_id unit_id: Int,
+) -> Bool {
+  case dict.get(units.factions, unit_id) {
+    Ok(faction) -> faction_level.hostile(levels:, from: own, to: faction)
+    Error(Nil) -> False
+  }
+}
 
 /// The bot after it read all the server has written, with that folded into its log.
 pub fn heard_all(bot: Bot) -> Bot {
@@ -102,12 +117,15 @@ pub fn took(
   have have: BitArray,
 ) -> Bot {
   bot.env.heard(frames, quest_plan.aside(log: bot.log))
+  let units = hear(units: bot.units, frames:)
+  let foes = foes_after(bot, frames:)
   Bot(
     ..bot,
     have:,
     chunks: [frames, ..bot.chunks],
-    units: hear(units: bot.units, frames:),
-    foes: foes_after(bot, frames:),
+    units:,
+    going: warned(bot, units:, foes:, frames:),
+    foes:,
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
     max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
     health: bot_frames.own_health_in(frames:, own: bot.own, or: bot.health),
@@ -132,6 +150,47 @@ pub fn took(
       Error(Nil) -> bot.offer
     },
   )
+}
+
+/// On a route, the bot's warnings after the frames, and what came of the warned strikes and
+/// the damage told to the run.
+fn warned(
+  bot: Bot,
+  units units: Units,
+  foes foes: fight_plan.Foes,
+  frames frames: List(Frame),
+) -> Option(bot_state.Going) {
+  use going <- option.map(bot.going)
+  let hostile = fn(unit_id) {
+    case dict.get(units.factions, bot.own) {
+      Ok(own) ->
+        hostile(
+          units:,
+          levels: faction_level.build(tables: bot.env.sources.tables),
+          own:,
+          unit_id:,
+        )
+      Error(Nil) -> False
+    }
+  }
+  let #(telegraphs, came) =
+    telegraph_step.heard(
+      telegraphs: going.telegraphs,
+      frames:,
+      own: bot.own,
+      hostile:,
+      now_ms: bot.env.now(),
+    )
+  list.each(came, fn(one) {
+    bot.env.told(bot_state.Telegraph(spell4_id: one.0, came: one.1))
+  })
+  let dealt = foes.dealt - bot.foes.dealt
+  let taken = foes.taken - bot.foes.taken
+  case dealt, taken {
+    0, 0 -> Nil
+    _, _ -> bot.env.told(bot_state.Fought(ms: 0, dealt:, taken:))
+  }
+  bot_state.Going(..going, telegraphs:)
 }
 
 /// The bot's foes after the frames: each new creature's health, the crowd control put on the

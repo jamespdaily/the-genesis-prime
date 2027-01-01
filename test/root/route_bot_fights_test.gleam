@@ -63,7 +63,7 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
       ),
     ),
   ]
-  let _ = fights_won(world:, rows:)
+  let _told = fights_won(world:, rows:)
   Nil
 }
 

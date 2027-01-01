@@ -72,6 +72,7 @@ import bots/route_bot/stops.{
 import bots/route_bot/turrets
 import bots/route_bot/waiting
 import bots/silence
+import bots/telegraph_step
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
@@ -90,6 +91,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/player_faction
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -300,6 +302,12 @@ pub fn play_route(
   route route: Route,
 ) -> Result(Played, Stuck) {
   let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  let tables = env.sources.tables
+  let spell_sources = spell_plan.sources_of(tables:)
+  let telegraphs =
+    telegraph_step.new(source: fn(spell4_id) {
+      telegraph_step.spec_of(tables:, sources: spell_sources, spell4_id:)
+    })
   let started = fn(bot: Bot) {
     roam(
       Bot(
@@ -319,6 +327,7 @@ pub fn play_route(
           exit_tried: False,
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
+          telegraphs:,
         )),
       ),
     )
