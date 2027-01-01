@@ -150,6 +150,22 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "walls and cliffs are not tested: a step out of a shape keeps the bot's height and can cross a wall, as its walk to a target does",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "only the step out of a shape is at a player's run: the walk to a target is still one move",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a shape's facing is worked out from the target's place when the bot first looks, since the bot does not keep the caster's rotation: a caster that turns during its cast is read wrong",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "over a real socket each slice of a wait is a quiet window of 500 ms, so the bot sees a warning late there",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "only a hostile unit whose aggro ring holds the place a counted one is struck from is drawn out first: units that stand farther and still join its fight are fought together, and three at once have killed the bot",
     ),
   ]
@@ -304,10 +320,13 @@ pub fn play_route(
   let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
   let tables = env.sources.tables
   let spell_sources = spell_plan.sources_of(tables:)
-  let telegraphs =
+  let new_telegraphs =
     telegraph_step.new(source: fn(spell4_id) {
       telegraph_step.spec_of(tables:, sources: spell_sources, spell4_id:)
     })
+  // The clock is the runtime's own, which starts below zero: no time stands at 0.
+  let telegraphs =
+    telegraph_step.Telegraphs(..new_telegraphs, read_ms: env.now())
   let started = fn(bot: Bot) {
     roam(
       Bot(
@@ -328,6 +347,7 @@ pub fn play_route(
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
           telegraphs:,
+          stepped_ms: env.now() - telegraph_step.reaction_ms,
         )),
       ),
     )

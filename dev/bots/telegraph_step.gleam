@@ -702,6 +702,29 @@ fn penalty(fight: Option(Fight), place: Point) -> Int {
   }
 }
 
+/// Where the bot is after its next step from `from` toward `to`: as far as a player runs in the
+/// time of one step, or none while less than that time has passed since its last.
+pub fn paced(
+  from from: Point,
+  to to: Point,
+  since_ms since_ms: Int,
+) -> Option(Point) {
+  use <- bool.guard(when: since_ms < reaction_ms, return: None)
+  let most = run_speed *. int.to_float(reaction_ms) /. 1000.0
+  let metres = flat_distance(from, to)
+  case metres <=. most {
+    True -> Some(to)
+    False -> {
+      let share = result.unwrap(float.divide(most, metres), 0.0)
+      Some(#(
+        from.0 +. { to.0 -. from.0 } *. share,
+        from.1,
+        from.2 +. { to.2 -. from.2 } *. share,
+      ))
+    }
+  }
+}
+
 /// Whether a press that lands after `lands_ms` may start: not when a strike that holds the
 /// bot can still be left now and no longer when the press has landed.
 pub fn may_press(

@@ -15,6 +15,7 @@ import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import pog
 import support/already_there
 import support/client_tables
 import support/quest_walk_support
@@ -73,7 +74,19 @@ pub fn the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test() -> Nil 
   use <- unitest.tag("quest_walk")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())
-  let world = quest_walk_support.start_whole(folder:)
+  // The retail record lists Maelstrom (Spell4 51993, nine circles of 10 m on itself) for the
+  // Pummeler (Jabbithole /npcs/grimrock-pummeler, captured 20170915173525). A run on the real
+  // data imports it; this world has only the migrations' rows, so the row is put in here.
+  let world =
+    quest_walk_support.start_whole_with(folder:, add: fn(db) {
+      let assert Ok(_) =
+        pog.query(
+          "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source) values (52863, 51993, 0, 10000, 'server_choice', 'retail_record')",
+        )
+        |> pog.execute(on: db)
+        as "the Pummeler's Maelstrom is put in"
+      Nil
+    })
   // 52863 stands 11.5 m from a 52841 (Grimvault).
   let rows = [
     #(
@@ -91,7 +104,6 @@ pub fn the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test() -> Nil 
       ),
     ),
   ]
-  // 52863 casts Maelstrom (Spell4 51993), nine circles of 10 m on itself.
   let told = fights_won(world:, rows:)
   assert list.any(told, fn(one) {
     one == bot_state.Telegraph(spell4_id: 51_993, came: telegraph_step.LeftIt)

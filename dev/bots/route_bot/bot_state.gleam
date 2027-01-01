@@ -330,6 +330,8 @@ pub type Going {
     abandoned: Set(Int),
     /// The warnings of the casts that strike an area.
     telegraphs: telegraph_step.Telegraphs,
+    /// When it took its last step out of a shape, by `Env.now`.
+    stepped_ms: Int,
   )
 }
 

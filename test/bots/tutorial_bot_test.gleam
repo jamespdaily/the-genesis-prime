@@ -11844,7 +11844,9 @@ pub fn the_bot_never_walks_faster_than_a_player_runs_test() -> Nil {
         #(step, [#(step.0 - before_ms, metres(before, step.1)), ..slow])
       },
     )
-  assert list.all(slow, fn(step) { step.0 >= 250 && step.1 <=. 2.0001 })
+  // The message holds a place in 32-bit floats, 0.5 mm apart this far from the origin, so a
+  // length read back from it is out by up to a millimetre.
+  assert list.all(slow, fn(step) { step.0 >= 250 && step.1 <=. 2.001 })
     as string.inspect(slow)
   let assert Ok(#(_, last)) = list.last(fight.steps)
   assert metres(fight.stand, last) >=. 5.2
