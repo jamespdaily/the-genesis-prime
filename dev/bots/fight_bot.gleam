@@ -8,6 +8,7 @@ import bots/quest_bot
 import bots/silence.{type Silence}
 import bots/socket_failure
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/unit/cast/state as cast_state
 import gleam/bool
 import gleam/int
 import gleam/list
@@ -345,6 +346,46 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
   {
     Ok(#(_, health, dead)) -> health > 0 || dead
     Error(Nil) -> False
+  }
+}
+
+/// `press_once` for a press the server may hold: one that comes with the queue window of a
+/// recharge or a cast left, or less, is answered at its end (`0x1403b14c0`,
+/// `cast_state.queue_window_ms`). On the caller's own clock that end comes only when it
+/// advances, so where the silence is `Final` an unanswered press moves the clock on by the
+/// window and is read once more. An `Open` silence has waited on the server's own clock.
+pub fn press_through_a_hold(
+  bag_index bag_index: Int,
+  cast_ms cast_ms: Int,
+  reading reading: quest_bot.Reading,
+  advance advance: fn(Int) -> Nil,
+  game game: game_client.Game,
+  have have: BitArray,
+  cast_id cast_id: Int,
+  silence silence: Silence,
+  answered answered: fn(List(Frame)) -> Bool,
+  waiting_for waiting_for: String,
+) -> #(List(Frame), BitArray) {
+  let #(frames, have) =
+    press_once(
+      bag_index:,
+      cast_ms:,
+      reading:,
+      advance:,
+      game:,
+      have:,
+      cast_id:,
+      silence:,
+      answered:,
+      waiting_for:,
+    )
+  case answered(frames), silence {
+    False, silence.Final -> {
+      advance(cast_state.queue_window_ms)
+      let #(late, have) = reading(game, have)
+      #(list.append(frames, late), have)
+    }
+    _, _ -> #(frames, have)
   }
 }
 
