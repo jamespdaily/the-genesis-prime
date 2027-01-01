@@ -261,14 +261,23 @@ pub fn the_gauntlet_and_outpost_m13_hold_their_quest_goals_test() -> Nil {
     )
 }
 
-/// The places whose stands the database holds, by name.
+/// The places whose rows the database holds, by name, from every content table that marks
+/// a row's place: a place of events has no stand.
 fn places_of(database: String) -> List(String) {
-  content_support.psql(
-    database:,
-    sql: "select distinct place from content.spawn where place <> '' order by 1",
+  let lines = fn(sql) {
+    content_support.psql(database:, sql:)
+    |> string.split("\n")
+    |> list.filter(fn(line) { line != "" })
+  }
+  lines(
+    "select table_name from information_schema.columns where table_schema = 'content' and column_name = 'place' order by 1",
   )
-  |> string.split("\n")
-  |> list.filter(fn(line) { line != "" })
+  |> list.map(fn(table) {
+    "select place from content." <> table <> " where place <> ''"
+  })
+  |> string.join(" union ")
+  |> string.append(" order by 1")
+  |> lines
 }
 
 pub fn every_place_goes_from_its_first_goal_to_its_end_test() -> Nil {
@@ -571,6 +580,8 @@ pub fn the_gap_lines_of_a_place_reach_the_coverage_measure_test() -> Nil {
       "-- Gap: a door is shut\n-- a reason\n  ('x'),\n-- Gap: a cart stands\n",
     )
     == ["a door is shut", "a cart stands"]
+  assert place_gaps.area("algoroc_events.sql") == "Algoroc events"
+  assert place_gaps.area("the_core.sql") == "Dungeons"
   let written =
     list.flat_map(database_support.place_names(), fn(name) {
       let assert Ok(text) =
@@ -578,15 +589,15 @@ pub fn the_gap_lines_of_a_place_reach_the_coverage_measure_test() -> Nil {
         as name
       use line <- list.filter_map(string.split(text, "\n"))
       case line {
-        "-- Gap: " <> sentence -> Ok(sentence)
+        "-- Gap: " <> sentence ->
+          Ok(Entry(area: place_gaps.area(name <> ".sql"), missing: sentence))
         _ -> Error(Nil)
       }
     })
   assert written != [] as "the place files state their gaps"
   let registry = gaps.registry()
-  list.each(written, fn(sentence) {
-    assert list.contains(registry, Entry(area: "Dungeons", missing: sentence))
-      as sentence
+  list.each(written, fn(entry) {
+    assert list.contains(registry, entry) as entry.missing
   })
   assert list.any(place_gaps.gaps(), fn(entry) {
     string.contains(entry.missing, "saved quest")

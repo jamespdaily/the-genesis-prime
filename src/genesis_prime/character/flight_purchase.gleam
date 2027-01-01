@@ -4,7 +4,8 @@
 ////
 //// ```
 //// window on a taxi, player alive and out of combat ─▶ routes from that taxi's node, as the
-////   client builds them ─▶ a fare the player holds ─▶ Ride: the fare and the last node's place
+////   client builds them ─▶ a path for each route inside a world ─▶ a fare the player holds
+////   ─▶ Ride: the fare and the last node's place
 //// ```
 ////
 //// - The request names no creature; the client sends it only from the window its click on a
@@ -30,6 +31,10 @@
 //// - The destination's faction is not checked: the search checks it only on the nodes it passes
 ////   through (`0x1404ad660`, `0x1404adb70`), and a transfer route's destination is not checked at
 ////   all, as the shuttle's code checks only the origin (`0x1404ad250`).
+//// - A flight over a route with no path (genesis_prime/shared/flight/flight_book) is refused before
+////   the fare, the server's own choice, with the client's own text: 0x0106 with code 46, "No Spline
+////   for Taxi" (`0x1403cc530`), which leaves the taxi window open (`TaxiMap.generic_error`). A
+////   transfer route has no path to look for.
 
 import genesis_prime/character/interaction
 import genesis_prime/character/taxi_unlock
@@ -42,6 +47,7 @@ import genesis_prime/data/table/taxi_node.{type TaxiNode}
 import genesis_prime/data/table/taxi_route.{type TaxiRoute}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type LogLevel, LogInfo, LogWarning}
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/unit/interaction_player
 import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
@@ -50,13 +56,16 @@ import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/string
 
 /// The GameFormula row whose `datafloat0` the client multiplies a destination's content tier
 /// by, twice, for a fare (`0x1404ae170`).
 const fare_formula = 952
+
+/// The GenericError code of a route with no path, "No Spline for Taxi" (`0x1403cc530`).
+const no_spline_for_taxi = 46
 
 /// A request the client would not send, or one the player cannot pay for.
 pub type Refusal {
@@ -68,6 +77,8 @@ pub type Refusal {
   TaxiLost(lost: interaction.FlightPathLost)
   /// The first route does not start at the node of the window's creature.
   OtherTaxi(route_id: Int, taxi_node_id: Int)
+  /// The route, one inside a world, has no path to fly.
+  NoPath(route_id: Int)
   /// The node the last route ends at has no place to arrive at.
   NodeWithoutPlace(node_id: Int)
   /// The request names no route.
@@ -121,7 +132,6 @@ pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
       "the ride of a flight inside a world: the player arrives at once, with no taxi made and no route flown",
-      "the refusal of a route that no path in the client's files covers: its flight arrives like any other",
       "the creature of a shuttle: none is placed in the world, so a shuttle is reached only with a summoned one",
       "a place in the Skyplot for a player with no home who takes route 52, whose first node no creature holds",
       "the client's block of the taxi map in a tutorial zone: the server does not check the zone",
@@ -144,6 +154,7 @@ pub fn decide(
   facts facts: Facts,
   held held: List(Int),
   credits credits: Int,
+  book book: flight_book.FlightBook,
 ) -> Result(Ride, Refusal) {
   use <- bool.guard(when: facts.life.dead, return: Error(PlayerDead))
   use <- bool.guard(when: facts.life.in_combat, return: Error(InCombat))
@@ -166,6 +177,7 @@ pub fn decide(
       use _ <- result.try(shaped(first:, legs:))
       let interaction_player.Player(faction:, level:, ..) = player
       use _ <- result.try(allowed(first:, legs:, faction:, level:, held:))
+      use _ <- result.try(flown(legs:, book:))
       let destination = list.fold(later, first, fn(_, leg) { leg }).to.node
       use place <- result.try(
         start_place.place_of_row(
@@ -315,6 +327,31 @@ fn allowed(
   }
 }
 
+/// Whether each route inside a world has a path.
+fn flown(
+  legs legs: List(Leg),
+  book book: flight_book.FlightBook,
+) -> Result(Nil, Refusal) {
+  list.try_each(legs, fn(leg) {
+    case
+      is_transfer(leg)
+      || result.is_ok(flight_book.path(book:, route_id: leg.route.id))
+    {
+      True -> Ok(Nil)
+      False -> Error(NoPath(route_id: leg.route.id))
+    }
+  })
+}
+
+/// The GenericError code the client is told a refusal with, or none for a refusal that tells it
+/// nothing.
+pub fn error_code(refusal refusal: Refusal) -> Option(Int) {
+  case refusal {
+    NoPath(..) -> Some(no_spline_for_taxi)
+    _ -> None
+  }
+}
+
 /// The sum of the client's price of each route (`0x1404ae170`): the whole number of the
 /// destination's content tier times the formula's factor times the tier.
 fn fare_of(tables tables: table_store.Tables, legs legs: List(Leg)) -> Int {
@@ -329,11 +366,11 @@ fn fare_of(tables tables: table_store.Tables, legs legs: List(Leg)) -> Int {
 }
 
 /// The level a refusal is logged at: a warning for a request the client would not send, and
-/// information for one it sends from a player who cannot pay or, from the shuttle's prompt, who
-/// fights.
+/// information for one it sends: over a route with no path, from a player who cannot pay or, from
+/// the shuttle's prompt, who fights.
 pub fn log_level(refusal refusal: Refusal) -> LogLevel {
   case refusal {
-    InCombat | CannotPay(..) -> LogInfo
+    InCombat | CannotPay(..) | NoPath(..) -> LogInfo
     PlayerDead
     | TaxiLost(..)
     | OtherTaxi(..)
@@ -363,6 +400,8 @@ pub fn describe(refusal refusal: Refusal) -> String {
       <> " does not start at node "
       <> int.to_string(taxi_node_id)
       <> ", the node of the flight path creature"
+    NoPath(route_id:) ->
+      "route " <> int.to_string(route_id) <> " has no path to fly"
     NodeWithoutPlace(node_id:) ->
       "node " <> int.to_string(node_id) <> " has no place to arrive at"
     NoRoutes ->
