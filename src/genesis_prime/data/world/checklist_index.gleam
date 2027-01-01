@@ -26,7 +26,9 @@
 import genesis_prime/data/kind/objective_kind.{
   type Kind, UnitOfSoldier, UnitsOfGroup,
 }
-import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  type TargetGroupId, Creature2Id, QuestObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
@@ -81,6 +83,7 @@ pub type Checklist {
 pub fn checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
+  counted _counted: Dict(Int, TargetGroupId),
 ) -> List(Checklist) {
   let units = units_of(candidates)
   list.flatten([
@@ -360,8 +363,9 @@ fn held_by(
 pub fn assign(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
+  counted counted: Dict(Int, TargetGroupId),
 ) -> Dict(SpawnId, Int) {
-  let targets = indexes(checklists: checklists(tables:, candidates:))
+  let targets = indexes(checklists: checklists(tables:, candidates:, counted:))
   list.fold(candidates, targets, fn(found, candidate) {
     case dict.has_key(found, candidate.spawn) {
       True -> found

@@ -1,0 +1,101 @@
+[roots]
+table	id	name	used_by
+Quest2	7664	Gates of Fire (Dominion)	flank points tests
+Quest2	8054	Gates of Fire (Exile)	flank points tests
+Creature2	38456	Flank Point (Dominion)	flank points tests
+Creature2	40419	Flank Point (Exile)	flank points tests
+Creature2	38462	the tank of goal 1 (Dominion)	flank points tests
+Creature2	40234	the tank of goal 1 (Exile)	flank points tests
+Creature2	48892	Monolith Mauler	flank points tests
+TargetGroup	7797	the reward pane of goal 14042	flank points tests
+TargetGroup	7796	the reward pane of goal 14573	flank points tests
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+38456	10	Flank Point - Grimvault - T1E1 - Q7664 - JBN	352822	3	37	0	29	1	0	26991	0	14858	0x40000000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38462	10	Flank Tank - Activate - Grimvault - Q7664 - JBN	352877	2	37	0	28	1	0	27249	0	0	0x3f4ccccd	1817	0	0	0	0	0	0	0	1000	0x00000000	0x40000000	365191	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7664	0	-1	20481	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	170	46	46	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+40234	10	Flank Tank - Activate - Grimvault - Q8054 - JBN	370171	2	37	0	28	1	0	30562	0	0	0x3f4ccccd	1817	0	0	0	0	0	0	0	1000	0x00000000	0x40000000	370172	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8054	0	-1	20481	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	171	46	46	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	11	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+40419	10	Flank Point - Grimvault - T1E1 - Q8054 - JBN	372322	3	37	0	29	1	0	26991	0	15998	0x40000000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+48892	0	Monolith Mauler - D5 - Grimvault - T1 - E1 - [GV1-CBC] - T1E1 - JBN	443481	2	232	4	20	1	0	30326	0	0	0x3fc00000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16388	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	978	45	50	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+[Creature2DisplayGroupEntry]
+id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+24417	26991	24404	1
+29641	30562	28065	1
+[Creature2DisplayInfo]
+ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+24404	0	Art\\FX\\Model\\Props\\Marker_Ground_X_RED\\Marker_Ground_X_RED.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28065	0	Art\\Prop\\Constructed\\Tank\\Defiance\\PRP_Tank_Defiance_001.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	1	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[Item2]
+ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+37729	3	34	0	3	0	0	2	8	51	3469	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532365	0		IconSprites:Icon_ItemWeaponSword_sword2H_0003	0
+37730	3	34	0	3	0	0	2	108	204	3441	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532366	0		IconSprites:Icon_ItemWeapon_Launcher_05	0
+37731	3	34	0	3	0	0	2	12	79	3640	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532367	0		IconSprites:Icon_ItemWeapon_Resonator_05	0
+37732	3	34	0	3	0	0	2	24	48	3598	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532368	0		IconSprites:Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+37733	3	34	0	3	0	0	2	16	45	3518	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532369	0		IconSprites:Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+37734	3	34	0	3	0	0	2	22	46	3558	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532370	0		IconSprites:Icon_ItemWeapon_Psyblade_05	0
+37735	5	63	0	3	0	0	2	8	51	3469	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532371	0		IconSprites:Icon_ItemWeaponSword_sword2H_0003	0
+37736	7	63	0	3	0	0	2	108	204	3441	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532372	0		IconSprites:Icon_ItemWeapon_Launcher_05	0
+37737	5	53	0	3	0	0	2	12	79	3640	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532373	0		IconSprites:Icon_ItemWeapon_Resonator_05	0
+37738	6	63	0	3	0	0	2	24	48	3598	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532374	0		IconSprites:Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+37739	7	53	0	3	0	0	2	16	45	3518	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532375	0		IconSprites:Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+37740	10	53	0	3	0	0	2	22	46	3558	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532376	0		IconSprites:Icon_ItemWeapon_Psyblade_05	0
+37750	7	41	0	3	0	0	2	8	51	3469	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532386	0		IconSprites:Icon_ItemWeaponSword_sword2H_0003	0
+37751	7	41	0	3	0	0	2	108	204	3441	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532387	0		IconSprites:Icon_ItemWeapon_Launcher_05	0
+37752	8	41	0	3	0	0	2	12	79	3640	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532388	0		IconSprites:Icon_ItemWeapon_Resonator_05	0
+37753	9	41	0	3	0	0	2	24	48	3598	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532389	0		IconSprites:Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+37754	8	41	0	3	0	0	2	16	45	3518	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532390	0		IconSprites:Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+37755	8	41	0	3	0	0	2	22	46	3558	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	532391	0		IconSprites:Icon_ItemWeapon_Psyblade_05	0
+37756	10	63	0	3	0	0	2	8	51	3469	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532392	0		IconSprites:Icon_ItemWeaponSword_sword2H_0003	0
+37757	8	63	0	3	0	0	2	108	204	3441	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532393	0		IconSprites:Icon_ItemWeapon_Launcher_05	0
+37758	4	49	0	3	0	0	2	12	79	3640	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532394	0		IconSprites:Icon_ItemWeapon_Resonator_05	0
+37759	6	63	0	3	0	0	2	24	48	3598	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532395	0		IconSprites:Icon_ItemWeaponClaw_UI_Item_Claws_001	0
+37760	5	49	0	3	0	0	2	16	45	3518	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532396	0		IconSprites:Icon_ItemWeaponPistol_UI_Item_Pistol_001	0
+37761	10	49	0	3	0	0	2	22	46	3558	77	0	0	0	46	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	532397	0		IconSprites:Icon_ItemWeapon_Psyblade_05	0
+[ItemDisplay]
+ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+3640	WPN_D_Resonator_Generic_013A	79	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\WPN_Resonator_Generic_013.m3	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\WPN_Resonator_Generic_013.m3	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\Textures\\WPN_Resonator_013A_Color.tex	Art\\Item\\Weapon\\Shock_Paddle\\Resonator_013\\Textures\\WPN_Resonator_013A_Normal.tex	3	4					0	0		0			0	0	0	0									166	170	0	0	21	0	0	0	0	0	0x00000000	0	0
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+14858	0	94	43	0	2	1	0	7664	7664	0	1	1	0	0
+15998	0	94	43	0	2	1	0	8054	8054	0	1	1	0	0
+[Quest2]
+ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+7664	350327	361167	136	46	0	43	0	7663	0	0	0	0	1	2067	477217	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14041	14042	14043	0	0	0	356372	0	356480	356501	356373	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	375252	375257	0	0	0	0	0	0	0	0	0	0	361168	0	551288	5	0	0	1	-1	477218	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	925	0	0x00000000	0x00000000	48	356376	0	1	0	0	0
+8054	369397	373201	136	46	0	43	0	8053	0	0	0	0	0	2067	447853	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14572	14573	14574	0	0	0	373179	0	373193	373194	373183	0	0	0	0	0	0	0	0	0	false	false	false	0	0	0	375255	375258	0	0	0	0	0	0	0	0	0	0	375245	0	551324	5	0	0	1	-1	447854	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	913	0	0x00000000	0x00000000	48	373188	0	1	0	0	0
+[Quest2Reward]
+ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
+3462	7664	1	37729	1	1
+3463	7664	1	37730	1	1
+3464	7664	1	37731	1	1
+3465	7664	1	37732	1	1
+3466	7664	1	37733	1	1
+3467	7664	1	37734	1	1
+3468	7664	1	37735	1	1
+3469	7664	1	37736	1	1
+3470	7664	1	37737	1	1
+3471	7664	1	37738	1	1
+3472	7664	1	37739	1	1
+3473	7664	1	37740	1	1
+3485	8054	1	37750	1	1
+3486	8054	1	37751	1	1
+3487	8054	1	37752	1	1
+3488	8054	1	37753	1	1
+3489	8054	1	37754	1	1
+3490	8054	1	37755	1	1
+3491	8054	1	37756	1	1
+3492	8054	1	37757	1	1
+3493	8054	1	37758	1	1
+3494	8054	1	37759	1	1
+3495	8054	1	37760	1	1
+3496	8054	1	37761	1	1
+[QuestObjective]
+ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+14041	12	0	38462	1	352843	30705	0	0	0	0	352844	0	0
+14042	10	3	0	3	352849	30706	30707	30708	0	0	352850	7797	352
+14043	2	3	48892	1	352851	30710	0	0	0	0	352852	0	0
+14572	12	0	40234	1	370002	32640	0	0	0	0	370003	0	0
+14573	10	3	0	3	370004	32641	32642	32643	0	0	370005	7796	406
+14574	2	3	48892	1	370008	41166	0	0	0	0	370009	0	0
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+7796	0	1	40419	0	0	0	0	0	0
+7797	0	1	38456	0	0	0	0	0	0

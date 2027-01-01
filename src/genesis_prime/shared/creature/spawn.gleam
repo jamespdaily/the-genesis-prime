@@ -1125,6 +1125,7 @@ pub fn plan_routed(
     indexes: checklist_index.assign(
       tables:,
       candidates: list.reverse(candidates),
+      counted: dict.new(),
     ),
     refusals: list.reverse(list.map(refusals, fn(one) { one.1 })),
     refused: set.from_list(list.map(refusals, fn(one) { one.0 })),
@@ -1344,7 +1345,9 @@ fn checklist_indexes(
       Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> Error(Nil)
     }
   })
-  |> fn(candidates) { checklist_index.assign(tables:, candidates:) }
+  |> fn(candidates) {
+    checklist_index.assign(tables:, candidates:, counted: dict.new())
+  }
 }
 
 /// The unit a spawn of the creature at the faction is, for the checklist objectives that count it.

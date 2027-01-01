@@ -130,6 +130,7 @@ pub fn placed_checklist_units_have_distinct_indexes_under_32_test() -> Nil {
         rows: units,
         sets: creature_set.none(),
       ),
+      counted: place_count.counted_groups(tables:),
     )
     |> dict.values
   assert list.length(given) == 10
@@ -454,7 +455,11 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
     )
   let types = set.from_list([10, 14, 18])
   let checklists =
-    checklist_index.checklists(tables: real.tables, candidates:)
+    checklist_index.checklists(
+      tables: real.tables,
+      candidates:,
+      counted: place_count.counted_groups(tables: real.tables),
+    )
     |> quest_support.quest_checklists
   let short =
     checklists
@@ -485,7 +490,12 @@ pub fn a_checklist_objective_with_fewer_units_than_count_is_named_test() -> Nil 
     )
     as "the objectives of types 10, 14 and 18 with fewer units than their count are the ones the gaps name"
   // Every placed objective has its count of targets with indexes of their own.
-  let given = checklist_index.assign(tables: real.tables, candidates:)
+  let given =
+    checklist_index.assign(
+      tables: real.tables,
+      candidates:,
+      counted: place_count.counted_groups(tables: real.tables),
+    )
   let placed_objectives =
     list.filter_map(real.outcomes, fn(one) {
       case one.group == objective_spawn.StepPlaced {
@@ -520,7 +530,12 @@ fn standings_of(
 ) -> List(unit_standing.Standing) {
   let candidates =
     collect.candidates_of(tables:, rows:, sets: creature_set.none())
-  let given = checklist_index.assign(tables:, candidates:)
+  let given =
+    checklist_index.assign(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
   list.map2(rows, candidates, fn(row: Row, candidate) {
     unit_standing.Standing(
       unit: candidate.unit,

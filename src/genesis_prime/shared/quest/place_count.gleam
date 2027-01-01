@@ -18,7 +18,7 @@
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  QuestDirectionEntryId, QuestDirectionId, WorldLocation2Id,
+  type TargetGroupId, QuestDirectionEntryId, QuestDirectionId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_direction
@@ -29,6 +29,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/spell/activate
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/list
 
 /// The objectives a unit standing in a place counts: type 14, with a questDirectionId,
@@ -38,6 +39,13 @@ pub fn place_counted(
 ) -> List(QuestObjective) {
   quest_objective.all(tables)
   |> list.filter(fn(row) { is_place_counted(tables:, objective: row) })
+}
+
+/// The group of each objective `place_counted` lists, by the objective's id.
+pub fn counted_groups(
+  tables _tables: table_store.Tables,
+) -> Dict(Int, TargetGroupId) {
+  dict.new()
 }
 
 /// Whether the objective is one `place_counted` lists.
