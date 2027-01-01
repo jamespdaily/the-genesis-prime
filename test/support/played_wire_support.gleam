@@ -19,7 +19,7 @@ import support/character_tables
 import support/content_support
 import support/database_support
 import support/driven_time
-import support/game_wire_support.{read_settled, send_play}
+import support/game_wire_support
 import support/login_support
 
 /// A connection in play, and the bytes read beyond what was decoded.
@@ -128,10 +128,10 @@ pub fn entered(
       |> pog.execute(pool)
       as "the quest is completed"
   })
-  send_play(game:, character_id: character)
+  game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
-  let #(settled, have) = read_settled(time:, game:, have:)
+  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let seen = list.append(entry, settled)
   let player = game_client.unit_create_player_in(frames: seen).unit_id
   #(Play(time:, game:, have:, seen:, player:, character:, cast_id: 1), started)
@@ -149,12 +149,16 @@ fn filled(database database: String, setup setup: Setup) -> Nil {
 }
 
 pub fn reading(time: driven_time.Time) -> quest_bot.Reading {
-  fn(game, have) { read_settled(time:, game:, have:) }
+  fn(game, have) { game_wire_support.read_settled(time:, game:, have:) }
 }
 
 pub fn read_on(play: Play) -> Play {
   let #(frames, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
   Play(..play, have:, seen: list.append(play.seen, frames))
 }
 
@@ -166,7 +170,11 @@ pub fn moved(
 ) -> #(Play, List(Frame)) {
   game_client.move_to(game: play.game, clock:, x: to.0, y: to.1, z: to.2)
   let #(frames, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
   #(Play(..play, have:, seen: list.append(play.seen, frames)), frames)
 }
 
