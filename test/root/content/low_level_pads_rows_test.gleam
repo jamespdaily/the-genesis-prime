@@ -1,6 +1,11 @@
-//// The people and fragments of migration 0199 and the goals beside its pads, over the whole
-//// world database with every place's rows, the rows the load places at the goals' markers and
-//// the client's whole tables. Expected values come from these places.
+//// The creatures that stand for a quest goal (migrations 0199 and 0203), the fragments of 0199
+//// and the goals beside its pads, over the whole world database with every place's rows, the
+//// rows the load places at the goals' markers and the client's whole tables. Expected values
+//// come from these places.
+//// - The quest people of the three open worlds (`quest_people`): the Creature2 ids the talk and
+////   cast goals name, each with the world and the number of stored or placed units.
+//// - TargetGroup 4163, the group of the talk checklist 8209 of quest 5544: Creature2 24358 to
+////   24362.
 //// - The world database's rows of Creature2 30808, 31721, 32970, 32971 and 32975: their places
 ////   and facings.
 //// - `WorldLocation2` 25322: where goal 12712 places 32994, facing as the marker does.
@@ -60,36 +65,90 @@ const new_pads = [
   41_717, 41_718,
 ]
 
-/// What the two selections over the same rows found: with the standing creatures of the stored
-/// rows, and with none.
+/// The creatures of migration 0199's rows, which stand for the quests of levels 8 to 17.
+const low_level_people = [30_808, 31_721, 32_970, 32_971, 32_975, 32_994, 33_183]
+
+/// The quest people and targets of the three open worlds: each creature, its world and its
+/// units.
+const quest_people = [
+  #(13_663, 22, 1),
+  #(13_809, 22, 1),
+  #(13_993, 22, 1),
+  #(30_224, 22, 1),
+  #(39_374, 22, 1),
+  #(48_657, 22, 1),
+  #(58_572, 22, 1),
+  #(71_582, 22, 1),
+  #(24_119, 51, 1),
+  #(24_120, 51, 1),
+  #(24_121, 51, 1),
+  #(24_122, 51, 1),
+  #(24_358, 51, 1),
+  #(24_359, 51, 1),
+  #(24_360, 51, 1),
+  #(24_361, 51, 1),
+  #(24_362, 51, 1),
+  #(24_376, 51, 1),
+  #(26_210, 51, 1),
+  #(26_286, 51, 16),
+  #(26_717, 51, 1),
+  #(31_054, 51, 20),
+  #(33_720, 51, 1),
+  #(33_887, 51, 1),
+  #(35_625, 51, 1),
+  #(34_727, 1061, 1),
+  #(37_790, 1061, 1),
+  #(41_796, 1061, 1),
+  #(42_418, 1061, 1),
+  #(47_030, 1061, 1),
+  #(51_479, 1061, 1),
+  #(58_989, 1061, 1),
+  #(62_404, 1061, 1),
+  #(62_418, 1061, 1),
+  #(63_359, 1061, 1),
+  #(70_251, 1061, 1),
+]
+
+/// What the selections over the same rows found: with the standing creatures of the stored
+/// rows, with those of migration 0199 alone, and with none.
 type Measured {
   Measured(
     tables: table_store.Tables,
     sets: creature_set.Sets,
     standing: spawn.Selection,
+    low_level_standing: spawn.Selection,
     none_standing: spawn.Selection,
   )
 }
 
-/// A database with the whole world database imported and no place's rows deleted.
+/// A database with the whole world database imported and no place's rows deleted: what the
+/// server's load reads, which takes no place's record.
 fn whole_database() -> String {
   database_support.once("low_level_pads_database", fn() {
-    let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
-      as "the guard saw GENESIS_WORLD_DATA"
-    let database = database_support.new_database(on: database_support.shared())
-    let assert Ok(_) =
-      import_world_data.import_spawns(
-        db: content_support.connect(database:),
-        folder: world_data,
-      )
-      as "the world database imports"
-    database
+    imported(database_support.new_database(on: database_support.shared()))
   })
+}
+
+/// The database with the whole world database imported into it.
+fn imported(database: String) -> String {
+  let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw GENESIS_WORLD_DATA"
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder: world_data,
+    )
+    as "the world database imports"
+  database
 }
 
 fn measured() -> Measured {
   database_support.once("low_level_pads_measured", fn() {
-    let database = whole_database()
+    // Every place's stored rows stand too, as on a server.
+    let database =
+      imported(
+        database_support.new_database_with_places(on: database_support.shared()),
+      )
     let db = content_support.connect(database:)
     let tables = client_tables.with_content_tables()
     let assert Ok(set_rows) = content_creature_set.rows(db)
@@ -138,6 +197,7 @@ fn measured() -> Measured {
       tables:,
       sets:,
       standing: select(standing_creatures),
+      low_level_standing: select(set.from_list(low_level_people)),
       none_standing: select(set.new()),
     )
   })
@@ -205,17 +265,68 @@ pub fn the_stored_standing_creatures_are_these_test() -> Nil {
       #(creature, world, units)
     })
     |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+  let low_level = [
+    #(30_808, 51, 6),
+    #(31_721, 51, 3),
+    #(32_970, 51, 1),
+    #(32_971, 51, 1),
+    #(32_975, 51, 1),
+    #(32_994, 51, 1),
+    #(33_183, 51, 1),
+  ]
   assert listed
-    == [
-      #(30_808, 51, 6),
-      #(31_721, 51, 3),
-      #(32_970, 51, 1),
-      #(32_971, 51, 1),
-      #(32_975, 51, 1),
-      #(32_994, 51, 1),
-      #(33_183, 51, 1),
-    ]
+    == list.sort(list.append(low_level, quest_people), fn(a, b) {
+      int.compare(a.0, b.0)
+    })
     as "the creature, its world and how many units start only as standing"
+}
+
+/// Every unit of the creature the selection starts.
+fn units_of(
+  selection: spawn.Selection,
+  creature: Int,
+) -> List(creature_spawn.Spawn) {
+  dict.values(started(selection))
+  |> list.filter(fn(one) { one.creature_id.value == creature })
+}
+
+pub fn the_quest_people_of_the_open_worlds_start_test() -> Nil {
+  // deadline: the import and three selections over every stored row
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
+  let measured = measured()
+  assert list.length(quest_people) == 36 as "the setup: every quest person"
+  list.each(quest_people, fn(person) {
+    let #(creature, world, units) = person
+    let name = "Creature2 " <> int.to_string(creature)
+    let found = units_of(measured.standing, creature)
+    assert list.map(found, fn(one) { start_place.world_id(one.place) })
+      == list.repeat(world, units)
+      as name
+    assert units_of(measured.none_standing, creature) == []
+      as { name <> " stands by no other rule, so not twice" }
+    assert list.all(found, fn(one) {
+      !one.combat.attackable.exile && !one.combat.attackable.dominion
+    })
+      as { name <> " is no player's target" }
+  })
+}
+
+pub fn the_five_targets_of_the_checklist_stand_together_test() -> Nil {
+  // deadline: the import and three selections over every stored row
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
+  let measured = measured()
+  let bits =
+    list.flat_map([24_358, 24_359, 24_360, 24_361, 24_362], fn(creature) {
+      list.map(units_of(measured.standing, creature), fn(one) {
+        one.checklist_index
+      })
+    })
+  assert list.length(bits) == 5 as "one unit of each of the five"
+  assert list.length(list.unique(bits)) == 5 as "five different bits"
 }
 
 pub fn the_whole_world_loads_with_the_goals_creatures_and_refuses_nothing_test() -> Nil {
@@ -230,7 +341,7 @@ pub fn the_whole_world_loads_with_the_goals_creatures_and_refuses_nothing_test()
 }
 
 pub fn no_stored_unit_changes_its_checklist_index_by_the_goals_creatures_test() -> Nil {
-  // deadline: the import and two selections over every stored row
+  // deadline: the import and three selections over every stored row
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
@@ -271,10 +382,28 @@ pub fn no_stored_unit_changes_its_checklist_index_by_the_goals_creatures_test() 
   }
   let with_them = indexes(measured.standing)
   assert added(measured) != [] as "the setup: the standing creatures add units"
-  let moved =
-    dict.to_list(indexes(measured.none_standing))
+  let moved = fn(before) {
+    dict.to_list(indexes(before))
     |> list.filter(fn(entry) { dict.get(with_them, entry.0) != Ok(entry.1) })
-  assert moved == [] as "a unit that stood before keeps its index"
+  }
+  assert moved(measured.none_standing) == []
+    as "a unit that stood before keeps its index"
+  assert moved(measured.low_level_standing) == []
+    as "a unit that stood before the quest people keeps its index"
+  let checklists = fn(selection) {
+    checklist_index.checklists(
+      tables: measured.tables,
+      candidates: candidates(selection),
+    )
+  }
+  let before = checklists(measured.low_level_standing)
+  let gained =
+    checklists(measured.standing)
+    |> list.filter(fn(checklist) { !list.contains(before, checklist) })
+    |> list.map(fn(checklist) { checklist.counter })
+  assert gained
+    == [checklist_index.QuestCounter(quest_id: 5544, objective_id: 8209)]
+    as "only the checklist of quest 5544 gains units"
 }
 
 pub fn celestions_quest_people_stand_at_their_places_test() -> Nil {
