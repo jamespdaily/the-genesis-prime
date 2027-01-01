@@ -9565,6 +9565,77 @@ pub fn the_bot_is_heard_after_a_teleporter_moved_it_test() -> Nil {
   })
 }
 
+pub fn the_bot_answers_the_teleporter_it_walks_onto_in_any_step_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // WorldLocation2 40998 is the marker of quest 8598's place goal and a teleporter's pad: the
+  // server drops the player's moves until the 0x635 (`unit/movement/movement_step`), which the
+  // client sends for every 0x636 (`opcode.0x635`).
+  // #(the walk, the quest it is for, the other quest's frames)
+  let beside =
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2700,
+      creature_id: 51_673,
+    )
+  let press_goal =
+    list.append(beside, [quest_plan_support.told(quest: 8986, state: 1)])
+  let rows = [
+    #("a visit of a place goal", [
+      quest_plan_support.told(quest: 3163, state: 1),
+      ..press_goal
+    ]),
+    #("a walk to a unit", press_goal),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, told) = row
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let moved = list.any(_, fn(frame: Frame) { frame.message_id == 0x0637 })
+    let #(run, _) =
+      route_run(
+        peer:,
+        entry: ready_entry(told),
+        sources: wilds_sources([51_673]),
+        turn: quests_only,
+        watching: Watching(
+          ..unwatched(),
+          places: dict.from_list([#(51_673, [#(4600.65, -7.571, 494.996)])]),
+        ),
+        answer: fn(sent) {
+          list.flatten([
+            case moved(sent) {
+              True -> [
+                control(unit_id: 1, echo_value: 31),
+                quest_plan_support.credited(quest: 3163, slot: 0, progress: 1),
+                quest_plan_support.told(quest: 3163, state: 3),
+              ]
+              False -> []
+            },
+            case presses_at(sent:, unit: 0x2700) {
+              [client_cast_id, ..] -> [
+                confirmed_press(client_cast_id:, spell4_id: 42_386),
+                quest_plan_support.told(quest: 8986, state: 3),
+              ]
+              [] -> []
+            },
+          ])
+        },
+      )
+    let after_the_walk =
+      list.drop_while(run.sent, fn(frame) { !moved([frame]) })
+      |> list.drop(1)
+    let before_the_next_act =
+      list.take_while(after_the_walk, fn(frame) {
+        !moved([frame]) && presses_at(sent: [frame], unit: 0x2700) == []
+      })
+    assert list.any(before_the_next_act, fn(frame) {
+      frame.message_id == client_control_echoed.message_id
+      && client_control_echoed.decode(frame.body)
+      |> result.map(fn(echoed) { echoed.echo_value })
+      == Ok(31)
+    })
+      as { name <> ": " <> string.inspect(run.ended) }
+  })
+}
+
 pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 8986 slot 0 (five uses of Creature2 51673, activate spell 42386): a refused press

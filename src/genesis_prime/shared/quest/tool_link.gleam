@@ -8,6 +8,7 @@
 //// Spell4Effects effectType 42 (quest, slot) ─▶ the spells that advance the goal ─┐
 //// Spell4.description  "... Q5041 ..." ─▶ the spells that name the quest ─────────┼▶ link_of
 //// Spell4Base.targetGroupIdCastGroup, the group the goal counts ──────────────────┘
+//// Spell4TargetMechanics.targetType, for a goal that counts no group ──────────────┘
 //// ```
 ////
 //// - **The group a goal counts** (`counted_group`) is a checklist's own TargetGroup, else the
@@ -23,6 +24,9 @@
 ////   cast group is the units a spell can be aimed at.
 //// - **`ByOnlyName`**: when no spell's cast group is the group, the one spell that names the
 ////   quest.
+//// - **A goal that counts no group** takes a spell cast on the caster (the load of the tool
+////   table), so where a spell that names the quest is one, those that are not are left out.
+////   Quest 5888 is named by 31895, cast on the caster, and by 32369, which takes a unit.
 //// - No link: none names the quest, several name it and none has the group as its cast group,
 ////   two have it as their cast group, or two spells advance the goal.
 
@@ -35,6 +39,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/target_mechanic
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -49,7 +54,8 @@ pub type Rule {
   ByAdvance
   /// Its cast group is the group the goal counts.
   ByCastGroup
-  /// It is the one spell that names the quest, and its cast group is not that group.
+  /// It is the one spell that names the quest, of those the goal can take, and its cast group
+  /// is not that group.
   ByOnlyName
 }
 
@@ -111,7 +117,11 @@ fn by_name(
   quest_id quest_id: Int,
   group group: Int,
 ) -> Result(Link, Why) {
-  let named = naming(tables:, quest_id:)
+  let every_name = naming(tables:, quest_id:)
+  let named = case group {
+    0 -> on_the_caster_or_all(tables:, spells: every_name)
+    _ -> every_name
+  }
   let on_the_group = case group {
     0 -> []
     _ ->
@@ -125,6 +135,20 @@ fn by_name(
     [], [] -> Error(NoSpellNames)
     [], [spell4_id] -> Ok(Link(spell4_id:, rule: ByOnlyName))
     [], [_, _, ..] -> Error(SeveralNameNoneMatches)
+  }
+}
+
+/// The spells cast on the caster, or all of them where none is, so that the reason for no
+/// link, and the load's reading of one spell's plan, say what the names are.
+fn on_the_caster_or_all(
+  tables tables: table_store.Tables,
+  spells spells: List(Int),
+) -> List(Int) {
+  case
+    list.filter(spells, target_mechanic.casts_on_caster(tables:, spell4_id: _))
+  {
+    [] -> spells
+    on_the_caster -> on_the_caster
   }
 }
 

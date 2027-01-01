@@ -31,6 +31,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/store/store.{type HeldPathMission, HeldPathMission}
 import genesis_prime/shared/player/path_target
+import genesis_prime/shared/quest/place_count
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -421,6 +422,7 @@ pub fn the_targets_of_a_path_checklist_get_distinct_indexes_and_complete_it_test
           unit: quest_support.unit_of(creature: 19_161),
         )
       }),
+      counted: place_count.counted_groups(tables: fixture_tables.shared()),
     )
   let held =
     list.map(spawns, fn(spawn) {

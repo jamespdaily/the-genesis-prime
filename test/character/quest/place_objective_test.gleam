@@ -27,7 +27,6 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
-import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
@@ -104,8 +103,8 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
   // the places that hold none.
   let counted = place_count.place_counted(tables:)
   assert list.map(counted, fn(row) { row.id })
-    == [9730, 10_099, 16_307, 16_365, 18_202, 21_294, 21_307]
-    as "the seven type 14 rows of never-offered creatures with places"
+    == [9730, 10_099, 14_042, 14_573, 16_307, 16_365, 18_202, 21_294, 21_307]
+    as "the seven type 14 rows and the two type 10 rows of never-offered creatures with places"
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(
@@ -116,16 +115,9 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
   let assert Ok(rows) =
     content_spawn.rows(db: content_support.connect(database:))
     as "the spawn rows read back"
-  let assert Ok(place_rows) =
-    content_place_goal_marker.rows(db: content_support.connect(database:))
-    as "the stored places read back"
-  let stored =
-    list.group(place_rows, fn(row) { row.objective_id })
-    |> dict.map_values(fn(_, rows) {
-      list.map(rows, fn(row) { row.world_location2_id })
-    })
-  assert list.length(place_objective.unmarked(tables:, stored:)) == 35
-    as "the stored places of migration 0199 give 8 of the 43 a place, so the start reports 35; the yes at an exit counts one of them, 14634"
+  let stored = content_support.stored_goal_places_in(database:, tables:)
+  assert list.length(place_objective.unmarked(tables:, stored:)) == 32
+    as "the stored places of migrations 0199, 0205 and 0207 give 11 of the 43 a place, so the start reports 32; the yes at an exit counts one of them, 14634"
   let selection =
     spawn.select(
       kills: set.new(),
@@ -149,6 +141,9 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
     == [
       #(9730, [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]),
       #(10_099, [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]),
+      // The planted rows hold no Flank Point.
+      #(14_042, [30_706, 30_707, 30_708, 43_081, 43_082, 43_083]),
+      #(14_573, [32_641, 32_642, 32_643, 43_084, 43_085, 43_086]),
       #(16_365, [25_438]),
       #(18_202, [
         40_798,
@@ -162,7 +157,7 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
         46_062,
       ]),
     ]
-    as "9730 and 10099 have no unit anywhere, 16365's place 25438 and nine of 18202's ten places hold none; 16307, 21294 and 21307 have a unit at every place"
+    as "9730, 10099, 14042 and 14573 have no unit, 16365's place 25438 and nine of 18202's ten places hold none; 16307, 21294 and 21307 have a unit at every place"
 }
 
 pub fn places_of_a_place_counted_objective_are_its_direction_entries_test() -> Nil {

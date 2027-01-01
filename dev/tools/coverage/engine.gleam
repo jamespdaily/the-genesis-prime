@@ -246,7 +246,7 @@ fn quest_objectives() -> EngineDeclaration {
     partial: [
       Missing(
         type_number: 10,
-        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); the 37 rows with data 0, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress: 6 of them, hidden and with no marker, no reward pane and no creature link (7805, 10516, 13432, 14169, 14170, 14311), are completed by the server once their quest's other required objectives are done, which is a server choice; "
+        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); of the 37 rows with data 0, the two whose reward pane lists a Flank Point (14042, 14573) count a unit that stands at a place; the other 35, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress: 6 of them, hidden and with no marker, no reward pane and no creature link (7805, 10516, 13432, 14169, 14170, 14311), are completed by the server once their quest's other required objectives are done, which is a server choice; "
           <> objective.short_group_gap(),
         fact_key: "QuestObjective.type.10",
       ),

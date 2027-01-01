@@ -21,9 +21,17 @@ import gleam/list
 import gleam/result
 
 /// A creature or object the picture shows, as a place counts it: the unit as the
-/// client's group test reads it, its checklist index and where it stands.
+/// client's group test reads it, its checklist index, where it stands and its display's hit
+/// radius.
 pub type Standing {
-  Standing(unit: Unit, checklist_index: Int, world_id: Int, x: Float, z: Float)
+  Standing(
+    unit: Unit,
+    checklist_index: Int,
+    world_id: Int,
+    x: Float,
+    z: Float,
+    hit_radius: Float,
+  )
 }
 
 /// The units of the facts, which hold where each stands already, in unit id
@@ -50,6 +58,7 @@ pub fn of_facts(
             ),
             checklist_index: talkable.checklist_index,
             place: talkable.place,
+            hit_radius: talkable.hit_radius,
           )
         })
       AnotherPlayer(..) -> Error(Nil)
@@ -62,6 +71,7 @@ pub fn at(
   unit unit: Unit,
   checklist_index checklist_index: Int,
   place place: Place,
+  hit_radius hit_radius: Float,
 ) -> Standing {
   Standing(
     unit:,
@@ -69,5 +79,6 @@ pub fn at(
     world_id: start_place.world_id(place),
     x: start_place.x(place),
     z: start_place.z(place),
+    hit_radius:,
   )
 }

@@ -8,20 +8,28 @@
 ////   (`opcode.0x361`), so the position decides here. The place_goal_marker table adds
 ////   places to a goal (genesis_prime/character/quest/place_goal_marker), and
 ////   `places_of` is the one answer to where a goal counts by position.
-//// - A place-counted type 14 objective (`place_count`) counts the unit that stands in a
-////   place the player reached (`QuestObjective.21294.places`).
+//// - A stored place with a reach counts within that distance of its point, to the side
+////   and above and below, in place of the row's own circle; the reach is the server's
+////   choice (QuestObjective 15041 at WorldLocation2 33909).
+//// - A place-counted objective (`place_count`) counts the unit that stands in a place the
+////   player reached (`QuestObjective.21294.places`). A type 10 one (the Flank Points of
+////   quests 7664 and 8054, whose circles are mostly 1 m) is reached from farther: within
+////   `past_hit_radius` of the unit's hit radius, or within the circle if that is larger.
 ////
 //// Rules over the client's tables and the units the player is shown; the tests are
 //// `objective_place_test` and `place_objective_test`.
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Faction2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  type TargetGroupId, Faction2Id, QuestObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective.{type QuestObjective}
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
@@ -30,6 +38,7 @@ import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// Whether the place the player stands at is at the WorldLocation2 row.
@@ -88,40 +97,60 @@ pub fn markers(
   quest_row.marker_ids(objective:) |> place_count.locations(tables:)
 }
 
-/// How far above or below its point a stored place counts a goal when its row gives no
-/// limit: a choice of this server, the height a teleporter pad has. Most stored places are
-/// landings in a lab under ground, and the client, which names none of them for the goal,
-/// gives no height. The cave over a lab and the surface over that are 150 or more higher.
+/// A place stored for a goal: its WorldLocation2 row, and the reach that replaces the
+/// row's circle and height limit, if the goal has one.
+pub type StoredPlace {
+  StoredPlace(world_location2_id: Int, reach: Option(Float))
+}
+
+/// How far above or below its point a stored place counts a goal when it has no reach and
+/// its row gives no limit: a choice of this server, the height a teleporter pad has. Most
+/// stored places are landings in a lab under ground, and the client, which names none of them
+/// for the goal, gives no height. The cave over a lab and the surface over that are 150 or more higher.
 const stored_half_height = 8.0
 
 /// The places where the objective counts by the player's position: its markers, then the
 /// places `stored` holds for it (the place_goal_marker rows, by goal), each with a limit
-/// to its height.
+/// to its height (`bounded`).
 pub fn places_of(
   tables tables: table_store.Tables,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(StoredPlace)),
   objective objective: QuestObjective,
 ) -> List(WorldLocation2) {
   let added = dict.get(stored, objective.id) |> result.unwrap([])
-  let bounded =
-    place_count.locations(ids: added, tables:)
-    |> list.map(fn(location) {
-      case location.max_vertical_distance >. 0.0 {
-        True -> location
-        False ->
-          world_location2.WorldLocation2(
-            ..location,
-            max_vertical_distance: stored_half_height,
-          )
-      }
+  let stored_places =
+    list.flat_map(added, fn(place) {
+      place_count.locations(ids: [place.world_location2_id], tables:)
+      |> list.map(bounded(location: _, reach: place.reach))
     })
-  list.append(markers(tables:, objective:), bounded)
+  list.append(markers(tables:, objective:), stored_places)
+}
+
+/// The circle and height limit a stored place counts in.
+fn bounded(
+  location location: WorldLocation2,
+  reach reach: Option(Float),
+) -> WorldLocation2 {
+  case reach {
+    Some(reach) ->
+      world_location2.WorldLocation2(
+        ..location,
+        radius: reach,
+        max_vertical_distance: reach,
+      )
+    None if location.max_vertical_distance >. 0.0 -> location
+    None ->
+      world_location2.WorldLocation2(
+        ..location,
+        max_vertical_distance: stored_half_height,
+      )
+  }
 }
 
 /// The objectives of type 22 with no place (`places_of`): nothing tells where they are done.
 pub fn unmarked(
   tables tables: table_store.Tables,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(StoredPlace)),
 ) -> List(QuestObjective) {
   quest_objective.all(tables)
   |> list.filter(has_no_place(tables:, stored:, row: _))
@@ -131,7 +160,7 @@ pub fn unmarked(
 /// (`places_of`), as those of `unmarked` are.
 pub fn is_unmarked(
   tables tables: table_store.Tables,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(StoredPlace)),
   objective_id objective_id: Int,
 ) -> Bool {
   case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
@@ -142,7 +171,7 @@ pub fn is_unmarked(
 
 fn has_no_place(
   tables tables: table_store.Tables,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(StoredPlace)),
   row row: QuestObjective,
 ) -> Bool {
   is_place(row:) && places_of(tables:, stored:, objective: row) == []
@@ -163,7 +192,7 @@ pub fn repeated(tables tables: table_store.Tables) -> List(QuestObjective) {
 /// `objective.script_of`).
 pub fn at_marker(
   tables tables: table_store.Tables,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(StoredPlace)),
   objective_id objective_id: Int,
   place place: Place,
 ) -> Bool {
@@ -181,55 +210,85 @@ fn is_place(row row: QuestObjective) -> Bool {
   objective_kind.of_row(row) == objective_kind.ReachPlace
 }
 
+/// How far past a unit's hit radius a place of a type 10 place-counted objective counts:
+/// bezgelor's value, taken as a guess. Retail is only known to count such a point in the
+/// quest's tank.
+const past_hit_radius = 4.0
+
 /// The checklist indexes a position counts for the place-counted objective of this
-/// QuestObjective id: for each of its places the position is at, the index of the shown
-/// unit of the objective's TargetGroup that stands within the place's radius
-/// horizontally (in the place's world), the one nearest the place's centre when several
-/// stand there. A place with no such unit counts nothing, and neither does an objective
-/// that is not place-counted.
+/// QuestObjective id: for each of its places the position reaches, the index of the shown
+/// unit of the objective's group that stands within the place's radius horizontally (in the
+/// place's world), the one nearest the place's centre when several stand there. A place with
+/// no such unit counts nothing, and neither does an objective that is not place-counted.
 pub fn indexes_counted(
   tables tables: table_store.Tables,
   objective_id objective_id: Int,
   place place: Place,
   standing standing: fn() -> List(unit_standing.Standing),
 ) -> List(Int) {
-  case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
-    Ok(row) ->
-      case place_count.is_place_counted(tables:, objective: row) {
-        False -> []
-        True -> counted_under_places(tables:, row:, place:, standing:)
-      }
-    Error(Nil) -> []
+  let counted = {
+    use row <- result.try(quest_objective.get(
+      tables:,
+      id: QuestObjectiveId(objective_id),
+    ))
+    use group <- result.map(place_count.counted_group(tables:, objective: row))
+    counted_under_places(tables:, row:, group:, place:, standing:)
   }
+  result.unwrap(counted, [])
 }
 
 /// The checklist index of the group's unit under each place of the objective that the
-/// player has reached; the units are not looked at when the player is in none.
+/// player has reached. The units are looked at only for a place the player could reach: one
+/// whose circle it is in, and for a type 10 objective, whose reach grows with the unit, any
+/// place of the player's world.
 fn counted_under_places(
   tables tables: table_store.Tables,
   row row: QuestObjective,
+  group group: TargetGroupId,
   place place: Place,
   standing standing: fn() -> List(unit_standing.Standing),
 ) -> List(Int) {
-  let reached_places =
+  let widened = objective_kind.is_type_10(row)
+  let places =
     place_count.places(tables:, objective: row)
-    |> list.filter(fn(location) { reached(location:, place:) })
-  use <- bool.guard(when: reached_places == [], return: [])
+    |> list.filter(fn(location) {
+      case widened {
+        True -> location.world_id == start_place.world_id(place)
+        False -> reached(location:, place:)
+      }
+    })
+  use <- bool.guard(when: places == [], return: [])
   let standing =
     standing()
     |> list.filter(fn(stand) {
-      target_group.contains(tables:, group: row.data, unit: stand.unit)
+      target_group.contains(tables:, group: group.value, unit: stand.unit)
     })
-  list.filter_map(reached_places, fn(location) { nearest(location:, standing:) })
+  list.filter_map(places, fn(location) {
+    use stand <- result.try(nearest(location:, standing:))
+    let reach = case widened {
+      True ->
+        world_location2.WorldLocation2(
+          ..location,
+          radius: float.max(
+            location.radius,
+            stand.hit_radius +. past_hit_radius,
+          ),
+        )
+      False -> location
+    }
+    case reached(location: reach, place:) {
+      True -> Ok(stand.checklist_index)
+      False -> Error(Nil)
+    }
+  })
 }
 
-/// The checklist index of the unit nearest the centre of the place among those that
-/// stand within its radius horizontally in its world, the first of them in the
-/// picture's order when two are as near.
+/// The unit nearest the centre of the place among those that stand within its radius
+/// horizontally in its world, the first of them in the picture's order when two are as near.
 fn nearest(
   location location: WorldLocation2,
   standing standing: List(unit_standing.Standing),
-) -> Result(Int, Nil) {
+) -> Result(unit_standing.Standing, Nil) {
   standing
   |> list.filter(fn(stand) { stand.world_id == location.world_id })
   |> list.map(fn(stand) {
@@ -238,7 +297,7 @@ fn nearest(
   |> list.filter(fn(found) { found.1 <=. squared(location.radius) })
   |> list.sort(fn(first, second) { float.compare(first.1, second.1) })
   |> list.first
-  |> result.map(fn(found) { { found.0 }.checklist_index })
+  |> result.map(fn(found) { found.0 })
 }
 
 /// For each place-counted objective with a place that no spawn of its group stands in,
@@ -249,7 +308,8 @@ pub fn places_without_unit(
   tables tables: table_store.Tables,
   standings spawned: List(unit_standing.Standing),
 ) -> List(#(Int, List(Int))) {
-  list.filter_map(place_count.place_counted(tables:), fn(objective) {
+  list.filter_map(quest_objective.all(tables), fn(objective) {
+    use group <- result.try(place_count.counted_group(tables:, objective:))
     let empty =
       place_count.places(tables:, objective:)
       |> list.filter(fn(location) {
@@ -259,7 +319,7 @@ pub fn places_without_unit(
           <=. squared(location.radius)
           && target_group.contains(
             tables:,
-            group: objective.data,
+            group: group.value,
             unit: stand.unit,
           )
         })
@@ -280,14 +340,26 @@ pub fn standings(
 ) -> List(unit_standing.Standing) {
   list.append(
     list.map(dict.values(world.by_id), fn(found) {
-      #(found.creature_id, found.faction_id, found.checklist_index, found.place)
+      #(
+        found.creature_id,
+        found.faction_id,
+        found.checklist_index,
+        found.place,
+        found.combat.hit_radius,
+      )
     }),
     list.map(dict.values(world.objects), fn(found) {
-      #(found.creature_id, found.faction_id, found.checklist_index, found.place)
+      #(
+        found.creature_id,
+        found.faction_id,
+        found.checklist_index,
+        found.place,
+        hit_radius.of_display(tables:, display_info_id: found.display_info_id),
+      )
     }),
   )
   |> list.filter_map(fn(found) {
-    let #(creature_id, faction_id, checklist_index, place) = found
+    let #(creature_id, faction_id, checklist_index, place, hit_radius) = found
     use row <- result.map(creature2.get(tables:, id: creature_id))
     unit_standing.Standing(
       unit: target_group.Unit(
@@ -303,6 +375,7 @@ pub fn standings(
       world_id: start_place.world_id(place),
       x: start_place.x(place),
       z: start_place.z(place),
+      hit_radius:,
     )
   })
 }

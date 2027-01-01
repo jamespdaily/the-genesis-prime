@@ -16,7 +16,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/boss_ability.{type Row}
-import genesis_prime/shared/creature/creature_attack.{BossKit, Ordinary}
+import genesis_prime/shared/creature/creature_attack.{Kit, Ordinary}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_turn
@@ -213,19 +213,6 @@ pub fn a_boss_kit_spell_starts_each_child_its_proxy_rows_name_test() -> Nil {
     as "its targetMaxRange and both radii start it"
 }
 
-fn checked(
-  tables tables: store.Tables,
-  spell4_id spell4_id: Int,
-  reading reading: creature_attack.Reading,
-) -> Result(Nil, creature_attack.Unevaluated) {
-  creature_attack.special_checked(
-    tables:,
-    sources: spell_plan.sources_of(tables:),
-    spell4_id:,
-    reading:,
-  )
-}
-
 pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_start_test() -> Nil {
   use <- owned_test.run(60_000)
   // Spell4Effects 129443 starts 52507, which holds a Fluff row alone, and 143775 asks for a
@@ -237,7 +224,7 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
     as "Forgemaster's Call is taken and starts no child"
   // 119505 is Bellow's Proxy row; 50232's rows are 119503 (a state) and 119504.
   let refused = fn(tables, spell4_id) {
-    checked(tables:, spell4_id:, reading: BossKit(casts: [spell4_id]))
+    spawn_support.checked(tables:, spell4_id:, reading: Kit(casts: [spell4_id]))
   }
   let tables = fixture_tables.shared()
   assert refused(tables, bellow) == Ok(Nil) as "the rows as they are load"
@@ -261,15 +248,30 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
       spell4_effects_id: 119_505,
       why: creature_attack.ProxyTargetsNotRead(target_flags: 8),
     ))
-  use tables <- fixture_tables.changed(
-    table: "Spell4Effects",
-    id: 119_504,
-    with: [#("effectType", Integer(26)), #("dataBits00", Integer(blind))],
-  )
-  assert refused(tables, bellow)
+  // A chain of three levels: 50232 starts Blind (51974), whose row 122772 starts the spin.
+  let three_levels = {
+    use tables <- fixture_tables.changes(edits: [
+      #("Spell4Effects", 119_504, [
+        #("effectType", Integer(26)),
+        #("dataBits00", Integer(blind)),
+      ]),
+      #("Spell4Effects", 122_772, [
+        #("effectType", Integer(26)),
+        #("dataBits00", Integer(spin)),
+      ]),
+    ])
+    refused(tables, bellow)
+  }
+  assert three_levels
     == Error(creature_attack.ProxyNotCast(
       spell4_effects_id: 119_505,
-      why: creature_attack.ChildStartsChild(spell4_effects_id: 119_504),
+      why: creature_attack.ChildNotTaken(
+        spell4_id: subdue,
+        error: creature_attack.ProxyNotCast(
+          spell4_effects_id: 119_504,
+          why: creature_attack.ChildStartsChild(spell4_effects_id: 122_772),
+        ),
+      ),
     ))
   // State 19 (Tether) is one the load reads no client rule for.
   use tables <- fixture_tables.changed(
@@ -289,7 +291,7 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
       ),
     ))
   // A child's Proxy row names no go for an ordinary creature, and the wave has no damage row.
-  assert checked(
+  assert spawn_support.checked(
       tables: fixture_tables.shared(),
       spell4_id: wave,
       reading: Ordinary,
@@ -303,7 +305,11 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
     id: 141_686,
     with: [#("dataBits00", Integer(63_270))],
   )
-  assert checked(tables:, spell4_id: wave, reading: BossKit(casts: [wave]))
+  assert spawn_support.checked(
+      tables:,
+      spell4_id: wave,
+      reading: Kit(casts: [wave]),
+    )
     == Error(creature_attack.NoStrikePhase(spell4_id: wave))
     as "a spell whose every child is left out does nothing"
 }
@@ -312,7 +318,7 @@ pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let boss = fn(tables, spell4_id) {
-    checked(tables:, spell4_id:, reading: BossKit(casts: [spell4_id]))
+    spawn_support.checked(tables:, spell4_id:, reading: Kit(casts: [spell4_id]))
   }
   // Spell4 40109: Fluff 181868 (1000 ms) and a forced move 181755 on each struck unit.
   let spinning = child_of(special_attack(grond, thrash), spin)
@@ -335,7 +341,7 @@ pub fn a_boss_reading_takes_fluff_the_mask_a_move_on_a_player_and_the_area_gate_
   assert boss(tables, thrash) == Ok(Nil)
     as "a mask is not read for a kind that needs no unit"
   let assert Error(creature_attack.TargetStatesNotRead(..)) =
-    checked(tables:, spell4_id: thrash, reading: Ordinary)
+    spawn_support.checked(tables:, spell4_id: thrash, reading: Ordinary)
     as "an ordinary creature's mask is read as before"
   // Spell4 50232: the same mask, targeting kind 1.
   let assert Error(creature_attack.TargetStatesNotRead(spell4_id: 50_232, ..)) =
@@ -482,10 +488,10 @@ pub fn a_repeating_proxy_at_the_target_is_a_row_of_children_test() -> Nil {
         id: 76_740,
         with: [#(case_.0, Integer(case_.1))],
       )
-      assert checked(
+      assert spawn_support.checked(
           tables:,
           spell4_id: ink_bomb,
-          reading: BossKit(casts: [ink_bomb]),
+          reading: Kit(casts: [ink_bomb]),
         )
         == Error(creature_attack.ProxyNotCast(
           spell4_effects_id: 76_740,
@@ -542,10 +548,10 @@ pub fn a_field_that_starts_a_child_at_its_target_refuses_the_start_test() -> Nil
   let assert Ok(row) = spell4.get(tables:, id: Spell4Id(storm_starter))
     as "39825 has its row"
   let refused = fn(tables) {
-    checked(
+    spawn_support.checked(
       tables:,
       spell4_id: storm_starter,
-      reading: BossKit(casts: [storm_starter]),
+      reading: Kit(casts: [storm_starter]),
     )
   }
   let a_field = #("Spell4Base", spell4.spell4_base_id_base_spell(row).value, [
@@ -1227,10 +1233,10 @@ pub fn a_delay_row_that_names_an_earlier_go_is_left_out_of_a_boss_cast_test() ->
   // NpcExecutionDelay rows: 159276 names go 1 of Pulverize's five, 107977 gos 0 to 2 of
   // Vicious Barrage's five and 212741 go 1 of Molten Rain's six.
   list.each([pulverize, barrage, molten_rain], fn(spell4_id) {
-    assert checked(
+    assert spawn_support.checked(
         tables: fixture_tables.shared(),
         spell4_id:,
-        reading: BossKit(casts: [spell4_id]),
+        reading: Kit(casts: [spell4_id]),
       )
       == Ok(Nil)
   })
@@ -1246,7 +1252,7 @@ pub fn a_delay_row_that_names_an_earlier_go_is_left_out_of_a_boss_cast_test() ->
       #("Spell4Effects", id, [#("spellId", Integer(0))])
     }),
   )
-  assert checked(tables:, spell4_id: pulverize, reading: Ordinary)
+  assert spawn_support.checked(tables:, spell4_id: pulverize, reading: Ordinary)
     == Error(creature_attack.DelayNamesAnotherGo(
       spell4_effects_id: 159_276,
       gos: [1],
@@ -1260,8 +1266,9 @@ pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
   let tables = fixture_tables.shared()
   // Prerequisite 26536, "not under Harpoon Stun (63298)": the one Proxy row that names it,
   // Harpoon's 158852, asks for a Veteran world.
-  let octogs = BossKit(casts: [harpoon, scab_stab])
-  assert checked(tables:, spell4_id: scab_stab, reading: octogs) == Ok(Nil)
+  let octogs = Kit(casts: [harpoon, scab_stab])
+  assert spawn_support.checked(tables:, spell4_id: scab_stab, reading: octogs)
+    == Ok(Nil)
   let stab =
     special_of(
       rows: [
@@ -1276,10 +1283,10 @@ pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
   let rain = special_attack(tugga, molten_rain)
   assert rain.leaves_out == [] as "Molten Rain's area leaves no one out"
   assert struck_rows(rain) == #([91_707], []) as "and Molten Rain strikes"
-  assert checked(
+  assert spawn_support.checked(
       tables:,
       spell4_id: molten_rain,
-      reading: BossKit(casts: [molten_rain, area_gate_spell]),
+      reading: Kit(casts: [molten_rain, area_gate_spell]),
     )
     == Error(creature_attack.AreaGateNotRead(
       spell4_id: molten_rain,
@@ -1291,10 +1298,10 @@ pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
     id: 30_034,
     with: [#("objectId0", Integer(999_999_999))],
   )
-  assert checked(
+  assert spawn_support.checked(
       tables: lacking,
       spell4_id: molten_rain,
-      reading: BossKit(casts: [molten_rain]),
+      reading: Kit(casts: [molten_rain]),
     )
     == Error(creature_attack.NoHeldEffectRow(
       spell4_id: molten_rain,
@@ -1307,7 +1314,11 @@ pub fn a_gate_on_a_spell_no_normal_cast_puts_is_decided_at_load_test() -> Nil {
     id: 158_852,
     with: [#("prerequisiteIdCasterApply", Integer(0))],
   )
-  assert checked(tables: normal, spell4_id: scab_stab, reading: octogs)
+  assert spawn_support.checked(
+      tables: normal,
+      spell4_id: scab_stab,
+      reading: octogs,
+    )
     == Error(creature_attack.StateRowRefused(
       spell4_effects_id: 93_025,
       why: creature_attack.StateBehindPrerequisite(prerequisite_id: 26_536),
@@ -1331,7 +1342,7 @@ pub fn a_child_the_kit_names_is_left_out_of_its_parent_test() -> Nil {
           tables:,
           sources: spell_plan.sources_of(tables:),
           spell4_id:,
-          reading: BossKit(casts: [spell4_id]),
+          reading: Kit(casts: [spell4_id]),
         )
         == Ok(#([], left))
       assert starts_of(special_attack(creature_id, spell4_id)) == []

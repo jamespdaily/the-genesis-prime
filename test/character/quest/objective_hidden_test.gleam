@@ -61,12 +61,15 @@
 ////   `touch_goal_test`).
 
 import character/world_entry_support
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/objective.{
   type Advanced, Advanced, CompleteByServer, SendProgress, SendState,
 }
 import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/message/quest_log as quest_message
 import genesis_prime/data/table/creature2
@@ -87,6 +90,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/dict
@@ -99,6 +103,7 @@ import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/exo_lab_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/item_builder
@@ -1603,7 +1608,11 @@ fn console_uses(
         unit: quest_support.unit_of(creature: console),
       )
     })
-    |> checklist_index.checklists(tables:, candidates: _)
+    |> checklist_index.checklists(
+      tables:,
+      candidates: _,
+      counted: place_count.counted_groups(tables:),
+    )
     |> checklist_index.indexes
   list.map(consoles, fn(row) {
     let SpawnId(spawn) = row.id
@@ -1959,4 +1968,53 @@ pub fn lucidos_last_nap_is_achieved_by_the_kill_alone_test() -> Nil {
       SendState(quest_id: 7148, state: 2),
     ]
     as "13425 and 13426 together, which opens 13207, all in one settle"
+}
+
+// ---- the four goals of Exo-Lab XC42 (QuestObjective 13897, 13898, 13899, 13670) ----
+
+pub fn only_the_four_goals_of_the_cube_leave_the_stand_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let scripts =
+    objective.ScriptRows(
+      ..exo_lab_support.scripts(database:, tables:),
+      clicks: content_support.objective_ids_in(
+        database:,
+        table: click_objective.table,
+      ),
+      tools: content_support.objective_ids_in(
+        database:,
+        table: tool_objective.table,
+      ),
+    )
+  let arrivals =
+    content_support.objective_ids_in(database:, table: arrival_objective.table)
+  assert visible_rows(tables:)
+    |> list.filter_map(fn(row) {
+      let #(_, index, quest) = row
+      let assert Ok(goal) = list.drop(quest.objectives, index) |> list.first
+        as "the index is one of the quest's objectives"
+      let id = goal.objective_id
+      case
+        objective.script_of(
+          tables:,
+          quest_id: quest.id,
+          index:,
+          objective: goal,
+          arrival_objectives: arrivals,
+          scripts:,
+        )
+      {
+        objective.StandInWithQuest -> Error(Nil)
+        _ -> Ok(id)
+      }
+    })
+    |> list.unique
+    |> list.sort(int.compare)
+    == [13_670, 13_897, 13_898, 13_899]
+    as "of the client's visible, required, unmarked, unlinked scripts only the Cube's four are counted"
 }

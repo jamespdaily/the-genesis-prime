@@ -91,7 +91,7 @@ pub fn begin(
       target_unit_id: entered.unit_id,
       place:,
       opening: telegraph_entries.none,
-      parent: None,
+      ancestors: [],
     )
   let go =
     cast_frame.creature_applied(

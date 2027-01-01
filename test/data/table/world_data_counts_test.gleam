@@ -141,6 +141,7 @@ import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
@@ -993,6 +994,10 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
   ]
 }
 
+/// The tool table's rows with no unit to stand: a spell cast on the caster and no reward pane,
+/// the extractor robot of quests 5887 and 5888 (`table_rows -- QuestObjective 9215 9219`).
+const rows_with_no_unit = [9215, 9219]
+
 /// The quest whose giver (Creature2 30313) has no spawn in any world, in the world database or
 /// in a place file.
 const ungiven_quests = [6650]
@@ -1016,8 +1021,18 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
   let rows = content_support.stored_spawns(database:)
   let table = content_support.objective_ids(table: tool_objective.table)
   assert list.sort(set.to_list(table), int.compare)
-    == list.sort(list.map(tool_units(), fn(row) { row.0 }), int.compare)
-    as "the tool table holds the 19 rows the units are counted for"
+    == list.sort(
+      list.append(list.map(tool_units(), fn(row) { row.0 }), rows_with_no_unit),
+      int.compare,
+    )
+    as "the tool table holds the 19 rows the units are counted for and the 2 with no unit"
+  list.each(rows_with_no_unit, fn(objective_id) {
+    let assert Ok(objective) =
+      quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+      as { int.to_string(objective_id) <> " is a row of the client's table" }
+    assert objective.target_group_id_reward_pane == 0
+      as { int.to_string(objective_id) <> " has no pane, so no unit to stand" }
+  })
   list.each(tool_units(), fn(expected) {
     let #(objective_id, quest_id, spell4_id, units) = expected
     let name = int.to_string(objective_id)
@@ -1134,6 +1149,7 @@ pub fn the_surface_corruptions_hold_distinct_checklist_bits_test() -> Nil {
           unit: spawn.shown_unit(creature:, faction_id: row.faction_id),
         )
       }),
+      counted: place_count.counted_groups(tables:),
     )
   let bits = dict.values(indexes)
   assert list.all(bits, fn(bit) { bit >= 0 && bit < 32 })
