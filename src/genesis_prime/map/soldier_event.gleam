@@ -656,7 +656,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area:,
-      missing: "Timed, thieves and burrow events do not run, and neither does a holdout that starts by talk or at a starter with no activate spell",
+      missing: "Timed, thieves and burrow events do not run, and neither does an event whose starter has no activate spell and gives or receives no quest, which the client does not talk to",
     ),
     gap.Entry(
       area:,

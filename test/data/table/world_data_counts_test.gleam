@@ -457,6 +457,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the Canimid of migration 0191, whose other stands of this world are
         // static objects
         + 1
+        // the Defend starter of migration 0201
+        + 1
         + placed_started_in(22)
         + stands_started_in(22)
         + 40

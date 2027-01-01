@@ -360,9 +360,10 @@ pub type CharacterTold {
   /// nothing (a second release of it, or a unit the map does not hold).
   Released(unit_id: Int)
   /// The player of the unit `unit` talked to the unit `unit_id`, which an open talk goal of
-  /// a public event offers (genesis_prime/character/interaction). A tell, with no answer,
-  /// which the map's events count as a use (genesis_prime/map/public_event), also for a
-  /// player that has just left.
+  /// a public event offers, or which starts a Soldier event by a talk
+  /// (genesis_prime/character/interaction). A tell, with no answer, which the map's events
+  /// count as a use (genesis_prime/map/public_event), also for a player that has just left,
+  /// and which presses the Soldier event's starter.
   TalkedInCopy(unit: UnitAddress, unit_id: Int)
   /// A local chat line of the unit `from`, for every viewer whose relation relays. The map relays it as `Relayed(Said(said))` to `Unit(viewer)`, in the
   /// order of the viewers' addresses (`line_said`); a line from an address that is not a

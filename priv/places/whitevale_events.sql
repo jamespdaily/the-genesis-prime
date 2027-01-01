@@ -24,6 +24,19 @@
 -- Gap: the attackers, the waves, their points and the pause of the holdouts of Whitevale's quests 5078, 5387, 5452, 5655 and 5724 are guesses of this server
 -- Gap: all spoken lines of Whitevale's holdouts are not played
 -- Gap: the levels of the attackers of Whitevale's holdouts (quests 5078, 5387, 5452, 5655 and 5724) are guesses of this server, taken from the quest's level
+--
+-- Quest 5029 (PathSoldierEvent 226) is a Defend event. No client row names its starter: this
+-- server takes Commander Raxen (Creature2 20078), who stands on the goal's marker
+-- (WorldLocation2 14881) and gives the quest (a guess). He has no activate spell, so a talk
+-- with him starts the event. The Fuel Tanks (21746) and their four places are the retail
+-- record's; the record calls them friendly to the Exile, as 21746's faction 171 is. The
+-- Freebots are the kinds the record saw within 40 of Raxen. How many come, when, the two
+-- points and the 5 s pause are guesses (`server_choice`).
+--
+-- Gap: that a talk with Commander Raxen starts the Defend event of Whitevale's quest 5029 is a guess of this server
+-- Gap: the counts, the order, the points and the pause of the Defend event of Whitevale's quest 5029 are guesses of this server
+-- Gap: the levels of the creatures of the Defend event of Whitevale's quest 5029 are guesses of this server, taken from the quest's level
+-- Gap: the ring on the ground (Creature2 16585) and the spoken lines of the Defend event of Whitevale's quest 5029 are not played
 
 insert into content.soldier_event (event_id, starter_creature_id, pause_ms, source)
 values
@@ -64,3 +77,23 @@ values
   (165, 1, 25235, 27, 51, 1965, 3543.2, -970.63, 298.4, false, 'server_choice'),
   (173, 0, 25235, 27, 51, 1249, 3494.0, -965.6, 149.8, false, 'server_choice'),
   (173, 1, 25235, 27, 51, 1249, 3494.0, -965.6, 149.8, false, 'server_choice');
+
+insert into content.soldier_event (event_id, starter_creature_id, pause_ms, attacks, source)
+values
+  (226, 20078, 5000, 'each_defended', 'server_choice');
+
+insert into content.soldier_event_defended (event_id, position, creature_id, level, world_id, world_zone_id, x, y, z, source)
+values
+  (226, 1, 21746, 18, 51, 1092, 5357, -851.21, -1264, 'retail_record'),
+  (226, 2, 21746, 18, 51, 1092, 5360, -851.21, -1273, 'retail_record'),
+  (226, 3, 21746, 18, 51, 1092, 5366, -850.9, -1255, 'retail_record'),
+  (226, 4, 21746, 18, 51, 1092, 5371, -851.21, -1275, 'retail_record');
+
+insert into content.soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source)
+values
+  (226, 0, 20156, 23, 51, 1092, 5377, -851.46, -1230, false, 'server_choice'),
+  (226, 0, 20156, 23, 51, 1092, 5380, -851.46, -1268, false, 'server_choice'),
+  (226, 1, 20156, 23, 51, 1092, 5377, -851.46, -1230, false, 'server_choice'),
+  (226, 1, 20156, 23, 51, 1092, 5380, -851.46, -1268, false, 'server_choice'),
+  (226, 2, 20156, 23, 51, 1092, 5377, -851.46, -1230, false, 'server_choice'),
+  (226, 2, 21650, 23, 51, 1092, 5380, -851.46, -1268, false, 'server_choice');

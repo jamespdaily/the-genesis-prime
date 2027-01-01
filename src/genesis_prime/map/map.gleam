@@ -2686,7 +2686,8 @@ fn used_in_copy(
 }
 
 /// A player of this run of the map talked to the unit `unit_id`: a talk goal counts it as a use
-/// of the unit's spawn. A unit id no spawn holds now tells nothing.
+/// of the unit's spawn, and a talk with a starter that a talk starts is its press. A unit id no
+/// spawn holds now tells nothing.
 fn talked_in_copy(
   state state: State,
   unit unit: UnitAddress,
@@ -2694,9 +2695,34 @@ fn talked_in_copy(
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case spawn_of_unit(state:, unit_id:) {
-    Ok(spawn) -> used_in_copy(state:, from: unit, spawn:, now_ms:)
+    Ok(spawn) -> {
+      let #(state, counted) = used_in_copy(state:, from: unit, spawn:, now_ms:)
+      let #(state, started) = talk_pressed(state:, from: unit, spawn:, now_ms:)
+      #(state, Effects(list.append(counted.effects, started)))
+    }
     Error(Nil) -> #(state, Effects([]))
   }
+}
+
+/// The press of each event a talk with the unit at `spawn` starts. The unit marks such a
+/// starter for a talk only while the player's goal of its event is open. A dead player's talk
+/// starts none, as a dead player can press nothing.
+fn talk_pressed(
+  state state: State,
+  from from: UnitAddress,
+  spawn spawn: SpawnId,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let events = case dict.get(state.players, from), stored_unit(state:, spawn:) {
+    Ok(Player(life: Alive, ..)), Ok(StoredUnit(creature_id:, ..)) ->
+      soldier_rows.started_by_talk(tables: state.settings.tables, creature_id:)
+    Ok(Player(life: Dead, ..)), Ok(_) | Error(Nil), _ | _, Error(Nil) -> []
+  }
+  list.fold(events, #(state, []), fn(done, event_id) {
+    let #(state, pressed) =
+      soldier_pressed(state: done.0, from:, event_id:, starter: spawn, now_ms:)
+    #(state, list.append(done.1, pressed.effects))
+  })
 }
 
 /// Put `input` to the map's events, carry out what they answer, and set their timer to

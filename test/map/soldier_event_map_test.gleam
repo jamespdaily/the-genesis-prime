@@ -13,6 +13,8 @@
 //// - A blow between a creature and a creature goes through the map, and only from an
 ////   attacker to a defended unit of one run of an event: the server's rule.
 //// - The starter stands as spawn 1 at x 0.
+//// - Creature2 20078, Commander Raxen, the starter of event 226, has no activate spell, and
+////   35857 has one (Spell4 1817). That a talk starts an event is this server's guess.
 
 import data/world/terrain_support
 import genesis_prime/data/message/soldier_event_mode.{InitialDelay}
@@ -27,11 +29,12 @@ import genesis_prime/map/message.{SoldierEnded, SoldierStatus} as map_message
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started,
+  type QuietServiceStep, Effects, OwnEvent, ServiceTimerFired, Started,
 }
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/server
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -87,10 +90,15 @@ fn standing(event: Event) -> State {
 
 /// The map of the starter's spawn, with the events `events` stored.
 fn standing_with(events: List(Event)) -> State {
+  standing_at(spawn_support.battle_beast(number: 1, x: 0.0), events)
+}
+
+/// The started map whose one spawn is `starter`, with the events `events` stored.
+fn standing_at(starter: Spawn, events: List(Event)) -> State {
   let state =
     map_support.on_tables_with_summons(
       tables: support.tables(base: fixture_tables.shared(), events:),
-      spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
+      spawns: [starter],
       kinds: spawns.default_kinds(),
       summons: spawn_support.summon_checks_with_the_skeledroids_hostile(),
     )
@@ -789,4 +797,65 @@ pub fn a_unit_friendly_to_both_sides_stands_as_a_defended_unit_test() -> Nil {
     unit.spawn
   assert summoned.creature_id == Creature2Id(33_385)
   assert units_named(raid.pressed, 1) == [[unit.unit_id]]
+}
+
+/// The map whose spawn 1 is this creature, which starts the event 226, with a player by it.
+fn with_talker(starter: Int) -> State {
+  let event =
+    support.event(tables: fixture_tables.shared(), id: 226, starter:, waves: [
+      support.wave(0, [support.attacker(creature_id: 20_156, x: 5.0)]),
+    ])
+  let spawn =
+    Spawn(
+      ..spawn_support.battle_beast(number: 1, x: 0.0),
+      creature_id: Creature2Id(starter),
+    )
+  entered(standing_at(spawn, [event]), 1, 0.0)
+}
+
+/// The talk the player of connection 1 had with spawn 1.
+fn talked(
+  state: State,
+  at_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let #(unit_id, _) = spawns.creature_of(state:, spawn: 1)
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      step.Told(
+        message: map_message.Tells(
+          map_message.FromCharacter(map_message.TalkedInCopy(
+            unit: map_support.unit(state:, connection: 1),
+            unit_id:,
+          )),
+        ),
+      ),
+    ),
+  )
+}
+
+pub fn a_talk_with_a_starter_that_has_no_activate_spell_starts_its_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, first) = talked(with_talker(20_078), pressed_ms)
+  // A second talk while the event runs changes nothing.
+  let #(state, second) = talked(state, pressed_ms + 1000)
+  assert second == Effects([])
+  // The client's initialSpawnTime of event 226 is 5000.
+  let #(_, wave) = fired(state, first, 5000, pressed_ms + 5000)
+  assert list.length(spawns.starts(wave)) == 1
+    as "the talk starts the event, whose first wave brings its creature"
+  // A dead player's talk starts nothing.
+  let #(state, _) =
+    spawns.life(
+      state: with_talker(20_078),
+      at_ms: pressed_ms,
+      connection: 1,
+      alive: False,
+    )
+  let #(_, answered) = talked(state, pressed_ms)
+  assert spawns.timers(answered) == []
+  // A use starts a starter with an activate spell, and a talk with it does not.
+  let #(_, answered) = talked(with_talker(35_857), pressed_ms)
+  assert spawns.timers(answered) == []
 }
