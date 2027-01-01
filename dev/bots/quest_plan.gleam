@@ -123,6 +123,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/world/cave_pads
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -2346,7 +2347,7 @@ fn stands_in(
 /// The action of a type 5 slot by the class of script the server gives it
 /// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
 /// rule that counts it): a held slot is a stop; a use of the creature that links it; the
-/// visit of its marker for a place script; the kill or the use of a creature of its reward
+/// visit of its first place for a place script; the kill or the use of a creature of its reward
 /// pane for a kill or a click script; the press of the tool at a pane unit for a tool script.
 /// A stand-in has its wait before this is asked (`slot_action`). A
 /// slot the server completes by a named action (a spell effect or an item) has no action
@@ -2368,7 +2369,11 @@ fn scripted_action(
     objective.UsedByCreature ->
       linked_use(tables:, quest_id:, slot:, unhandled:)
     objective.PlaceScript ->
-      first_marker(tables:, objective_id: row.objective_id)
+      first_place(
+        tables:,
+        stored_places: sources.scripts.rows.stored_places,
+        objective_id: row.objective_id,
+      )
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective.KillScript ->
@@ -2440,7 +2445,8 @@ fn advances(
 
 /// The press of a tool slot: the button of the spell the slot is linked to
 /// (`tool_link.link_of`) at a unit of the group it counts (`tool_link.counted_group`,
-/// `button_press`). A slot with no link is the stop of an unhandled objective.
+/// `button_press`), or with no such group the press with no target (`press_alone`). A slot
+/// with no link is the stop of an unhandled objective.
 fn tool_press(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -2448,21 +2454,29 @@ fn tool_press(
   row row: quest_row.Objective,
   unhandled unhandled: Action,
 ) -> Action {
-  let creatures =
-    target_group.listed_creatures(
-      tables:,
-      group: tool_link.counted_group(objective: row),
-    )
+  let group = tool_link.counted_group(objective: row)
   tool_link.link_of(tables:, quest_id:, index: slot, objective: row)
   |> result.map(fn(link) {
-    button_press(
-      tables:,
-      quest_id:,
-      slot:,
-      spell4_id: link.spell4_id,
-      creatures:,
-      unhandled:,
-    )
+    case group {
+      0 ->
+        press_alone(
+          tables:,
+          quest_id:,
+          slot:,
+          objective: row,
+          spell4_id: link.spell4_id,
+          unhandled:,
+        )
+      _ ->
+        button_press(
+          tables:,
+          quest_id:,
+          slot:,
+          spell4_id: link.spell4_id,
+          creatures: target_group.listed_creatures(tables:, group:),
+          unhandled:,
+        )
+    }
   })
   |> result.unwrap(or: unhandled)
 }
@@ -2511,19 +2525,7 @@ fn cast_goal(
   }
   case target_group.listed_creatures(tables:, group: pane) {
     [] if objective.reward_pane == 0 ->
-      spell4.get(tables:, id: Spell4Id(spell4_id))
-      |> result.map(fn(spell) {
-        first_marker(tables:, objective_id: objective.objective_id)
-        |> result.map(UseToolAlone(
-          quest_id:,
-          slot:,
-          spell4_id:,
-          place: _,
-          cast_ms: spell.cast_time,
-        ))
-        |> result.unwrap(or: Stop(NoCastPlace(quest_id:, slot:)))
-      })
-      |> result.unwrap(or: unhandled)
+      press_alone(tables:, quest_id:, slot:, objective:, spell4_id:, unhandled:)
     creatures ->
       button_press(
         tables:,
@@ -2534,6 +2536,31 @@ fn cast_goal(
         unhandled:,
       )
   }
+}
+
+/// The press of the spell's button with no target at the objective's first marker, and the
+/// stop that says so for a goal with no marker; `unhandled` for a spell with no Spell4 row.
+fn press_alone(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  objective objective: quest_row.Objective,
+  spell4_id spell4_id: Int,
+  unhandled unhandled: Action,
+) -> Action {
+  spell4.get(tables:, id: Spell4Id(spell4_id))
+  |> result.map(fn(spell) {
+    first_marker(tables:, objective_id: objective.objective_id)
+    |> result.map(UseToolAlone(
+      quest_id:,
+      slot:,
+      spell4_id:,
+      place: _,
+      cast_ms: spell.cast_time,
+    ))
+    |> result.unwrap(or: Stop(NoCastPlace(quest_id:, slot:)))
+  })
+  |> result.unwrap(or: unhandled)
 }
 
 /// Whether the spell's target conditions ask for a target out of combat
@@ -3288,7 +3315,8 @@ fn kill(
 /// Whether units of the creatures stand in the landing world and each is Friendly to the
 /// bot's faction, so the client refuses an attack on it (`faction_level.friendly_to`). The
 /// faction is the one the unit's spawn gives it (`Family.units`), which may differ from its
-/// creature's row. Without a zone family, or with no such unit, the creatures are fought.
+/// creature's row. A unit that fights on sight (`fights_the_bot`) is not one the client
+/// refuses. Without a zone family, or with no such unit, the creatures are fought.
 fn stand_friendly(
   sources sources: Sources,
   creatures creatures: List(Int),
@@ -3309,8 +3337,36 @@ fn stand_friendly(
           unit: unit.faction_id.value,
         )
       })
+      && !fights_the_bot(sources:, standing:)
     }
   }
+}
+
+/// Whether a unit of these is one the server makes Hostile whatever its faction says
+/// (`combatant.fights_on_sight`) and the client lets a player target
+/// (`combatant.refused_as_target`). A unit that stands with another faction than its row's
+/// has a chosen one, which keeps that faction's reach.
+fn fights_the_bot(
+  sources sources: Sources,
+  standing standing: List(target_group.Unit),
+) -> Bool {
+  let kill_named =
+    combatant.kill_named(
+      tables: sources.tables,
+      kills: sources.scripts.rows.kills,
+    )
+  list.any(standing, fn(unit) {
+    case creature2.get(tables: sources.tables, id: unit.creature_id) {
+      Ok(creature) ->
+        combatant.fights_on_sight(
+          kill_named:,
+          has_override: unit.faction_id.value != creature.faction_id,
+          creature:,
+        )
+        && !combatant.refused_as_target(creature:)
+      Error(Nil) -> False
+    }
+  })
 }
 
 /// The use of the terminal of these whose landing is the bot's Veteran landing

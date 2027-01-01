@@ -7,9 +7,13 @@
 ////
 //// ```
 //// creature_special rows ─▶ refusal_of(row, tables, sources) ─▶ Refusal(table: "creature_special", row: RowId(creature_id), rule)
-//// creature_kind.select(rows, special_rows, tables) ─▶ refs_of(rows, creature_id) ─▶ Kind.specials
+//// creature_kind.select(rows, special_rows, tables) ─▶ refs_of(rows, creature_id, tables) ─▶ Kind.specials
 //// ```
 ////
+//// - **A row that names a child of `parent_spell`**, or one of its parents, casts the parent
+////   (`through_parent`), read as a kit and with the parent's `spellCoolDown` where that is above
+////   0 (`cooldown_of`); two rows of one creature that cast one parent are one special, at the
+////   first one's place. The rules below hold for any other row.
 //// - **A row names a Creature2 the client holds, never row 0**: a special for the default
 ////   kind would be cast by every creature. A creature with no `creature_kind` row of its own
 ////   takes the default kind's fields and its own specials (`creature_kind` builds an entry
@@ -56,9 +60,12 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_attack
+import genesis_prime/shared/creature/parent_spell
 import genesis_prime/shared/spell/spell_plan
+import gleam/bool
 import gleam/int
 import gleam/list
+import gleam/result
 
 /// The table's name in a refusal.
 pub const table = "creature_special"
@@ -93,6 +100,51 @@ pub fn ordinary(spell4_id spell4_id: Int, cooldown_ms cooldown_ms: Int) -> Ref {
     health_at_most: 100,
     reading: creature_attack.Ordinary,
   )
+}
+
+/// A special's cooldown in milliseconds: the Spell4 row's own `spellCoolDown` where that is
+/// above 0, else `otherwise`.
+pub fn cooldown_of(row row: spell4.Spell4, otherwise otherwise: Int) -> Int {
+  case row.spell_cool_down > 0 {
+    True -> row.spell_cool_down
+    False -> otherwise
+  }
+}
+
+/// The row as an ordinary creature casts it: a row that names a child or a parent of
+/// `parent_spell` casts the parent, with the parent's cooldown where its Spell4 row gives one,
+/// else the row's own. Any other row is as it is.
+pub fn through_parent(row row: Row, tables tables: table_store.Tables) -> Row {
+  let spell4_id = parent_spell.cast_of(row.spell4_id)
+  use <- bool.guard(
+    when: parent_spell.reading_of(spell4_id) == creature_attack.Ordinary,
+    return: row,
+  )
+  let cooldown_ms =
+    spell4.get(tables:, id: Spell4Id(spell4_id))
+    |> result.map(cooldown_of(row: _, otherwise: row.cooldown_ms))
+    |> result.unwrap(row.cooldown_ms)
+  Row(..row, spell4_id:, cooldown_ms:)
+}
+
+/// `refusal_of` an ordinary creature's stored row as the creature casts it
+/// (`through_parent`). The refusal of a parent also names the stored Spell4.
+pub fn cast_refusal_of(
+  row row: Row,
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+) -> Result(String, Nil) {
+  let cast = through_parent(row:, tables:)
+  let reading = parent_spell.reading_of(cast.spell4_id)
+  use sentence <- result.map(refusal_of(row: cast, tables:, sources:, reading:))
+  case cast.spell4_id == row.spell4_id {
+    True -> sentence
+    False ->
+      "the stored Spell4 "
+      <> int.to_string(row.spell4_id)
+      <> " is cast through its parent: "
+      <> sentence
+  }
 }
 
 /// The first rule the row breaks, as the refusal's sentence, or `Error(Nil)` for a row the
@@ -209,19 +261,32 @@ pub fn refusal_of(
   list.find_map(checks, fn(check) { check() })
 }
 
-/// The refs of the rows of one creature, in `order_index` order.
+/// The refs of the rows of one creature, as it casts them (`through_parent`), in
+/// `order_index` order; of two rows that cast one spell, the first.
 pub fn refs_of(
   rows rows: List(Row),
   creature_id creature_id: Int,
+  tables tables: table_store.Tables,
 ) -> List(Ref) {
   rows
   |> list.filter(fn(row) { row.creature_id == creature_id })
   |> list.sort(fn(first, second) {
     int.compare(first.order_index, second.order_index)
   })
-  |> list.map(fn(row) {
-    ordinary(spell4_id: row.spell4_id, cooldown_ms: row.cooldown_ms)
+  |> list.map(through_parent(row: _, tables:))
+  |> list.fold([], fn(kept, row) {
+    case list.any(kept, fn(ref: Ref) { ref.spell4_id == row.spell4_id }) {
+      True -> kept
+      False -> [
+        Ref(
+          ..ordinary(spell4_id: row.spell4_id, cooldown_ms: row.cooldown_ms),
+          reading: parent_spell.reading_of(row.spell4_id),
+        ),
+        ..kept
+      ]
+    }
   })
+  |> list.reverse
 }
 
 /// What the load of the specials leaves undone, for the coverage measure.

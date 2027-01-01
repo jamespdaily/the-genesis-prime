@@ -152,7 +152,8 @@ pub fn gos_of(cast cast: Cast) -> List(Go) {
   }
 }
 
-/// The attack with each child its gos start replaced by what `change` makes of it.
+/// The attack with each child its gos start, and each child of those, replaced by what
+/// `change` makes of it.
 pub fn map_children(
   attack attack: Attack,
   change change: fn(Attack) -> Attack,
@@ -162,7 +163,7 @@ pub fn map_children(
       Go(
         ..go,
         starts: list.map(go.starts, fn(child) {
-          Child(..child, attack: change(child.attack))
+          Child(..child, attack: map_children(change(child.attack), change:))
         }),
       )
     })

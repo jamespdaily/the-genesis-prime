@@ -124,7 +124,12 @@ pub fn a_reach_of_0_or_less_is_refused_by_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let selected = fn(rows) {
-    place_goal_marker.select(rows:, tables:, exit_goals: set.new())
+    place_goal_marker.select(
+      rows:,
+      tables:,
+      exit_goals: set.new(),
+      elsewhere: set.new(),
+    )
   }
   let row = fn(reach) {
     place_goal_marker.Row(

@@ -90,7 +90,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "The crystals of quests 5887 and 5888, which a player meets by moving through them, do not count, so both quests stay open.",
+      missing: "The crystals of quests 5887 and 5888 do not stand and give no sample; the kills of the quest's Ikthians count them.",
     ),
   ]
 }

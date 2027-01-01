@@ -12,7 +12,7 @@
 ////   specials from these rows: its `creature_special` and `creature_auto_attack` rows are
 ////   still checked and not used. With no auto row it keeps its kind's attack.
 //// - **One set of checks.** A special row is checked as a `creature_special` row is, with the
-////   rows a boss's cast leaves out (`creature_attack.BossKit`), and an auto row as a
+////   rows a boss's cast leaves out (`creature_attack.Kit`), and an auto row as a
 ////   `creature_auto_attack` row is. On its own the table refuses a spell listed twice for a
 ////   creature, two rows of a slot in one place and a health window that holds no health.
 
@@ -176,7 +176,7 @@ pub fn reading_of(
   rows rows: List(Row),
   creature_id creature_id: Int,
 ) -> creature_attack.Reading {
-  creature_attack.BossKit(
+  creature_attack.Kit(
     casts: list.filter_map(rows, fn(row) {
       case row.creature_id == creature_id {
         True -> Ok(row.spell4_id)

@@ -31,14 +31,16 @@
 ////   all of its own fails it. What the world does not decide of a target prerequisite on a
 ////   damage row is not read, bar a boss's facing gate (`facing_gate`) and a gate on the target's
 ////   own movement (`movement_gates`): the row strikes every target.
-//// - **A boss's kit** (`BossKit`) casts its spell without the rows the server has no meaning
+//// - **A kit** (`Kit`: a boss's, or an ordinary creature's parent spell,
+////   genesis_prime/shared/creature/parent_spell) casts its spell without the rows the server has no meaning
 ////   for (`left_out`): RavelSignal, FacilityModification (71) and SpellForceRemove rows,
 ////   a state row with a durationTime of 0 and a forced move on a struck player. Its Fluff rows
 ////   are kept as a time alone (`holds_ms`), and its Proxy rows start its child casts
 ////   (`proxies`): on the caster (targetFlags 1), on each struck unit (4) or at the cast's
 ////   target (2), where alone a tickTime starts one at every tick
-////   (`Spell4Effects.effectType.26.periodic`), bar the children left out by name. An
-////   ordinary creature's special is refused for all of these.
+////   (`Spell4Effects.effectType.26.periodic`), bar the children left out by name. A child may
+////   start children, and those may start none; a spell that names itself or a spell above it is
+////   refused. An ordinary creature's other special is refused for all of these.
 //// - **A boss's gate on a spell it never casts** is decided at load: "under a cast" (type 15)
 ////   and "holds an effect" (type 102) of a spell that neither its kit nor a child its kit casts
 ////   in a Normal world puts on anyone.
@@ -106,9 +108,10 @@ const still_within_m = 0.001
 pub type Reading {
   /// An ordinary creature's special or auto-attack: every row is carried or refuses the spell.
   Ordinary
-  /// A spell of a boss's kit (genesis_prime/shared/creature/boss_ability), whose Spell4s are
-  /// `casts`.
-  BossKit(casts: List(Int))
+  /// A spell of a boss's kit (genesis_prime/shared/creature/boss_ability), or the parent an
+  /// ordinary creature's special is cast through (genesis_prime/shared/creature/parent_spell);
+  /// `casts` are the Spell4s of the kit.
+  Kit(casts: List(Int))
 }
 
 /// Why a damage effect's caster prerequisite is not one the server evaluates.
@@ -225,7 +228,7 @@ pub type Unevaluated {
   NoHeldEffectRow(spell4_id: Int, prerequisite_id: Int, effect_id: Int)
 }
 
-/// Why a boss's Proxy row is refused.
+/// Why a kit's Proxy row is refused.
 pub type ProxyRefusal {
   /// The row holds a tickTime, so it starts its child every tick, which is read only for a
   /// child at the cast's target (targetFlags 2) whose durationTime holds a tick.
@@ -233,7 +236,8 @@ pub type ProxyRefusal {
   /// The row's targetFlags is none of 1 (the caster), 2 (the cast's target) and 4 (each
   /// struck unit).
   ProxyTargetsNotRead(target_flags: Int)
-  /// The child holds a Proxy row of its own, row `spell4_effects_id`.
+  /// The child holds a Proxy row of its own, row `spell4_effects_id`, and is itself a child
+  /// of a child, or a spell above it in its chain.
   ChildStartsChild(spell4_effects_id: Int)
   /// The load does not take the child `spell4_id`, for the reason `error`.
   ChildNotTaken(spell4_id: Int, error: Unevaluated)
@@ -442,18 +446,18 @@ pub fn special_checked(
     sources:,
     spell4_id:,
     reading: with_children(tables:, sources:, reading:),
-    child: False,
+    above: [],
   )
 }
 
-/// `special_checked` of a spell, or of a boss's child (`child`): a child reads no target
-/// conditions mask and starts no child.
+/// `special_checked` of a spell, or of a child of a kit: `above` are the spells that start it,
+/// its parent first. A child reads no target conditions mask.
 fn checked(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
   spell4_id spell4_id: Int,
   reading reading: Reading,
-  child child: Bool,
+  above above: List(Int),
 ) -> Result(Nil, Unevaluated) {
   use row <- result.try(
     spell4.get(tables:, id: Spell4Id(spell4_id))
@@ -466,6 +470,7 @@ fn checked(
     spell: row,
     reading:,
   ))
+  let child = above != []
   use Nil <- result.try(case reads_mask(tables:, spell: row, reading:, child:) {
     True -> masks_nothing(tables:, spell: row)
     False -> Ok(Nil)
@@ -488,11 +493,12 @@ fn checked(
     has_area: row.spell4_aoe_target_constraints_id != 0,
   ))
   let go_count = list.length(times_ms)
-  use #(started, left_out) <- result.try(proxies(
+  use #(started, left_out) <- result.try(proxies_below(
     tables:,
     sources:,
     spell4_id:,
     reading:,
+    above:,
   ))
   let at_target =
     list.find(started, fn(child) { child.on == creature_combat.OnTarget })
@@ -604,7 +610,7 @@ fn reads_mask(
 ) -> Bool {
   case reading {
     Ordinary -> True
-    BossKit(..) ->
+    Kit(..) ->
       !child
       && case targeting_kind(tables:, spell:) {
         Ok(kind) -> list.contains(unit_targeting_kinds, kind)
@@ -641,8 +647,9 @@ fn masks_nothing(
   }
 }
 
-/// The reading with the children the kit's spells cast in a Normal world among the spells the
-/// boss casts: not one a Veteran world's Proxy row names alone, nor one left out by name.
+/// The reading with the children the kit's spells cast in a Normal world, and theirs, among
+/// the spells it casts: not one a Veteran world's Proxy row names alone, nor one left out by
+/// name.
 pub fn with_children(
   tables tables: table_store.Tables,
   sources sources: spell_plan.Sources,
@@ -650,21 +657,37 @@ pub fn with_children(
 ) -> Reading {
   case reading {
     Ordinary -> Ordinary
-    BossKit(casts:) ->
-      BossKit(
-        casts: list.flat_map(casts, fn(spell4_id) {
-          [
-            spell4_id,
-            ..proxy_rows(sources:, spell4_id:)
-            |> list.filter_map(in_this_world(tables:, effect: _))
-            |> list.map(spell_plan.proxy_named(tables:, effect: _))
-            |> list.filter(fn(child) {
-              !list.contains(children_left_out, child)
-            })
-          ]
+    Kit(casts:) ->
+      Kit(casts: descended(tables:, sources:, found: casts, next: casts))
+  }
+}
+
+/// `found` with each child the spells of `next` cast, and each child of those, once each.
+fn descended(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  found found: List(Int),
+  next next: List(Int),
+) -> List(Int) {
+  case next {
+    [] -> found
+    [spell4_id, ..rest] -> {
+      let new =
+        proxy_rows(sources:, spell4_id:)
+        |> list.filter_map(in_this_world(tables:, effect: _))
+        |> list.map(spell_plan.proxy_named(tables:, effect: _))
+        |> list.unique
+        |> list.filter(fn(child) {
+          !list.contains(children_left_out, child)
+          && !list.contains(found, child)
         })
-        |> list.unique,
+      descended(
+        tables:,
+        sources:,
+        found: list.append(found, new),
+        next: list.append(rest, new),
       )
+    }
   }
 }
 
@@ -691,7 +714,7 @@ pub fn planned_sources(
 ) -> spell_plan.Sources {
   case reading {
     Ordinary -> sources
-    BossKit(..) ->
+    Kit(..) ->
       spell_plan.only_rows(
         sources:,
         spell4_id:,
@@ -730,6 +753,17 @@ pub fn proxies(
   spell4_id spell4_id: Int,
   reading reading: Reading,
 ) -> Result(#(List(Proxy), List(Int)), Unevaluated) {
+  proxies_below(tables:, sources:, spell4_id:, reading:, above: [])
+}
+
+/// `proxies` of a spell that the spells of `above` start, its parent first.
+fn proxies_below(
+  tables tables: table_store.Tables,
+  sources sources: spell_plan.Sources,
+  spell4_id spell4_id: Int,
+  reading reading: Reading,
+  above above: List(Int),
+) -> Result(#(List(Proxy), List(Int)), Unevaluated) {
   use <- bool.guard(when: reading == Ordinary, return: Ok(#([], [])))
   let reading = with_children(tables:, sources:, reading:)
   let rows = proxy_rows(sources:, spell4_id:)
@@ -749,14 +783,17 @@ pub fn proxies(
         case child_rows, list.contains(children_left_out, child_id) {
           [], _ | _, True -> Ok(left_out)
           _, False -> {
-            use proxy <- result.map(proxy_read(
-              tables:,
-              sources:,
-              effect:,
-              child_id:,
-              child_rows:,
-              reading:,
-            ))
+            use proxy <- result.map(
+              proxy_read(
+                tables:,
+                sources:,
+                effect:,
+                child_id:,
+                child_rows:,
+                reading:,
+                chain: [spell4_id, ..above],
+              ),
+            )
             #([proxy, ..started], left)
           }
         }
@@ -782,6 +819,7 @@ fn proxy_read(
   child_id child_id: Int,
   child_rows child_rows: List(Spell4Effects),
   reading reading: Reading,
+  chain chain: List(Int),
 ) -> Result(Proxy, Unevaluated) {
   use on <- result.try(case effect.target_flags {
     1 -> Ok(creature_combat.OnBoss)
@@ -810,12 +848,15 @@ fn proxy_read(
       prerequisite_id, _ -> not_cast(effect, ProxyGateNotRead(prerequisite_id:))
     },
   )
+  // `chain` is the spell that holds the row and the spells above it: with one above, the
+  // child is a child of a child and may start none.
+  let may_start = list.length(chain) < 2 && !list.contains(chain, child_id)
   case list.find(child_rows, is_proxy) {
-    Ok(grandchild) ->
+    Ok(grandchild) if !may_start ->
       not_cast(effect, ChildStartsChild(spell4_effects_id: grandchild.id))
-    Error(Nil) ->
+    Ok(_) | Error(Nil) ->
       case
-        checked(tables:, sources:, spell4_id: child_id, reading:, child: True)
+        checked(tables:, sources:, spell4_id: child_id, reading:, above: chain)
       {
         Error(error) ->
           not_cast(effect, ChildNotTaken(spell4_id: child_id, error:))
@@ -981,7 +1022,7 @@ const effect_held_type = 102
 
 fn casts_of(reading reading: Reading) -> List(Int) {
   case reading {
-    BossKit(casts:) -> casts
+    Kit(casts:) -> casts
     Ordinary -> []
   }
 }
@@ -1155,7 +1196,7 @@ fn only_strike_and_delay(
       // A boss's cast starts its children (`proxies`); no other creature's does.
       effect_kind.Proxy ->
         case reading {
-          BossKit(..) -> Ok(Nil)
+          Kit(..) -> Ok(Nil)
           Ordinary -> refused
         }
       effect_kind.Transference
@@ -1234,7 +1275,7 @@ pub fn cast_rows(
           True -> in_this_world(tables:, effect:)
           False -> Ok(effect)
         }
-      BossKit(casts:) ->
+      Kit(casts:) ->
         case kind == effect_kind.Fluff {
           True -> Error(Nil)
           False -> in_boss_fight(tables:, effect:, casts:)
@@ -1533,11 +1574,11 @@ fn state_carried(
   // A boss's delayed state is a later go of its cast, so its row keeps its delay until the
   // load makes that go (genesis_prime/shared/creature/spawn).
   let #(effect, delay_ms) = case reading, is_move {
-    BossKit(..), False -> #(
+    Kit(..), False -> #(
       spell4_effects.Spell4Effects(..effect, delay_time: 0),
       effect.delay_time,
     )
-    BossKit(..), True | Ordinary, _ -> #(effect, 0)
+    Kit(..), True | Ordinary, _ -> #(effect, 0)
   }
   use <- behind_nothing(effect:, refused:)
   use <- bool.guard(when: is_move, return: Ok(None))
@@ -2149,7 +2190,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
     ProxyNotCast(spell4_effects_id:, why:) ->
       "Spell4Effects "
       <> int.to_string(spell4_effects_id)
-      <> " is a Proxy row that starts no child of a boss's cast: "
+      <> " is a Proxy row that starts no child of the cast: "
       <> proxy_refusal_sentence(why:)
     GoOfSeveralGates(spell4_id:, go:) ->
       "Spell4 "
@@ -2174,7 +2215,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
   }
 }
 
-/// The reason a boss's Proxy row is refused, as a sentence.
+/// The reason a kit's Proxy row is refused, as a sentence.
 fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
   case why {
     ProxyRepeats(tick_ms:) ->
@@ -2186,7 +2227,7 @@ fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
       <> int.to_string(target_flags)
       <> ", is none of the caster, the cast's target and each struck unit"
     ChildStartsChild(spell4_effects_id:) ->
-      "its child starts a child of its own, by row "
+      "its child may start none and starts one, by row "
       <> int.to_string(spell4_effects_id)
     ChildNotTaken(spell4_id:, error:) ->
       "its child Spell4 "

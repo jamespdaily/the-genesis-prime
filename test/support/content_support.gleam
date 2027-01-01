@@ -98,7 +98,12 @@ pub fn stored_goal_places(
   let assert Ok(rows) = content_place_goal_marker.rows(connect(database:))
     as "the stored places read"
   let assert Ok(stored) =
-    place_goal_marker.select(rows:, tables:, exit_goals: set.new())
+    place_goal_marker.select(
+      rows:,
+      tables:,
+      exit_goals: set.new(),
+      elsewhere: set.new(),
+    )
     as "the load takes every stored place"
   stored
 }

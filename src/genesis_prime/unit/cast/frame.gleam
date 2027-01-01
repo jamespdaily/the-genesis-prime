@@ -570,8 +570,9 @@ pub fn closed_frame(
 /// of its attack spell on its target, or a cast a player holds for a viewer
 /// (`held_start`). The target is the cast's primary target, which the client draws a client-placed
 /// target row on (`0x140546e60.placement_branches`). A cast another cast starts names that
-/// cast's Spell4 as its parent and its root (`parent`; with none the spell is its own root), a
-/// server choice. The
+/// cast's Spell4 as its parent and the first spell of its chain as its root
+/// (`opcode.0x7ff.root_parent`): `ancestors` are the spells above it, the first one first; with
+/// none the spell is its own root. The
 /// safe values are a player's cast's (`started_message`). The positions are the
 /// `opening` of the spell's server-placed telegraph rows, which the client draws only
 /// from them (`0x140546e60`, `spell.telegraph_position`), those of the caster and of the
@@ -588,11 +589,14 @@ pub fn creature_started(
   target_unit_id target_unit_id: Int,
   place place: Place,
   opening opening: Opening,
-  parent parent: Option(Spell4Id),
+  ancestors ancestors: List(Spell4Id),
 ) -> SpellStarted {
-  let #(root_spell4_id, parent_spell4_id) = case parent {
-    Some(parent) -> #(parent.value, parent.value)
-    None -> #(spell4_id, 0)
+  let #(root_spell4_id, parent_spell4_id) = case
+    ancestors,
+    list.last(ancestors)
+  {
+    [root, ..], Ok(parent) -> #(root.value, parent.value)
+    [], _ | _, Error(Nil) -> #(spell4_id, 0)
   }
   SpellStarted(
     cast_id:,
@@ -724,7 +728,7 @@ pub fn held_start(
       target_unit_id: view.primary_target,
       place:,
       opening: telegraph_entries.none,
-      parent: None,
+      ancestors: [],
     ),
     single_target_go(cast_id: view.cast_id, place:, ignore_cooldown: 1, target:),
   )

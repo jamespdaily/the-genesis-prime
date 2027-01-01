@@ -101,13 +101,18 @@ pub fn the_stored_place_and_creature_rows_are_taken_by_the_load_test() -> Nil {
   let database = database_support.new_database(on: database_support.shared())
   let db = content_support.connect(database:)
   let assert Ok(places) = content_place_goal_marker.rows(db)
-  // The pads' 11, the wider circle of Deepfreeze Containment (migration 0204) and the
-  // place of With Great Power's first goal (migration 0207).
-  assert list.length(places) == 13
+  // The pads' 11, the wider circle of Deepfreeze Containment (migration 0204), the four
+  // of Exo-Lab XC42 (0205) and the place of With Great Power's first goal (0207).
+  assert list.length(places) == 17
   let assert Ok(taken) =
-    place_goal_marker.select(rows: places, tables:, exit_goals: set.new())
+    place_goal_marker.select(
+      rows: places,
+      tables:,
+      exit_goals: set.new(),
+      elsewhere: set.new(),
+    )
     as "the load takes every stored place"
-  assert dict.size(taken) == 12 as "12734 has two places"
+  assert dict.size(taken) == 16 as "12734 has two places"
   let assert Ok(creatures) = content_standing_creature.rows(db)
   let assert Ok(standing) = standing_creature.select(rows: creatures, tables:)
     as "the load takes every stored creature"
@@ -133,7 +138,12 @@ pub fn a_place_goal_row_the_game_could_not_count_is_refused_by_the_load_test() -
   let tables = fixture_tables.shared()
   let refused = fn(tables, rows, exit_goals, name: String, goal: Int) {
     let assert Error([refusal, ..]) =
-      place_goal_marker.select(rows:, tables:, exit_goals:)
+      place_goal_marker.select(
+        rows:,
+        tables:,
+        exit_goals:,
+        elsewhere: set.new(),
+      )
       as name
     assert refusal.row == RowId(goal) as name
   }

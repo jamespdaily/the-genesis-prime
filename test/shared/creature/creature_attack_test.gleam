@@ -31,9 +31,9 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_cc_conditions
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/creature/creature_attack.{
-  BossKit, FormulaNotRead, MultiplierNotFinite, NoStrikePhase,
-  NoTargetConditionsRow, Ordinary, OtherEffectType, StateBehindPrerequisite,
-  StateRowRefused, StateWithoutDuration, TargetStatesNotRead,
+  FormulaNotRead, Kit, MultiplierNotFinite, NoStrikePhase, NoTargetConditionsRow,
+  Ordinary, OtherEffectType, StateBehindPrerequisite, StateRowRefused,
+  StateWithoutDuration, TargetStatesNotRead,
 }
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/crowd_control
@@ -492,7 +492,7 @@ pub fn a_special_whose_damage_rows_are_all_of_a_veteran_world_is_refused_test() 
       tables:,
       sources: spell_plan.sources_of(tables:),
       spell4_id: 39_342,
-      reading: BossKit(casts: []),
+      reading: Kit(casts: []),
     )
     == Error(NoStrikePhase(spell4_id: 39_342))
     as "a cast that would strike for nothing is no special"
@@ -531,7 +531,7 @@ pub fn a_transference_row_is_no_creature_attack_test() -> Nil {
       tables:,
       sources: spell_plan.sources_of(tables:),
       spell4_id: 39_342,
-      reading: BossKit(casts: []),
+      reading: Kit(casts: []),
     )
     == Error(OtherEffectType(spell4_effects_id: 9_912_220, effect_type: 5))
     as "a special with a drain row is refused, as before the row had a kind"
@@ -615,14 +615,18 @@ pub fn a_boss_reading_leaves_out_exactly_the_listed_rows_of_each_kit_spell_test(
   list.each(left_out_rows, fn(row) {
     let #(spell4_id, left, damage, _, _) = row
     let reason = "Spell4 " <> int.to_string(spell4_id)
-    assert creature_attack.left_out(sources:, spell4_id:, reading: BossKit(casts: []))
+    assert creature_attack.left_out(
+        sources:,
+        spell4_id:,
+        reading: Kit(casts: []),
+      )
       == left
       as reason
     assert creature_attack.special_checked(
         tables:,
         sources:,
         spell4_id:,
-        reading: BossKit(casts: []),
+        reading: Kit(casts: []),
       )
       == Ok(Nil)
       as reason
@@ -640,7 +644,8 @@ pub fn an_ordinary_creatures_special_still_refuses_the_rows_a_boss_leaves_out_te
     let checked = fn(reading) {
       creature_attack.special_checked(tables:, sources:, spell4_id:, reading:)
     }
-    assert checked(BossKit(casts: [])) == Ok(Nil) as { reason <> " is a boss's cast" }
+    assert checked(Kit(casts: [])) == Ok(Nil)
+      as { reason <> " is a boss's cast" }
     assert checked(Ordinary)
       == Error(OtherEffectType(spell4_effects_id: refused, effect_type:))
       as reason
