@@ -70,7 +70,7 @@
 ////   at its maximum, but for one whose every captured health at its level is above 0 and
 ////   below 99.9% of the formula: it stands as captured, a marked guess that it is wounded. A
 ////   harvest node's health and maximum are its captured health, and so are a plant's; a plant
-////   with none has 0.44 of the formula's (`plant_health_per_mille`).
+////   with none has the formula's.
 //// - **A level outside its row's range** is kept and listed in an info line.
 //// - **Who takes part in combat** (`Combat.fights`, `Combat.area_pickable`): a creature the
 ////   client draws as a lying body (`Creature2.uiFlags.bit8`), or one a player cannot target
@@ -3667,27 +3667,6 @@ fn node_vitals(
   }
 }
 
-/// The share of the formula's health, in thousandths, that a plant with no recorded health
-/// has, a marked guess: this server's own choice.
-const plant_health_per_mille = 440
-
-/// A plant's vitals: its captured health is used as it is, as a node's is, and one with none
-/// has its share of the formula's.
-fn plant_vitals(
-  catalog catalog: Catalog,
-  creature creature: Creature2,
-  row row: Row,
-) -> Result(Vitals, SpawnError) {
-  use vitals <- result.map(node_vitals(catalog:, creature:, row:))
-  case vitals.health_source {
-    Recorded -> vitals
-    ClientDefault -> {
-      let health = int.max(1, vitals.health * plant_health_per_mille / 1000)
-      Vitals(..vitals, health:, max_health: health)
-    }
-  }
-}
-
 /// The lowest and highest captured health of each creature and level over the rows that
 /// record one, which `creature_vitals` reads.
 fn captures_of(
@@ -3804,8 +3783,8 @@ fn object_checks(
 
 /// A NonPlayer row's checks that need no combat values: the client's (`client_checks`), the
 /// unit type its creature makes of the row's (a harvest node whose creature is a plant is a
-/// `Plant`) and its level and health, a node's by `node_vitals`, a plant's by `plant_vitals`
-/// and any other's by `creature_vitals`.
+/// `Plant`) and its level and health, a node's and a plant's by `node_vitals` and any other's
+/// by `creature_vitals`.
 fn vitals_of(
   catalog catalog: Catalog,
   row row: Row,
@@ -3820,8 +3799,7 @@ fn vitals_of(
     False -> unit_type
   }
   use vitals <- result.try(case unit_type {
-    Harvest -> node_vitals(catalog:, creature:, row:)
-    Plant -> plant_vitals(catalog:, creature:, row:)
+    Harvest | Plant -> node_vitals(catalog:, creature:, row:)
     NonPlayer | Turret | Destructible ->
       creature_vitals(catalog:, creature:, row:)
   })

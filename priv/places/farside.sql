@@ -33,6 +33,7 @@
 -- Gap: objective 10055 of Farside's quest 6493 also counts a kill made without the battle suit its text asks for
 -- Gap: objective 10075 of Farside's quest 6502 also counts a kill made without the battle suit its text asks for
 -- Gap: Farside has no harvest nodes a tradeskill gathers, and none of its objects that are not creatures
+-- Gap: the Prickly Cactus and the Valo Alera of Farside have no recorded health, and stand at the health the client's formula gives
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values

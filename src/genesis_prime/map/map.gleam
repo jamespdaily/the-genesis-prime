@@ -2471,8 +2471,17 @@ fn kill_shared(
         group_id: player.group_id,
       )
     })
-  // A creature that does not fight has no first hitter to belong to.
-  let rule = case fights {
+  let plant =
+    harvest_node.is_plant(
+      tables: state.settings.tables,
+      creature: spawn.row_of_spawned(
+        tables: state.settings.tables,
+        creature_id: credit.creature_id,
+      ),
+    )
+  // A creature that does not fight has no first hitter to belong to, but for a plant: each
+  // strike on it joins its hits, and the client shows it as its first hitter's.
+  let rule = case fights || plant {
     True ->
       first_hit.rule_of(
         tables: state.settings.tables,
@@ -2492,14 +2501,6 @@ fn kill_shared(
       ),
     )
   // A broken plant gives its quests their count and nothing else.
-  let plant =
-    harvest_node.is_plant(
-      tables: state.settings.tables,
-      creature: spawn.row_of_spawned(
-        tables: state.settings.tables,
-        creature_id: credit.creature_id,
-      ),
-    )
   let owed = case plant {
     True -> list.map(owed, fn(one) { #(one.0, kill_credit.QuestOnly) })
     False -> owed

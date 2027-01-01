@@ -2124,7 +2124,9 @@ fn hit_by(
         _, _, _ -> None
       }
       // A plant starts no fight, so no fight lists who hit it: each strike that lands on it
-      // joins its striker to the hits.
+      // joins its striker to the hits, so the first hitter, not the killer, owns it
+      // (`first_hit`). No leash frees it: it stays theirs until it breaks or they stop
+      // seeing it, a guess.
       let input = case
         state.settings.spawn.unit_type == Plant,
         landed,
