@@ -308,7 +308,7 @@ pub fn places_without_unit(
   tables tables: table_store.Tables,
   standings spawned: List(unit_standing.Standing),
 ) -> List(#(Int, List(Int))) {
-  list.filter_map(place_count.place_counted(tables:), fn(objective) {
+  list.filter_map(quest_objective.all(tables), fn(objective) {
     use group <- result.try(place_count.counted_group(tables:, objective:))
     let empty =
       place_count.places(tables:, objective:)

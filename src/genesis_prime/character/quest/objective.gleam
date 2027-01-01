@@ -1079,8 +1079,9 @@ pub fn settle_on(
 /// not from client code.
 ///
 /// `standing` is read only for a place-counted objective that the player could reach a
-/// place of (`place_objective.indexes_counted`), so a player elsewhere never has its units
-/// worked out.
+/// place of (`place_objective.indexes_counted`): for a type 14 objective one whose circle
+/// holds the player, for a type 10 one any place of the player's world. So a player in no
+/// world of such a place never has the units' standings worked out.
 pub fn settle(
   log log: QuestLog,
   tables tables: table_store.Tables,

@@ -71,7 +71,6 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/prerequisite.{
   type FirstUnit, NonPlayer, OtherPlayer, TheChecker,
 }
-import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/unit/player_faction.{
   type PlayerFaction, Dominion, Exile,
 }
@@ -658,28 +657,6 @@ pub fn poses_of(
     |> result.map(fn(pose) { #(unit_id, pose) })
   })
   |> dict.from_list
-}
-
-/// The creatures and objects the picture shows and where each stands at monotonic time
-/// `now_ms`, in unit id order. Another player's unit is no creature or object, and a
-/// unit with no Creature2 row in the tables is not one either (`target_of`).
-pub fn standing(
-  tables tables: table_store.Tables,
-  picture picture: Picture,
-  now_ms now_ms: Int,
-) -> List(unit_standing.Standing) {
-  in_unit_order(picture:)
-  |> list.filter_map(fn(entry) {
-    let #(unit_id, shown) = entry
-    use #(unit, checklist_index) <- result.try(target_of(tables:, shown:))
-    use hit_radius <- result.try(case shown {
-      ShownObject(hit_radius:, ..) | ShownCreature(hit_radius:, ..) ->
-        Ok(hit_radius)
-      ShownPlayer(..) | ShownPet(..) -> Error(Nil)
-    })
-    use place <- result.map(place_of(picture:, unit_id:, now_ms:))
-    unit_standing.at(unit:, checklist_index:, place:, hit_radius:)
-  })
 }
 
 /// The checklist indexes the units' 0x262 carried, by unit id: the creatures and objects
