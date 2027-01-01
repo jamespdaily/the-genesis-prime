@@ -31,6 +31,10 @@
 ////   `scripts/data/dungeon_scan.py floors 51 x,z ...`. The lowest is the cave's.
 //// - Quests 7746 and 7747 ask 16 kills of TargetGroup 10306, which holds 4803, which holds
 ////   Creature2 38712 (QuestObjective 14225 and 14226).
+//// - Event 589 is quest 7763's holdout (QuestObjective 14337), of both sides, level 40, at
+////   the Hybridization Console (Creature2 39072). Creature2 58986, the Luminai Prototype, has
+////   difficulty 4; its two kinds of failed prototype, 58984 and 58985, difficulty 2. The
+////   room's floor is at -995.5 to -995.6 in the client's files.
 
 import character/world_entry_support
 import genesis_prime
@@ -38,7 +42,9 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal
 import genesis_prime/data/message/soldier_event_result.{FailTimeOut, Success}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type Creature2Id, PathSoldierEventId}
+import genesis_prime/data/table/id.{
+  type Creature2Id, Creature2Id, PathSoldierEventId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
 import genesis_prime/data/world/combatant
@@ -46,7 +52,7 @@ import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/map
-import genesis_prime/map/message as map_message
+import genesis_prime/map/message.{SoldierEnded} as map_message
 import genesis_prime/map/soldier_event as rule
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/address/spawn_source
@@ -60,7 +66,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_set
-import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/creature_spawn.{Spawn}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/shared/quest/quest_view
@@ -157,6 +163,7 @@ const events = [
   #(562, 48, 59_237, Exile),
   #(563, 48, 59_238, Exile),
   #(564, 48, 59_240, Exile),
+  #(589, 40, 39_072, Both),
 ]
 
 /// The Defend events: they are won by keeping a unit alive, not only by killing.
@@ -173,7 +180,7 @@ const recorded_defences = [293, 489]
 const places = [
   "algoroc_events", "deradune_events", "ellevar_events", "auroria_events",
   "celestion_events", "whitevale_events", "malgrave_events", "grimvault_events",
-  "farside_events",
+  "farside_events", "wilderrun_events",
 ]
 
 /// A database with the repository's migrations and those places, put in by the script:
@@ -304,6 +311,176 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
     |> list.sort(int.compare)
     == [26_326, 26_327, 26_630]
     as "a player can target every other attacker"
+}
+
+/// The attackers of each wave of the event, wave by wave.
+fn attackers_by_wave(event: Event) -> List(List(soldier_event.Attacker)) {
+  list.map(event.waves, fn(wave) { wave.attackers })
+}
+
+pub fn the_hybrid_holdout_brings_the_prototype_last_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let assert [first, second, last] = attackers_by_wave(held(tables, 589))
+    as "three waves"
+  let kinds = fn(attackers: List(soldier_event.Attacker)) {
+    list.map(attackers, fn(one) { #(one.creature_id.value, one.boss) })
+  }
+  assert kinds(last) == [#(58_986, True)]
+  let assert Ok(prototype) = creature2.get(tables, Creature2Id(58_986))
+    as "the fixture holds the prototype"
+  assert prototype.creature2_difficulty_id == 4
+  assert list.all(kinds(list.append(first, second)), fn(one) {
+    list.contains([#(58_984, False), #(58_985, False)], one)
+  })
+    as "only failed prototypes come before it"
+}
+
+pub fn the_hybrid_holdouts_attackers_stand_on_the_rooms_floor_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let attackers = list.flatten(attackers_by_wave(held(tables, 589)))
+  assert attackers != []
+  assert list.filter(attackers, fn(one) {
+      !float.loosely_equals(start_place.y(one.place), -995.6, tolerating: 0.5)
+    })
+    == []
+}
+
+/// A map at its first wave of the event's starter, spawn 1, with an Exile by it.
+fn hybrid_map(key: table_store.Key, tables: table_store.Tables) -> map.State {
+  let state =
+    map_support.on_tables_with_summons(
+      tables:,
+      spawns: [
+        Spawn(
+          ..spawn_support.battle_beast(number: 1, x: 0.0),
+          creature_id: Creature2Id(39_072),
+        ),
+      ],
+      kinds: spawns.default_kinds(),
+      summons: content_spawn.summon_checks(key),
+    )
+  let state =
+    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
+  support.entered(state:, connection: 1, x: 0.0, faction_id: 167)
+}
+
+/// The map after the step, the step, and the time it was taken at.
+type Stepped {
+  Stepped(
+    map: map.State,
+    taken: QuietServiceStep(map_message.Outgoing),
+    at_ms: Int,
+  )
+}
+
+/// The map's one timer the step started, fired when it is due.
+fn due(stepped: Stepped) -> Stepped {
+  let assert [#(_, after_ms)] = spawns.timers(stepped.taken)
+    as "the step started the event's timer"
+  let at_ms = stepped.at_ms + after_ms
+  let #(map, taken) = support.fired(stepped.map, stepped.taken, after_ms, at_ms)
+  Stepped(map:, taken:, at_ms:)
+}
+
+/// The news of the event's end that the step told the player.
+fn ends(stepped: Stepped) -> List(map_message.Notice) {
+  map_player_support.notices_to(taken: stepped.taken, connection: 1)
+  |> list.filter(fn(notice) {
+    case notice {
+      map_message.SoldierEvent(SoldierEnded(..)) -> True
+      _ -> False
+    }
+  })
+}
+
+/// Each wave as it comes, every creature of it killed at once, until the event ends.
+fn killed_to_the_end(stepped: Stepped) -> Stepped {
+  let starts = spawns.starts(stepped.taken)
+  assert starts != [] as "a wave comes"
+  let last =
+    list.fold(starts, stepped, fn(stepped, start) {
+      let step.CreatureStart(unit_id:, life:, ..) = start.1
+      let #(map, taken) =
+        spawns.slain(state: stepped.map, at_ms: stepped.at_ms, unit_id:, life:)
+      Stepped(..stepped, map:, taken:)
+    })
+  case ends(last) {
+    [] -> killed_to_the_end(due(last))
+    [_, ..] -> last
+  }
+}
+
+/// Each timer of the event fired, no one striking, until the event ends.
+fn left_to_the_end(stepped: Stepped) -> Stepped {
+  case ends(stepped) {
+    [] -> left_to_the_end(due(stepped))
+    [_, ..] -> stepped
+  }
+}
+
+pub fn the_win_of_the_hybrid_holdout_counts_its_goal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(key, tables) = loaded()
+  let settings =
+    UnitSettings(..world_entry_support.unit_settings(), tables: tables)
+  let open = quest_support.logged(tables:, quest_id: 7763, done: [])
+  // A use of the console, with its goal open, tells the map.
+  let used = fn(log) {
+    let quests = quest_log.view(log:)
+    let #(_, outs) =
+      scene.used_object_over(
+        unit: support.holding(quests),
+        unit_settings: settings,
+        creature_id: 39_072,
+      )
+    list.contains(outs, support.pressed(589, quests))
+  }
+  let pressed = fn(map, at_ms) {
+    let #(map, taken) =
+      support.press_starter(state: map, at_ms:, connection: 1, event_id: 589)
+    Stepped(map:, taken:, at_ms:)
+  }
+  let done = fn(log) {
+    quest_view.objective_done(
+      view: quest_log.view(log:),
+      quest: quest_view.quest_of(tables:, quest_id: 7763),
+      index: 0,
+    )
+  }
+  // #(whether the attackers are killed, the result, whether the goal is done)
+  use #(killed, result, counted) <- list.each([
+    #(True, Success, True),
+    #(False, FailTimeOut, False),
+  ])
+  assert used(open)
+  let first = due(pressed(hybrid_map(key, tables), 10_000))
+  let last = case killed {
+    True -> killed_to_the_end(first)
+    False -> left_to_the_end(first)
+  }
+  let assert [notice] = ends(last) as "the event ends once"
+  assert notice
+    == map_message.SoldierEvent(SoldierEnded(
+      event_id: PathSoldierEventId(589),
+      result:,
+    ))
+  let after = support.told_to_the_log(tables:, level: 40, log: open, notice:)
+  assert done(after) == counted
+  case counted {
+    True -> Nil
+    False -> {
+      assert used(after)
+      let again = pressed(last.map, last.at_ms + 1000)
+      assert list.map(spawns.timers(again.taken), fn(timer) { timer.1 })
+        == [5000]
+        as "the console starts the event again"
+    }
+  }
 }
 
 /// Creature2 68811, the Xenobite Egg Small: a prop (unit race 37, archetype 29) that the
@@ -939,7 +1116,7 @@ pub fn the_press_counts_first_and_the_win_second_test() -> Nil {
     )
   assert list.contains(outs, support.pressed(185, quest_log.view(log:)))
     as "the press starts the event"
-  let pressed = support.counted(tables:, log:, outs:)
+  let pressed = support.counted(tables:, level: 12, log:, outs:)
   assert goals(pressed) == #(True, False) as "the press counts"
 
   // The map takes the press at 10 s, and the first wave comes 3 s later.
@@ -984,7 +1161,8 @@ pub fn the_press_counts_first_and_the_win_second_test() -> Nil {
           now: world_entry_support.now(),
           notice: news,
         )
-      assert goals(support.counted(tables:, log: pressed, outs:)) == counted
+      assert goals(support.counted(tables:, level: 12, log: pressed, outs:))
+        == counted
         as name
     },
   )

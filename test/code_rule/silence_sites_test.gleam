@@ -170,20 +170,19 @@ fn fights_rows() -> List(Row) {
   [
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("slay_since", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("ready_at", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("cleared", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("waited", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("sliced_landing", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("killed_by_the_killer", ClassA, [0, 0, 0, 0, 0, 1]),
-    Row("fight_turns", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("pressed_in_turn", ClassB(["fight_bot.press_through_a_hold"]), [
-      1,
       0,
       0,
       0,
       0,
-      1,
+      0,
+      2,
     ]),
     Row("with_bar", ClassB(["waiting.waited_out_since"]), [1, 0, 0, 0, 0, 0]),
-    Row("ready_to_strike", ClassA, [1, 0, 0, 0, 0, 0]),
   ]
 }
 

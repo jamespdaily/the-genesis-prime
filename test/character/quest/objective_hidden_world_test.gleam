@@ -4,6 +4,8 @@
 ////
 //// - quest 5633 (Into the Wild) slot 1 is QuestObjective 8565 (type 5, flags 8, no marker),
 ////   linked by Creature2 24399 alone, of which the world database holds no spawn.
+//// - quest 7759 (Tresayne's Late Arrival) slot 2 is 18011 (type 14, hidden): it counts with the
+////   last shard of slot 1, a touch goal.
 //// - The other 25 name nothing to count: hidden, required, no marker, no reward pane, no
 ////   creature link. A new row of the client that is one joins this list by a decision.
 //// - Two goals that look alike are linked, so they are not of the list: 11509 (quest 6794, by
@@ -23,7 +25,7 @@ import support/world_content_support
 import tools/owned_test
 import unitest
 
-pub fn the_hidden_goals_nothing_can_count_are_these_26_test() -> Nil {
+pub fn the_hidden_goals_nothing_can_count_are_these_27_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.world_content()])
@@ -60,6 +62,8 @@ pub fn the_hidden_goals_nothing_can_count_are_these_26_test() -> Nil {
       18_168,
       18_170,
       19_001,
+      // Behind a touch goal (`objective.follows_a_touch`): quest 7759's three capacitors.
+      18_011,
     ])
     as "the load stores these and no other"
 }

@@ -5,6 +5,7 @@ import bots/fight_plan
 import bots/game_client
 import bots/route_bot/bot_state
 import bots/route_bot/hearing
+import bots/telegraph_step
 import data/world/terrain_support
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/spell/spell_plan
@@ -14,6 +15,7 @@ import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import pog
 import support/already_there
 import support/client_tables
 import support/quest_walk_support
@@ -62,7 +64,8 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
       ),
     ),
   ]
-  fights_won(world:, rows:)
+  let _told = fights_won(world:, rows:)
+  Nil
 }
 
 // Whole server: the strikes of two creatures and the bot's answer to each meet only there
@@ -71,7 +74,19 @@ pub fn the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test() -> Nil 
   use <- unitest.tag("quest_walk")
   use <- unitest.guard(client_tables.present())
   use <- unitest.guard(terrain_support.real_folder_present())
-  let world = quest_walk_support.start_whole(folder:)
+  // The retail record lists Maelstrom (Spell4 51993, nine circles of 10 m on itself) for the
+  // Pummeler (Jabbithole /npcs/grimrock-pummeler, captured 20170915173525). A run on the real
+  // data imports it; this world has only the migrations' rows, so the row is put in here.
+  let world =
+    quest_walk_support.start_whole_with(folder:, add: fn(db) {
+      let assert Ok(_) =
+        pog.query(
+          "insert into creature_special (creature_id, spell4_id, order_index, cooldown_ms, cooldown_source, source) values (52863, 51993, 0, 10000, 'server_choice', 'retail_record')",
+        )
+        |> pog.execute(on: db)
+        as "the Pummeler's Maelstrom is put in"
+      Nil
+    })
   // 52863 stands 11.5 m from a 52841 (Grimvault).
   let rows = [
     #(
@@ -89,18 +104,28 @@ pub fn the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test() -> Nil 
       ),
     ),
   ]
-  fights_won(world:, rows:)
+  let told = fights_won(world:, rows:)
+  assert list.any(told, fn(one) {
+    one == bot_state.Telegraph(spell4_id: 51_993, came: telegraph_step.LeftIt)
+  })
+    as "the bot walks out of at least one strike of the Maelstrom"
 }
 
 /// Each fight fought on the world, which then stops: the bot lives, the creature is dead, and
-/// so is every unit that struck the bot.
+/// so is every unit that struck the bot. It gives what the bots told of their fights.
 fn fights_won(
   world world: quest_walk_support.World,
   rows rows: List(#(String, route_bot_support.Fight)),
-) -> Nil {
+) -> List(bot_state.Told) {
+  let told = process.new_subject()
   let fought =
     list.map(rows, fn(row) {
-      #(row, route_bot_support.fight(world:, fight: row.1))
+      #(
+        row,
+        route_bot_support.fight_with(world:, fight: row.1, changed: fn(env) {
+          bot_state.Env(..env, told: process.send(told, _))
+        }),
+      )
     })
   quest_walk_support.stop(world:)
   list.each(fought, fn(entry) {
@@ -124,6 +149,10 @@ fn fights_won(
       == []
       as { name <> ": every unit that struck the bot is dead" }
   })
+  already_there.drained(
+    from: told,
+    because: "the runs' own process told each thing it did",
+  )
 }
 
 /// Spell4Base 38017, the Warrior's Kick, whose Spell4.spellCoolDown is 20,000 ms, and 37968,

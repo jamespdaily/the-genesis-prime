@@ -351,15 +351,17 @@ fn guard_cast(
   cast_id cast_id: Int,
 ) -> List(News) {
   [
-    unit_news.CastStarted(start: cast_frame.creature_started(
-      cast_id:,
-      spell4_id: guard.spell4_id,
-      caster_unit_id: unit_id,
-      target_unit_id: unit_id,
-      place:,
-      opening: telegraph_entries.none,
-      parent: None,
-    )),
+    unit_news.CastStarted(
+      start: cast_frame.creature_started(
+        cast_id:,
+        spell4_id: guard.spell4_id,
+        caster_unit_id: unit_id,
+        target_unit_id: unit_id,
+        place:,
+        opening: telegraph_entries.none,
+        ancestors: [],
+      ),
+    ),
     unit_news.CastWent(
       go: cast_frame.creature_applied(
         cast_id:,
@@ -388,15 +390,17 @@ fn opening_cast(
   elapsed_ms elapsed_ms: Int,
 ) -> List(News) {
   [
-    unit_news.CastStarted(start: cast_frame.creature_started(
-      cast_id:,
-      spell4_id: guard.opening.spell4_id,
-      caster_unit_id: unit_id,
-      target_unit_id: unit_id,
-      place:,
-      opening: telegraph_entries.none,
-      parent: None,
-    )),
+    unit_news.CastStarted(
+      start: cast_frame.creature_started(
+        cast_id:,
+        spell4_id: guard.opening.spell4_id,
+        caster_unit_id: unit_id,
+        target_unit_id: unit_id,
+        place:,
+        opening: telegraph_entries.none,
+        ancestors: [],
+      ),
+    ),
     unit_news.CastWent(go: cast_frame.creature_applied(
       cast_id:,
       place:,

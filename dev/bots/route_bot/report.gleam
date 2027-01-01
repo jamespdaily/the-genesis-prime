@@ -24,6 +24,7 @@ import bots/refusal_kind
 import bots/route_bot
 import bots/route_bot/bot_state
 import bots/route_bot/stops
+import bots/telegraph_step
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/quest_state.{type QuestState}
@@ -95,6 +96,10 @@ pub type Note {
   Fell(died: bot_state.Died, level: Int, strikers: List(Int))
   /// The bot left the creature out of its fights.
   LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
+  /// What came of one warned strike of the spell, or of a spell that gave no warning.
+  Telegraph(spell4_id: Int, came: telegraph_step.Came)
+  /// The bot fought this long, and its casts and the casts on it did this damage.
+  Fought(ms: Int, dealt: Int, taken: Int)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -139,11 +144,29 @@ pub opaque type Gathered {
     waits: List(#(List(Int), Int)),
     deaths: List(#(bot_state.Died, Int, List(Int))),
     left_alone: List(#(Int, fight_plan.LeftOut)),
+    /// What came of the warned strikes of each spell.
+    telegraphs: Dict(Int, Strikes),
+    /// The time in the turns of fights, and the damage dealt and taken.
+    fought: Fight,
     start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
   )
 }
+
+/// The warned strikes of one spell: those the bot had time to leave that did not strike it
+/// and that did, those it had no time to leave, and the casts that gave no warning.
+pub type Strikes {
+  Strikes(left: Int, hit: Int, no_time: Int, unread: Int)
+}
+
+/// The time the bot spent in the turns of its fights, and the damage of its casts and of the
+/// casts on it.
+pub type Fight {
+  Fight(ms: Int, dealt: Int, taken: Int)
+}
+
+const no_strikes = Strikes(left: 0, hit: 0, no_time: 0, unread: 0)
 
 /// Experience of one source kind (0x1ac) gained at one level.
 pub type Earned {
@@ -180,6 +203,8 @@ pub fn new() -> Gathered {
     waits: [],
     deaths: [],
     left_alone: [],
+    telegraphs: dict.new(),
+    fought: Fight(ms: 0, dealt: 0, taken: 0),
     start_zones: [],
     legs: [],
     peak_bytes: 0,
@@ -199,6 +224,24 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     }
     Waited(creature_ids:, ms:) ->
       Gathered(..gathered, waits: [#(creature_ids, ms), ..gathered.waits])
+    Telegraph(spell4_id:, came:) ->
+      Gathered(
+        ..gathered,
+        telegraphs: dict.upsert(gathered.telegraphs, spell4_id, fn(held) {
+          counted(option.unwrap(held, no_strikes), came)
+        }),
+      )
+    Fought(ms:, dealt:, taken:) -> {
+      let held = gathered.fought
+      Gathered(
+        ..gathered,
+        fought: Fight(
+          ms: held.ms + ms,
+          dealt: held.dealt + dealt,
+          taken: held.taken + taken,
+        ),
+      )
+    }
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {
@@ -208,6 +251,15 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
         ..gathered.legs
       ])
     }
+  }
+}
+
+fn counted(strikes: Strikes, came: telegraph_step.Came) -> Strikes {
+  case came {
+    telegraph_step.LeftIt -> Strikes(..strikes, left: strikes.left + 1)
+    telegraph_step.HitIt -> Strikes(..strikes, hit: strikes.hit + 1)
+    telegraph_step.NoTimeFor -> Strikes(..strikes, no_time: strikes.no_time + 1)
+    telegraph_step.NotRead -> Strikes(..strikes, unread: strikes.unread + 1)
   }
 }
 
@@ -704,6 +756,8 @@ pub fn render(
     section("Respawn waits", wait_lines(gathered)),
     section("Deaths", death_lines(gathered)),
     section("Creatures left out", left_alone_lines(gathered)),
+    section("Telegraphs by spell", telegraph_lines(gathered)),
+    section("Fights", fought_lines(gathered.fought)),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
     list.flat_map(list.reverse(gathered.legs), leg_lines(tables, gathered, _)),
@@ -750,6 +804,66 @@ fn left_alone_lines(gathered: Gathered) -> List(String) {
     <> fight_plan.left_words(why: left.1)
     <> " it"
   })
+}
+
+/// One line for each spell that warned or could not be read, and one for all of them.
+fn telegraph_lines(gathered: Gathered) -> List(String) {
+  let spells =
+    dict.to_list(gathered.telegraphs)
+    |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+  let lines =
+    list.map(spells, fn(spell) {
+      let #(spell4_id, strikes) = spell
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> ": "
+      <> case strikes {
+        Strikes(left: 0, hit: 0, no_time: 0, unread: 1) -> "not read, 1 cast"
+        Strikes(left: 0, hit: 0, no_time: 0, unread:) ->
+          "not read, " <> int.to_string(unread) <> " casts"
+        _ -> strike_words(strikes)
+      }
+    })
+  let all =
+    list.fold(spells, no_strikes, fn(all, spell) {
+      Strikes(
+        left: all.left + { spell.1 }.left,
+        hit: all.hit + { spell.1 }.hit,
+        no_time: all.no_time + { spell.1 }.no_time,
+        unread: 0,
+      )
+    })
+  case lines {
+    [] -> []
+    _ -> list.append(lines, ["all spells: " <> strike_words(all)])
+  }
+}
+
+fn strike_words(strikes: Strikes) -> String {
+  "left "
+  <> int.to_string(strikes.left)
+  <> ", hit "
+  <> int.to_string(strikes.hit)
+  <> ", no time "
+  <> int.to_string(strikes.no_time)
+}
+
+/// The time and damage of the fights, each damage also a fight minute.
+fn fought_lines(fought: Fight) -> List(String) {
+  let a_minute = fn(damage: Int) {
+    int.to_string(damage)
+    <> ", "
+    <> int.to_string(int.divide(damage * 60_000, fought.ms) |> result.unwrap(0))
+    <> " a fight minute"
+  }
+  case fought {
+    Fight(ms: 0, dealt: 0, taken: 0) -> []
+    _ -> [
+      "time in the turns of fights: " <> int.to_string(fought.ms) <> " ms",
+      "damage dealt: " <> a_minute(fought.dealt),
+      "damage taken: " <> a_minute(fought.taken),
+    ]
+  }
 }
 
 fn section(title: String, lines: List(String)) -> List(String) {

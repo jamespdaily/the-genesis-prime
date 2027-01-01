@@ -46,6 +46,9 @@
 //// - A hidden required objective with no marker, reward pane or creature link that is a
 ////   checklist with no unit or a virtual item stands in with the quest too, as a temporary
 ////   guess (`names_nothing_to_count`).
+//// - A touch of a creature counts only for a touch goal (`ScriptRows.touches`,
+////   genesis_prime/unit/movement/touch), once for each spawn, and releases no unit; the
+////   hidden goal behind a touch goal stands in with the quest (`follows_a_touch`).
 //// - A type 12 objective whose data is 0 names no creature: a use of a creature that links
 ////   it counts, as for a type 5, and so does a use of a unit of its reward pane, as the
 ////   client counts it (`0x140550c50`).
@@ -87,11 +90,12 @@ import genesis_prime/data/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type Item2Id, type PathSoldierActivateId, type Spell4Id,
-  Creature2Id, Quest2Id, Spell4Id, TargetGroupId,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, TargetGroupId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -99,6 +103,7 @@ import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal.{type TouchGoal, TouchGoal}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type HeldMaterial, type HeldTradeskill,
@@ -109,9 +114,10 @@ import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{
   type Event, type SpawnedUnit, Cast, CastTarget, Killed, SpawnedUnit, TalkedTo,
-  Used,
+  Touched, Used,
 }
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -347,6 +353,8 @@ pub fn counted_already(
       || quest_view.is_used(view:, quest:, index:, unit: spawn_id)
     Killed(checklist_index:, ..) ->
       quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+    Touched(unit:, ..) ->
+      quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
     Cast(target: None, ..) -> False
   }
 }
@@ -395,10 +403,11 @@ pub fn advance(
               | Killed(checklist_index:, ..)
               | Cast(target: Some(CastTarget(checklist_index:, ..)), ..) ->
                 checklist_index
-              Cast(target: None, ..) -> -1
+              Cast(target: None, ..) | Touched(..) -> -1
             },
             used_unit: case event {
               Used(unit:, ..)
+              | Touched(unit:, ..)
               | Cast(target: Some(CastTarget(ref: unit, ..)), ..) ->
                 Ok(unit.spawn_id)
               TalkedTo(..) | Killed(..) | Cast(target: None, ..) -> Error(Nil)
@@ -437,7 +446,12 @@ pub fn advance(
             ]),
           )
       }
-    Used(..), _ | TalkedTo(..), _ | Killed(..), _ | Cast(..), _ -> advanced
+    Used(..), _
+    | TalkedTo(..), _
+    | Killed(..), _
+    | Cast(..), _
+    | Touched(..), _
+    -> advanced
   }
 }
 
@@ -482,10 +496,11 @@ fn collect_uses_remembered(
         })
       #(Advanced(..advanced, log:), credited || linked != [])
     }
-    Used(by_item: True, ..) | TalkedTo(..) | Killed(..) | Cast(..) -> #(
-      advanced,
-      credited,
-    )
+    Used(by_item: True, ..)
+    | TalkedTo(..)
+    | Killed(..)
+    | Cast(..)
+    | Touched(..) -> #(advanced, credited)
   }
 }
 
@@ -672,6 +687,16 @@ pub fn counts(
       || by_checklist
       || killed_in_pane(tables:, objective:, target:, scripts:)
     }
+    Touched(target:, ..) ->
+      list.contains(
+        scripts.touches,
+        TouchGoal(
+          creature_id: target.creature_id,
+          quest_id:,
+          index:,
+          objective_id: objective.objective_id,
+        ),
+      )
   }
 }
 
@@ -1213,6 +1238,9 @@ pub type ScriptRows {
     /// The WorldLocation2 rows stored for a place objective, by its QuestObjective id, which
     /// count it beside its own markers (genesis_prime/character/quest/place_goal_marker).
     stored_places: Dict(Int, List(Int)),
+    /// The goals a player meets by moving through a creature
+    /// (genesis_prime/data/world/touch_goal).
+    touches: List(TouchGoal),
   )
 }
 
@@ -1225,21 +1253,24 @@ pub fn no_rows() -> ScriptRows {
     virtual_panes: set.new(),
     uncountable_hidden: set.new(),
     stored_places: dict.new(),
+    touches: [],
   )
 }
 
 /// The name the load keeps `uncountable_hidden` under (`objective_set.put`).
 pub const uncountable_hidden_table = "uncountable_hidden_objective"
 
-/// The hidden objectives nothing can count, each with no marker: those that name nothing to
-/// count (`names_nothing_to_count`), and the type 5 ones that creatures link of which none is
-/// in `standing` (the Creature2 ids with a spawn, stored or placed, in some world; a creature
-/// that only an event of the open world, a summon or a house prop brings is not in it). A
-/// quest that requires one would stay Accepted for ever, so the server completes such a one
-/// with the quest (`script_of`), as a temporary guess.
+/// The hidden objectives nothing can count: those that name nothing to count
+/// (`names_nothing_to_count`) and the type 5 ones that creatures link of which none is in
+/// `standing` (the Creature2 ids with a spawn, stored or placed, in some world; a creature
+/// that only an event of the open world, a summon or a house prop brings is not in it), each
+/// with no marker, and the one behind a touch goal (`follows_a_touch`). A quest that
+/// requires one would stay Accepted for ever, so the server completes such a one with the
+/// quest (`script_of`), as a temporary guess.
 pub fn uncountable_hidden(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
+  touches touches: List(TouchGoal),
 ) -> Set(Int) {
   list.fold(quest_log.quests(tables:), set.new(), fn(found, quest) {
     list.index_fold(quest.objectives, found, fn(found, objective, index) {
@@ -1252,12 +1283,41 @@ pub fn uncountable_hidden(
           objective:,
           standing:,
         )
+        || follows_a_touch(tables:, quest_id: quest.id, objective:, touches:)
       {
         True -> set.insert(found, objective.objective_id)
         False -> found
       }
     })
   })
+}
+
+/// Whether the objective is the hidden goal behind a touch goal: hidden and required, a
+/// type 14 checklist with no quest direction whose TargetGroup the client offers a use of
+/// none of, in a quest that has a touch goal (the capacitors of quest 7759, which light as
+/// the shards are passed). Nothing the player does counts it.
+fn follows_a_touch(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  objective objective: quest_row.Objective,
+  touches touches: List(TouchGoal),
+) -> Bool {
+  int.bitwise_and(objective.flags, hidden_flag) != 0
+  && int.bitwise_and(objective.flags, quest_row.optional_flag) == 0
+  && list.any(touches, fn(goal) { goal.quest_id == quest_id })
+  && case objective_kind.used_each_group(objective.kind) {
+    Ok(group) ->
+      place_count.never_offers(tables:, group: group.value)
+      && result.map(
+        quest_objective.get(
+          tables:,
+          id: QuestObjectiveId(objective.objective_id),
+        ),
+        fn(found) { found.quest_direction_id },
+      )
+      == Ok(0)
+    Error(Nil) -> False
+  }
 }
 
 /// Whether the objective is hidden (flag 8) and has no marker.
@@ -2090,6 +2150,14 @@ pub const short_checklist_objectives: List(Int) = [
 /// What the objectives count differently from the client, or by a guess.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "how the capacitors of the quest Tresayne's Late Arrival light is not known: the server lights all three with the fifth energy shard, and not one by one, as a guess",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the first goal of quest 7761, to burn eight corpses, is done as soon as the quest is accepted, with nothing burnt",
+    ),
     gap.Entry(
       area: "Quest objectives",
       missing: "what raises a type 37 (learn tradeskills) objective: the client does not say, so the number of tradeskills the character knows of those a trainer teaches is the server's choice; the nine achievements of type 37 are not earned, so a player that already knows two is still offered the quest (Prerequisite 22591), which is complete at the accept",

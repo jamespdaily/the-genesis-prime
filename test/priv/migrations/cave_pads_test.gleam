@@ -144,6 +144,8 @@ const teleporter_pairs = [
   #(25_453, 26_555),
   #(38_355, 38_356),
   #(41_717, 41_718),
+  // The pad of the Strange Glade and the exit marker of the Luminai complex.
+  #(32_354, 32_360),
 ]
 
 /// The Nursery hall's two rows, each stored one way: the Crumbling Floor (40798) leads into

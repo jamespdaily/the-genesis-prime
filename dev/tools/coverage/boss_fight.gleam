@@ -6,8 +6,8 @@
 //// MatchingGameMap worlds of a dungeon match type ─┐
 //// boss_ability rows ──▶ the bosses with a kit     ├─▶ dungeons with such a boss spawned
 //// spawn rows        ──▶ the world each stands in ─┘
-//// each kit spell ──▶ creature_attack.left_out(BossKit) ──▶ the rows its cast goes without
-////              └──▶ creature_attack.proxies(BossKit) ──▶ the children it starts, and the
+//// each kit spell ──▶ creature_attack.left_out(Kit) ──▶ the rows its cast goes without
+////              └──▶ creature_attack.proxies(Kit) ──▶ the children it starts, and the
 ////                   Proxy rows it starts nothing by
 //// ```
 ////
@@ -96,7 +96,7 @@ pub fn report(
         creature_attack.left_out(
           sources:,
           spell4_id:,
-          reading: creature_attack.BossKit(casts: []),
+          reading: creature_attack.Kit(casts: []),
         ),
       )
     })

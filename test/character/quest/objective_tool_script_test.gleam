@@ -141,6 +141,7 @@ fn reused_with(
     tables:,
     spawn_counts: dict.from_list(stands),
     placed_counts: dict.new(),
+    touches: [],
   )
 }
 

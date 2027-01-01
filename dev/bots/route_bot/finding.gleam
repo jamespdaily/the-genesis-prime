@@ -230,12 +230,8 @@ pub fn hostile_units(bot: Bot) -> Result(List(#(Int, Point)), Nil) {
   use own <- result.map(dict.get(bot.units.factions, bot.own))
   let levels = faction_level.build(tables: bot.env.sources.tables)
   list.filter(dict.to_list(bot.units.others), fn(held) {
-    case dict.get(bot.units.factions, held.0) {
-      Ok(faction) ->
-        !set.contains(bot.units.dead, held.0)
-        && faction_level.hostile(levels:, from: own, to: faction)
-      Error(Nil) -> False
-    }
+    !set.contains(bot.units.dead, held.0)
+    && hearing.hostile(units: bot.units, levels:, own:, unit_id: held.0)
   })
 }
 

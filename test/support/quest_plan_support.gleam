@@ -135,6 +135,7 @@ pub fn scripts() -> Scripts {
         virtual_panes: set.new(),
         uncountable_hidden: set.new(),
         stored_places: dict.new(),
+        touches: [],
       ),
     )
   })
@@ -171,6 +172,7 @@ pub fn finishing_hidden(
         uncountable_hidden: objective.uncountable_hidden(
           tables: sources.tables,
           standing:,
+          touches: [],
         ),
       ),
     ),
