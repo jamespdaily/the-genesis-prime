@@ -190,3 +190,21 @@ pub fn the_drops_reader_checks_the_percent_to_its_printed_precision_and_refuses_
     as "a line without a field the reader needs"
   assert missing.line == 1
 }
+
+pub fn the_drops_reader_skips_blank_lines_and_counts_them_test() -> Nil {
+  use <- owned_test.run(5000)
+  // an empty line, one of spaces and one that is a carriage return; each page's line ends in
+  // one too
+  let text =
+    "\n   \n\r\n"
+    <> string.replace(
+      support.file(pages: [support.page(name: "Padding")]),
+      "\n",
+      "\r\n",
+    )
+  let assert Ok(reading) = jabbithole_drops.read(text:)
+    as "blank lines are skipped"
+  assert list.map(reading.pages, fn(page) { page.name }) == ["Padding"]
+  let assert Error(refusal) = jabbithole_drops.read(text: "\n \n\r\nnot a page")
+  assert refusal.line == 4 as "the blank lines count in a line's number"
+}
