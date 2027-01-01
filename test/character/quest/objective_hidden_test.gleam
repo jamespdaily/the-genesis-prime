@@ -90,6 +90,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/dict
@@ -1607,7 +1608,11 @@ fn console_uses(
         unit: quest_support.unit_of(creature: console),
       )
     })
-    |> checklist_index.checklists(tables:, candidates: _)
+    |> checklist_index.checklists(
+      tables:,
+      candidates: _,
+      counted: place_count.counted_groups(tables:),
+    )
     |> checklist_index.indexes
   list.map(consoles, fn(row) {
     let SpawnId(spawn) = row.id

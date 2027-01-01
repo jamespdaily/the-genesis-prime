@@ -280,6 +280,46 @@ pub fn an_area_picks_a_creature_that_fights_on_sight_for_either_faction_and_not_
   })
 }
 
+pub fn an_area_picks_a_plant_and_passes_over_an_iron_node_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first damage ability of each class strikes an area alone (the Warrior's Spell4
+  // 70033), so a plant an area passed over would take no such blow. Creature2 38681 is a
+  // Prickly Cactus of faction 988, and 18563 an Iron Node of faction 876.
+  let tables = character_tables.content_tables()
+  let node = fn(number, creature_id) {
+    spawn.Row(
+      ..spawn_support.creature_row_of(tables:, number:, creature_id:),
+      entity_type: 5,
+      health: option.Some(1000.0),
+    )
+  }
+  let started =
+    spawn_support.started_over(tables:, rows: [
+      node(1, 38_681),
+      node(2, 18_563),
+    ])
+  let picture =
+    list.map(started, fn(one) {
+      let SpawnId(number) = one.id
+      let assert ShownCreature(..) as standing =
+        creature(x: 3.0, attackable: one.combat.attackable, alive: True)
+      #(
+        number,
+        ShownCreature(..standing, area_pickable: one.combat.area_pickable),
+      )
+    })
+    |> dict.from_list
+  assert dict.size(picture) == 2 as "both nodes start"
+  list.each([Exile, Dominion], fn(faction) {
+    assert list.map(
+        shown.candidates(picture:, faction:, caster_unit_id: 7, now_ms: 0),
+        fn(candidate) { candidate.unit_id },
+      )
+      == [1]
+      as "an area picks the cactus and passes over the Iron Node"
+  })
+}
+
 pub fn a_shown_static_object_has_a_place_and_is_never_a_candidate_or_a_life_test() -> Nil {
   use <- owned_test.run(5000)
   // A server choice of the static objects' design (the issue's "Design"

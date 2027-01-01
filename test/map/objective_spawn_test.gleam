@@ -73,6 +73,7 @@ import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
@@ -1998,9 +1999,18 @@ pub fn the_placed_checklist_targets_of_the_real_tables_take_the_indexes_after_th
       rows: list.append(stored, placed_rows),
       sets: creature_set.none(),
     )
-  let indexes = checklist_index.assign(tables:, candidates:)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
   let targets =
-    checklist_index.checklists(tables:, candidates:)
+    checklist_index.checklists(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
     |> quest_support.quest_checklists
     |> list.flat_map(fn(found) { { found.2 }.targets })
     |> set.from_list
@@ -2060,7 +2070,11 @@ pub fn the_type_10_objectives_with_fewer_targets_than_their_count_are_the_ones_t
   // with that many targets. The type 10 rows whose data names no TargetGroup row have no
   // target at all and are the gap's other line.
   let checklists =
-    checklist_index.checklists(tables:, candidates:)
+    checklist_index.checklists(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
     |> quest_support.quest_checklists
   let short =
     checklists

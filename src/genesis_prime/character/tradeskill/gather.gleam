@@ -250,7 +250,7 @@ pub fn gaps() -> List(gap.Entry) {
       "a group's share of a gather: the player whose strike breaks the node gets every item",
       "the housing plot owner's rule for a node on a plot (GameFormula 869)",
       "the count of an ore or relic node with no health step row, which gives 2 to 4",
-      "quest objective type 21, which counts a harvested node by its Creature2 id and which no rule reads",
+      "quest objective type 21, which counts a harvested node by its Creature2 id and which no rule reads: the three Fallen Trees of quest 6671 A Fiery Escape stand and break, and its goals do not count",
     ],
     gap.Entry(area: "Gathering", missing: _),
   )

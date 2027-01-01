@@ -227,7 +227,10 @@ pub fn a_press_counts_a_named_goal_once_and_not_twice_test() -> Nil {
         Advance(quest_id: served_quest, objective_index: 0, amount: 1),
       ],
       with: Some(event),
-      tools: set.from_list([served_goal]),
+      scripts: objective.ScriptRows(
+        ..objective.no_rows(),
+        tools: set.from_list([served_goal]),
+      ),
       now_ms: 0,
     )
     == Advanced(log: press.log, effects: [])

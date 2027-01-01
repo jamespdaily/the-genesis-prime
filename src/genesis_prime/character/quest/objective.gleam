@@ -1078,8 +1078,10 @@ pub fn settle_on(
 /// call. That a completion is what sets it is read from the objective's text and title,
 /// not from client code.
 ///
-/// `standing` is read only when the player stands at a place a place-counted objective
-/// names, so a player elsewhere never has its units worked out.
+/// `standing` is read only for a place-counted objective that the player could reach a
+/// place of (`place_objective.indexes_counted`): for a type 14 objective one whose circle
+/// holds the player, for a type 10 one any place of the player's world. So a player in no
+/// world of such a place never has the units' standings worked out.
 pub fn settle(
   log log: QuestLog,
   tables tables: table_store.Tables,
@@ -1377,8 +1379,9 @@ pub type Script {
   /// Visible and optional (flag 0x20): the quest does not wait for it, and nothing here
   /// completes it.
   Optional
-  /// Visible, required and marked, and a spell effect or an item names it
-  /// (`objective_action.named`): it stays open until that cast counts for it.
+  /// Visible, required and marked, in neither the kill nor the tool table, and a spell
+  /// effect or an item names it (`objective_action.named`): it stays open until that cast
+  /// counts for it.
   NamedAction
   /// Visible and required, with a stored place (`ScriptRows.stored_places`), or marked and
   /// listed in the arrival table: done when the player stands at one of its places.
@@ -1413,9 +1416,10 @@ pub type Script {
 /// without a marker waits for the quest (a `worldLocationsIdIndicator` that names no
 /// WorldLocation2 row is no marker: no position is at it, `0x140485fa0`) unless the kill
 /// table holds it. A marked one sends the player to a place (`0x140553890`) and is the named
-/// action's (unless the tool table holds it), a place script (`arrival_objectives`), a kill
-/// script, a click script or a tool script (`scripts`) or a stand-in on accept, in that
-/// order. The held objectives are not looked at here: each rule leaves a held one open.
+/// action's (unless the tool or the kill table holds it), a place script
+/// (`arrival_objectives`), a kill script, a click script or a tool script (`scripts`) or a
+/// stand-in on accept, in that order. The held objectives are not looked at here: each rule
+/// leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1451,6 +1455,7 @@ pub fn script_of(
   )
   use <- bool.guard(
     !set.contains(scripts.tools, objective.objective_id)
+      && !set.contains(scripts.kills, objective.objective_id)
       && objective_action.named(tables:, quest_id:, index:),
     NamedAction,
   )
@@ -1761,9 +1766,6 @@ fn arrivals(
     })
   let counted =
     quest_log.open_objectives(log: with_siblings.log, quest:)
-    |> list.filter(fn(open) {
-      result.is_ok(objective_kind.used_checklist_group({ open.1 }.kind))
-    })
     |> list.fold(with_siblings, fn(settling, open) {
       place_objective.indexes_counted(
         tables:,
@@ -2185,7 +2187,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "what raises the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress",
+      missing: "what raises 35 of the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress; the other two type 10 rows with data 0 count a Flank Point that stands at a place",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a Flank Point of the quests 7664 and 8054 is secured on foot, from 4 m past its hit radius and at any height, all three guesses: retail is only known to count it in the quest's tank",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the tank of the quests 7664 and 8054 cannot be driven and cannot fight, its stomp does nothing, and the roots and Leachers of the quests do not come",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a counted Flank Point stays in sight: the six of a side vanish together when the goal is done, since the server hides a unit by its prerequisite and not by its own bit",
     ),
     gap.Entry(
       area: "Quest objectives",

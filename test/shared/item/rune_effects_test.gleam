@@ -30,7 +30,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import root/unit_take_support
 import support/fixture_tables
 import support/planted_table.{Float, Integer}
@@ -266,6 +266,7 @@ pub fn a_sets_property_bonus_moves_the_bases_and_goes_with_the_rune_test() -> Ni
       vital: effect_kind.Health,
       amount: 100_000,
       properties: geared.properties,
+      extra: None,
     )
   let full = unit_state.State(..geared, life: healed)
   let full_vitals = player_life.vitals(life: full.life)

@@ -165,9 +165,12 @@ pub fn state(view view: QuestView, quest quest: Quest) -> Int {
   }
 }
 
-/// Whether any quest of the view has an objective that counts the units a player stands among
-/// (a checklist of a target group): only then does counting what a place opens read the units
-/// the player's unit shows, so any other player never has them worked out.
+/// Whether any quest of the view has an objective that can count the units a player stands
+/// among: a checklist of a target group, or a server checklist with a reward pane. While such a
+/// quest is active, every move and event of the player carries a copy of the picture's units,
+/// anywhere in the world; any other player never has them worked out.
+/// `place_count` cannot be asked here (it imports this module through `objective_link`): the
+/// test `every_quest_a_place_counts_has_its_units_read_test` keeps the two together.
 pub fn reads_units(
   view view: QuestView,
   tables tables: table_store.Tables,
@@ -175,6 +178,10 @@ pub fn reads_units(
   list.any(active_ids(view:), fn(quest_id) {
     list.any(quest_of(tables:, quest_id:).objectives, fn(objective) {
       result.is_ok(objective_kind.used_checklist_group(objective.kind))
+      || {
+        objective.kind == objective_kind.ServerChecklist
+        && objective.reward_pane != 0
+      }
     })
   })
 }

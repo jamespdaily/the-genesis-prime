@@ -15,15 +15,17 @@
 -- Takigurian stands at WorldLocation2 45954 (WorldZone 4367), where Jabbithole's pages of
 -- zones 459 and 78 put the Chancellor, at (-3251, -1827) with the decimals cut. The height is
 -- the marker's, and the floor of the client's map lies 0.08 below it. Display 34802, outfit
--- 9057 and faction 170 are the client's rows. No source gives a facing: half a circle is a
--- guess (`facing_guess` marks a retail record's only).
+-- 9057 and faction 170 are the client's rows. No source gives their facing. Half a circle is a
+-- guess from the Exiles' receiver (61412): their own marker (45982) has the facing of 45954, and
+-- the captured unit is turned half a circle (`facing_guess` marks a retail record's only).
 --
 -- Gap: the client names no landing for the six doors of the receivers' rooms, so which door leads where is bezgelor's
--- Gap: the way Takigurian faces is a guess
+-- Gap: the way Takigurian faces is a guess from the way the Exiles' receiver stands on a like marker
+-- Gap: nobody stands at the receiver circle of quest 10575 (WorldLocation2 53071), since the server stands a receiver once in a world; the quest may be handed in by communicator
+-- Gap: without the world database the door into the reception (62188) does not stand, so the Dominion's receiver cannot be reached
 -- Gap: the last goal of quests 10096 and 10097, the way through the Alpha Sanctum, counts a second press of the portal about 30 seconds after the first, as the Alpha Sanctum is not played
 -- Gap: the teleporters in the receivers' rooms for quests 9501 and 9502 lead nowhere
 -- Gap: the route bot presses no door of the receivers' rooms, so its survey stops at their hand-ins
--- Gap: a database with stands imported from Jabbithole holds Takigurian twice until that import runs again
 
 insert into content.spawn (
   source, entity_type, creature_id, world_id, area_id, x, y, z,

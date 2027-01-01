@@ -2,7 +2,11 @@
 //// A node is a unit of type 5 (`opcode.0x262.harvest`). Its `tradeskillHarvestingInfoId`
 //// (`Creature2.tradeskillHarvestingInfoId`) names the TradeskillHarvestingInfo row with the
 //// node's tier and the prerequisite a player must pass to harvest it (`0x140466b90`,
-//// `TradeskillHarvestingInfo`).
+//// `TradeskillHarvestingInfo`). A node that row gives no tier and no prerequisite is a plant:
+//// no tradeskill gathers it and the client bars no cast at it (`0x140466b90`), so the server
+//// strikes it as a destructible, and it stays away as long as a node does. A broken plant lies
+//// dead for that time, a guess: no source says whether retail took it from view at once. A
+//// plant the client tags for its first hitter is theirs and their party's (`first_hit`).
 
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{type Creature2Id, TradeskillTierId}
@@ -13,7 +17,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_combat.{type Combat, Combat}
 import genesis_prime/shared/creature/creature_kind.{type Kind, Kind}
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Plant, Turret,
 }
 import gleam/result
 
@@ -62,6 +66,24 @@ const relic_hunter_tradeskill = 18
 const fishing_tradeskill = 19
 
 const farmer_tradeskill = 20
+
+/// Whether the creature's row makes a plant: a harvest node (creation type 5) whose
+/// TradeskillHarvestingInfo row names no tradeskill tier and no prerequisite.
+pub fn is_plant(
+  tables tables: table_store.Tables,
+  creature creature: Creature2,
+) -> Bool {
+  creature_unit_type.of_creation_type(creature.creation_type_enum) == Harvest
+  && case
+    tradeskill_harvesting_info.get(
+      tables:,
+      id: creature2.tradeskill_harvesting_info_id(creature),
+    )
+  {
+    Ok(info) -> info.trade_skill_tier_id == 0 && info.prerequisite_id == 0
+    Error(Nil) -> False
+  }
+}
 
 /// The node the creature's row makes, or why the server serves none.
 pub fn of_creature(
@@ -117,7 +139,7 @@ pub fn return_ms(draw draw: Int) -> Int {
   return_least_ms + draw
 }
 
-/// The kind a creature's life runs by: a harvest node's respawn time is the time it stays away,
+/// The kind a creature's life runs by: a harvest node's or a plant's respawn time is the time it stays away,
 /// drawn for this life from a draw of 0 to `return_spread_ms`; any other creature keeps its kind.
 pub fn kind_of_life(
   unit_type unit_type: CreatureUnitType,
@@ -125,7 +147,7 @@ pub fn kind_of_life(
   draw draw: Int,
 ) -> Kind {
   case unit_type {
-    Harvest -> Kind(..kind, respawn_ms: return_ms(draw:))
+    Harvest | Plant -> Kind(..kind, respawn_ms: return_ms(draw:))
     NonPlayer | Turret | Destructible -> kind
   }
 }
