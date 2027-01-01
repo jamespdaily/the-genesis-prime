@@ -2484,6 +2484,66 @@ pub fn a_type_10_group_objective_is_planned_as_a_press_of_the_cannon_at_the_cast
   })
 }
 
+pub fn a_cannon_is_pressed_with_the_spell_of_a_player_under_no_effect_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24298, the cannon of quest 5604 slot 0 (QuestObjective 8268, type 14,
+  // TargetGroup 2546): spell4IdActivate00 is Spell4 56651, gated by Prerequisite 23266 (the
+  // player holds the effect of a failed try, type 102), and spell4IdActivate01 is Spell4 30697
+  // with no prerequisite. Its activateSpellCastTime is 0 and both spells cast for 4000 ms, so
+  // 30697's row is edited to 3000 to tell which spell the press is.
+  use tables <- fixture_tables.changed(table: "Spell4", id: 30_697, with: [
+    #("castTime", Integer(3000)),
+  ])
+  assert quest_plan.way_of(tables:, creature: 24_298)
+    == Ok(Way(creature: 24_298, cast_ms: 3000))
+  assert plan_in(
+      sources: quest_plan_support.sources_over(tables:),
+      quest: 5604,
+      slot: 0,
+    )
+    == PressOneOf(5604, 0, [Way(creature: 24_298, cast_ms: 3000)])
+}
+
+pub fn a_kill_goal_of_a_friendly_creature_with_a_press_is_that_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5583 slot 0 (QuestObjective 8231, type 8, TargetGroup 3737: Creature2 24255 and
+  // 24452, the tanks, faction 219, each with the activate spell 35719, activateSpellCastTime
+  // 1000). Faction 219 is Friendly to both player factions (Faction2Relationship 726 and 944,
+  // level 10), and the client refuses an attack on a Friendly unit. Quest 10518 slot 0 is the
+  // kill of Creature2 73464, which the Exile may attack.
+  let dominion = fn(tables) {
+    quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
+  }
+  let tanks = fn(tables) {
+    plan_in(sources: dominion(tables), quest: 5583, slot: 0)
+  }
+  assert tanks(fixture_tables.shared())
+    == PressOneOf(5583, 0, [Way(24_255, 1000), Way(24_452, 1000)])
+    as "a friendly creature with a press is pressed"
+  assert plan_in(
+      sources: quest_plan_support.zone_sources_over(
+        tables: fixture_tables.shared(),
+        spawned: set.new(),
+      ),
+      quest: 10_518,
+      slot: 0,
+    )
+    == Slay(10_518, 0, [73_464])
+    as "a creature the bot may attack is fought"
+  fixture_tables.changes(
+    edits: [
+      #("Creature2", 24_255, [#("spell4IdActivate00", Integer(0))]),
+      #("Creature2", 24_452, [#("spell4IdActivate00", Integer(0))]),
+    ],
+    body: fn(tables) {
+      let assert Stop(NoChecklistWay(quest_id: 5583, slot: 0, ..)) =
+        tanks(tables)
+        as "a friendly creature with no press is a stop: it is neither fought nor pressed"
+      Nil
+    },
+  )
+}
+
 pub fn every_type_10_objective_that_names_a_group_is_a_press_or_a_named_stop_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -3527,6 +3587,22 @@ fn slot_plan(
   let assert [objective, ..] = list.drop(quest.objectives, slot)
     as "the quest has the slot"
   quest_plan.slot_action(sources:, quest_id:, slot:, objective:, stored: 0)
+}
+
+/// `plan_at` over these sources.
+fn plan_in(
+  sources sources: quest_plan.Sources,
+  quest quest: Int,
+  slot slot: Int,
+) -> Action {
+  quest_plan.next(
+    sources:,
+    log: quest_plan_support.heard(frames: quest_plan_support.holding_at(
+      quest:,
+      slot:,
+      progress: 0,
+    )),
+  )
 }
 
 /// The action for a held quest whose slots before `slot` are done.

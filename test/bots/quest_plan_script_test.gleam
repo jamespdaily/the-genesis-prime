@@ -25,10 +25,13 @@
 //// lists no creature, and a marker the server cannot place a unit at.
 
 import bots/quest_plan.{
-  type Action, type Sources, AwaitUpdate, HeldObjective, NoVirtualWay, Scripts,
-  Slay, Sources, StandIn, Stop, TurnIn, UnhandledObjective, Visit,
+  type Action, type Sources, AwaitUpdate, HeldObjective, NoVirtualWay,
+  PressOneOf, Scripts, Slay, Sources, StandIn, Stop, TurnIn, UnhandledObjective,
+  Visit, Way,
 }
 import genesis_prime/character/quest/virtual_pane
+import gleam/int
+import gleam/list
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -150,6 +153,20 @@ fn a_place_script_with_no_marker_is_a_stop() -> Nil {
       Nil
     },
   )
+}
+
+pub fn a_goal_a_spell_advances_is_pressed_at_the_creature_that_casts_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5593 slot 0 (QuestObjective 8247) and quest 5595 slot 0 (8250) are of type 5 with
+  // the reward pane 4508 of Creature2 24251, the mine. Its activate spell 42303
+  // (activateSpellCastTime 2000) holds the Spell4Effects rows 95973 and 95974 (effectType
+  // 42), which add one to slot 0 of each quest.
+  let sources = quest_plan_support.sources()
+  list.each([5593, 5595], fn(quest) {
+    assert plan_at(sources:, quest:, slot: 0)
+      == PressOneOf(quest, 0, [Way(creature: 24_251, cast_ms: 2000)])
+      as { "the mine is pressed for quest " <> int.to_string(quest) }
+  })
 }
 
 pub fn a_stand_in_slot_never_comes_before_a_slot_the_bot_can_play_test() -> Nil {

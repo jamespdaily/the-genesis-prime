@@ -10369,6 +10369,106 @@ pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() ->
     as "one wait, in which the fight ended"
 }
 
+/// What a route did with the press of quest 10518 slot 1 (QuestObjective 21287: Creature2
+/// 73463, unit 0x2001, Spell4 85452 of castMethod 0) where `beside` is what else stands and
+/// fights there. The peer answers a strike with `struck` and confirms the press with its credit.
+fn pressing_run(
+  beside beside: List(Frame),
+  struck struck: List(Frame),
+) -> #(PeerRun, List(tutorial_bot.Standing)) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let asked = process.new_subject()
+  route_run(
+    peer:,
+    entry: ready_entry(
+      list.flatten([
+        quest_plan_support.holding(quest: 10_518, credits: [#(0, 5)]),
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2001,
+          creature_id: 73_463,
+        ),
+        beside,
+      ]),
+    ),
+    sources: wilds_sources([]),
+    turn: fn(_) {
+      let turns = count(of: asked)
+      process.send(asked, Nil)
+      case turns {
+        0 -> tutorial_bot.PlayQuest
+        _ -> tutorial_bot.EndRoute
+      }
+    },
+    watching: raw_socket(),
+    answer: fn(sent) {
+      case pressed_killer(sent), activations_in(sent:) {
+        True, _ -> struck
+        False, [press, ..] -> [
+          confirmed_press(
+            client_cast_id: press.client_cast_id,
+            spell4_id: 85_452,
+          ),
+          quest_plan_support.credited(quest: 10_518, slot: 1, progress: 1),
+        ]
+        False, [] -> []
+      }
+    },
+  )
+}
+
+pub fn the_bot_ends_the_fight_beside_a_unit_before_it_presses_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server refuses the activate cast of a player in a fight (0x7fc, result 59,
+  // Caster_CannotBeInCombat). The enemy is a beast of the Dominion's faction, which the
+  // Exile's bot is hostile to.
+  let own = exile_unit()
+  let enemy =
+    list.flatten([
+      [
+        tutorial_bot_support.created_creature_of_faction(
+          unit_id: 0x2400,
+          creature_id: 11_070,
+          faction_id: quest_plan_support.dominion,
+        ),
+        tutorial_bot_support.moved_beside_the_player(unit_id: 0x2400),
+      ],
+      [combat(unit_id: 0x2400, in_combat: 1)],
+      [combat(unit_id: own, in_combat: 1)],
+    ])
+  let killed = [
+    go_of(cast_id: 90, units: [0x2400]),
+    death(unit_id: 0x2400, dead: 1),
+    combat(unit_id: 0x2400, in_combat: 0),
+    combat(unit_id: own, in_combat: 0),
+  ]
+  // Each row: the name, what stands beside the unit, the answer to a strike, and the strikes
+  // and presses of the unit the client sent, in order.
+  let rows = [
+    #("one enemy", enemy, killed, [0x009A, 0x0097]),
+    #("no enemy", [], [], [0x0097]),
+    #("an enemy that does not die", enemy, [], [0x009A]),
+  ]
+  use #(name, beside, struck, sent) <- list.each(rows)
+  let #(run, _) = pressing_run(beside:, struck:)
+  let assert Played(played) = run.ended
+    as { name <> ": " <> string.inspect(run.ended) }
+  assert list.filter_map(run.sent, fn(frame) {
+      case frame.message_id {
+        0x009A | 0x0097 -> Ok(frame.message_id)
+        _ -> Error(Nil)
+      }
+    })
+    == sent
+    as { name <> ": " <> string.inspect(played.aside) }
+  assert list.map(played.aside, fn(aside) { aside.quest_id })
+    == case list.contains(sent, 0x0097) {
+      True -> []
+      False -> [10_518]
+    }
+    as { name <> ": the fight the bot cannot end sets the quest aside" }
+}
+
 pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 5881 slot 2 (QuestObjective 8966, pane TargetGroup 3958: Creature2 26100) is a
