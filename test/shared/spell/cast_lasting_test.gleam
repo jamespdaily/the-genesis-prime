@@ -54,7 +54,7 @@ import genesis_prime/unit/cast/tick as cast_tick
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None}
 import gleam/string
 import qcheck
 import shared/quest/prerequisite_support
@@ -1319,6 +1319,7 @@ pub fn a_go_keeps_each_effect_with_its_kind_and_effect_id_on_the_node_test() -> 
                   overheal: 0,
                 ),
                 critical: False,
+                extra: None,
               )),
             ),
           ],

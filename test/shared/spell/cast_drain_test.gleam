@@ -644,6 +644,14 @@ pub fn a_life_drain_shows_and_pays_back_its_extra_hit_test() -> Nil {
         as name
       assert list.map(heals(effects:), fn(heal) { heal.2 }) == [60, amount]
         as name
+      // A drain's pay back is no heal that can multi-heal.
+      assert list.all(support.caster_change_starts(effects:), fn(start) {
+        case start.1 {
+          cast_state.Heal(multi:, ..) -> multi == None
+          _ -> True
+        }
+      })
+        as name
     },
   )
 }

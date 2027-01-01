@@ -18,7 +18,7 @@
 //// - `Spell4Effects` of the six "On Start" spells (46707, 58450, 75261, 52081, 70634,
 ////   69704): every row not listed here is a Proc of a kind the server raises or the Proxy
 ////   of the shield spell 29461. The rows listed are Procs of the kinds (dataBits00) 249 (a
-////   glance), 6, 251 and 253 (a multi-hit), 197, 206, 95, 4 and 214.
+////   glance), 6, 197, 206, 95, 4 and 214.
 //// Skipped where the client's tables are not on the machine.
 
 import genesis_prime/data/table/class
@@ -222,7 +222,7 @@ pub fn each_class_start_passive_is_in_the_starting_set_and_lists_the_rows_it_lea
       #(46_707, [119_202, 230_417]),
       #(58_450, [178_862, 187_651, 204_049]),
       #(75_261, [194_025]),
-      #(52_081, [141_665, 203_650, 210_374]),
+      #(52_081, [203_650, 210_374]),
       #(70_634, []),
       #(69_704, [228_820, 228_831]),
     ],

@@ -1383,6 +1383,12 @@ pub fn caster_of(
 ) -> cast_state.Caster {
   let life = entered.life
   let level = unit_state.level_of(entered:)
+  let chances =
+    rating.chances_of(
+      formulas: rating.formulas(tables:),
+      level:,
+      properties: entered.properties,
+    )
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
@@ -1440,11 +1446,8 @@ pub fn caster_of(
     stats: stats_of(tables:, entered:),
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
-    critical: rating.critical_of(
-      formulas: rating.formulas(tables:),
-      level:,
-      properties: entered.properties,
-    ),
+    critical: chances.critical,
+    multi_hit: chances.multi,
     quests: unit_state.quests_of(entered:),
     schematics: entered.copies.schematics,
     collected: entered.copies.collected,
@@ -2522,10 +2525,17 @@ fn effect_carried(
         change: player_change.Applies(change:),
       )
     cast_state.CasterChangeStarts(
-      change: cast_state.Heal(vital:, amount:, ..),
+      change: cast_state.Heal(vital:, amount:, multi:, ..),
       ..,
     ) ->
-      connection_healing.healed(entered:, unit_settings:, now:, vital:, amount:)
+      connection_healing.healed(
+        entered:,
+        unit_settings:,
+        now:,
+        vital:,
+        amount:,
+        extra: option.map(multi, fn(multi) { multi.amount }),
+      )
     cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)) ->
       connection_look.started(entered:, source:, disguise:)
     cast_state.CasterChangeEnds(source:) ->
@@ -2742,15 +2752,15 @@ fn drawn(
 /// The bytes of a chance draw: one 32-bit word (`random.words`).
 const proc_word_bytes = 4
 
-/// The unit with its stream moved on by `count` words, and the critical rolls they make: a
-/// fraction of 2^32 each (`random.fraction`). A count of 0 draws nothing, so a go or a timer
+/// The unit with its stream moved on by the draws of `count` heals, a critical and a
+/// multi-heal roll for each (`hit.heal_draws_of`). A count of 0 draws nothing, so a go or a timer
 /// with no heal to roll leaves the stream as it was.
 fn heal_rolls_drawn(
   entered entered: unit_state.State,
   count count: Int,
-) -> #(unit_state.State, List(Float)) {
-  let #(entered, bytes) = drawn(entered:, count: count * proc_word_bytes)
-  #(entered, list.map(random.words(bytes:), random.fraction))
+) -> #(unit_state.State, List(hit.HealDraw)) {
+  let #(entered, bytes) = drawn(entered:, count: hit.heal_draw_bytes(count:))
+  #(entered, hit.heal_draws_of(bytes:))
 }
 
 /// The throw of the creature `unit_id` of `life`, told through the player's map as a
@@ -3122,8 +3132,8 @@ pub fn bot_strikes(
 
 /// The go of the cast `cast_id` of the bot's shield spell: the row `heal` restores the
 /// owner's shield, worked out from the owner as it is now, as a heal of the owner's own is,
-/// its critical roll among it (a guess, as `cast_heal.heal_rolls_needed` says of a shield
-/// heal). The go lists the heal on the owner and the cast ends.
+/// its critical and multi-heal rolls among it (a guess, as `cast_heal.heal_rolls_needed` says
+/// of a shield heal). The go lists the heal on the owner and the cast ends.
 pub fn bot_shields(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -3178,6 +3188,7 @@ pub fn bot_shields(
           now:,
           vital: healed.vital,
           amount: healed.amount,
+          extra: option.map(healed.extra, fn(extra) { extra.amount }),
         )
       #(
         entered,
