@@ -41,7 +41,6 @@ import genesis_prime/shared/spell/ticking.{Schedule, Ticks}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type Effect} as cast_state
-import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import tools/owned_test
@@ -149,24 +148,17 @@ fn went(
     })
     as "the press asks its one go"
   let #(after, went) =
-    cast.went(
-      cast: state,
-      caster:,
-      now: support.at(ms: 1000),
-      cast_id: asked.cast_id,
-      phase: asked.phase,
-      spell: Error(Nil),
-      struck: [],
-      poses: dict.new(),
-      indexes: dict.new(),
-      units: dict.new(),
-      rolls: [],
+    support.answer_go_drawing(
+      support.GoAnswer(
+        ..support.go_answer(
+          cast: state,
+          now: support.at(ms: 1000),
+          cast_id: asked.cast_id,
+          phase: asked.phase,
+        ),
+        caster:,
+      ),
       heal_rolls: [draw],
-      gates_passed: dict.new(),
-      node_left_out: dict.new(),
-      stack_lodged: [],
-      in_area: [],
-      fired: False,
     )
   #(state, after, went)
 }

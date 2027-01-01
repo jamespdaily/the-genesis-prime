@@ -4455,9 +4455,9 @@ fn end_live_cast(
 }
 
 /// A timer of the rule fired: a go, a finish, a child cast, the held press or a
-/// threshold's time. `heal_rolls` are the fractions of the critical rolls of the heal ticks
-/// on the caster that fall due with it (`cast_tick.heal_rolls_needed`), one for each in order;
-/// a tick with no roll left is a plain heal.
+/// threshold's time. `heal_rolls` are the critical and multi-heal rolls of the heal ticks
+/// on the caster that fall due with it (`cast_tick.heal_rolls_needed`), one draw for each in
+/// order; a tick with none left is a plain, single heal.
 pub fn timer_fired(
   cast cast: State,
   timer timer: TimerId,
@@ -4692,9 +4692,9 @@ fn fire(
 /// row, whichever part of the row's aim names the unit, the primary target included, and
 /// whatever the round's outcome for it: a unit that deflected still has its entry, and a unit
 /// that refused or never answered has none, so a gated row applies on it never. A row with no
-/// gate is unaffected. `heal_rolls` are the fractions of the critical rolls of the go's
-/// heals on the caster (`cast_heal.heal_rolls_needed`), one for each such row in the order of
-/// its rows; a heal with no roll left is a plain heal. `node_left_out` is, by unit id, why a struck
+/// gate is unaffected. `heal_rolls` are the critical and multi-heal rolls of the go's
+/// heals on the caster (`cast_heal.heal_rolls_needed`), one draw for each such row in the order
+/// of its rows; a heal with none left is a plain, single heal. `node_left_out` is, by unit id, why a struck
 /// creature's node is not made (genesis_prime/unit/spell/strike `Went`): the go lists the unit with
 /// its blows and the states it took and makes no node there (no view, no modifier), a unit left
 /// with no effect info is left out of the go whole (a node with none still makes a buff,

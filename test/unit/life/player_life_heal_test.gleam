@@ -600,6 +600,7 @@ pub fn a_heal_told_by_another_player_reads_the_healers_outgoing_and_the_targets_
           life: case_.life,
           vital: case_.vital,
           amount: case_.amount,
+          extra: None,
           outgoing: case_.healer_outgoing,
           properties: case_.target,
         )

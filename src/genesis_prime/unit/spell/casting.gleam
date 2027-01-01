@@ -2750,20 +2750,15 @@ fn drawn(
 /// The bytes of a chance draw: one 32-bit word (`random.words`).
 const proc_word_bytes = 4
 
-/// The unit with its stream moved on by `count` words, and the critical rolls they make: a
-/// fraction of 2^32 each (`random.fraction`). A count of 0 draws nothing, so a go or a timer
+/// The unit with its stream moved on by the draws of `count` heals, a critical and a
+/// multi-heal roll for each (`hit.heal_draws_of`). A count of 0 draws nothing, so a go or a timer
 /// with no heal to roll leaves the stream as it was.
 fn heal_rolls_drawn(
   entered entered: unit_state.State,
   count count: Int,
 ) -> #(unit_state.State, List(hit.HealDraw)) {
-  let #(entered, bytes) = drawn(entered:, count: count * proc_word_bytes)
-  #(
-    entered,
-    list.map(random.words(bytes:), fn(word) {
-      hit.HealDraw(critical: Some(random.fraction(word)), multi: None)
-    }),
-  )
+  let #(entered, bytes) = drawn(entered:, count: hit.heal_draw_bytes(count:))
+  #(entered, hit.heal_draws_of(bytes:))
 }
 
 /// The throw of the creature `unit_id` of `life`, told through the player's map as a
@@ -3135,8 +3130,8 @@ pub fn bot_strikes(
 
 /// The go of the cast `cast_id` of the bot's shield spell: the row `heal` restores the
 /// owner's shield, worked out from the owner as it is now, as a heal of the owner's own is,
-/// its critical roll among it (a guess, as `cast_heal.heal_rolls_needed` says of a shield
-/// heal). The go lists the heal on the owner and the cast ends.
+/// its critical and multi-heal rolls among it (a guess, as `cast_heal.heal_rolls_needed` says
+/// of a shield heal). The go lists the heal on the owner and the cast ends.
 pub fn bot_shields(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,

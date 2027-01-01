@@ -117,20 +117,22 @@ pub const missing_word = 0xFFFFFFFF
 
 /// The seed a go of `selection` by the caster `attacker` takes (`strike.entropy_needed`):
 /// zeros for the strike rolls, the gates' and the throws' bytes, and `missing_word` for each
-/// word of the heal rows told to players and each multi-hit word.
+/// word of the heal rows told to players, critical and multi-heal, and each multi-hit word.
 pub fn seed_for(selection selection: strike.Selection) -> BitArray {
   with_heal_words(seed: <<>>, selection:)
 }
 
 /// `seed`, the bytes before the heal words, padded with zeros up to the first heal word and
 /// followed by `missing_word` for each word of the heal rows told to players and for each
-/// multi-hit word, so no told heal is critical and no strike multi-hits.
+/// multi-hit word, so no told heal is critical or multi-heals and no strike multi-hits.
 pub fn with_heal_words(
   seed seed: BitArray,
   selection selection: strike.Selection,
 ) -> BitArray {
   let total = strike.entropy_needed(selection:, caster: caster_unit_id)
-  let heals = strike.heal_roll_bytes_needed(selection:, caster: caster_unit_id)
+  let heals =
+    strike.heal_roll_bytes_needed(selection:, caster: caster_unit_id)
+    + strike.multi_heal_roll_bytes_in(selection:, caster: caster_unit_id)
   let multis = case total {
     0 -> 0
     _ -> strike.multi_roll_bytes_in(selection:)

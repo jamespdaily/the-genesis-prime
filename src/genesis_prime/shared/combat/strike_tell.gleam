@@ -450,7 +450,9 @@ pub type Answered {
 /// heals, whether the caster's critical roll made it a critical heal, and the amount: the
 /// formula's amount from the caster's stats, times the caster's critical severity when
 /// `critical`, before the outgoing and incoming multipliers and the split of the vitals
-/// (a marked guess shared with the caster's own heals, `hit.heal_rolled`). `delay_ms` is
+/// (a marked guess shared with the caster's own heals, `hit.heal_rolled`). `extra` is the
+/// amount of the extra heal of a multi-heal, which the caster's multi-heal roll adds, before
+/// the same multipliers and split. `delay_ms` is
 /// the row's delay after its go, which the healed player's connection waits before it
 /// raises its vital.
 pub type HealTell {
@@ -496,8 +498,9 @@ pub type PlayerEvent {
 }
 
 /// One heal row as the healed player applied it: the row, the vital, the split of the
-/// amount the player's own multipliers and room gave, and whether the row told was
-/// critical (copied from the `HealTell`, never rolled by the player).
+/// amount the player's own multipliers and room gave, whether the row told was
+/// critical (copied from the `HealTell`, never rolled by the player), and the split of the
+/// row's extra heal, in the room the main heal left.
 pub type HealLanded {
   HealLanded(
     effect_id: Spell4EffectsId,

@@ -11,10 +11,7 @@ import support/content_support
 import support/driven_time
 import support/fixture_tables
 import support/game_connection_support
-import support/game_wire_support.{
-  new_player_at_level, read_settled, ring_slot, send_play, targets_in,
-  the_target_at_slot_0, world_on_edited,
-}
+import support/game_wire_support
 import support/login_support
 import support/planted_table.{Float, Integer}
 
@@ -88,7 +85,7 @@ pub fn three_presses(
   ])
   let time = driven_time.new()
   let started =
-    world_on_edited(
+    game_wire_support.world_on_edited(
       folder: content_support.fixture_folder,
       tables:,
       time:,
@@ -96,7 +93,7 @@ pub fn three_presses(
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =
-    new_player_at_level(
+    game_wire_support.new_player_at_level(
       started:,
       number: 1,
       character_name: "Zed Qu",
@@ -109,7 +106,7 @@ pub fn three_presses(
     |> pog.execute(pool)
     as "the character is an Exile, the faction Creature2 73492 is hostile to"
   with_on_the_bar(pool:, character_id: character, abilities: #(waits, lands))
-  let slot = ring_slot(index: 0)
+  let slot = game_wire_support.ring_slot(index: 0)
   character_support.move_to(
     pool:,
     character_id: character,
@@ -117,12 +114,12 @@ pub fn three_presses(
     world_zone_id: 5967,
     position: #(slot.0 +. 12.0, slot.1, slot.2),
   )
-  send_play(game:, character_id: character)
+  game_wire_support.send_play(game:, character_id: character)
   let #(entered, have) =
     game_client.read_until(game:, have: <<>>, found: fn(frames) {
-      list.length(targets_in(frames:)) >= 2
+      list.length(game_wire_support.targets_in(frames:)) >= 2
     })
-  let target = the_target_at_slot_0(frames: entered)
+  let target = game_wire_support.the_target_at_slot_0(frames: entered)
   game_client.face(
     game:,
     yaw: game_client.yaw_toward(from: #(slot.0 +. 12.0, slot.2), target: #(
@@ -131,7 +128,7 @@ pub fn three_presses(
     )),
     clock: 100,
   )
-  let #(_, have) = read_settled(time:, game:, have:)
+  let #(_, have) = game_wire_support.read_settled(time:, game:, have:)
   let press = fn(client_cast_id, ability, have) {
     game_client.press_ability(
       game:,
@@ -145,9 +142,9 @@ pub fn three_presses(
       target: target.unit_id,
     )
     // The press is read back before the clock moves, so the connection has taken it.
-    let #(pressed, have) = read_settled(time:, game:, have:)
+    let #(pressed, have) = game_wire_support.read_settled(time:, game:, have:)
     driven_time.advance(time:, ms: 2000)
-    let #(advanced, have) = read_settled(time:, game:, have:)
+    let #(advanced, have) = game_wire_support.read_settled(time:, game:, have:)
     #(list.append(pressed, advanced), have)
   }
   let #(before, have) = press(1, waits, have)

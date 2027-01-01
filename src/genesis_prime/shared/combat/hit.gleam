@@ -120,6 +120,7 @@ import genesis_prime/data/message/spell_hit_entry.{
 }
 import genesis_prime/platform/random
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/unit/unit_properties
 import gleam/float
@@ -374,35 +375,53 @@ pub fn heal_draw_bytes(count count: Int) -> Int {
   count * 8
 }
 
-/// The draws the words of a seed of `heal_draw_bytes` make, one for each heal in order.
-pub fn heal_draws_of(bytes _bytes: BitArray) -> List(HealDraw) {
-  []
+/// The draws the words of a seed of `heal_draw_bytes` make, one for each heal in order: the
+/// first half are the critical rolls, the second the multi-heal rolls.
+pub fn heal_draws_of(bytes bytes: BitArray) -> List(HealDraw) {
+  let words = random.words(bytes:)
+  let #(criticals, multis) = list.split(words, list.length(words) / 2)
+  use critical, multi <- list.map2(criticals, multis)
+  HealDraw(
+    critical: Some(random.fraction(critical)),
+    multi: Some(random.fraction(multi)),
+  )
 }
 
-/// A heal of `amount` after its critical roll: critical when `roll` is below the healer's
-/// `critical.chance`, its amount then `amount` x `critical.severity` rounded (half away from
-/// zero), taken before the heal multipliers and the split of the vitals. A heal that took no
-/// roll (`None`) is plain. The chance is the healer's own, with no critical deflect taken off
-/// (text 449462 is the deflect's; the heal has no struck unit whose deflect applies, a
-/// server's choice). The chance is the client's critical chance (text 449461, GameFormula
-/// 1231, UnitProperty2 102 and 34) and the severity its critical severity (text 449466,
-/// GameFormula 1232, UnitProperty2 127 and 47), both from `rating.critical_of`; that a heal
-/// rolls them is the server's choice (the client's heal path is not traced:
-/// RaiseDamageOrHealingDone 0x140429630 reads a critical result, not its roll).
+/// A heal of `amount` after its rolls. It is critical when `draw.critical` is below the
+/// healer's `critical.chance`, its amount then `amount` x `critical.severity` rounded (half
+/// away from zero), taken before the heal multipliers and the split of the vitals. The chance
+/// is the healer's own, with no critical deflect taken off (text 449462 is the deflect's; the
+/// heal has no struck unit whose deflect applies, a server's choice). The chance is the
+/// client's critical chance (text 449461, GameFormula 1231, UnitProperty2 102 and 34) and the
+/// severity its critical severity (text 449466, GameFormula 1232, UnitProperty2 127 and 47),
+/// both from `rating.critical_of`; that a heal rolls them is the server's choice (the client's
+/// heal path is not traced: RaiseDamageOrHealingDone 0x140429630 reads a critical result, not
+/// its roll). It is a multi-heal when `draw.multi` is below the healer's `multi.chance`
+/// (`0x140460670`): the extra heal is `amount` x `multi.size` (`0x140460a30`) rounded, of the
+/// amount before the critical and never critical itself (a server's choice, as a
+/// multi-hit's), and one that rounds to 0 is none. A heal that drew nothing is plain.
 pub fn heal_rolled(
   draw draw: HealDraw,
   critical critical: rating.Critical,
-  multi _multi: rating.MultiHit,
+  multi multi: rating.MultiHit,
   amount amount: Int,
 ) -> HealRoll {
+  let extra = case draw.multi {
+    Some(roll) if roll <. multi.chance ->
+      case float.round(int.to_float(amount) *. multi.size) {
+        extra if extra > 0 -> Some(extra)
+        _ -> None
+      }
+    _ -> None
+  }
   case draw.critical {
     Some(roll) if roll <. critical.chance ->
       HealRoll(
         critical: True,
         amount: float.round(int.to_float(amount) *. critical.severity),
-        extra: None,
+        extra:,
       )
-    _ -> HealRoll(critical: False, amount:, extra: None)
+    _ -> HealRoll(critical: False, amount:, extra:)
   }
 }
 
@@ -706,6 +725,21 @@ fn described(
       Some(extra) -> [entry_of(extra)]
       None -> []
     },
+  )
+}
+
+/// The hit entry of a multi-heal's extra heal, from which the client makes its own number
+/// and log line: the split's amount and overheal (`opcode.0x7f4.hit_entry`).
+pub fn heal_entry(split split: heal_parts.Split) -> SpellHitEntry {
+  SpellHitEntry(
+    raw_damage: split.amount,
+    amount: split.amount,
+    overheal: split.overheal,
+    absorption: 0,
+    shield: 0,
+    glance: 0,
+    overkill: 0,
+    kind: hit_entry_kind,
   )
 }
 

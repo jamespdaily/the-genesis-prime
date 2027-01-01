@@ -2009,8 +2009,17 @@ pub fn go_answer(
   )
 }
 
-/// What the cast rule does with the go.
+/// What the cast rule does with the go, each of its heal rolls a critical roll alone.
 pub fn answer_go(go: GoAnswer) -> #(State, List(Effect)) {
+  answer_go_drawing(go, heal_rolls: crit_draws(go.heal_rolls))
+}
+
+/// The same with these draws of the caster's own heals in place of the go's `heal_rolls`, for
+/// a test of the multi-heal roll.
+pub fn answer_go_drawing(
+  go: GoAnswer,
+  heal_rolls heal_rolls: List(hit.HealDraw),
+) -> #(State, List(Effect)) {
   cast.went(
     cast: go.cast,
     caster: go.caster,
@@ -2023,7 +2032,7 @@ pub fn answer_go(go: GoAnswer) -> #(State, List(Effect)) {
     indexes: go.indexes,
     units: go.units,
     rolls: go.rolls,
-    heal_rolls: crit_draws(go.heal_rolls),
+    heal_rolls:,
     gates_passed: go.gates_passed,
     node_left_out: go.node_left_out,
     stack_lodged: go.stack_lodged,

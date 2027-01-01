@@ -30,9 +30,11 @@
 ////   arms it, and neither gates nor rolls the rows the strike told again
 ////   (`genesis_prime/unit/cast/gate` `heal_told`, `heal_answered`); a row the answer does
 ////   not name, and a heal on a unit that has no answer, lands nothing and a debug line says
-////   so. The caster's own heal takes one critical roll at its go (`heal_rolls_needed`), drawn
-////   by the connection: it is critical when the roll is below the caster's crit chance, and
-////   its amount is made the severity times as much (`hit.heal_rolled`). A heal told to
+////   so. The caster's own heal takes one critical roll and one multi-heal roll at its go
+////   (`heal_rolls_needed`), drawn by the connection: it is critical when the roll is below the
+////   caster's crit chance, and its amount is made the severity times as much; a multi-heal
+////   adds an extra heal, split after the main one from the room it left and shown as the
+////   description's hit entry (`hit.heal_rolled`, `opcode.0x7f4.hit_entry`). A heal told to
 ////   another player is rolled the same way by the caster's connection when it tells the
 ////   row (genesis_prime/unit/spell/strike `heal_tell`), and the player's answer carries the
 ////   critical, which `applied` lists as the description's result. A heal that is not rolled
@@ -57,16 +59,17 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/gate as cast_gate
 import genesis_prime/unit/cast/state.{
-  type Aimed, type Caster, type Effect, type Healed, type Product, type Reached,
-  type State, type Struck, type TickingOn, CasterChangeStarts, CooldownKept,
-  Deflected, Described, Heal, Healed, Healing, Hit, HitCaster, HitCreature,
-  HitOtherPlayer, HitPlayer, Immune, Log, ModifierStart, Plain, TickingOn,
+  type Aimed, type Caster, type Effect, type Extra, type Healed, type Product,
+  type Reached, type State, type Struck, type TickingOn, CasterChangeStarts,
+  CooldownKept, Deflected, Described, Direct, Extra, Heal, Healed, Healing, Hit,
+  HitCaster, HitCreature, HitOtherPlayer, HitPlayer, Immune, Log, ModifierStart,
+  MultiHeal, Plain, TickingOn,
 } as cast_state
 import genesis_prime/unit/life/heal_split
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The periodic damage rows of the go on each creature the round hit or found immune,
@@ -168,15 +171,16 @@ pub fn healed_on(
             caster: on_caster_of(caster:, passed_in:),
           ),
         )
+      let split = split_of(vital:, amount: rolled.amount, caster:)
       #(
         Healing(healed: Healed(
           effect_id:,
           vital:,
           delay_ms:,
           amount: rolled.amount,
-          split: split_of(vital:, amount: rolled.amount, caster:),
+          split:,
           critical: rolled.critical,
-          extra: None,
+          extra: extra_of(vital:, amount: rolled.extra, caster:, after: split),
         )),
         [],
       )
@@ -208,7 +212,24 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
     amount: landed.split.amount,
     split: landed.split,
     critical: landed.critical,
-    extra: None,
+    extra: option.map(landed.extra, fn(split) {
+      Extra(amount: split.amount, split:)
+    }),
+  )
+}
+
+/// The extra heal of a multi-heal of the caster: the formula's `amount` of it, split by
+/// `split_of` from the room the main heal's split `after` left. None without one.
+pub fn extra_of(
+  vital vital: effect_kind.Vital,
+  amount amount: Option(Int),
+  caster caster: Caster,
+  after after: heal_parts.Split,
+) -> Option(Extra) {
+  use amount <- option.map(amount)
+  Extra(
+    amount:,
+    split: split_of(vital:, amount:, caster: raised_by(caster:, split: after)),
   )
 }
 
@@ -313,14 +334,17 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
       effect_kind.Health -> damage_type.Heal
       effect_kind.Shield -> damage_type.HealShields
     },
-    hits: [],
+    hits: case healed.extra {
+      Some(extra) -> [hit.heal_entry(split: extra.split)]
+      None -> []
+    },
   )
 }
 
-/// How many critical rolls the go of `phase` of the live cast `cast_id` may take: one for
+/// How many heals of the go of `phase` of the live cast `cast_id` may draw their rolls: one for
 /// each heal row of the phase, an upper bound as `cast_gate.rolls_needed` is. One roll for
 /// each heal row, not one for the whole cast, is the server's guess: no client code is
-/// traced for it.
+/// traced for it. A multi-heal roll goes with each (`hit.heal_draws_of`).
 ///
 /// A shield heal on the caster rolls a critical like any other heal row, while a shield heal
 /// told to another player takes no roll: the two differ as a marked guess, since no client
@@ -385,7 +409,9 @@ fn heal_armed(
       vital: healed.vital,
       amount: healed.amount,
       critical: healed.critical,
-      multi: None,
+      multi: option.map(healed.extra, fn(extra) {
+        MultiHeal(amount: extra.amount, application: Direct)
+      }),
     )
   case healed.delay_ms > 0 {
     True -> {
@@ -406,7 +432,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A heal of an activate cast takes no critical roll, so it is a plain heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
+      missing: "A heal of an activate cast takes no critical or multi-heal roll, so it is a plain, single heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
     ),
     gap.Entry(
       area: "Casting",

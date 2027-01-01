@@ -29,7 +29,8 @@
 ////   leaving. Each input ends in `cast.settled`, which records its events as pending (`State.pending`), in order: the input's own (`Died` for
 ////   `cast.died`, `LeftCombat` for `cast.combat_left`, and the hits of the strike round a go or a tick
 ////   settles, `hit_events`), a `LandsHeal` for each Heal change its effects start on the caster,
-////   and its stealth change (`EnteredStealth` or `LeftStealth`). A hit is an event for each
+////   and its stealth change (`EnteredStealth` or `LeftStealth`). A multi-heal of a go's health
+////   heal, the caster's own or another player's, raises `LandsMultiHeal`. A hit is an event for each
 ////   damage description that landed on a creature: `LandsHit`, `LandsMeleeHit` when the spell is of
 ////   school 1, `LandsCritical` for a critical, `LandsMultiHit` for an extra hit of a go's blow
 ////   (`Application`: a tick's raises none, a guess, since the spells that wait for one say
@@ -199,6 +200,7 @@ import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/mount_rental
@@ -273,44 +275,34 @@ pub fn heals_landed(
 ) -> List(proc_event.Event) {
   list.flat_map(effects, fn(effect) {
     case effect {
-      CasterChangeStarts(source:, change: Heal(critical:, ..)) -> {
+      CasterChangeStarts(source:, change: Heal(vital:, critical:, multi:, ..)) -> {
         let spell =
           option.from_result(healing_spell(
             before:,
             after:,
             cast_id: source.cast_id,
           ))
-        [
-          proc_event.Event(
-            trigger: spell_plan.LandsHeal,
-            other_unit: None,
-            spell:,
-            holder: None,
-          ),
-          proc_event.Event(
-            trigger: spell_plan.ReceivesHeal,
-            other_unit: None,
-            spell:,
-            holder: None,
-          ),
-          ..case critical {
-            True -> [
-              proc_event.Event(
-                trigger: spell_plan.LandsCriticalHeal,
-                other_unit: None,
-                spell:,
-                holder: None,
-              ),
-              proc_event.Event(
-                trigger: spell_plan.ReceivesCriticalHeal,
-                other_unit: None,
-                spell:,
-                holder: None,
-              ),
-            ]
-            False -> []
-          }
-        ]
+        let own = fn(trigger) {
+          proc_event.Event(trigger:, other_unit: None, spell:, holder: None)
+        }
+        list.map(
+          list.flatten([
+            [spell_plan.LandsHeal, spell_plan.ReceivesHeal],
+            case critical {
+              True -> [
+                spell_plan.LandsCriticalHeal,
+                spell_plan.ReceivesCriticalHeal,
+              ]
+              False -> []
+            },
+            case multi {
+              Some(cast_state.MultiHeal(application:, ..)) ->
+                multi_heal_triggers(vital:, application:)
+              None -> []
+            },
+          ]),
+          own,
+        )
       }
       CasterChangeStarts(change: HeldChange(..), ..)
       | CasterChangeStarts(change: Look(..), ..) -> []
@@ -381,7 +373,8 @@ pub fn resources_spent(
 /// hits and a spell that only selects a unit (no description) raises none; then a taunt
 /// landed for each Taunt state the creature took, a guarded creature's included. A
 /// deflected unit raises a deflect and no hit, and an immune one no hit, and a player
-/// a creature's attack hit, or another player healed, is not the holder's strike (a guess for each description
+/// a creature's attack hit, or another player healed, is not the holder's strike; a
+/// multi-heal of another player's heal raises its own event (`multi_heal_triggers`). (A guess for each description
 /// counting, for a deflect, an immunity, a finisher critical and a taunt: no client code
 /// reads a Proc row, `Spell4Effects.effectType.14.client_evaluation`).
 pub fn hit_events(
@@ -407,14 +400,37 @@ pub fn hit_events(
       Immune(unit_id:, unit: HitCreature(..), controls:, ..) ->
         taunts_landed(unit_id:, controls:, on:)
       Deflected(unit_id:) -> [on(unit_id, spell_plan.FoeDeflects)]
+      Hit(unit_id:, unit: HitOtherPlayer(heals:), ..) ->
+        list.flat_map(heals, fn(heal) {
+          case heal.extra {
+            Some(_) ->
+              list.map(multi_heal_triggers(vital: heal.vital, application:), on(
+                unit_id,
+                _,
+              ))
+            None -> []
+          }
+        })
       Hit(unit: HitPlayer, ..)
       | Immune(unit: HitPlayer, ..)
-      | Hit(unit: HitOtherPlayer(..), ..)
       | Immune(unit: HitOtherPlayer(..), ..)
       | Hit(unit: HitCaster(..), ..)
       | Immune(unit: HitCaster(..), ..) -> []
     }
   })
+}
+
+/// The event a multi-heal of `vital` raises: one for a go's heal of the health. A tick's
+/// raises none, nor does a shield heal's, a guess, since the spells that wait for one say
+/// "direct" (LocalizedText 488143 and 497604).
+fn multi_heal_triggers(
+  vital vital: effect_kind.Vital,
+  application application: cast_state.Application,
+) -> List(spell_plan.Trigger) {
+  case application, vital {
+    cast_state.Direct, effect_kind.Health -> [spell_plan.LandsMultiHeal]
+    cast_state.Direct, effect_kind.Shield | cast_state.Periodic, _ -> []
+  }
 }
 
 /// An event of the holder's own spell: its trigger, the unit it is of, if any, and the spell as
