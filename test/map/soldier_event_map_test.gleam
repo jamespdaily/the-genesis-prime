@@ -738,9 +738,18 @@ pub fn no_player_can_hurt_a_defended_unit_test() -> Nil {
         rolls: strike_record_support.rolls,
       ),
     )
+  let refused =
+    map_message.Relayed(
+      delivered: map_message.Tell(
+        payload: map_message.Struck(answered: strike_tell.Answered(
+          key: strike.key,
+          outcome: strike_tell.Refused(why: strike_tell.Defended),
+        )),
+      ),
+    )
   list.each(
     [
-      #("a strike", map_message.Strike(strike)),
+      #("a strike", map_message.Strike(strike), [#(step.Unit(from), refused)]),
       #(
         "an end by an effect",
         map_message.Despawn(
@@ -748,6 +757,7 @@ pub fn no_player_can_hurt_a_defended_unit_test() -> Nil {
           went_at_ms: 20_000,
           end: map_message.Leaves,
         ),
+        [],
       ),
     ],
     fn(row) {
@@ -766,6 +776,7 @@ pub fn no_player_can_hurt_a_defended_unit_test() -> Nil {
         })
         == []
         as row.0
+      assert spawns.sends(taken) == row.2 as { row.0 <> ", answered at once" }
     },
   )
 }

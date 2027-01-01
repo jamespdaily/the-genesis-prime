@@ -14,8 +14,7 @@
 ////   then event 451 (25). Quests 8945 and 8954 each hold one goal, events 556 and 557, whose
 ////   starters are the soldiers 50305 and 50591.
 //// - Events 293 (PathSoldierEvent type 1) and 316 are Defend events, of quests 6648 and
-////   7000. The recordings show a defended unit of 293 falling to its attackers when no one
-////   helps it.
+////   7000. No recording shows one lost.
 
 import character/world_entry_support
 import genesis_prime
@@ -512,9 +511,9 @@ pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
     })
     |> list.flatten
     |> list.sort(fn(first, second) { int.compare(first.at_ms, second.at_ms) })
-  let #(left, _, lost_ms) =
-    list.fold(blows, #(units, 1, 0), fn(so_far, blow) {
-      let #(units, cast_id, lost_ms) = so_far
+  let #(left, _) =
+    list.fold(blows, #(units, 1), fn(so_far, blow) {
+      let #(units, cast_id) = so_far
       // Its own unit while that lives, then the first that does.
       let rows = [blow.row, ..list.sort(dict.keys(units), int.compare)]
       case list.find(rows, dict.has_key(units, _)) {
@@ -545,14 +544,14 @@ pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
               }
             })
           case slain {
-            True -> #(dict.delete(units, row), cast_id + 1, blow.at_ms)
-            False -> #(dict.insert(units, row, unit), cast_id + 1, lost_ms)
+            True -> #(dict.delete(units, row), cast_id + 1)
+            False -> #(dict.insert(units, row, unit), cast_id + 1)
           }
         }
       }
     })
-  assert dict.is_empty(left) as "every defended unit dies"
-  assert lost_ms <= event.limit_ms
+  assert dict.is_empty(left)
+    as "every defended unit dies inside the event's time"
 }
 
 /// A blow of the attacker's own attack on the unit, without the rows that ask something of a

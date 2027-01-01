@@ -6,6 +6,8 @@ alter table content.soldier_event
   add column attacks text not null default 'players',
   add constraint soldier_event_attacks_is_known
     check (attacks in ('players', 'one_defended', 'each_defended'));
+comment on table content.soldier_event is 'One Soldier event the server runs: a holdout or a defence.';
+comment on table content.soldier_event_attacker is 'One creature a wave of a Soldier event brings.';
 comment on column content.soldier_event.attacks is
   'Whom the event''s attackers go for first: the players, the first defended unit, or one each.';
 

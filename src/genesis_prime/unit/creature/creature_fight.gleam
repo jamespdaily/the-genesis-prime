@@ -2444,7 +2444,7 @@ fn struck_at(
   }
 }
 
-/// The entry a struck creature takes as its target: the top of its list, except that a
+/// The entry a creature takes as its target when its list changed: the top of its list, except that a
 /// brought unit is left only for more threat than it has, so a blow that takes no health
 /// does not send an attacker on to another unit.
 fn turned_to(
@@ -2543,8 +2543,8 @@ fn released(
   }
 }
 
-/// A fight left with these entries: its top entry is the target, named in 0x908
-/// when it changed, and the creature chases it; the naming and the chase are given
+/// A fight left with these entries: its target is the top entry, or the brought unit it has
+/// while that lives (`turned_to`), named in 0x908 when it changed, and the creature chases it; the naming and the chase are given
 /// apart, so the release goes between them.
 fn retargeted(
   state state: State,
@@ -2554,7 +2554,7 @@ fn retargeted(
 ) -> #(State, List(Effect), List(Effect)) {
   let assert Fighting(target:, ..) as fighting = state.status
     as "a fight is retargeted only while Fighting"
-  let #(top, top_entry) = top_of(entries)
+  let #(top, top_entry) = turned_to(target:, entries:)
   let state =
     State(..state, status: Fighting(..fighting, threat: entries, target: top))
   let named = case top == target {
@@ -3092,6 +3092,8 @@ fn answer_of(
     strike_tell.Refused(why: strike_tell.Returning) -> #([], True, False)
     strike_tell.Refused(why: strike_tell.NotDueling) ->
       panic as "a creature is in no duel: only a duel opponent is told so"
+    strike_tell.Refused(why: strike_tell.Defended) ->
+      panic as "a defended unit takes a creature's strike: only a player is told so"
   }
 }
 

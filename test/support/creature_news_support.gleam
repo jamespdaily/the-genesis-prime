@@ -212,6 +212,7 @@ fn refusal_name(why: strike_tell.Refusal) -> String {
     strike_tell.Returning -> "Returning"
     strike_tell.Despawned -> "Despawned"
     strike_tell.NotDueling -> "NotDueling"
+    strike_tell.Defended -> "Defended"
   }
 }
 

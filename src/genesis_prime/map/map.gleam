@@ -3361,10 +3361,13 @@ fn ring_reach(
   player player: UnitAddress,
 ) -> RingReach {
   let numbers = state.settings.numbers
-  let takes_part =
-    dict.get(state.soldier_keys, spawn)
-    |> result.map(soldier.participates(runs: state.soldiers, key: _, player:))
-  case takes_part {
+  let attacker_of_player = {
+    use key <- result.try(dict.get(state.soldier_keys, spawn))
+    use duty <- result.map(soldier.duty_of(runs: state.soldiers, key:))
+    duty == spawn_source.Attacker
+    && soldier.participates(runs: state.soldiers, key:, player:)
+  }
+  case attacker_of_player {
     Ok(True) -> OfParticipant(range: numbers.leash_range)
     Ok(False) | Error(Nil) -> ByFaction(range: numbers.aggro_range)
   }
@@ -3427,7 +3430,7 @@ fn soldiers_due(
   #(state, Effects(effects))
 }
 
-/// The word of a creature's death to the Soldier events, none unless it is an attacker: the
+/// The word of a creature's death to the Soldier events, none unless an event brought it: the
 /// players who hit it, as they stand in the map.
 fn soldier_kill(
   state state: State,
@@ -3436,10 +3439,10 @@ fn soldier_kill(
   hits hits: List(Hit),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let attacker =
+  let brought =
     running(state:, unit_id:, life:)
     |> result.try(fn(found) { dict.get(state.soldier_keys, found.0) })
-  case attacker {
+  case brought {
     Error(Nil) -> #(state, [])
     Ok(key) -> {
       let hitters =
@@ -3477,7 +3480,8 @@ fn soldier_step(
       let #(state, more) = soldier_carried_out(state:, effect:, now_ms:)
       #(state, list.append(sent, more))
     })
-  #(state, list.append(sent, timed))
+  // A creature refused on the way put its own input to the events, whose timer is the later.
+  #(state, list.append(timed, sent))
 }
 
 /// The status as the players of the event are sent it: a defence's names the units that
@@ -3523,6 +3527,13 @@ fn brought_address(state: State, unit_id: Int) -> UnitAddress {
   )
 }
 
+/// The spawn of the creature of `unit_id` that a Soldier event brought, dead or alive.
+fn brought_spawn(state: State, unit_id: Int) -> Result(SpawnId, Nil) {
+  list.find(dict.values(state.soldier_spawns), fn(spawn) {
+    dict.get(state.unit_of_spawn, spawn) == Ok(unit_id)
+  })
+}
+
 /// The running creature of the unit and life that a Soldier event brought: its key and what
 /// it is there for.
 fn brought_creature(
@@ -3530,6 +3541,7 @@ fn brought_creature(
   unit_id unit_id: Int,
   life life: Int,
 ) -> Result(#(soldier.Key, spawn_source.Duty), Nil) {
+  use <- bool.guard(when: dict.is_empty(state.soldier_keys), return: Error(Nil))
   use #(spawn, _) <- result.try(running(state:, unit_id:, life:))
   use key <- result.try(dict.get(state.soldier_keys, spawn))
   use duty <- result.map(soldier.duty_of(runs: state.soldiers, key:))
@@ -3568,7 +3580,7 @@ fn blow_passed_on(
   case payload {
     map_message.Fight(told: strike_tell.Attacks(tell:)) ->
       case
-        spawn_of_unit(state:, unit_id: to_unit_id)
+        brought_spawn(state, to_unit_id)
         |> result.try(dict.get(state.spawns, _))
         |> result.try(fn(found) { running_creature(spawn_state: found) })
       {
@@ -4034,7 +4046,7 @@ fn about_unit(state state: State, address address: UnitAddress) -> step.About {
 /// and dropped otherwise; a strike that names another striker than the relay's is
 /// dropped with an error line. A blow the events watch for is told to them whether or not
 /// the creature still runs (`strike_heard`). Nothing a player tells a unit an event defends
-/// reaches it: no player can hurt it.
+/// reaches it: no player can hurt it, and a strike is answered so (`strike_turned_away`).
 fn told_creature(
   state state: State,
   from from: UnitAddress,
@@ -4048,7 +4060,9 @@ fn told_creature(
       Ok(#(_, spawn_source.Defended(..))) -> True
       Ok(#(_, spawn_source.Attacker)) | Error(Nil) -> False
     },
-    return: fn() { #(state, Effects([])) },
+    return: fn() {
+      #(state, Effects(strike_turned_away(state:, from:, payload:)))
+    },
   )
   let #(state, heard) = strike_heard(state:, life:, payload:, now_ms:)
   case admitted_inbound(state:, unit_id:, life:, from:, payload:) {
@@ -4078,6 +4092,46 @@ fn told_creature(
         ),
       ]),
     )
+  }
+}
+
+/// The answer to a player's strike on a unit an event defends, which takes none of a player:
+/// its cast's go then lists the other units at once and not at its deadline
+/// (`strike_tell.deadline_ms`). A strike that names another sender has no one to answer.
+fn strike_turned_away(
+  state state: State,
+  from from: UnitAddress,
+  payload payload: Inbound,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case payload {
+    map_message.Strike(tell:) ->
+      case
+        strike_tell.player_sender(tell:) == Ok(from)
+        && in_run(state:, address: from)
+      {
+        True -> [
+          delivered_to(
+            to: from,
+            delivered: map_message.Tell(
+              payload: map_message.Struck(answered: strike_tell.Answered(
+                key: tell.key,
+                outcome: strike_tell.Refused(why: strike_tell.Defended),
+              )),
+            ),
+          ),
+        ]
+        False -> []
+      }
+    map_message.StrikeAnswered(..)
+    | map_message.TargetMoved(..)
+    | map_message.ModifierStarts(..)
+    | map_message.ModifierEnds(..)
+    | map_message.Thrown(..)
+    | map_message.Despawn(..)
+    | map_message.UnitStates(..)
+    | map_message.CastViewSet(..)
+    | map_message.CastViewEnds(..)
+    | map_message.ControlsEnd(..) -> []
   }
 }
 
@@ -4484,7 +4538,7 @@ fn creature_not_started(
         return: fn() { summon_not_started(state:, spawn:, watch:, reason:) },
       )
       let key = dict.get(state.event_keys, spawn)
-      let attacker = dict.get(state.soldier_keys, spawn)
+      let brought = dict.get(state.soldier_keys, spawn)
       let run_only = dict.has_key(state.run_spawns, spawn)
       // A run-only spawn is dropped as if it had never been made; a stored one stays empty,
       // and is down for the event that uses it.
@@ -4516,7 +4570,7 @@ fn creature_not_started(
           events_step(state:, input: public_event.UnitNotStarted(key:), now_ms:)
         Error(Nil) -> #(state, [])
       }
-      let #(state, cancelled) = case attacker {
+      let #(state, cancelled) = case brought {
         Ok(key) ->
           soldier_step(
             state: soldier_unkeyed(state, key, spawn),
@@ -4702,7 +4756,7 @@ fn run_spawn_ended(
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let key = dict.get(state.event_keys, spawn)
-  let attacker = dict.get(state.soldier_keys, spawn)
+  let brought = dict.get(state.soldier_keys, spawn)
   let gone = gone_to_every_player(state:, unit_id:)
   let state = without_run_spawn(state:, spawn:)
   let #(state, lost) = case key {
@@ -4714,7 +4768,7 @@ fn run_spawn_ended(
       )
     Error(Nil) -> #(state, [])
   }
-  let #(state, lost_attacker) = case attacker {
+  let #(state, lost_brought) = case brought {
     Ok(key) ->
       soldier_step(
         state: soldier_unkeyed(state, key, spawn),
@@ -4723,7 +4777,7 @@ fn run_spawn_ended(
       )
     Error(Nil) -> #(state, [])
   }
-  #(state, Effects(list.flatten([gone, lost, lost_attacker])))
+  #(state, Effects(list.flatten([gone, lost, lost_brought])))
 }
 
 /// How long a spawn whose creature crashed waits before a creature starts there

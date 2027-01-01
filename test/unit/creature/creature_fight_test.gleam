@@ -436,6 +436,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
           strike_tell.Returning -> "Refused(Returning)" <> to
           strike_tell.Despawned -> "Refused(Despawned)" <> to
           strike_tell.NotDueling -> "Refused(NotDueling)" <> to
+          strike_tell.Defended -> "Refused(Defended)" <> to
         }
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
@@ -14879,6 +14880,33 @@ pub fn an_attacker_without_its_player_goes_back_to_a_defended_unit_test() -> Nil
       assert names_target(taken: gone, unit_id: 60, to: 5) as row.0
     },
   )
+}
+
+pub fn an_attacker_keeps_its_unit_while_that_lives_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, started) =
+    attacker_of(spawn: at_zero(), viewers: [2], ring: [
+      defended_member(60, 5.0),
+      defended_member(50, 5.0),
+      defended_member(40, 5.0),
+    ])
+  assert names_target(taken: started, unit_id: 60, to: 2)
+  let #(state, other) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: creature.PlayerDied(by: defended_member(40, 5.0).by),
+    )
+  assert !names_target(taken: other, unit_id: 50, to: 2)
+    as "another unit's death leaves it on its own"
+  let #(_, own) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.PlayerDied(by: defended_member(60, 5.0).by),
+    )
+  assert names_target(taken: own, unit_id: 50, to: 2)
+    as "its own unit's death sends it to the one that lives"
 }
 
 pub fn an_attacker_leashes_from_the_unit_it_was_given_test() -> Nil {
