@@ -152,6 +152,8 @@ pub fn i_shall_call_her_is_played_to_its_hand_in_test() -> Nil {
     connection_state.Settings(
       ..connection_support.settings(),
       script_rows: quest_plan_support.scripts().rows,
+      // Two ammunition units stand for a side, and the goals 14231 and 14582 count twelve.
+      reused_unit_objectives: set.from_list([14_231, 14_582]),
     )
   list.each(
     [
@@ -192,25 +194,29 @@ fn played_to_its_hand_in(
       ],
     )
 
-  // The four goals before the kills, each at an object of its own.
+  // The four goals before the kills: one object each, and the ammunition is used twelve times.
+  let objects =
+    list.index_map(side.objects, fn(goal, n) { #(100 + n, goal.0, goal.1) })
+  let state =
+    list.fold(objects, state, fn(state, object) {
+      let #(unit_id, creature_id, _) = object
+      connection_support.feed(
+        state:,
+        event: connection_support.creature_appears(
+          unit_id:,
+          creature_id:,
+          display_info_id: 25_000,
+          outfit_info_id: 0,
+          hit_radius: 1.0,
+          place:,
+          hostile_to: creature_combat.Hostile(exile: False, dominion: False),
+        ),
+      ).0
+    })
   let presses =
-    list.flat_map(side.objects, fn(goal) { list.repeat(goal.0, goal.1) })
+    list.flat_map(objects, fn(object) { list.repeat(object.0, object.2) })
   let used =
-    list.index_fold(presses, Played(state:, steps: []), fn(played, creature, n) {
-      let unit_id = 100 + n
-      let #(state, _) =
-        connection_support.feed(
-          state: played.state,
-          event: connection_support.creature_appears(
-            unit_id:,
-            creature_id: creature,
-            display_info_id: 25_000,
-            outfit_info_id: 0,
-            hit_radius: 1.0,
-            place:,
-            hostile_to: creature_combat.Hostile(exile: False, dominion: False),
-          ),
-        )
+    list.index_fold(presses, Played(state:, steps: []), fn(played, unit_id, n) {
       let assert Ok(press) =
         cast_activate.encode(CastActivate(
           client_cast_id: n + 1,
@@ -220,7 +226,7 @@ fn played_to_its_hand_in(
       let ms = 10_000 * { n + 1 }
       let #(state, pressed) =
         connection_support.at(
-          state:,
+          state: played.state,
           ms:,
           event: step.OwnEvent(
             step.Read(connection_support.world_message(

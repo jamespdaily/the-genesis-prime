@@ -1416,7 +1416,8 @@ pub type Script {
 /// table holds it. A marked one sends the player to a place (`0x140553890`) and is the named
 /// action's (unless the tool or the kill table holds it), a place script
 /// (`arrival_objectives`), a kill script, a click script or a tool script (`scripts`) or a
-/// stand-in on accept, in that order. The held objectives are not looked at here: each rule leaves a held one open.
+/// stand-in on accept, in that order. The held objectives are not looked at here: each rule
+/// leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,

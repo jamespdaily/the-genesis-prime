@@ -15,8 +15,9 @@
 //// - **A row must be a kill the server can see done.** The objective is a visible,
 ////   required script no creature links (`objective.visible_script_broken` is empty in
 ////   every quest that lists it), its reward pane lists a creature of creation type 0,
-////   which the server fights, and no spell effect or item names it (`objective_action.named`): an objective a cast
-////   advances stays open until the cast counts, not when a creature dies.
+////   which the server fights, and no spell effect or item names it
+////   (`objective_action.named`), but for the goals Spell4 66449 alone advances: an
+////   objective a cast advances stays open until the cast counts, not when a creature dies.
 //// - **One spell is a kill credit.** An objective that no item names and whose rows on the
 ////   caster come from Spell4 66449 alone (`objective_action.advancing_spells`) may be a row:
 ////   the goals 14232 and 14583 of "I Shall Call Her..." (Spell4Effects 166924 and 166943).
