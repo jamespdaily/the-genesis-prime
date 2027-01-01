@@ -13,7 +13,7 @@ import genesis_prime/data/table/loader/store.{type Key}
 import genesis_prime/root/content/sql
 import gleam/dict.{type Dict}
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/result
 import pog
 
@@ -25,7 +25,11 @@ pub fn rows(db db: pog.Connection) -> Result(List(Row), pog.QueryError) {
       Row(
         objective_id: row.objective_id,
         world_location2_id: row.world_location2_id,
-        reach: None,
+        // The column holds 0 for a row without a reach.
+        reach: case row.reach {
+          0.0 -> None
+          reach -> Some(reach)
+        },
       )
     })
   })

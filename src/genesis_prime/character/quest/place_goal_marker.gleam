@@ -15,6 +15,7 @@
 //// | the goal is not type 22, or its count is above 1 | the load stops, naming the row |
 //// | a zone_exit row counts the goal: its yes would count it twice over | the load stops, naming the row |
 //// | the place has no WorldLocation2 row in a world | the load stops, naming the row |
+//// | the row's reach is 0 or less (no reach is none, not 0) | the load stops, naming the row |
 //// | the same goal and place twice | the load stops, naming the row |
 
 import genesis_prime/character/quest/objective_row
@@ -31,7 +32,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 import gleam/string
 
@@ -47,11 +48,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "A goal with a stored place counts within 8 m above or below it, a limit that is a guess of this server.",
+      missing: "A goal with a stored place counts within 8 m above or below it, or within its row's reach of it, limits that are guesses of this server.",
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "34 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
+      missing: "33 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
     ),
   ]
 }
@@ -89,6 +90,10 @@ pub fn select(
             False -> []
           },
           place_broken(tables:, location_id: row.world_location2_id),
+          case row.reach {
+            Some(reach) if reach <=. 0.0 -> ["the reach is 0 or less"]
+            Some(_) | None -> []
+          },
           case set.contains(seen, pair) {
             True -> [
               "the place "

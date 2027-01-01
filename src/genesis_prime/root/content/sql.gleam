@@ -1484,7 +1484,11 @@ order by table_name, objective_id;
 /// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
 ///
 pub type LoadPlaceGoalMarkersRow {
-  LoadPlaceGoalMarkersRow(objective_id: Int, world_location2_id: Int)
+  LoadPlaceGoalMarkersRow(
+    objective_id: Int,
+    world_location2_id: Int,
+    reach: Float,
+  )
 }
 
 /// Every row of the place_goal_marker table, in the order of the goal and then the place: the
@@ -1499,14 +1503,20 @@ pub fn load_place_goal_markers(
   let decoder = {
     use objective_id <- decode.field(0, decode.int)
     use world_location2_id <- decode.field(1, decode.int)
-    decode.success(LoadPlaceGoalMarkersRow(objective_id:, world_location2_id:))
+    use reach <- decode.field(2, decode.float)
+    decode.success(LoadPlaceGoalMarkersRow(
+      objective_id:,
+      world_location2_id:,
+      reach:,
+    ))
   }
 
   "-- Every row of the place_goal_marker table, in the order of the goal and then the place: the
 -- one query the load makes of the table at start (genesis_prime/root/content/place_goal_marker).
 select
   place_goal_marker.objective_id,
-  place_goal_marker.world_location2_id
+  place_goal_marker.world_location2_id,
+  place_goal_marker.reach
 from place_goal_marker
 order by place_goal_marker.objective_id, place_goal_marker.world_location2_id;
 "
