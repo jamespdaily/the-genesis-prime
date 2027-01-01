@@ -81,6 +81,7 @@ pub fn ten_kills_of_a_pane_sets_members_achieve_the_quest_test() -> Nil {
       tables:,
       standing: set.from_list([23_301, 23_302]),
       sets:,
+      touched: set.new(),
     ))
   let #(entered, rules) =
     driver.a_player_in(tables:, level: 23, quests: [

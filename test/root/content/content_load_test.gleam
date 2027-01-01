@@ -180,16 +180,16 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     as "objective 21286 (quest 10518) counts 5 of Creature2 73464, which stands 5 times"
   assert dict.size(content_spawn.world(key:, world_id: 870).by_id) == 0
     as "a World row with no spawn that starts has an empty term"
-  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 67
-    as "in World 22 one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, the Defend starter of migration 0201, two quest people of migration 0203 at their goals' markers (Creature2 13809 and 30224), and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
+  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 69
+    as "in World 22 the Caretaker (Creature2 38401, the giver of quest 7759, whose row the fixture holds) at the two places the server gives it, one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, the Defend starter of migration 0201, two quest people of migration 0203 at their goals' markers (Creature2 13809 and 30224), and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
   assert list.sort(
       dict.keys(content_terrain.world(key:, world_id: 3460).areas),
       int.compare,
     )
     == [64 * 128 + 63, 64 * 128 + 64]
     as "migration 0008's 27 stored spawns stand at x -9.0 to 84.8 and z 252.1 to 328.7: area row 64, columns 63 and 64 (area_file.cell), the two squares the ground holds"
-  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 34
-    as "World 22 holds 34 ground squares: those of the circles the talk, use and choice stands name in it, of the 16 cave pads migration 0124 stores in it, of the checklist units of the fixture's rows, of the circle of checklist 13987 (WorldLocation2 44828), of the stands of migration 0191 and the units the server places beside them, of the starter of migration 0201, and of the marker of goal 8268 (WorldLocation2 17867) in World 870, whose asset World 22 shares, of the fragments of migration 0199 and of the two quest people of migration 0203"
+  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 36
+    as "World 22 holds 36 ground squares: those of the circles the talk, use and choice stands name in it, of the 16 cave pads migration 0124 stores in it, of the checklist units of the fixture's rows, of the circle of checklist 13987 (WorldLocation2 44828), of the stands of migration 0191 and the units the server places beside them, of the starter of migration 0201, and of the marker of goal 8268 (WorldLocation2 17867) in World 870, whose asset World 22 shares, of the fragments of migration 0199, of the two quest people of migration 0203, and of the two Strange Glade pads of migration 0202 (WorldLocation2 32354 and 32360)"
 }
 
 pub fn the_boss_starts_with_its_chosen_faction_test() -> Nil {

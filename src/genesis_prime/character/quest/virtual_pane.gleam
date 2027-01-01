@@ -17,6 +17,8 @@
 ////   a guess: a kill of a pane creature, as the type 4 objectives are fed
 ////   (genesis_prime/character/quest/collect_source), with a retail record (Jabbithole's text
 ////   of quest 3486) behind it.
+//// - **A slot a player meets by moving through a creature is counted by that move**
+////   (genesis_prime/data/world/touch_goal): no kill counts it and it stops no other slot.
 //// - **A hidden slot with no reward pane is done with the quest**
 ////   (`objective.names_nothing_to_count`, a server guess): no kill counts it and it stops no
 ////   other slot.
@@ -44,6 +46,7 @@ import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
+import gleam/bool
 import gleam/dict
 import gleam/list
 import gleam/result
@@ -75,6 +78,9 @@ pub type Class {
   /// The server finishes it with its quest (`objective.uncountable_hidden`), so no kill
   /// counts it; it is no stop, and stops none of the quest's other slots.
   DoneWithTheQuest
+  /// A move through its creature counts it (`touch_goal`), so no kill counts it; it is no
+  /// stop, and stops none of the quest's other slots.
+  ByTouch
   Stopped(reason: Stop)
 }
 
@@ -91,6 +97,7 @@ pub fn counted(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
   sets sets: Sets,
+  touched touched: Set(Int),
 ) -> List(Slot) {
   quest_log.quests(tables:)
   |> list.flat_map(slots_of(
@@ -98,17 +105,20 @@ pub fn counted(
     quest: _,
     stands: set.contains(standing, _),
     sets:,
+    touched:,
   ))
 }
 
-/// The unlinked type 32 slots of one quest with their classes: each is done with the quest,
-/// has its own stop, or is Counted; where one of them is stopped, the others that would count
+/// The unlinked type 32 slots of one quest with their classes: each is counted by a move
+/// (`touched`, the QuestObjective ids of the touch goals), done with the quest, has its own
+/// stop, or is Counted; where one of them is stopped, the others that would count
 /// stop with the quest.
 fn slots_of(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
   stands stands: fn(Int) -> Bool,
   sets sets: Sets,
+  touched touched: Set(Int),
 ) -> List(Slot) {
   let own =
     list.index_map(quest.objectives, fn(goal, index) { #(index, goal) })
@@ -118,40 +128,41 @@ fn slots_of(
         objective_kind.is_virtual_item(goal.kind)
         && !objective_link.is_linked(tables:, quest_id: quest.id, index:)
       {
-        True ->
-          Ok(
-            Slot(
+        True -> {
+          let class = fn() {
+            use <- bool.guard(set.contains(touched, goal.objective_id), ByTouch)
+            use <- bool.guard(
+              objective.names_nothing_to_count(
+                tables:,
+                quest_id: quest.id,
+                index:,
+                objective: goal,
+              ),
+              DoneWithTheQuest,
+            )
+            own_class(
+              tables:,
               quest_id: quest.id,
               index:,
-              objective_id: goal.objective_id,
-              class: case
-                objective.names_nothing_to_count(
-                  tables:,
-                  quest_id: quest.id,
-                  index:,
-                  objective: goal,
-                )
-              {
-                True -> DoneWithTheQuest
-                False ->
-                  own_class(
-                    tables:,
-                    quest_id: quest.id,
-                    index:,
-                    pane: goal.reward_pane,
-                    stands:,
-                    sets:,
-                  )
-              },
-            ),
-          )
+              pane: goal.reward_pane,
+              stands:,
+              sets:,
+            )
+          }
+          Ok(Slot(
+            quest_id: quest.id,
+            index:,
+            objective_id: goal.objective_id,
+            class: class(),
+          ))
+        }
         False -> Error(Nil)
       }
     })
   let every_slot_counts =
     list.all(own, fn(slot) {
       case slot.class {
-        Counted | DoneWithTheQuest -> True
+        Counted | DoneWithTheQuest | ByTouch -> True
         Stopped(..) -> False
       }
     })
@@ -161,7 +172,7 @@ fn slots_of(
       list.map(own, fn(slot) {
         case slot.class {
           Counted -> Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
-          DoneWithTheQuest | Stopped(..) -> slot
+          DoneWithTheQuest | ByTouch | Stopped(..) -> slot
         }
       })
   }
@@ -223,7 +234,7 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
     list.filter_map(slots, fn(slot) {
       case slot.class {
         Counted -> Ok(slot.objective_id)
-        DoneWithTheQuest | Stopped(..) -> Error(Nil)
+        DoneWithTheQuest | ByTouch | Stopped(..) -> Error(Nil)
       }
     }),
   )
@@ -243,12 +254,19 @@ pub fn stop_of(
     use quest <- result.try(
       quest_row.quest_of(tables:, id: quest_id) |> result.replace_error(Nil),
     )
-    slots_of(tables:, quest:, stands: fn(_) { True }, sets: creature_set.none())
+    slots_of(
+      tables:,
+      quest:,
+      stands: fn(_) { True },
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
     |> list.find(fn(slot) { slot.index == index })
   }
   case found {
     Ok(Slot(class: Stopped(reason), ..)) -> reason
-    Ok(Slot(class: DoneWithTheQuest, ..)) -> NoPane
+    Ok(Slot(class: DoneWithTheQuest, ..)) | Ok(Slot(class: ByTouch, ..)) ->
+      NoPane
     Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
   }
 }

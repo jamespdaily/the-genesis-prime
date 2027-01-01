@@ -5,6 +5,7 @@
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Set(creature) | refusals
 ////                         └─▶ spawn.plan_routed(standing_creatures:)
+////               rows ─▶ touch_goals(rows, tables) ─▶ the units and the quest rule
 //// ```
 ////
 //// What happens at each failure point:
@@ -21,10 +22,15 @@ import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  type Creature2Id, Creature2Id, QuestObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal.{type TouchGoal, TouchGoal}
+import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
@@ -57,6 +63,68 @@ pub fn gaps() -> List(gap.Entry) {
 /// A row of the standing_creature table: a Creature2 id and the goal that names it.
 pub type Row {
   Row(creature_id: Int, objective_id: Int)
+}
+
+/// The touch goals among the rows: each creature with the goal the player moves through it
+/// for, at the quest and the slot that list the goal.
+pub fn touch_goals(
+  rows rows: List(Row),
+  tables tables: table_store.Tables,
+) -> List(TouchGoal) {
+  let listed = case rows {
+    [] -> dict.new()
+    _ -> quest_log.listed_objectives(tables:)
+  }
+  list.flat_map(rows, fn(row) {
+    dict.get(listed, row.objective_id)
+    |> result.unwrap([])
+    |> list.filter_map(fn(place) {
+      let #(quest, index, objective) = place
+      let creature_id = Creature2Id(row.creature_id)
+      case
+        is_touched(
+          tables:,
+          creature_id:,
+          quest_id: quest.id,
+          index:,
+          objective:,
+        )
+      {
+        True ->
+          Ok(TouchGoal(
+            creature_id:,
+            quest_id: quest.id,
+            index:,
+            objective_id: objective.objective_id,
+          ))
+        False -> Error(Nil)
+      }
+    })
+  })
+}
+
+/// Whether a player meets the goal by moving through the creature: a virtual item goal with
+/// no reward pane that no creature links, and a creature the client offers no use of that it
+/// shows only while this quest's goal is open (its visibility prerequisite).
+fn is_touched(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+) -> Bool {
+  objective_kind.is_virtual_item(objective.kind)
+  && objective.reward_pane == 0
+  && !objective_link.is_linked(tables:, quest_id:, index:)
+  && case creature2.get(tables, creature_id) {
+    Ok(row) ->
+      place_count.never_offered(row:)
+      && list.contains(objective_link.visibility_links(tables:, row:), #(
+        quest_id,
+        index,
+      ))
+    Error(Nil) -> False
+  }
 }
 
 /// The creatures of the rows, or every row the load refuses.
@@ -99,11 +167,11 @@ pub fn select(
   }
 }
 
-/// The rule that the goal names the creature: a talk goal's own creature (type 3), or one the
+/// The rule that the goal names the creature: a talk goal's own creature (type 3), one the
 /// TargetGroup lists that is a talk checklist's (type 18, `QuestObjective.type.18`) or the
-/// reward pane of a cast goal (type 11).
+/// reward pane of a cast goal (type 11), or a goal met by moving through it (`is_touched`).
 fn naming(creature_id: Int) -> objective_row.Broken {
-  fn(tables, _quest, _index, objective: quest_row.Objective) {
+  fn(tables, quest: quest_row.Quest, index, objective: quest_row.Objective) {
     let casts =
       quest_objective.get(tables:, id: QuestObjectiveId(objective.objective_id))
       |> result.map(objective_kind.is_type_11)
@@ -126,6 +194,13 @@ fn naming(creature_id: Int) -> objective_row.Broken {
         )
       })
       == Ok(True)
+      || is_touched(
+        tables:,
+        creature_id: Creature2Id(creature_id),
+        quest_id: quest.id,
+        index:,
+        objective:,
+      )
     case named {
       True -> []
       False -> [

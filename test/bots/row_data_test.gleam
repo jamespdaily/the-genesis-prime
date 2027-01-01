@@ -121,6 +121,7 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
       virtual_panes: set.from_list([4]),
       uncountable_hidden: set.from_list([5]),
       stored_places: dict.new(),
+      touches: [],
     )
   let served =
     login_support.settings(

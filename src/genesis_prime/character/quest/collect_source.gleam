@@ -129,7 +129,8 @@ pub fn owed(
     }
     Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
-    | objective_event.Cast(..) -> []
+    | objective_event.Cast(..)
+    | objective_event.Touched(..) -> []
   }
 }
 

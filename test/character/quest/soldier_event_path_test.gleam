@@ -8,7 +8,6 @@
 ////   the recording of the quest the starter stays after that press, and the event begins at
 ////   it.
 
-import character/world_entry_support
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/message/soldier_event_result.{Success}
@@ -17,8 +16,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
-import genesis_prime/unit/sight/viewers
-import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/list
 import gleam/set
 import support/character_tables
@@ -40,22 +37,18 @@ fn tables() -> table_store.Tables {
 /// of the event's win.
 fn won_counts(log: QuestLog) -> Bool {
   let tables = tables()
-  let unit = support.holding(quest_log.view(log:))
-  let #(_, outs) =
-    viewers.map_sent(
-      entered: unit,
-      unit_settings: UnitSettings(
-        ..world_entry_support.unit_settings(),
-        tables:,
-      ),
-      now: world_entry_support.now(),
+  let after =
+    support.told_to_the_log(
+      tables:,
+      level: 12,
+      log:,
       notice: map_message.SoldierEvent(map_message.SoldierEnded(
         event_id: PathSoldierEventId(99),
         result: Success,
       )),
     )
   quest_view.objective_done(
-    view: quest_log.view(log: support.counted(tables:, log:, outs:)),
+    view: quest_log.view(log: after),
     quest: quest_view.quest_of(tables:, quest_id: 4978),
     index: 1,
   )
