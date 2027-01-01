@@ -21,7 +21,7 @@
 --
 -- A level is the quest's, kept inside the creature's Creature2 range (a guess).
 --
--- Gap: the Tunnelweb of the holdout of Ellevar's quest 6606 and the Webwood of that of quest 6890 are Neutral to the Dominion by their client factions, so they fight only a player who strikes them
+-- Gap: the client's faction of the Tunnelweb of the holdout of Ellevar's quest 6606 and of the Webwood of that of quest 6890 is Neutral to the Dominion, and that they attack first is a guess of this server
 -- Gap: which point each attacker of the holdouts of Ellevar's quests 6589 and 6606 comes from is a guess
 -- Gap: in the holdout of Ellevar's quest 6606 one Tunnelweb Weaver came about 2 s after the other three, and the delay is dropped
 -- Gap: the Provisions that start the holdout of Ellevar's quest 6606 stay when they are used, so that a lost event can be pressed again, where the game's own vanish
