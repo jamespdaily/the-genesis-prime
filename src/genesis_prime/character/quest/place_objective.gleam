@@ -108,9 +108,28 @@ pub fn unmarked(
   stored stored: Dict(Int, List(Int)),
 ) -> List(QuestObjective) {
   quest_objective.all(tables)
-  |> list.filter(fn(row) {
-    is_place(row:) && places_of(tables:, stored:, objective: row) == []
-  })
+  |> list.filter(has_no_place(tables:, stored:, row: _))
+}
+
+/// Whether the objective of this QuestObjective id is one of a place (type 22) with no place
+/// (`places_of`), as those of `unmarked` are.
+pub fn is_unmarked(
+  tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(Int)),
+  objective_id objective_id: Int,
+) -> Bool {
+  case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
+    Ok(row) -> has_no_place(tables:, stored:, row:)
+    Error(Nil) -> False
+  }
+}
+
+fn has_no_place(
+  tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(Int)),
+  row row: QuestObjective,
+) -> Bool {
+  is_place(row:) && places_of(tables:, stored:, objective: row) == []
 }
 
 /// The objectives of type 22 with a marker and a count above 1 (the unmarked ones are in

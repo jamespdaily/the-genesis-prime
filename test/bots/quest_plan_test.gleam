@@ -12,8 +12,8 @@ import bots/quest_plan.{
   NoChecklistWay, NoCollectSource, NoCreatureInGroup, NoGiver, NoGroupMember,
   NoNextQuest, NoReceiver, NoReceiverStands, NoTerminal, NoToolUnit,
   NoVirtualWay, NoZoneMarker, Pass, Press, PressOneOf, Project, ReadAgain, Slay,
-  StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool, UseToolAlone,
-  UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
+  StandIn, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
+  UseToolAlone, UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
@@ -331,7 +331,8 @@ fn string_of(action action: Action) -> String {
     | VisitZone(..)
     | Project(..)
     | Slay(..) -> "a slot's action"
-    DestroyTurret(..)
+    quest_plan.Hold(..)
+    | DestroyTurret(..)
     | Depart(..)
     | TurnIn(..)
     | AwaitUpdate(..)
@@ -874,6 +875,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
     | UseUnit(..)
     | Slay(..)
     | DestroyTurret(..)
+    | quest_plan.Hold(..)
     | Depart(..)
     | TurnIn(..)
     | AwaitUpdate(..)
@@ -2077,6 +2079,8 @@ pub fn an_unlinked_type_32_slot_in_the_counted_set_plans_a_kill_and_the_others_s
         #("QuestObjective", 16_574, [
           #("targetGroupIdRewardPane", Integer(4985)),
         ]),
+        // Visible (the client's flags are 264, hidden), so it is a slot with no pane.
+        #("QuestObjective", 18_168, [#("flags", Integer(256))]),
       ],
       counted: [],
       frames: quest_plan_support.holding_at(quest: 9161, slot: 1, progress: 0),
@@ -4655,4 +4659,21 @@ pub fn a_returned_quest_is_lost_at_its_first_death_test() -> Nil {
     |> quest_plan.sent(action: Pass(3487, None, aside_kind.NoSpawnRow, "gone"))
     |> quest_plan.with_level(level: 50)
   assert quest_plan.returns(tables: fixture_tables.shared(), log: other) == []
+}
+
+pub fn the_bot_waits_for_a_hidden_goal_nothing_can_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 7911 slot 1 (14311, type 10), 6479 slot 1 (16571, type 14) and 7148 slot 2 (13426, type
+  // 32) name nothing to count, so the server finishes each with its quest and no action of
+  // the bot's does.
+  let sources =
+    quest_plan_support.finishing_hidden(
+      sources: quest_plan_support.sources(),
+      standing: set.new(),
+    )
+  list.each([#(7911, 1), #(6479, 1), #(7148, 2)], fn(goal) {
+    let #(quest, slot) = goal
+    assert slot_plan(sources:, quest:, slot:)
+      == AwaitUpdate(StandIn(quest, slot))
+  })
 }

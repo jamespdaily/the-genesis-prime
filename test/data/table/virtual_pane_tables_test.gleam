@@ -7,6 +7,9 @@
 ////   (`Creature2.questAnimStateId`, Prerequisite type 43); of the 380, 47 have the pane group
 ////   0, 11 have a pane that lists no creature (7 type 9, 3 type 11, 1 type 3) and 322 have a
 ////   pane that lists a creature.
+//// - 15 of the 47 are hidden (flag 8) and required, so each is done with its quest and no
+////   stop: QuestObjective 13426, 13839 to 13842, 14698, 16145, 16147, 16508, 16574, 18061,
+////   18062, 18168, 18170 and 19001. No spell effect advances one of them.
 //// - Quest 3486, objective 4485 (its slot 1): type 32, virtual item 206, count 5, pane group
 ////   4985 = Creature2 11924 and 11925 (Crystal Guardian, creation type 0). Jabbithole (retail
 ////   record, 2017): "Collect Loftite Crystal Fragments outside Exo-Lab 729 by jumping into
@@ -27,8 +30,8 @@
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/virtual_pane.{
-  type Class, type Slot, Counted, NamedByCast, NoPane, NoPaneCreatureStands,
-  PaneListsNoCreature, Stopped,
+  type Class, type Slot, Counted, DoneWithTheQuest, NamedByCast, NoPane,
+  NoPaneCreatureStands, PaneListsNoCreature, Stopped,
 }
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
@@ -54,6 +57,12 @@ import unitest
 type Found {
   Found(quest_id: Int, index: Int, objective_id: Int, pane: Int)
 }
+
+/// The hidden required unlinked slots with no reward pane.
+const done_with_their_quest = [
+  13_426, 13_839, 13_840, 13_841, 13_842, 14_698, 16_145, 16_147, 16_508, 16_574,
+  18_061, 18_062, 18_168, 18_170, 19_001,
+]
 
 /// Every type 32 slot of the quests' objectives, each with whether a Creature2 row links it.
 fn type_32_slots(tables tables: table_store.Tables) -> List(#(Found, Bool)) {
@@ -165,15 +174,25 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
     )
   }
   list.each(no_pane, fn(slot) {
-    assert class_in(slots: given, found: slot)
-      == Ok(
-        Stopped(case named(slot) {
-          True -> NamedByCast
-          False -> NoPane
-        }),
-      )
-      as "a slot with no pane group is stopped for it (or for the cast that advances it)"
+    let expected = case
+      list.contains(done_with_their_quest, slot.objective_id),
+      named(slot)
+    {
+      True, _ -> DoneWithTheQuest
+      False, True -> Stopped(NamedByCast)
+      False, False -> Stopped(NoPane)
+    }
+    assert class_in(slots: given, found: slot) == Ok(expected)
+      as "a slot with no pane group is done with its quest when it is hidden and required, and else stopped for it (or for the cast that advances it)"
   })
+  let done_with =
+    list.filter(no_pane, fn(slot) {
+      list.contains(done_with_their_quest, slot.objective_id)
+    })
+  assert list.length(done_with) == 15
+    as "15 of the slots with no pane group are done with their quest"
+  assert !list.any(done_with, named)
+    as "no spell effect advances one of them: none has a source"
   list.each(lists_none, fn(slot) {
     assert class_in(slots: given, found: slot)
       == Ok(
@@ -311,13 +330,14 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
         let siblings =
           list.filter(slots, fn(other) { other.quest_id == slot.quest_id })
         assert list.all(siblings, fn(other) {
-          class_in(slots: given, found: other) == Ok(Counted)
+          let class = class_in(slots: given, found: other)
+          class == Ok(Counted) || class == Ok(DoneWithTheQuest)
         })
           as {
             planted.0
             <> ": every unlinked type 32 slot of quest "
             <> int.to_string(slot.quest_id)
-            <> " is counted with slot "
+            <> " is counted, or done with the quest, with slot "
             <> int.to_string(slot.objective_id)
           }
       })

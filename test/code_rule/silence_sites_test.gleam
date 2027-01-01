@@ -20,9 +20,11 @@
 //// rule is shown on planted files, then read over the real ones.
 
 import code_rule/planted
+import code_rule/repository
 import code_rule/rule_report
 import code_rule/source.{type Breach, type SourceFile, Breach, SourceFile}
 import code_rule/syntax
+import filepath
 import glance
 import gleam/bool
 import gleam/dict
@@ -35,6 +37,8 @@ import tools/owned_test
 import unitest
 
 const tutorial_path = "dev/bots/tutorial_bot.gleam"
+
+const bot_folder = "dev/bots/route_bot"
 
 const fight_path = "dev/bots/fight_bot.gleam"
 
@@ -64,51 +68,109 @@ type Row {
 
 const no_counts = [0, 0, 0, 0, 0, 0]
 
-/// Every function of `tutorial_bot` that reads the socket or decides from a quiet read.
-/// The two calls of `quest_bot.went` are one, in `went`, and `press`, `interacted` and
-/// `played_press` call it; the class B rows are decisions 1 to 7, a route's two (the answer
-/// to a turn's press and to a save of the bar) and the shared waits they stand on. The shared wait's `settle_answering_controls` is handed to
+/// Every function of the row bot that reads the socket or decides from a quiet read, by the
+/// name of its module: `tutorial_bot` and the modules of `bot_folder`. A module that is not
+/// here has no such function. The two calls of `quest_bot.went` are one, in `went`, and
+/// `press`, `interacted` and `played_press` call it; the class B rows are decisions 1 to 7, a
+/// route's two (the answer to a turn's press and to a save of the bar) and the shared waits
+/// they stand on. The shared wait's `settle_answering_controls` is handed to
 /// `fight_bot.waited_out` as its `read`, which calls it: `waited_out_since` holds no call
 /// of its own.
-fn tutorial_rows() -> List(Row) {
+fn bot_rows() -> Modules {
   [
-    Row("after_the_choice", ClassA, [0, 1, 0, 0, 0, 0]),
-    Row("chosen", ClassA, [0, 1, 0, 0, 0, 0]),
-    Row("the_answer", ClassB(["waited_since"]), no_counts),
-    Row("without_offer", ClassB(["waited_for"]), no_counts),
+    #("tutorial_bot", tutorial_bot_rows()),
+    #("hearing", hearing_rows()),
+    #("moving", moving_rows()),
+    #("waiting", waiting_rows()),
+    #("finding", finding_rows()),
+    #("dying", dying_rows()),
+    #("entering", entering_rows()),
+    #("quests", quests_rows()),
+    #("fights", fights_rows()),
+    #("presses", presses_rows()),
+    #("turrets", turrets_rows()),
+    #("holdouts", holdouts_rows()),
+  ]
+}
+
+fn tutorial_bot_rows() -> List(Row) {
+  [
+    Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("yes_to_exit", ClassB(["waiting.waited_out_since"]), [0, 0, 0, 1, 0, 0]),
+    Row("hunt", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("cast_ride", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("ride", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn hearing_rows() -> List(Row) {
+  [
+    Row("settle_answering_controls", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("echoed_and_settled", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("timers_fired", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("heard_all", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn moving_rows() -> List(Row) {
+  [
+    Row("move", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("visit", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn waiting_rows() -> List(Row) {
+  [
     Row("judged_since", ClassB(["awaited"]), [1, 0, 0, 0, 0, 0]),
     Row("awaited", ClassB(["silence.next"]), no_counts),
     Row("waited_for", ClassB(["waited_since"]), no_counts),
     Row("waited_since", ClassB(["waited_out_since"]), no_counts),
     Row("waited_out_since", ClassB(["fight_bot.waited_out"]), no_counts),
+    Row("gone", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("went", ClassB(["quest_bot.went"]), [0, 0, 0, 1, 1, 0]),
+    Row("answered", ClassB(["waited_out_since"]), [2, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn finding_rows() -> List(Row) {
+  [
+    Row("walk_to_places", ClassB(["waiting.waited_out_since"]), no_counts),
+    Row("find_calm", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn dying_rows() -> List(Row) {
+  [
+    Row("after_the_choice", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("chosen", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("the_answer", ClassB(["waiting.waited_since"]), no_counts),
+    Row("without_offer", ClassB(["waiting.waited_for"]), no_counts),
+  ]
+}
+
+fn entering_rows() -> List(Row) {
+  [
     Row("answer_the_grant", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("settle_answering_controls", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("move", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("visit", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("walk_to_places", ClassB(["waited_out_since"]), no_counts),
+  ]
+}
+
+fn quests_rows() -> List(Row) {
+  [
     Row("mentioned", ClassA, [0, 0, 0, 1, 0, 0]),
-    Row("accept_from", ClassB(["waited_for"]), [0, 0, 0, 2, 0, 0]),
-    Row("talk_for_objective", ClassB(["waited_for"]), [0, 0, 0, 1, 0, 0]),
+    Row("accept_from", ClassB(["waiting.waited_for"]), [0, 0, 0, 2, 0, 0]),
+    Row("talk_for_objective", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),
     Row("turn_in", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("rewarded", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("use_creature", ClassA, [0, 0, 0, 1, 0, 0]),
-    Row("gone", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("went", ClassB(["quest_bot.went"]), [0, 0, 0, 1, 1, 0]),
-    Row("interacted", ClassB(["went"]), [0, 0, 0, 1, 0, 0]),
-    Row("cooled", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("press_button", ClassA, [0, 0, 0, 1, 0, 0]),
-    Row("played_press", ClassB(["press_answered"]), no_counts),
-    Row("visit_zone", ClassA, [0, 1, 0, 0, 0, 0]),
-    Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
-    Row("press_answered", ClassB(["waited_for"]), no_counts),
-    Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("echoed_and_settled", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
-    Row("yes_to_exit", ClassB(["waited_out_since"]), [0, 0, 0, 1, 0, 0]),
-    Row("timers_fired", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn fights_rows() -> List(Row) {
+  [
     Row("rested", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("slay_since", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("slay_since", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("ready_at", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("killed_by_the_killer", ClassA, [0, 0, 0, 0, 0, 1]),
     Row("fight_by_turns", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("pressed_in_turn", ClassB(["fight_bot.press_through_a_hold"]), [
@@ -119,23 +181,44 @@ fn tutorial_rows() -> List(Row) {
       0,
       1,
     ]),
-    Row("with_bar", ClassB(["waited_out_since"]), [1, 0, 0, 0, 0, 0]),
-    Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("with_bar", ClassB(["waiting.waited_out_since"]), [1, 0, 0, 0, 0, 0]),
     Row("ready_to_strike", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("heard_all", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("hunt", ClassA, [2, 0, 0, 0, 0, 0]),
-    Row("find_calm", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("cast_ride", ClassA, [2, 0, 0, 0, 0, 0]),
-    Row("ride", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn presses_rows() -> List(Row) {
+  [
+    Row("interacted", ClassB(["waiting.went"]), no_counts),
+    Row("windowed", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("cooled", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("press_button", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("played_press", ClassB(["press_answered"]), no_counts),
+    Row("visit_zone", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("pressed", ClassB(["press_answered"]), [0, 0, 0, 1, 0, 0]),
+    Row("press_answered", ClassB(["waiting.waited_for"]), no_counts),
+    Row("project", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("depart", ClassA, [1, 0, 0, 1, 0, 0]),
+  ]
+}
+
+fn turrets_rows() -> List(Row) {
+  [
     Row("destroy_a_turret", Turret, [1, 0, 0, 0, 0, 0]),
     Row("open_and_press", Turret, [6, 0, 7, 0, 0, 1]),
     Row("waited", Turret, [1, 0, 1, 0, 0, 0]),
   ]
 }
 
+fn holdouts_rows() -> List(Row) {
+  [
+    Row("used_starter", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("held", ClassA, [0, 1, 0, 0, 0, 0]),
+  ]
+}
+
 /// The fight bot's two decisions after a press (8 and 9), the one press a route's turn shares
 /// with them and its wait for a held press, the wait over the frames they read and the waits
-/// that `tutorial_bot` shares with them: `waited_out` asks the silence, and `waited` is the one
+/// that the row bot shares with them: `waited_out` asks the silence, and `waited` is the one
 /// that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
@@ -197,8 +280,8 @@ fn gives_the_bots_reading(call: syntax.Call, label label: String) -> Bool {
 /// The column of each count a call adds to, as an index into `columns`.
 fn columns_of(call: syntax.Call) -> List(Int) {
   let by_callee = case named(call) {
-    "settle" -> [0]
-    "settle_answering_controls" -> [1]
+    "settle" | "hearing.settle" -> [0]
+    "settle_answering_controls" | "hearing.settle_answering_controls" -> [1]
     "turret_settled" -> [2]
     "quest_bot.went" -> [4]
     _ -> []
@@ -511,6 +594,17 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
       ["accept_from"],
     ),
     #(
+      "a settle called through its module is counted as a settle",
+      planted.file(path: tutorial_path, lines: [
+        "fn move(bot) {",
+        "  hearing.settle(bot)",
+        "  hearing.settle_answering_controls(bot)",
+        "}",
+      ]),
+      [Row("move", ClassA, [1, 1, 0, 0, 0, 0])],
+      [],
+    ),
+    #(
       "a function that reads the socket and has no row is a breach",
       planted_bot(extra: ["fn walk(bot) {", "  settle(bot)", "}"]),
       planted_rows(),
@@ -614,22 +708,38 @@ pub fn the_calls_that_read_the_socket_in_the_row_bot_are_counted_by_function_and
         as reason
     },
   )
-  let tutorial =
-    SourceFile(path: tutorial_path, text: source.read(tutorial_path))
+  // The row bot's modules are read from the folder, so that a new one is counted too.
+  let bot_files = [
+    SourceFile(path: tutorial_path, text: source.read(tutorial_path)),
+    ..repository.sources([bot_folder])
+  ]
   let fight = SourceFile(path: fight_path, text: source.read(fight_path))
   let quest = SourceFile(path: quest_path, text: source.read(quest_path))
-  let modules = [
-    #("tutorial_bot", tutorial_rows()),
-    #("fight_bot", fight_rows()),
-    #("quest_bot", quest_rows()),
-  ]
+  let modules =
+    list.append(bot_rows(), [
+      #("fight_bot", fight_rows()),
+      #("quest_bot", quest_rows()),
+    ])
+  let read = list.map(bot_files, fn(file) { syntax.module_name(file.path) })
+  assert list.all(bot_rows(), fn(entry) {
+    list.any(read, string.ends_with(_, "/" <> entry.0))
+  })
+    as "each module with rows is read"
+  let of_the_bot =
+    list.flat_map(bot_files, fn(file) {
+      let module = filepath.base_name(file.path) |> filepath.strip_extension
+      let rows = list.key_find(bot_rows(), module) |> result.unwrap(or: [])
+      list.append(
+        breaches(file:, rows:),
+        chain_breaches(file:, module:, modules:),
+      )
+    })
   rule_report.check_breaches(
     rule: "silence_sites",
     breaches: list.flatten([
-      breaches(file: tutorial, rows: tutorial_rows()),
+      of_the_bot,
       breaches(file: fight, rows: fight_rows()),
       breaches(file: quest, rows: quest_rows()),
-      chain_breaches(file: tutorial, module: "tutorial_bot", modules:),
       chain_breaches(file: fight, module: "fight_bot", modules:),
       chain_breaches(file: quest, module: "quest_bot", modules:),
     ]),

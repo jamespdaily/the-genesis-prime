@@ -70,15 +70,18 @@ fn status_frame(
 pub fn each_soldier_event_message_has_the_clients_layout_test() -> Nil {
   use <- owned_test.run(5000)
   let event_id = PathSoldierEventId(99)
-  assert written(SoldierStatus(
-      event_id:,
-      event_unit_id: 900,
-      mode: InitialDelay,
-      wave_index: 0,
-      boss: False,
-      stage_ms: 1000,
-      since_start_ms: 2000,
-    ))
+  assert written(
+      SoldierStatus(
+        event_id:,
+        event_unit_id: 900,
+        mode: InitialDelay,
+        wave_index: 0,
+        boss: False,
+        stage_ms: 1000,
+        since_start_ms: 2000,
+        units: [],
+      ),
+    )
     == [
       status_frame(
         event: 99,

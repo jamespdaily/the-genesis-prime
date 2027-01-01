@@ -130,6 +130,7 @@ const table_schemas = [
   #("server_proxy", "content"),
   #("soldier_event", "content"),
   #("soldier_event_attacker", "content"),
+  #("soldier_event_defended", "content"),
   #("spawn", "content"),
   #("spawn_route", "content"),
   #("spawn_stat", "content"),

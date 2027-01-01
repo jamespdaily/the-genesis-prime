@@ -110,8 +110,9 @@ import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type ClassId, type PathSoldierActivateId, type RaceId, ClassId, Creature2Id,
-  Quest2Id, QuestObjectiveId, RaceId, Spell4BaseId, Spell4ConditionsId, Spell4Id,
+  type ClassId, type PathSoldierActivateId, type PathSoldierEventId, type RaceId,
+  ClassId, Creature2Id, Quest2Id, QuestObjectiveId, RaceId, Spell4BaseId,
+  Spell4ConditionsId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
@@ -122,6 +123,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/world/cave_pads
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -171,6 +173,9 @@ pub type Sources {
     reused: Set(Int),
     /// The server's stored teleporter pads (`pad.select_teleporters`).
     teleporters: List(cave_pads.PlacePad),
+    /// The Soldier holdouts the server's content load holds, from which the plan takes the
+    /// creature whose press starts one: no client table names it.
+    holdouts: List(soldier_event.Event),
   )
 }
 
@@ -925,6 +930,9 @@ pub type Way {
 
 /// One unit of work. Each names its quest and, where it works on a slot, the slot.
 pub type Action {
+  /// A Soldier holdout is held until it is won (`soldier_hold`): the use of its starter, whose
+  /// activate cast takes `cast_ms`, and the fight of its waves.
+  Hold(quest_id: Int, slot: Int, event: soldier_event.Event, cast_ms: Int)
   /// Talk to a giver (mentioning first when the quest needs it) and accept.
   Accept(quest_id: Int, givers: List(Int), mention: Bool)
   /// Move to a place.
@@ -1210,6 +1218,7 @@ fn is_departure(action action: Action) -> Bool {
     | Project(..)
     | Slay(..)
     | DestroyTurret(..)
+    | Hold(..)
     | TurnIn(..)
     | AwaitUpdate(..)
     | Pass(..)
@@ -1427,6 +1436,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Slay(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
     | Depart(quest_id:, slot:, ..)
+    | Hold(quest_id:, slot:, ..)
     | AwaitUpdate(StandIn(quest_id:, slot:)) -> Some(#(quest_id, Some(slot)))
     Accept(quest_id:, ..)
     | TurnIn(quest_id:, ..)
@@ -1982,6 +1992,7 @@ fn unplayable(
           | Project(..)
           | Slay(..)
           | DestroyTurret(..)
+          | Hold(..)
           | Depart(..)
           | TurnIn(..)
           | AwaitUpdate(..)
@@ -2040,6 +2051,11 @@ pub fn slot_action(
       slot:,
       type_number: type_number_of(tables:, objective_id: objective.objective_id),
     ))
+  // A goal nothing can count is the server's to finish, whatever its kind.
+  use <- bool.guard(
+    when: stands_in(sources:, quest_id:, slot:, row: objective),
+    return: AwaitUpdate(StandIn(quest_id:, slot:)),
+  )
   case objective.kind {
     objective_kind.ReachPlace ->
       first_place(
@@ -2173,9 +2189,40 @@ pub fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.LearnTradeskills
-    | objective_kind.SoldierEvent(..)
     | objective_kind.Unread(..) -> unhandled
+    objective_kind.SoldierEvent(path_soldier_event_id:) ->
+      holdout(
+        sources:,
+        quest_id:,
+        slot:,
+        event_id: path_soldier_event_id,
+        unhandled:,
+      )
   }
+}
+
+/// The hold of a Soldier holdout the server runs; `unhandled` for an event its load holds no
+/// rows of, and for one whose starter has no activate spell, which the server starts for
+/// nobody.
+fn holdout(
+  sources sources: Sources,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  event_id event_id: PathSoldierEventId,
+  unhandled unhandled: Action,
+) -> Action {
+  {
+    use event <- result.try(
+      list.find(sources.holdouts, fn(event) { event.id == event_id }),
+    )
+    use cast_ms <- result.map(activation_cast_ms(
+      tables: sources.tables,
+      creature: event.starter.value,
+      subject: prerequisite.bare_subject(),
+    ))
+    Hold(quest_id:, slot:, event:, cast_ms:)
+  }
+  |> result.unwrap(or: unhandled)
 }
 
 /// The action of a type 32 slot: the use of the creature that links it; for a slot no
@@ -2281,8 +2328,8 @@ fn stands_in(
 /// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
 /// rule that counts it): a held slot is a stop; a use of the creature that links it; the
 /// visit of its marker for a place script; the kill or the use of a creature of its reward
-/// pane for a kill or a click script; the press of the tool at a pane unit for a tool script;
-/// the wait for the server's credit for a stand-in. A
+/// pane for a kill or a click script; the press of the tool at a pane unit for a tool script.
+/// A stand-in has its wait before this is asked (`slot_action`). A
 /// slot the server completes by a named action (a spell effect or an item) has no action
 /// the bot takes, so it is the stop of an unhandled objective.
 fn scripted_action(
@@ -2301,8 +2348,6 @@ fn scripted_action(
   case script_class(sources:, quest_id:, slot:, row:) {
     objective.UsedByCreature ->
       linked_use(tables:, quest_id:, slot:, unhandled:)
-    objective.StandInOnAccept | objective.StandInWithQuest ->
-      AwaitUpdate(StandIn(quest_id:, slot:))
     objective.PlaceScript ->
       first_marker(tables:, objective_id: row.objective_id)
       |> result.map(Visit(quest_id:, slot:, place: _))
@@ -2318,7 +2363,10 @@ fn scripted_action(
       tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
     objective.NamedAction ->
       effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
-    objective.Optional | objective.NotScripted -> unhandled
+    objective.Optional
+    | objective.NotScripted
+    | objective.StandInOnAccept
+    | objective.StandInWithQuest -> unhandled
   }
 }
 
@@ -3389,7 +3437,8 @@ fn brought(
     | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
-    | DestroyTurret(quest_id:, slot:, ..) -> progressed(quest_id, slot)
+    | DestroyTurret(quest_id:, slot:, ..)
+    | Hold(quest_id:, slot:, ..) -> progressed(quest_id, slot)
     Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
     AwaitUpdate(StandIn(quest_id:, slot:)) -> progressed(quest_id, slot)
