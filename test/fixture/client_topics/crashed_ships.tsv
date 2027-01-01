@@ -8,6 +8,11 @@ Quest2	7887	the Dominion quest of objective 14321	exit_move_test
 Quest2	8094	the Exile quest of objective 14618	exit_move_test
 QuestObjective	14321	the use of the Fist's entry console	exit_move_test
 QuestObjective	14618	the use of the Widowmaker's entry console	exit_move_test
+QuestObjective	17925	17 of the Legionnaires and Troopers aboard, quest 9405	crashed_ships_test
+QuestObjective	17926	15 of the group of 8789 aboard, quest 9405	crashed_ships_test
+QuestObjective	17945	17 of the Legionnaires and Troopers aboard, quest 9406	crashed_ships_test
+TargetGroup	8783	the group of objectives 17925 and 17945	crashed_ships_test
+TargetGroup	8789	the group of objective 17926	crashed_ships_test
 WorldLocation2	30459	the landing in the Fist of Azrion	crashed_ship_doors_test
 WorldLocation2	32610	the landing in the Widowmaker	crashed_ship_doors_test
 WorldLocation2	32779	the door of the Fist of Azrion	crashed_ship_doors_test
@@ -38,6 +43,9 @@ ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_
 ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
 14321	12	0	38466	1	358879	32779	0	0	0	0	358880	0	364
 14618	12	0	46791	1	371296	38258	0	0	0	0	371297	0	713
+17925	8	4	8783	17	549619	32779	0	0	0	0	549557	8783	2045
+17926	8	4	8789	15	549581	32779	0	0	0	0	549582	8789	368
+17945	8	4	8783	17	550082	0	0	0	0	0	550083	8783	2047
 [Spell4]
 ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
 49872	Enter Fist of Azrion Activate -  Y/N CSI - Grimvault T1E3 - MLB1 - Tier 1	32748	1	0	0	0	100	0x00000000	0x40000000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	1	0	100	0	0	0	0	0	0	0	0	0	0	0	0	1	8	6	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
@@ -56,6 +64,11 @@ ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	fla
 118438	49873	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
 120969	51364	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
 120976	51368	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	0
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+8787	0	1	50494	50495	50496	50497	62236	62237	62238
+8788	0	1	46463	46467	46465	46468	0	0	0
+8789	0	11	8787	8788	0	0	0	0	0
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
 30459	0x3f800000	0x00000000	0x44bfac49	0xc4bf3d77	0xc5852fd8	0x00000000	0xb3000000	0x00000000	0x3f800000	1061	2081	-1

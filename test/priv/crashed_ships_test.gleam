@@ -17,6 +17,7 @@
 ////   Widowmaker).
 
 import genesis_prime/data/table/id.{QuestObjectiveId, WorldLocation2Id}
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
@@ -27,10 +28,10 @@ import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
-import support/client_tables
 import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
+import support/fixture_tables
 import support/route_world_data
 import support/whole_data
 import tools/owned_test
@@ -68,10 +69,8 @@ fn aboard(crew: List(Row), ship: Int) -> List(Row) {
 
 pub fn the_entry_deck_of_each_ship_holds_the_units_its_goals_count_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
   let crew = crew()
-  let tables = client_tables.with_content_tables()
+  let tables = fixture_tables.shared()
   assert list.all(crew, fn(row) { row.y >. -1538.0 && row.y <. -1528.0 })
     as "every one of the crew is on the entry deck"
   list.each([17_925, 17_926, 17_945], fn(objective_id) {
@@ -151,12 +150,9 @@ pub fn each_of_the_crew_stands_on_a_floor_of_the_clients_map_test() -> Nil {
 
 /// The creatures of the kill units the marker rule stands within 10 of a door, one for
 /// each unit, in the order of their ids.
-fn at_door(placed: List(Row), door: Int) -> List(Int) {
+fn at_door(tables: store.Tables, placed: List(Row), door: Int) -> List(Int) {
   let assert Ok(marker) =
-    world_location2.get(
-      tables: client_tables.with_content_tables(),
-      id: WorldLocation2Id(door),
-    )
+    world_location2.get(tables:, id: WorldLocation2Id(door))
   list.filter(placed, fn(row) {
     row.world_id == marker.world_id
     && within(ten: 10.0, x: marker.position0, z: marker.position2, row:)
@@ -166,7 +162,7 @@ fn at_door(placed: List(Row), door: Int) -> List(Int) {
 }
 
 pub fn the_ship_doors_keep_only_the_targets_named_alone_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [
     whole_data.client_tables(),
@@ -174,8 +170,8 @@ pub fn the_ship_doors_keep_only_the_targets_named_alone_test() -> Nil {
   ])
   let world = collect.places_and_world_database()
   let placed = collect.placed_beside(world:, stored: world.stored).rows
-  assert #(at_door(placed, 32_779), at_door(placed, 38_258))
-    == #([40_897, 46_450, 50_667], [46_817])
+  let at = at_door(world.tables, placed, _)
+  assert #(at(32_779), at(38_258)) == #([40_897, 46_450, 50_667], [46_817])
 }
 
 pub fn a_troopers_kind_stands_in_the_widowmaker_and_a_legionnaires_in_the_fist_test() -> Nil {
