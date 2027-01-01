@@ -41,7 +41,11 @@ pub fn struck(
       body:,
       strike: strike_tell.Strike(
         ..tell,
-        offence: hit.Offence(..tell.offence, crit_chance: 0.0),
+        offence: hit.Offence(
+          ..tell.offence,
+          crit_chance: 0.0,
+          multi_chance: 0.0,
+        ),
         controls: [],
         stack: None,
       ),

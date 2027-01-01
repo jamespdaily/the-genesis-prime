@@ -1,10 +1,11 @@
 //// A rating turned into a chance, as the client does for every rating: the
-//// critical hit chance and severity, the deflect chance, the strikethrough, the
-//// critical deflect, the glance chance and amount and the mitigation of a unit.
+//// critical hit chance and severity, the multi-hit chance and size, the deflect chance,
+//// the strikethrough, the critical deflect, the glance chance and amount and the
+//// mitigation of a unit.
 //// The hit rule (genesis_prime/shared/combat/hit) reads them.
 ////
 //// ```
-//// GameFormula 1230, 1231, 1232, 1234, 1235, 1236, 1245, 1271 ─▶ Formulas, once, when the tables load
+//// GameFormula 1230, 1231, 1232, 1234, 1235, 1236, 1240, 1245, 1270, 1271 ─▶ Formulas, once, when the tables load
 //// to_fraction(formula, level, base, rating) ─▶ the chance, as a fraction
 //// ```
 ////
@@ -17,7 +18,8 @@
 //// - **The rows.** Critical hit chance is row 1231 (`0x140463700`), critical hit
 ////   severity 1232 (`0x140463e80`), deflect chance 1235 (`0x140463340`),
 ////   strikethrough 1230 (`0x140462ef0`), critical deflect 1236 (`0x140463ac0`),
-////   glance chance 1245 and glance amount 1271 (`0x140453b60.callers`) and
+////   glance chance 1245 and glance amount 1271 (`0x140453b60.callers`), multi-hit chance
+////   1240 (`0x140460670`) and multi-hit size 1270 (`0x140460a30`) and
 ////   mitigation 1234, never below 0 (`0x140464240`).
 //// - **A player's bases** are the player's own properties
 ////   (genesis_prime/shared/unit/unit_properties): BaseCritChance (102),
@@ -262,13 +264,30 @@ pub type MultiHit {
   MultiHit(chance: Float, size: Float)
 }
 
-/// The multi-hit chance and size of a unit of `level` that holds `properties`.
+/// The multi-hit chance and size of a unit of `level` that holds `properties`: GameFormula
+/// 1240 on BaseMultiHitChance (154) and Rating_MultiHitChance (29) (`0x140460670`), and
+/// GameFormula 1270 on BaseMultiHitAmount (112) and Rating_MultiHitAmount (60)
+/// (`0x140460a30`). The size is the share of a blow's damage its extra hit has.
 pub fn multi_hit_of(
-  formulas _formulas: Formulas,
-  level _level: Int,
-  properties _properties: Properties,
+  formulas formulas: Formulas,
+  level level: Int,
+  properties properties: Properties,
 ) -> MultiHit {
-  MultiHit(chance: 0.0, size: 0.0)
+  let value = fn(property) { unit_properties.value(properties:, property:) }
+  MultiHit(
+    chance: to_fraction(
+      formula: formulas.multi_hit_chance,
+      level:,
+      base: value(unit_properties.base_multi_hit_chance),
+      rating: value(unit_properties.multi_hit_chance_rating),
+    ),
+    size: to_fraction(
+      formula: formulas.multi_hit_amount,
+      level:,
+      base: value(unit_properties.base_multi_hit_amount),
+      rating: value(unit_properties.multi_hit_amount_rating),
+    ),
+  )
 }
 
 /// The formulas the tables' load built.

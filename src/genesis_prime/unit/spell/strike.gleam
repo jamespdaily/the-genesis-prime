@@ -10,7 +10,8 @@
 //// go timer ─▶ Effect Strike(GoAsked k, phase, spell, primary)
 ////   select(asked, attacker, picture, areas) ─▶ Selection: the units, in the area row's order
 ////   the connection draws 12 bytes of its seed for each unit, then the gates' rolls, the
-////   throws' draws and one 4-byte word for each heal row and player told (`entropy_needed`)
+////   throws' draws, one 4-byte word for each heal row and player told and one 4-byte
+////   multi-hit word for each unit (`entropy_needed`)
 ////   begin: a round for (k, phase), its deadline now + 1 s
 ////     for each unit in selection order, the spell having damage, states, a gated row or a stack:
 ////       Strike(Ci, key, from, offence, rolls, controls, gates, stack), via the map ─────────▶ gates checked
@@ -37,7 +38,7 @@
 ////     Released(unit, news) for the health news held for the round's units
 ////   forget(unit): the client's 0x355 for a unit drops the news held for it
 //// cast rule tick timer ─▶ Effect TickStrike(TickAsked k, row, unit, tick)
-////   the connection draws 12 bytes of its seed for the unit
+////   the connection draws 16 bytes of its seed for the unit, its multi-hit word last
 ////   begin_tick: a round of one unit for (k, row, tick), its deadline now + 1 s
 ////       Strike(Ci, key AtTick, from, offence, rolls), via the map ─────────────────────▶ hit rule
 ////   ◀──────────────────────────── Answered(key, Landed | Deflected | Refused) ◀─────────┘
@@ -181,8 +182,9 @@
 ////   modifiers' change (`unit_properties.value` of 34, 47 and 32, as the client's getters
 ////   `0x140463700`, `0x140463e80` and `0x140462ef0` read them). A Novice wears nothing
 ////   that gives one, so its rating is 0 (`player.level1_gear_properties`).
-//// - **The caster's rolls** come from its seeded random, 12 bytes for each selected unit,
-////   so a recording replays them and the creature keeps no random state.
+//// - **The caster's rolls** come from its seeded random, 12 bytes and a multi-hit word for
+////   each selected unit, so a recording replays them and the creature keeps no random
+////   state.
 //// - **The health news of a unit of an open round**, a creature's or the duel opponent's, is
 ////   held until that round's go is written, so the caster's client shows the number before
 ////   the death or the health bar it caused, whichever of the news and the answer comes
@@ -245,6 +247,10 @@ pub const strike_timer = TimerId(3)
 /// The seed bytes a strike takes for each selected unit: 4 for each of the three
 /// rolls (genesis_prime/shared/combat/hit `rolls_of`).
 const bytes_per_unit = hit.roll_bytes
+
+/// The seed bytes a tick's or a bot's one blow takes: the 12 of one unit's rolls and its
+/// 4-byte multi-hit word.
+const one_blow_bytes = 16
 
 /// The caster as a selection and a strike take it: who it is, where it stands and
 /// faces, its place with the move sequence number, its unit address, which its heals
@@ -1109,10 +1115,11 @@ fn caster_candidate_of(
 /// for each state row that throws its creature (`CrowdControl.move`) and each selected
 /// unit, whether or not the row reaches the unit (the number of units the aim names is
 /// known only after the gates, so the bytes are a bound that does not depend on them), then
-/// `heal_roll_bytes_needed` for the critical rolls of the heal rows told to players, last, so
-/// the offsets of the blows, gates and throws do not move. A
+/// `heal_roll_bytes_needed` for the critical rolls of the heal rows told to players, then
+/// `multi_roll_bytes_needed` for the multi-hit words, last, so the offsets of the blows,
+/// gates, throws and heals do not move. A
 /// gate the creature checks (`Selection.gates`) takes no roll but still tells its unit a
-/// strike, so a phase of such gates alone takes the 12 bytes.
+/// strike, so a phase of such gates alone takes the 12 bytes and the word.
 pub fn entropy_needed(
   selection selection: Selection,
   caster caster: Int,
@@ -1134,10 +1141,32 @@ pub fn entropy_needed(
   ) = selection
   case blows, ticking, controls, gates, heals {
     [], [], [], [], [] -> 0
-    _, _, _, _, _ -> {
-      let slots = heal_slots_of(selection:, caster:)
-      slots.first_byte + heal_roll_bytes_in(slots:)
-    }
+    _, _, _, _, _ ->
+      first_multi_byte(selection:, caster:)
+      + multi_roll_bytes_needed(selection:)
+  }
+}
+
+/// Where the seed holds the multi-hit words: right after the critical rolls of the heal
+/// rows told to players.
+fn first_multi_byte(selection selection: Selection, caster caster: Int) -> Int {
+  let slots = heal_slots_of(selection:, caster:)
+  slots.first_byte + heal_roll_bytes_in(slots:)
+}
+
+/// The seed bytes of the multi-hit rolls of a go: one 4-byte word for each rolled unit, each
+/// creature in `Selection.units` order and then the duel opponent; none for a selection that
+/// takes no seed.
+pub fn multi_roll_bytes_needed(selection selection: Selection) -> Int {
+  case
+    selection.blows,
+    selection.ticking,
+    selection.controls,
+    selection.gates,
+    selection.heals
+  {
+    [], [], [], [], [] -> 0
+    _, _, _, _, _ -> rolled_units(selection:) * prerequisite.roll_bytes
   }
 }
 
@@ -1195,11 +1224,6 @@ fn heal_slots_of(
   )
 }
 
-/// The seed bytes of the multi-hit rolls of the selection's strikes.
-pub fn multi_roll_bytes_needed(selection _selection: Selection) -> Int {
-  0
-}
-
 /// The critical roll of the heal row `effect_id` of the vital `vital` told to the player
 /// `unit_id` at a go: the fraction of 2^32 the word at the row's and the player's slot gives
 /// (`HealSlots`), none for a row that takes no roll (`takes_critical_roll`). The connection
@@ -1255,7 +1279,12 @@ fn tick_heal_roll(
 /// The fraction of 2^32 the 4-byte word of the seed at byte `at` gives, a roll as the hit
 /// rule's are (`hit.rolls_of`).
 fn word_roll(entropy entropy: BitArray, at at: Int) -> Float {
-  seed_bytes(entropy:, at:, count: prerequisite.roll_bytes)
+  seed_bytes(entropy:, at:, count: prerequisite.roll_bytes) |> fraction_of
+}
+
+/// The 4-byte word `word` as a fraction of 2^32.
+fn fraction_of(word: BitArray) -> Float {
+  word
   |> random.words
   |> list.fold(from: 0.0, with: fn(_, word) { random.fraction(word) })
 }
@@ -1302,14 +1331,14 @@ fn throwing_rows(
   list.filter(selection.controls, fn(row) { option.is_some(row.move) })
 }
 
-/// The seed bytes a tick takes: one unit's rolls for a blow; for a heal told to a player one
+/// The seed bytes a tick takes: one unit's rolls and its multi-hit word for a blow; for a heal told to a player one
 /// 4-byte word (`prerequisite.roll_bytes`), the critical roll of the row (`tick_heal_roll`; none
 /// for a shield heal, `takes_critical_roll`),
 /// as the caster's own heal tick takes one (`cast_tick.heal_rolls_needed`). A periodic heal
 /// row has no chance gate, so it takes no other roll.
 pub fn tick_entropy_needed(asked asked: TickAsked) -> Int {
   case asked.what {
-    cast_state.StrikeWithBlow(..) -> bytes_per_unit
+    cast_state.StrikeWithBlow(..) -> one_blow_bytes
     cast_state.TellHeal(vital:, ..) ->
       case takes_critical_roll(vital:) {
         True -> prerequisite.roll_bytes
@@ -1342,6 +1371,7 @@ pub fn begin(
       reached: reach.controls,
     )
   let gates = gates_told(selection:, attacker:)
+  let multi_from = first_multi_byte(selection:, caster: attacker.unit_id)
   let #(places, tells) =
     list.index_fold(selection.units, #([], []), fn(so_far, aimed, index) {
       let #(places, tells) = so_far
@@ -1369,7 +1399,12 @@ pub fn begin(
           case
             case alone {
               True -> Ok(no_rolls)
-              False -> rolls_at(entropy:, index:)
+              False ->
+                rolls_at(
+                  entropy:,
+                  index:,
+                  multi_at: multi_from + index * prerequisite.roll_bytes,
+                )
             }
           {
             Ok(rolls) -> #(
@@ -1544,8 +1579,13 @@ fn foe_told(
       case blows {
         [] if acted_on -> #([unstruck(unit_id:, unit: cast_state.HitPlayer)], [])
         [] -> #([], [])
-        _ ->
-          case rolls_at(entropy:, index: list.length(selection.units)) {
+        _ -> {
+          let index = list.length(selection.units)
+          let multi_at =
+            first_multi_byte(selection:, caster: attacker.unit_id)
+            + index
+            * prerequisite.roll_bytes
+          case rolls_at(entropy:, index:, multi_at:) {
             Ok(rolls) -> #([Waiting(unit_id:, awaits: AwaitedPlayer)], [
               TellFoeStrike(
                 address:,
@@ -1568,6 +1608,7 @@ fn foe_told(
               no_seed_bytes,
             ])
           }
+        }
       }
     }
   }
@@ -2013,7 +2054,7 @@ fn one_blow_told(
   formulas formulas: Formulas,
   entropy entropy: BitArray,
 ) -> #(Place, List(Effect)) {
-  case rolls_at(entropy:, index: 0) {
+  case rolls_at(entropy:, index: 0, multi_at: bytes_per_unit) {
     Ok(rolls) -> #(
       Waiting(
         unit_id:,
@@ -2165,8 +2206,8 @@ pub fn begin_bot(
   )
 }
 
-/// The entropy `begin_bot` reads: one creature's rolls.
-pub const bot_entropy_needed = bytes_per_unit
+/// The entropy `begin_bot` reads: one creature's rolls and multi-hit word.
+pub const bot_entropy_needed = one_blow_bytes
 
 /// The crowd-control states each selected unit is told: each row of the phase to the
 /// units that pass its gates and its aim names (`reached`: the primary target, the units
@@ -2288,6 +2329,8 @@ fn offence_of(
   let level = attacker.stats.level
   let critical =
     rating.critical_of(formulas:, level:, properties: attacker.properties)
+  let multi =
+    rating.multi_hit_of(formulas:, level:, properties: attacker.properties)
   let caster =
     damage.OnCaster(attacker: attacker.stats, vitals: attacker.vitals)
   hit.Offence(
@@ -2325,20 +2368,31 @@ fn offence_of(
         property: unit_properties.strikethrough_rating,
       ),
     ),
-    multi_chance: 0.0,
-    multi_size: 0.0,
+    multi_chance: multi.chance,
+    multi_size: multi.size,
   )
 }
 
 /// The rolls of a strike that is only a stack: none triggers, as a roll of 1.0 never does.
 const no_rolls = hit.Rolls(crit: 1.0, deflect: 1.0, glance: 1.0, multi: 1.0)
 
+/// The rolls of the rolled unit at `index`: its 12 bytes of `entropy` and the multi-hit
+/// word at the byte `multi_at`.
 fn rolls_at(
   entropy entropy: BitArray,
   index index: Int,
+  multi_at multi_at: Int,
 ) -> Result(hit.Rolls, Nil) {
-  bit_array.slice(entropy, index * bytes_per_unit, bytes_per_unit)
-  |> result.try(fn(bytes) { hit.rolls_of(bytes:) })
+  use rolls <- result.try(
+    bit_array.slice(entropy, index * bytes_per_unit, bytes_per_unit)
+    |> result.try(fn(bytes) { hit.rolls_of(bytes:) }),
+  )
+  use word <- result.map(bit_array.slice(
+    entropy,
+    multi_at,
+    prerequisite.roll_bytes,
+  ))
+  hit.Rolls(..rolls, multi: fraction_of(word))
 }
 
 /// A creature's answer: the unit's place in its round is filled; an answer for a
@@ -2931,7 +2985,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Strikes",
-      missing: "a player's strike reads only the three offence ratings (critical hit chance 34, critical hit severity 47 and strikethrough 32); the other ratings the client's getters read are not read: critical mitigation (37, formula 1242), armor pierce (59, which the strikethrough surplus does not feed), lifesteal (25), multi-hit (29, 60), vigor (57), intensity (56), heal critical hit, crowd control resilience (64), reflect (62, 63) and the PvP rating of an item flagged 0x8000",
+      missing: "a player's strike reads only five offence ratings (critical hit chance 34, critical hit severity 47, strikethrough 32 and the multi-hit chance 29 and size 60); the other ratings the client's getters read are not read: critical mitigation (37, formula 1242), armor pierce (59, which the strikethrough surplus does not feed), lifesteal (25), vigor (57), intensity (56), heal critical hit, crowd control resilience (64), reflect (62, 63) and the PvP rating of an item flagged 0x8000",
     ),
     gap.Entry(
       area: "Strikes",

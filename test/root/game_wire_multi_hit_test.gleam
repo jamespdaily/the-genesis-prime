@@ -14,11 +14,9 @@
 
 import bots/game_client
 import genesis_prime/data/message/combat_log
-import genesis_prime/data/message/spell_started
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/result
 import pog
 import support/character_support
 import support/content_support
@@ -39,14 +37,20 @@ const fissure = 26_038
 
 const level = 9
 
-/// The 0x07FF of Atomize's own Spell4 among the frames.
-fn atomize_casts(frames frames: List(Frame)) -> Int {
-  list.count(frames, fn(frame) {
-    frame.message_id == 0x07FF
-    && result.map(spell_started.decode(frame.body), fn(started) {
-      started.spell4_id
-    })
-    == Ok(41_496)
+/// The presses the server accepted (0x07FD), each by its client cast id.
+fn accepted(frames frames: List(Frame)) -> List(Int) {
+  list.filter_map(game_client.casts_in(frames:), fn(event) {
+    case event {
+      game_client.CastConfirmed(client_cast_id:, ..) -> Ok(client_cast_id)
+      game_client.CastRefused(..)
+      | game_client.CastStarted(..)
+      | game_client.CastWent(..)
+      | game_client.CastFinished(..)
+      | game_client.ThresholdOpened(..)
+      | game_client.ThresholdIndex(..)
+      | game_client.ThresholdClosed(..)
+      | game_client.ThresholdEnded(..) -> Error(Nil)
+    }
   })
 }
 
@@ -156,26 +160,26 @@ fn three_presses(
   #(before, struck, after)
 }
 
+// Whole server: the press crosses the connection, the unit and the creature it strikes, and no lower layer shows the next press reading what that strike started
 pub fn atomize_is_refused_before_a_multi_hit_and_cast_after_one_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each(
     [
       #(
         [#("dataint0", Integer(100)), #("datafloat02", Float(100.0))],
-        #([], 1),
+        #([], [3]),
         "after a multi-hit",
       ),
-      #([#("dataint01", Integer(0))], #([151], 0), "with no multi-hit"),
+      #([#("dataint01", Integer(0))], #([151], []), "with no multi-hit"),
     ],
     fn(case_) {
       let #(chance, expected, when) = case_
       let #(before, struck, after) = three_presses(chance:)
-      assert #(refusals(frames: before), atomize_casts(frames: before))
-        == #([151], 0)
+      assert #(refusals(frames: before), accepted(frames: before))
+        == #([151], [])
         as "Atomize is refused before any strike"
       assert refusals(frames: struck) == [] as "Fissure is cast"
-      assert #(refusals(frames: after), atomize_casts(frames: after))
-        == expected
+      assert #(refusals(frames: after), accepted(frames: after)) == expected
         as { "Atomize " <> when }
       // The codec knows no type 6, 7 or 13, so an entry of one would not decode.
       list.flatten([before, struck, after])

@@ -19,6 +19,9 @@
 ////                                                                 the absorbs whose mask holds its type take from it, oldest first
 ////                                                                 the shield takes up to its share of the rest, limited by the rest and by what it holds
 ////                                                      health' = max(the least health, health - damage); killed at 0
+////                                                                 multi roll < multi chance, and health' above the least health ─▶
+////                                                                 an extra hit of the base damage x multi size, taken the same way
+////                                                                 (no critical, no glance) from what the hit left
 //// ```
 ////
 //// - **A blow that waits for its target** is one whose formula names a target kind
@@ -89,14 +92,31 @@
 ////   step rounds again.
 //// - **Health** stays in [0, max]; the killed bit is set exactly when the blow takes
 ////   it to 0; the overkill is the damage beyond the health before the blow.
-//// - **One roll triple for each strike.** A strike with several blows rolls once, so
-////   a deflect misses all, a critical hit multiplies all and a glance reduces all.
+//// - **A multi-hit** lands when the multi roll is below the caster's multi-hit chance
+////   (`0x140460670`): each blow gets an extra hit of its damage before critical and
+////   glance times the multi-hit size (`0x140460a30`), with no second look at a target's
+////   vitals. The extra hit is mitigated, changed by the damage taken (a flat offset applies
+////   to it whole), soaked and shielded as a hit is, after the blow's own hit; it is never
+////   critical and never glances, and one that rounds to 0 is none. A target the blow left
+////   at the least health takes none. The client rolls nothing, so what the size
+////   multiplies, the order and these limits are the server's choice.
+//// - **The extra hit is told** as one entry of the description's `hits` (kind 2, a hit;
+////   `opcode.0x7f4.hit_entry`), from which the client makes its own number and log line.
+////   The description's other fields are the blow's own hit alone, and its one killed bit
+////   is set when either kills (`multi_hit.main_fields`). A reader of what the health took
+////   adds both (`health_damage_with_overkill`, `damages`).
+//// - **One roll of each kind for each strike.** A strike with several blows rolls once,
+////   so a deflect misses all, a critical hit multiplies all, a glance reduces all and a
+////   multi-hit adds an extra hit to each.
 
 import genesis_prime/data/gap
 import genesis_prime/data/message/combat_result.{Critical, Hit}
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription, SpellDamageDescription,
+}
+import genesis_prime/data/message/spell_hit_entry.{
+  type SpellHitEntry, SpellHitEntry,
 }
 import genesis_prime/platform/random
 import genesis_prime/shared/combat/damage
@@ -130,7 +150,8 @@ pub type Amount {
 }
 
 /// What the caster brings to a strike: its blows, its critical hit chance and
-/// severity and its strikethrough, as fractions (1.5 is a half again).
+/// severity, its strikethrough and its multi-hit chance and size (the share of a blow's
+/// damage an extra hit has), as fractions (1.5 is a half again).
 pub type Offence {
   Offence(
     blows: List(Blow),
@@ -195,9 +216,10 @@ pub const unprotected =
     magic_taken: as_dealt,
   )
 
-/// The caster's rolls for a strike, each in [0, 1): the critical hit roll, the
-/// deflect roll and the glance roll, drawn from the caster's seed so a recording
-/// replays them.
+/// The caster's rolls for a strike, each in [0, 1) as drawn from the caster's seed so a
+/// recording replays them: the critical hit roll, the deflect roll, the glance roll and
+/// the multi-hit roll. A `multi` of 1.0, which is below no chance, is a strike that drew
+/// none.
 pub type Rolls {
   Rolls(crit: Float, deflect: Float, glance: Float, multi: Float)
 }
@@ -311,11 +333,13 @@ pub fn defence_of(
   )
 }
 
-/// The bytes of the rolls of one strike: 4 for each roll.
+/// The bytes of the critical hit, deflect and glance rolls of one strike: 4 for each.
+/// The multi-hit roll's word is drawn apart, after every other roll of a seed.
 pub const roll_bytes = 12
 
 /// The rolls the seed's 12 bytes make: three fractions of 4 bytes each, so each
-/// roll is a multiple of 2^-32 below 1. `Error(Nil)` for any other length.
+/// roll is a multiple of 2^-32 below 1, and no multi-hit. `Error(Nil)` for any other
+/// length.
 pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
   case bytes {
     <<crit:size(32), deflect:size(32), glance:size(32)>> ->
@@ -422,54 +446,52 @@ pub fn apply(
               True -> float.round(int.to_float(raw) *. defence.glance_amount)
               False -> 0
             }
-            let after_glance = raw - glanced
-            let taken =
-              float.round(
-                int.to_float(after_glance)
-                *. { 1.0 -. mitigation_of(defence:, blow:) },
-              )
-            let taken = taken_by(defence:, blow:, amount: taken)
-            let mitigated = int.max(0, after_glance - taken)
-            let #(soaked, absorbs_left) =
-              soak(
+            let main =
+              land(
+                raw:,
+                glanced:,
+                blow:,
+                defence:,
+                health: left,
+                shield: shield_left,
                 absorbs: absorbs_left,
-                damage_type: blow.damage_type,
-                damage: taken,
+                least_health:,
               )
-            let rest = taken - soaked
-            let shielded =
-              float.round(int.to_float(rest) *. defence.shield_mitigation_max)
-              |> int.min(rest)
-              |> int.min(shield_left)
-            let to_health = rest - shielded
-            let floor = int.min(least_health, left)
-            let after = int.max(floor, left - to_health)
-            let overkill = case floor {
-              0 -> int.max(0, to_health - left)
-              _ -> 0
+            let extra_raw = case
+              rolls.multi <. offence.multi_chance
+              && main.health > int.min(least_health, left)
+            {
+              True ->
+                float.round(int.to_float(base_damage) *. offence.multi_size)
+              False -> 0
             }
-            let kills = left > 0 && after == 0
+            let extra = case extra_raw > 0 {
+              True ->
+                Some(land(
+                  raw: extra_raw,
+                  glanced: 0,
+                  blow:,
+                  defence:,
+                  health: main.health,
+                  shield: main.shield,
+                  absorbs: main.absorbs,
+                  least_health:,
+                ))
+              False -> None
+            }
+            let after = option.unwrap(extra, main)
+            let kills = main.kills || after.kills
             let description =
               Description(
                 spell4_effects_id: blow.spell4_effects_id,
                 delay_ms: blow.delay_ms,
-                damage: described(
-                  blow:,
-                  raw:,
-                  mitigated: mitigated + soaked,
-                  shielded:,
-                  to_health:,
-                  overkill:,
-                  glanced:,
-                  kills:,
-                  critical:,
-                ),
+                damage: described(blow:, main:, extra:, kills:, critical:),
               )
             #(
               [description, ..done],
-              after,
-              shield_left - shielded,
-              absorbs_left,
+              after.health,
+              after.shield,
+              after.absorbs,
               killed || kills,
             )
           },
@@ -565,25 +587,89 @@ fn mitigation_of(defence defence: Defence, blow blow: Blow) -> Float {
   }
 }
 
+/// One hit as it landed: what of it was raw, glanced off, mitigated and soaked
+/// (`absorbed`), shielded and taken of the health, the part of that beyond the health, and
+/// the health, shield and pools it left.
+type Landing {
+  Landing(
+    raw: Int,
+    glanced: Int,
+    absorbed: Int,
+    shielded: Int,
+    to_health: Int,
+    overkill: Int,
+    health: Int,
+    shield: Int,
+    absorbs: List(Absorb),
+    kills: Bool,
+  )
+}
+
+/// Lands a hit of `raw` damage of the blow, `glanced` of which a glance took off, on a unit with
+/// `health`, `shield` and `absorbs`: mitigation, damage taken, the pools, the shield and
+/// the health in turn.
+fn land(
+  raw raw: Int,
+  glanced glanced: Int,
+  blow blow: Blow,
+  defence defence: Defence,
+  health health: Int,
+  shield shield: Int,
+  absorbs absorbs: List(Absorb),
+  least_health least_health: Int,
+) -> Landing {
+  let after_glance = raw - glanced
+  let mitigated_to =
+    float.round(
+      int.to_float(after_glance) *. { 1.0 -. mitigation_of(defence:, blow:) },
+    )
+  let damage = taken_by(defence:, blow:, amount: mitigated_to)
+  let #(soaked, absorbs) =
+    soak(absorbs:, damage_type: blow.damage_type, damage:)
+  let rest = damage - soaked
+  let shielded =
+    float.round(int.to_float(rest) *. defence.shield_mitigation_max)
+    |> int.min(rest)
+    |> int.min(shield)
+  let to_health = rest - shielded
+  let floor = int.min(least_health, health)
+  let after = int.max(floor, health - to_health)
+  let overkill = case floor {
+    0 -> int.max(0, to_health - health)
+    _ -> 0
+  }
+  Landing(
+    raw:,
+    glanced:,
+    absorbed: int.max(0, after_glance - damage) + soaked,
+    shielded:,
+    to_health:,
+    overkill:,
+    health: after,
+    shield: shield - shielded,
+    absorbs:,
+    kills: health > 0 && after == 0,
+  )
+}
+
+/// The kind of a hit entry the client shows as a hit (`opcode.0x7f4.hit_entry`).
+const hit_entry_kind = 2
+
 fn described(
   blow blow: Blow,
-  raw raw: Int,
-  mitigated mitigated: Int,
-  shielded shielded: Int,
-  to_health to_health: Int,
-  overkill overkill: Int,
-  glanced glanced: Int,
+  main main: Landing,
+  extra extra: Option(Landing),
   kills kills: Bool,
   critical critical: Bool,
 ) -> SpellDamageDescription {
   SpellDamageDescription(
-    raw_damage: raw,
-    scaled_raw_damage: raw,
-    absorbed: mitigated,
-    shield_absorbed: shielded,
-    health_damage_with_overkill: to_health,
-    overkill:,
-    glance: glanced,
+    raw_damage: main.raw,
+    scaled_raw_damage: main.raw,
+    absorbed: main.absorbed,
+    shield_absorbed: main.shielded,
+    health_damage_with_overkill: main.to_health,
+    overkill: main.overkill,
+    glance: main.glanced,
     killed: case kills {
       True -> 1
       False -> 0
@@ -593,22 +679,59 @@ fn described(
       False -> Hit
     },
     damage_type: damage_type.from_value(blow.damage_type),
-    hits: [],
+    hits: case extra {
+      Some(extra) -> [entry_of(extra)]
+      None -> []
+    },
   )
 }
 
-/// Each hit of a description as a damage of its own.
+fn entry_of(extra: Landing) -> SpellHitEntry {
+  SpellHitEntry(
+    raw_damage: extra.raw,
+    amount: extra.to_health - extra.overkill,
+    overheal: 0,
+    absorption: extra.absorbed,
+    shield: extra.shielded,
+    glance: extra.glanced,
+    overkill: extra.overkill,
+    kind: hit_entry_kind,
+  )
+}
+
+/// Each hit of a description as a damage of its own, the blow's own hit first: a hit
+/// entry's amount is the health's without its overkill, and the entry has the blow's
+/// damage type.
 pub fn damages(
   damage damage: SpellDamageDescription,
 ) -> List(SpellDamageDescription) {
-  [damage]
+  [
+    SpellDamageDescription(..damage, hits: []),
+    ..list.map(damage.hits, fn(entry) {
+      SpellDamageDescription(
+        raw_damage: entry.raw_damage,
+        scaled_raw_damage: entry.raw_damage,
+        absorbed: entry.absorption,
+        shield_absorbed: entry.shield,
+        health_damage_with_overkill: entry.amount + entry.overkill,
+        overkill: entry.overkill,
+        glance: entry.glance,
+        killed: 0,
+        combat_result: Hit,
+        damage_type: damage.damage_type,
+        hits: [],
+      )
+    })
+  ]
 }
 
 /// The health damage, overkill included, of every hit of a description.
 pub fn health_damage_with_overkill(
   damage damage: SpellDamageDescription,
 ) -> Int {
-  damage.health_damage_with_overkill
+  list.fold(damages(damage:), 0, fn(sum, one) {
+    sum + one.health_damage_with_overkill
+  })
 }
 
 /// Whether the client is told this description as a critical hit.

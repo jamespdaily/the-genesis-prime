@@ -64,14 +64,13 @@ fn no_luck() -> hit.Rolls {
 
 pub fn the_seed_bytes_make_three_fractions_of_two_to_the_32_test() -> Nil {
   use <- owned_test.run(5000)
+  // The 12 bytes hold no multi-hit roll: 1.0 is below no chance.
   assert hit.rolls_of(bytes: <<
       0:size(32),
       2_147_483_648:size(32),
       3_221_225_472:size(32),
     >>)
-    == Ok(
-      Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5, glance: 0.75),
-    )
+    == Ok(Rolls(crit: 0.0, deflect: 0.5, glance: 0.75, multi: 1.0))
   assert hit.rolls_of(bytes: <<1, 2, 3>>) == Error(Nil)
     as "any other length is no roll"
 }

@@ -9857,6 +9857,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Casting",
+      missing: "A drain's extra hit is shown as a second drain line, which the client does not word multi-hits: message 0x247 of type 15 has no field for an extra hit.",
+    ),
+    gap.Entry(
+      area: "Casting",
       missing: "No player strikes another today, so what a player hurt by another player's drain is shown is not settled.",
     ),
   ]

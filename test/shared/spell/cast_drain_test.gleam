@@ -916,13 +916,14 @@ fn answered_twice() -> #(Int, Int) {
   let spell = drainer(drains: [whole(frenzy_row)])
   let #(state, effects) = pressed(spell:, caster: hurt())
   let assert [asked] = support.goes_asked(effects:) as "the press asks its go"
+  let selection = strike_support.selection(asked:, units: [foe], damaging: True)
   let #(round, _) =
     strike.begin(
       strike: strike.new(),
-      selection: strike_support.selection(asked:, units: [foe], damaging: True),
+      selection:,
       attacker: strike_support.attacker(),
       formulas: rating_support.formulas(),
-      entropy: <<0:size(96)>>,
+      entropy: strike_support.seed_for(selection:),
       gate: strike_support.passes_all(),
       now: at(ms: press_ms),
     )
@@ -969,7 +970,7 @@ fn begun_tick(
     asked:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy: <<0:size(96)>>,
+    entropy: <<0:size(96), strike_support.missing_word:size(32)>>,
     now: at(ms:),
   ).0
 }
@@ -1209,7 +1210,11 @@ pub fn a_drain_row_behind_a_target_gate_pays_only_from_a_unit_that_passes_test()
       ),
       attacker: strike_support.attacker(),
       formulas: rating_support.formulas(),
-      entropy: <<0:size(192)>>,
+      entropy: <<
+        0:size(192),
+        strike_support.missing_word:size(32),
+        strike_support.missing_word:size(32),
+      >>,
       gate: only_the_first,
       now: at(ms: press_ms),
     )

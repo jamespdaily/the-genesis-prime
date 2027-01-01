@@ -8,7 +8,7 @@
 //// Impale, which goes at once and pays at its accept, and Gamma Rays (a cast time of
 //// 1250 ms), which pays at its go (`Spell4.innateCost0.timing`). The seed's draws are those of `genesis_prime/platform/random` (each draw takes
 //// whole 32-byte blocks of HMAC-SHA256 of the seed), and a strike's rolls are 12
-//// bytes (`hit.roll_bytes`).
+//// bytes (`hit.roll_bytes`) and one 4-byte multi-hit word.
 
 import bots/game_client
 import character/world_entry_support
@@ -348,7 +348,8 @@ pub fn a_refill_timer_that_fires_after_the_player_left_sends_nothing_test() -> N
   assert support.says(line:, words: "an input for a unit that has ended")
 }
 
-/// The rolls of `count` strikes that each take `hit.roll_bytes` of the seed in turn:
+/// The rolls of `count` strikes that each take `hit.roll_bytes` and a multi-hit word of the
+/// seed in turn:
 /// a unit that draws nothing else (`random.bytes` of the unit's own stream,
 /// `game_connection_support.unit_stream`).
 fn rolls_of_the_seed(count count: Int) -> List(hit.Rolls) {
@@ -358,10 +359,13 @@ fn rolls_of_the_seed(count count: Int) -> List(hit.Rolls) {
       #(game_connection_support.unit_stream(), []),
       fn(so_far, _) {
         let #(source, rolls) = so_far
-        let #(source, bytes) = random.bytes(source, hit.roll_bytes)
-        let assert Ok(next) = hit.rolls_of(bytes:)
-          as "the draw is the 12 bytes of a strike's rolls"
-        #(source, [next, ..rolls])
+        // The 12 bytes of the rolls, then the 4-byte multi-hit word.
+        let #(source, bytes) = random.bytes(source, hit.roll_bytes + 4)
+        let assert <<hit_rolls:bytes-size(12), multi:size(32)>> = bytes
+          as "the draw is a strike's rolls and its multi-hit word"
+        let assert Ok(next) = hit.rolls_of(bytes: hit_rolls)
+          as "the first 12 bytes are the rolls"
+        #(source, [hit.Rolls(..next, multi: random.fraction(multi)), ..rolls])
       },
     )
   list.reverse(rolls)
@@ -421,7 +425,7 @@ pub fn a_go_with_no_type_37_condition_draws_no_bytes_so_the_next_strikes_rolls_f
     as "the second press strikes the Beast too"
   assert game_connection_support.strike_rolls([first, second])
     == rolls_of_the_seed(count: 2)
-    as "each strike takes the next 12 bytes of the seed: the go between them drew none, which a draw of a roll (4 bytes, a block of the seed) would shift"
+    as "each strike takes the next 16 bytes of the seed: the go between them drew none, which a draw of a roll (4 bytes, a block of the seed) would shift"
 }
 
 pub fn a_gain_of_a_fired_cast_moves_the_resource_and_raises_no_resource_event_test() -> Nil {

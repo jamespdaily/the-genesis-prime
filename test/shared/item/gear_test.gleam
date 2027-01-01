@@ -785,7 +785,7 @@ fn bases_of(
   bases
 }
 
-/// The 26 base combat properties of `bases`, as (id, 32-bit word) in the order listed.
+/// The 27 base combat properties of `bases`, as (id, 32-bit word) in the order listed.
 fn combat_words(
   bases bases: List(#(id.UnitProperty2Id, Float)),
 ) -> List(#(Int, Int)) {
@@ -804,7 +804,7 @@ pub fn no_base_combat_property_is_a_gear_budget_property_or_one_the_gear_sets_it
   let bases = bases_of(worn: True, level: 1)
   let ids = list.map(bases, fn(base) { { base.0 }.value })
   assert list.length(list.unique(ids)) == list.length(ids)
-    as "each property is listed once, so none of the 26 is also one the gear sets (7, 35, 36, 41, 42, 175, 176, 178) or a budget property"
+    as "each property is listed once, so none of the 27 is also one the gear sets (7, 35, 36, 41, 42, 175, 176, 178) or a budget property"
   list.each(properties_support.base_combat_rows, fn(row) {
     assert list.contains(ids, row.0) as "every base combat property is listed"
     let assert Ok(unit_property) =
@@ -826,7 +826,7 @@ pub fn a_players_base_combat_properties_are_the_same_at_every_level_and_with_any
     fn(drawn) {
       let #(level, worn) = drawn
       assert combat_words(bases: bases_of(worn:, level:)) == expected
-        as "CreatureLevel row 101's columns, whatever the level and the worn items (`0x1404585c0`)"
+        as "CreatureLevel row 101's columns and the two guessed multi-hit bases, whatever the level and the worn items (`0x1404585c0`)"
     },
   )
 }
@@ -867,18 +867,28 @@ pub fn the_entry_lists_only_the_base_combat_properties_that_differ_from_their_de
         base: float32.to_bits(0.05),
         value: float32.to_bits(0.05),
       ),
+      UnitProperty(
+        property_id: 112,
+        base: float32.to_bits(0.3),
+        value: float32.to_bits(0.3),
+      ),
+      UnitProperty(
+        property_id: 154,
+        base: float32.to_bits(0.05),
+        value: float32.to_bits(0.05),
+      ),
     ]
-    as "only 101 and 102 differ from UnitProperty2's defaults (0.0); 165 is 1.0 as its default is, and the 23 others are 0.0"
+    as "only 101, 102, 112 and 154 differ from UnitProperty2's defaults (0.0); 165 is 1.0 as its default is, and the 22 others are 0.0"
 }
 
-pub fn every_base_combat_property_is_the_last_creature_level_rows_value_at_its_id_less_100_test() -> Nil {
+pub fn every_base_combat_property_but_the_multi_hits_is_the_last_creature_level_rows_value_at_its_id_less_100_test() -> Nil {
   use <- owned_test.run(10_000)
   let tables = fixture_tables.shared()
   let assert Ok(bases) = gear.player_combat_bases(tables:)
     as "the fixture holds CreatureLevel row 101"
   assert list.map(bases, fn(base) { { base.0 }.value })
     == list.map(properties_support.base_combat_rows, fn(row) { row.0 })
-    as "the 26 ids, in id order"
+    as "the 27 ids, in id order"
   let assert Ok(last) =
     creature_level.get(
       tables:,
@@ -886,10 +896,21 @@ pub fn every_base_combat_property_is_the_last_creature_level_rows_value_at_its_i
     )
     as "the fixture holds the rows 1 to 101"
   let columns = creature_columns.level_values(row: last)
-  list.each(properties_support.base_combat_rows, fn(row) {
+  // The two multi-hit bases (112 and 154) are guesses, not the row's columns, which hold 0.
+  let #(guessed, from_row) =
+    list.partition(properties_support.base_combat_rows, fn(row) {
+      list.contains([112, 154], row.0)
+    })
+  assert list.map(guessed, fn(row) {
+      let assert Ok(column) = columns |> list.drop(row.0 - 100) |> list.first
+        as "row 101 holds the columns 0 to 99"
+      #(row.0, column, list.key_find(bases, UnitProperty2Id(row.0)))
+    })
+    == [#(112, 0.0, Ok(0.3)), #(154, 0.0, Ok(0.05))]
+  list.each(from_row, fn(row) {
     let #(property, expected) = row
     let assert Ok(base) = list.key_find(bases, UnitProperty2Id(property))
-      as "every id of the 26 has a base"
+      as "every id of the 27 has a base"
     assert float32.to_bits(base) == float32.to_bits(expected)
       as {
         "UnitProperty2 "

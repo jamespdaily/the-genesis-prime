@@ -1573,7 +1573,10 @@ pub fn every_sc_and_cost_token_matches_the_stack_count_after_cap_plus_one_casts_
   // Six more: the start passives are planned (`class_start`), and their trees hold Spell4.54378
   // and 54379 (Warrior, base 30683), 69557 and 70521 (Engineer, 37934), 69706 (Spellslinger,
   // 46810) and 70635 (Stalker, 47601), each with one stack as its token says.
-  assert oracle.compared_count(outcomes: stacks) == 30
+  // Two more: a Proc row of kind 251 is read (a direct strike's multi-hit), so the Medic's
+  // start passive (base 34305) now casts Spell4.54913, Atomize's, and the Engineer's (37934)
+  // casts 58451, each with one stack as its token says.
+  assert oracle.compared_count(outcomes: stacks) == 32
   // The spells the drive reads nothing for: fifteen whose cast leaves no hold of their group on
   // the caster (some hold another spell's, such as 41869's, which holds 77116's casts of group
   // 1770; 41869 is asked under two bases), and Spell Surge 47273, whose press the plain caster
