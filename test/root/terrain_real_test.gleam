@@ -450,12 +450,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [2348, 270, 877, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
+    == [2352, 270, 877, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
   assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(
       entry.missing,
-      "270 of the 2,348 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read",
+      "270 of the 2,352 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read",
     )
   })
     as "a gap states the counts"

@@ -14,6 +14,7 @@
 ////   its own group that stands as a creature and that the quest's side may attack
 ////   (`stored_member`): the group's stored creatures are what the player hunts there, so the
 ////   count is not dealt to the ones with no stored row. A server choice, the dungeon rule's.
+////   One unit stays of a creature that is all another objective has (`kept_for_others`).
 //// - Type 2's data is a Creature2 id; types 8 and 16's a TargetGroup (`target_group`).
 //// - An objective's markers are its worldLocationsIdIndicator00 to 03, WorldLocation2 circles.
 //// - A circle: `WorldLocation2.position0` to 2, `radius`, facing0 to 3 as `start_place` reads.
@@ -709,10 +710,26 @@ pub fn place(
           members:,
           tables:,
         )
-      #(#(job, stands), members_left_out(job:, held:, left_out:))
+      #(#(job, stands), left_out, members_left_out(job:, held:, left_out:))
     })
-  let #(job_stands, group_skips) = list.unzip(checked)
-  let skipped = list.append(skipped, list.unique(list.flatten(group_skips)))
+  let kept =
+    kept_for_others(
+      tables:,
+      kills:,
+      held:,
+      stands: list.flat_map(checked, fn(one) { one.0.1 }),
+      left_out: list.flat_map(checked, fn(one) { one.1 }),
+    )
+  let job_stands =
+    list.map(checked, fn(one) {
+      let #(#(job, stands), left_out, _) = one
+      #(job, list.append(stands, kept_of(left_out:, kept:)))
+    })
+  let skipped =
+    list.flat_map(checked, fn(one) { one.2 })
+    |> list.unique
+    |> list.filter(fn(skipped) { !is_kept(skipped:, kept:) })
+    |> list.append(skipped, _)
   let stands =
     job_stands
     |> list.flat_map(fn(pair) { pair.1 })
@@ -918,13 +935,12 @@ fn stored_members(
   })
 }
 
-/// The zone at the top of the zone's parents (`top_zone.chain_or_zone`).
+/// The zone at the top of the zone's parents (`top_zone.of`); a zone with no row is its own.
 fn top_zone_of(
   tables tables: table_store.Tables,
   world_zone_id world_zone_id: Int,
 ) -> Int {
-  top_zone.chain_or_zone(tables:, world_zone_id:)
-  |> list.last
+  top_zone.of(top_zones: top_zone.top_zones(tables:), world_zone_id:)
   |> result.unwrap(world_zone_id)
 }
 
@@ -981,35 +997,141 @@ fn stored_member(
   list.first(found) |> result.map(fn(member) { member.0 })
 }
 
-/// The stands but those at a marker a stored member serves (`stored_member`), and the worlds
-/// of those left out, each with the creature that serves. The count is dealt before, so what
-/// stands at the other markers does not move.
+/// A stand left out at a marker that a stored member serves, and that member's creature.
+type LeftOut {
+  LeftOut(stand: Stand, stored_id: Int)
+}
+
+/// The stands but those at a marker a stored member serves (`stored_member`), and those left
+/// out. The count is dealt before, so what stands at the other markers does not move.
 fn without_served(
   stands stands: List(Stand),
   job job: Job,
   side side: List(Int),
   members members: Dict(#(Int, Int), List(Member)),
   tables tables: table_store.Tables,
-) -> #(List(Stand), List(#(Int, Int))) {
-  let #(kept, left_out) =
-    list.map(stands, fn(stand) {
-      case stored_member(job:, marker: stand.marker, side:, members:, tables:) {
-        Ok(stored_id) -> Error(#(stand.marker.row.world_id, stored_id))
-        Error(Nil) -> Ok(stand)
-      }
-    })
-    |> partitioned
-  #(kept, list.unique(left_out))
+) -> #(List(Stand), List(LeftOut)) {
+  list.map(stands, fn(stand) {
+    case stored_member(job:, marker: stand.marker, side:, members:, tables:) {
+      Ok(stored_id) -> Error(LeftOut(stand:, stored_id:))
+      Error(Nil) -> Ok(stand)
+    }
+  })
+  |> partitioned
 }
 
-/// The job's creatures left out of each world where a stored member serves a marker: those no
-/// stored spawn there holds already.
+/// A creature that stays at a marker although a stored member serves the marker.
+type Kept {
+  Kept(world_id: Int, marker_id: Int, creature_id: Int)
+}
+
+/// The creatures another objective still needs of those left out: an objective that counts
+/// kills, or collects what its reward pane's creatures drop, and has no creature stored or
+/// stood anywhere, keeps the first of its creatures that was left out, one unit at one
+/// marker. Such an objective has no marker of its own in a served world, so the unit another
+/// objective's marker stood was all it had.
+fn kept_for_others(
+  tables tables: table_store.Tables,
+  kills kills: Set(Int),
+  held held: Set(#(Int, Int)),
+  stands stands: List(Stand),
+  left_out left_out: List(LeftOut),
+) -> List(Kept) {
+  let standing =
+    list.flat_map(stands, fn(stand) { stand.creatures })
+    |> list.map(fn(creature) { creature.id })
+    |> list.append(list.map(set.to_list(held), fn(pair) { pair.1 }))
+    |> set.from_list
+  let places =
+    list.fold(left_out, dict.new(), fn(places, one) {
+      let row = one.stand.marker.row
+      list.fold(one.stand.creatures, places, fn(places, creature) {
+        use <- bool.guard(
+          when: set.contains(standing, creature.id)
+            || dict.has_key(places, creature.id),
+          return: places,
+        )
+        dict.insert(
+          places,
+          creature.id,
+          Kept(
+            world_id: row.world_id,
+            marker_id: row.id,
+            creature_id: creature.id,
+          ),
+        )
+      })
+    })
+  let counted =
+    list.map(target_group.kill_targets(tables:, kills:), fn(pair) {
+      target_group.placed_creatures(tables:, placed: pair.1)
+    })
+  let collected =
+    list.filter_map(quest_objective.all(tables), fn(objective) {
+      case objective_kind.of_row(objective) {
+        objective_kind.CollectItem(..)
+        | objective_kind.CollectVirtualItem(..) ->
+          Ok(target_group.listed_creatures(
+            tables:,
+            group: quest_objective.target_group_id_reward_pane(objective).value,
+          ))
+        _ -> Error(Nil)
+      }
+    })
+  list.append(counted, collected)
+  |> list.filter_map(fn(creatures) {
+    use <- bool.guard(
+      when: list.any(creatures, set.contains(standing, _)),
+      return: Error(Nil),
+    )
+    list.find_map(creatures, dict.get(places, _))
+  })
+  |> list.unique
+}
+
+/// The stands of those left out that `kept` keeps, each of one unit of its creature.
+fn kept_of(
+  left_out left_out: List(LeftOut),
+  kept kept: List(Kept),
+) -> List(Stand) {
+  use LeftOut(stand:, ..) <- list.filter_map(left_out)
+  let creatures =
+    list.unique(stand.creatures)
+    |> list.filter(fn(creature) {
+      list.any(kept, fn(one) {
+        one.marker_id == stand.marker.row.id && one.creature_id == creature.id
+      })
+    })
+  case creatures {
+    [] -> Error(Nil)
+    _ -> Ok(Stand(..stand, creatures:))
+  }
+}
+
+/// Whether what is reported as left out stands after all (`kept_for_others`).
+fn is_kept(skipped skipped: Skipped, kept kept: List(Kept)) -> Bool {
+  list.any(kept, fn(one) {
+    case skipped.why {
+      GroupCreatureStored(creature_id:, world_id:, ..) ->
+        creature_id == one.creature_id && world_id == one.world_id
+      _ -> False
+    }
+  })
+}
+
+/// The job's creatures left out of each world where a stored member serves a marker, each
+/// world once: those no stored spawn there holds already.
 fn members_left_out(
   job job: Job,
   held held: Set(#(Int, Int)),
-  left_out left_out: List(#(Int, Int)),
+  left_out left_out: List(LeftOut),
 ) -> List(Skipped) {
-  use #(world_id, stored_id) <- list.flat_map(left_out)
+  use #(world_id, stored_id) <- list.flat_map(
+    list.map(left_out, fn(one) {
+      #(one.stand.marker.row.world_id, one.stored_id)
+    })
+    |> list.unique,
+  )
   use creature <- list.filter_map(job.creatures)
   case set.contains(held, #(world_id, creature.id)) {
     True -> Error(Nil)

@@ -507,7 +507,7 @@ pub const first_position_creatures = 110
 
 /// The places the standing creatures stand at: a creature that gives quests on two maps stands on
 /// each.
-pub const first_position_stands = 154
+pub const first_position_stands = 153
 
 /// The stands that take the height of a stored row of a creature of the same name.
 pub const first_position_namesake_height_stands = 30
@@ -515,7 +515,7 @@ pub const first_position_namesake_height_stands = 30
 /// The stands of the real record by world, in world order, of the worlds the stored namesakes
 /// tied before the client's join, each of which the join ties the same maps to.
 pub const first_position_stands_by_world = [
-  #(22, 49),
+  #(22, 48),
   #(51, 46),
   #(870, 5),
   #(990, 2),
@@ -547,7 +547,7 @@ pub const newly_tied_stands_by_world = [
 /// Of those stands, the ones in an area square (a world and a 512-unit square) some stored row of
 /// the world database already stands in, which the load reads the ground of without them, and the
 /// ones in a square only they stand in.
-pub const first_position_stands_in_read_squares = 119
+pub const first_position_stands_in_read_squares = 118
 
 pub const first_position_stands_in_added_squares = 35
 
@@ -600,7 +600,7 @@ pub const first_position_marked_creatures = 72
 
 pub const first_position_unmarked_creatures = 38
 
-pub const first_position_marked_stands = 99
+pub const first_position_marked_stands = 98
 
 pub const first_position_unmarked_stands = 55
 
