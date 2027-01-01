@@ -4,7 +4,8 @@
 //// node's tier and the prerequisite a player must pass to harvest it (`0x140466b90`,
 //// `TradeskillHarvestingInfo`). A node that row gives no tier and no prerequisite is a plant:
 //// no tradeskill gathers it and the client bars no cast at it (`0x140466b90`), so the server
-//// strikes it as a destructible, and it stays away as long as a node does.
+//// strikes it as a destructible, and it stays away as long as a node does. A broken plant lies
+//// dead for that time, a guess: no source says whether retail took it from view at once.
 
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{type Creature2Id, TradeskillTierId}

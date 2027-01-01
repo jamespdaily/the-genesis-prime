@@ -313,30 +313,22 @@ pub fn a_struck_plant_dies_and_shares_its_kill_with_both_hitters_test() -> Nil {
   let state =
     watched(spawn: spawn_support.loaded(creature_id: 38_681, level: 15))
   let #(state, first) =
-    feed_raw(
+    told(
       state:,
       at_ms: 6000,
-      event: OwnEvent(
-        step.Told(
-          undeflected(
-            strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 10)]),
-          ),
-        ),
+      message: undeflected(
+        strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 10)]),
       ),
     )
   assert timers_started(first) == [] as "a plant strikes nobody back"
   let #(_, killed) =
-    feed_raw(
+    told(
       state:,
       at_ms: 7000,
-      event: OwnEvent(
-        step.Told(
-          undeflected(
-            strike_of_five(cast_id: 2, blows: [
-              blow(damage_type: 1, damage: 1_000_000),
-            ]),
-          ),
-        ),
+      message: undeflected(
+        strike_of_five(cast_id: 2, blows: [
+          blow(damage_type: 1, damage: 1_000_000),
+        ]),
       ),
     )
   let assert [creature.KillShared(credit:, hits:, fights: False, ..)] =
@@ -352,14 +344,6 @@ pub fn a_struck_plant_dies_and_shares_its_kill_with_both_hitters_test() -> Nil {
     as "nobody is told of a gather"
   assert timers_started(killed) == [#(corpse_timer, 185_000)]
     as "it lies for a node's 3 to 5 minutes, 180 000 ms and the draw"
-}
-
-fn feed_raw(
-  state state: State,
-  at_ms at_ms: Int,
-  event event: step.Event(step.ServiceEvent(creature.Message, step.NoAnswer)),
-) -> #(State, QuietServiceStep(creature.Outgoing)) {
-  creature.step(state, support.input_at_ms(ms: at_ms, event:))
 }
 
 pub fn each_pickaxe_pulse_takes_the_rows_share_until_the_node_breaks_test() -> Nil {
