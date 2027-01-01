@@ -1167,6 +1167,7 @@ fn judge_spawns(
       kinds:,
       factions:,
       sets:,
+      standing_creatures: set.new(),
       vendor_creatures:,
       bound_of: case routes {
         Ok(book) -> content_spawn_route.bound_of(book:)
@@ -1307,7 +1308,7 @@ fn log_place_objectives(
   standings standings: List(unit_standing.Standing),
 ) -> Nil {
   log_objective_ids(
-    place_objective.unmarked(tables:),
+    place_objective.unmarked(tables:, stored: dict.new()),
     "type 22 objectives with no marker, which nothing completes",
   )
   log_objective_ids(

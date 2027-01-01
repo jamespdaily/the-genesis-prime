@@ -126,7 +126,6 @@ import genesis_prime/data/table/world
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
-import genesis_prime/data/world/quest_creature
 import genesis_prime/data/world/spawn_id.{
   type LoadedSpawns, type SpawnId, LoadedSpawns, SpawnId,
 }
@@ -773,6 +772,7 @@ pub fn select(
     kinds:,
     factions:,
     sets: creature_set.none(),
+    standing_creatures: set.new(),
     vendor_creatures:,
     bound_of: no_bound,
     grounds: dict.new(),
@@ -789,6 +789,7 @@ pub fn select_routed(
   kinds kinds: Kinds,
   factions factions: Factions,
   sets sets: Sets,
+  standing_creatures _standing_creatures: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
@@ -1037,6 +1038,7 @@ pub fn plan_routed(
   kinds kinds: Kinds,
   factions factions: Factions,
   sets sets: Sets,
+  standing_creatures _standing_creatures: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
@@ -1859,8 +1861,7 @@ fn catalog(
       healths: dict.new(),
       objective_named: dict.keys(sets.by_creature)
         |> set.from_list
-        |> set.union(dungeon_event.standing_creatures(tables:))
-        |> set.union(quest_creature.standing_creatures(tables:)),
+        |> set.union(dungeon_event.standing_creatures(tables:)),
       tables:,
       captures: captures_of(tables:, rows:),
       overrides: overrides(rows: creature2_override_properties.all(tables)),

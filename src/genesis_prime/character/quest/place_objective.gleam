@@ -25,7 +25,7 @@ import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/unit_standing
 import gleam/bool
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/list
 import gleam/result
@@ -86,8 +86,20 @@ pub fn markers(
   quest_row.marker_ids(objective:) |> place_count.locations(tables:)
 }
 
+/// The places where the objective counts by the player's position.
+pub fn places_of(
+  tables tables: table_store.Tables,
+  stored _stored: Dict(Int, List(Int)),
+  objective objective: QuestObjective,
+) -> List(WorldLocation2) {
+  markers(tables:, objective:)
+}
+
 /// The objectives of type 22 with no marker row: nothing tells where they are done.
-pub fn unmarked(tables tables: table_store.Tables) -> List(QuestObjective) {
+pub fn unmarked(
+  tables tables: table_store.Tables,
+  stored _stored: Dict(Int, List(Int)),
+) -> List(QuestObjective) {
   quest_objective.all(tables)
   |> list.filter(fn(row) {
     is_place(row:) && markers(tables:, objective: row) == []
@@ -109,6 +121,7 @@ pub fn repeated(tables tables: table_store.Tables) -> List(QuestObjective) {
 /// ones and the place scripts of `objective.script_of`).
 pub fn at_marker(
   tables tables: table_store.Tables,
+  stored _stored: Dict(Int, List(Int)),
   objective_id objective_id: Int,
   place place: Place,
 ) -> Bool {

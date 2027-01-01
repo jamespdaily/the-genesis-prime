@@ -83,6 +83,7 @@ import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/item/worn_visual
 import genesis_prime/unit/creature/creature_registry
 import genesis_prime/unit/registry as unit_registry
+import gleam/dict
 import gleam/erlang/application as erlang_application
 import gleam/erlang/atom.{type Atom}
 import gleam/erlang/charlist.{type Charlist}
@@ -1016,6 +1017,7 @@ fn game_connection_settings(
         key: spawns,
         table: objective.uncountable_hidden_table,
       ),
+      stored_places: dict.new(),
     ),
   )
 }

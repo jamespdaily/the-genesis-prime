@@ -1237,6 +1237,7 @@ fn spawn_coverage_text(
       kinds:,
       factions:,
       sets:,
+      standing_creatures: set.new(),
       vendor_creatures:,
       bound_of: spawn.no_bound,
       grounds: dict.new(),

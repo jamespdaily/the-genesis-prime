@@ -662,3 +662,42 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
       as { int.to_string(pressed) <> " of 5 is asked one press more" }
   })
 }
+
+// A goal the client gives no marker: the bot walks to the place stored for it (migration
+// 0199), 9088 at the landing 24938 and 12734 at its first wing, 25459.
+pub fn the_bot_walks_to_a_place_goals_stored_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let sources = quest_plan_support.sources()
+  let stored = dict.from_list([#(9088, [24_938]), #(12_734, [25_459, 25_993])])
+  let sources =
+    quest_plan.Sources(
+      ..sources,
+      scripts: quest_plan.Scripts(
+        ..sources.scripts,
+        rows: objective.ScriptRows(
+          ..sources.scripts.rows,
+          stored_places: stored,
+        ),
+      ),
+    )
+  // #(quest, the goal, the place)
+  list.each([#(5992, 9088, 24_938), #(6880, 12_734, 25_459)], fn(row) {
+    let #(quest_id, objective_id, place) = row
+    let assert Ok(quest) =
+      quest_row.quest_of(tables: sources.tables, id: quest_id)
+    let assert [first, ..] = quest.objectives
+    assert first.objective_id == objective_id
+    assert quest_plan.slot_action(
+        sources:,
+        quest_id:,
+        slot: 0,
+        objective: first,
+        stored: 0,
+      )
+      == quest_plan.Visit(
+        quest_id:,
+        slot: 0,
+        place: quest_plan_support.place_of(place),
+      )
+  })
+}

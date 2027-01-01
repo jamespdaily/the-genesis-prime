@@ -1083,6 +1083,7 @@ pub fn selection_of(
     vendor_creatures: set.new(),
     factions: creature_faction.none(),
     sets:,
+    standing_creatures: set.new(),
     bound_of: spawn.no_bound,
     grounds: dict.new(),
   )
@@ -1132,6 +1133,7 @@ pub fn planned_on(
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
       sets: creature_set.none(),
+      standing_creatures: set.new(),
       bound_of:,
       grounds: dict.from_list([#(3460, ground)]),
     )

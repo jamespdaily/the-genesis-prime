@@ -1385,6 +1385,7 @@ fn script_rows(key key: table_store.Key) -> objective.ScriptRows {
       key:,
       table: objective.uncountable_hidden_table,
     ),
+    stored_places: dict.new(),
   )
 }
 

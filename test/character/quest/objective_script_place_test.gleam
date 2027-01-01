@@ -61,6 +61,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
+import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
@@ -958,6 +959,7 @@ fn script_rows() -> objective.ScriptRows {
     tools: content_support.objective_ids(table: tool_objective.table),
     virtual_panes: set.new(),
     uncountable_hidden: set.new(),
+    stored_places: dict.new(),
   )
 }
 
