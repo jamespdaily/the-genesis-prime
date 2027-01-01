@@ -37,7 +37,7 @@
 
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/virtual_pane.{
-  type Class, Counted, DoneWithTheQuest, NamedByCast, NoPane,
+  type Class, ByTouch, Counted, DoneWithTheQuest, NamedByCast, NoPane,
   NoPaneCreatureStands, NotFought, PaneListsNoCreature, QuestHasAStoppedSlot,
   Stopped,
 }
@@ -47,10 +47,12 @@ import genesis_prime/shared/creature/creature_set.{type Sets, Sets}
 import genesis_prime/shared/quest/objective_event
 import gleam/dict
 import gleam/list
+import gleam/result
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 import support/quest_support
+import support/touch_support
 import tools/owned_test
 
 /// One scene: the edits to the fixture's rows, the Creature2 ids that stand, the slot looked
@@ -419,4 +421,20 @@ pub fn the_scrolls_of_quest_7380_count_beside_its_four_hidden_goals_test() -> Ni
       == Ok(DoneWithTheQuest)
       as "a hidden slot with no pane is done with the quest, not stopped"
   })
+}
+
+pub fn a_goal_a_move_counts_needs_no_pane_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let class = fn(touched) {
+    virtual_pane.counted(
+      tables: fixture_tables.shared(),
+      standing: set.new(),
+      sets: Sets(by_creature: dict.new()),
+      touched: set.from_list(touched),
+    )
+    |> list.find(fn(slot) { slot.objective_id == touch_support.objective })
+    |> result.map(fn(slot) { slot.class })
+  }
+  assert class([touch_support.objective]) == Ok(ByTouch)
+  assert class([]) == Ok(Stopped(NoPane)) as "18016 has no reward pane"
 }

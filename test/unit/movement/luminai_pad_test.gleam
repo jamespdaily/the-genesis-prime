@@ -2,7 +2,8 @@
 //// step over the stored rows of the teleporter pads. Expected values come from these places.
 //// - `WorldLocation2` 32354: the pad of the glade, World 22, zone 2076.
 //// - `WorldLocation2` 32360: the exit marker of the complex (WorldZone 2184,
-////   `worldLocation2IdExit`), where the pad leads and where its way back starts.
+////   `worldLocation2IdExit`), where the pad leads and where its way back starts. Its height is
+////   -984.64; the client's floor under it is at -989.9.
 
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out.{type Out}
@@ -33,6 +34,7 @@ pub fn the_strange_glade_pad_leads_in_and_back_test() -> Nil {
     )
   let glade = quest_plan_support.place_of(32_354)
   let complex = quest_plan_support.place_of(32_360)
+  let floor = pad_support.off(place: complex, x: 0.0, y: -5.26, z: 0.0)
   let beside = fn(place) { pad_support.off(place:, x: 6.0, y: 0.0, z: 0.0) }
   let player = portal_support.player(level: 40)
   let player =
@@ -55,7 +57,7 @@ pub fn the_strange_glade_pad_leads_in_and_back_test() -> Nil {
   let #(landed, outs) =
     portal_support.walked_under(
       unit: inside,
-      to: complex,
+      to: floor,
       unit_settings: settings,
     )
   assert pad_support.placements(outs) == [] as "the fall carries nobody back"
@@ -64,12 +66,12 @@ pub fn the_strange_glade_pad_leads_in_and_back_test() -> Nil {
   let #(off, outs) =
     portal_support.walked_under(
       unit: landed,
-      to: beside(complex),
+      to: beside(floor),
       unit_settings: settings,
     )
   assert pad_support.placements(outs) == []
   let #(returned, outs) =
-    portal_support.walked_under(unit: off, to: complex, unit_settings: settings)
+    portal_support.walked_under(unit: off, to: floor, unit_settings: settings)
   assert pad_support.placements(outs) != [] as "carried back"
   assert movement.place(state: returned.movement) == glade
     as "at the glade's pad"

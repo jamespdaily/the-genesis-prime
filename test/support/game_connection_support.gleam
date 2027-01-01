@@ -241,7 +241,6 @@ pub fn settings() -> game_connection.Settings {
     tutorial_chain: tutorial_support.none(),
     projector_landings: projector_support.landings(),
     cave_pads: pad_support.none(),
-    touch_goals: [],
     reused_unit_objectives: set.new(),
     loaded_spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
     bind_places: dict.new(),

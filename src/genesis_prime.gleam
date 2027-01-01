@@ -998,7 +998,6 @@ fn game_connection_settings(
     tutorial_chain: content_tutorial_quest.chain(key: spawns),
     projector_landings: content_projector_landing.landings(key: spawns),
     cave_pads: content_cave_entrance.pads(key: spawns),
-    touch_goals: content_standing_creature.touch_goals(key: spawns),
     reused_unit_objectives: content_spawn.reused_unit_objectives(key: spawns),
     loaded_spawns: content_spawn.loaded_spawns(key: spawns),
     bind_places: content_spawn.bind_places(key: spawns),

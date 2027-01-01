@@ -29,7 +29,6 @@ import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
-import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message
@@ -143,9 +142,6 @@ pub type Settings {
     /// Where each pad of a hidden cave and each teleporter pad leads, from the content load
     /// (genesis_prime/root/content/cave_entrance).
     cave_pads: cave_pads.Pads,
-    /// The goals a move through a creature counts, from the content load
-    /// (genesis_prime/root/content/standing_creature).
-    touch_goals: List(TouchGoal),
     /// The objectives whose unit counts again when it is used again, from the content
     /// load (genesis_prime/root/content/spawn `reused_unit_objectives`): the other objectives that
     /// count a use of a unit or a cast at one count each unit once

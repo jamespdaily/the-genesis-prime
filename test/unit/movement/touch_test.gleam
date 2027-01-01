@@ -8,12 +8,14 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/client_control_echoed
+import genesis_prime/data/message/float32
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/quest/objective_event.{SpawnedUnit}
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/in_world_move
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/touch
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
@@ -75,12 +77,50 @@ pub fn a_move_through_a_shard_crosses_it_test() -> Nil {
         entered: unit,
         tables: character_tables.content_tables(),
         goals: touch_support.goals(),
-        from:,
-        to:,
+        from: movement.entered(place: from),
+        to: movement.entered(place: to),
         now_ms: 0,
       )
     assert crossings(crossed) == expected as name
   })
+}
+
+pub fn a_step_off_a_platform_crosses_nothing_on_its_way_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let boarded = touch_support.beside(dx: -6.0, dz: 0.0)
+  let player =
+    touch_support.player(
+      place: boarded,
+      counted: 0,
+      creature: touch_support.shard,
+    )
+  let assert Ok(platform) = movement.footing(unit_id: 9) as "a unit's frame"
+  let assert Ok(one) = float32.bits(number: float32.to_bits(value: 1.0))
+    as "a float"
+  let assert Ok(riding) =
+    movement.moved(
+      state: movement.entered(place: boarded),
+      moves: movement.Moves(client_clock: 0, commands: [
+        movement.Standing(footing: platform),
+        movement.Position(x: one, y: one, z: one),
+      ]),
+    )
+    as "the player stands on the platform"
+  let crossed = fn(from) {
+    touch.crossed(
+      entered: player,
+      tables: character_tables.content_tables(),
+      goals: touch_support.goals(),
+      from:,
+      to: movement.entered(place: touch_support.beside(dx: 6.0, dz: 0.0)),
+      now_ms: 0,
+    )
+    |> crossings
+  }
+  assert crossed(riding) == []
+    as "the held place is where the player boarded, 12 from where they step off"
+  assert crossed(movement.entered(place: boarded)) == one_shard()
+    as "the same way on foot"
 }
 
 /// The unit settings of the take tests, with the shards' goal.

@@ -10,6 +10,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/touch
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
@@ -68,8 +69,8 @@ fn crossed(
     entered: unit,
     tables: character_tables.content_tables(),
     goals: touch_support.goals(),
-    from: place(from),
-    to: place(to),
+    from: movement.entered(place: place(from)),
+    to: movement.entered(place: place(to)),
     now_ms: 0,
   )
   |> list.filter_map(fn(event) {

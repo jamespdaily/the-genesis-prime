@@ -12,16 +12,17 @@
 
 import genesis_prime/data/gap
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_view
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import gleam/bool
 import gleam/dict
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 
 /// The space of a creature a player moves through: a sphere of radius 4 about the point 2
@@ -29,19 +30,27 @@ import gleam/result
 /// height of their feet.
 const reach = pad.Sphere(radius: 4.0, height: 2.0)
 
-/// What the move from `from` to `to` touched.
+/// What the move from `from` to `to` touched. A move that leaves a platform touches nothing:
+/// the place held while aboard is where the player boarded, not where the ride took them.
 pub fn crossed(
   entered entered: unit_state.State,
   tables tables: table_store.Tables,
   goals goals: List(TouchGoal),
-  from from: Place,
-  to to: Place,
+  from from: movement.State,
+  to to: movement.State,
   now_ms now_ms: Int,
 ) -> List(objective_event.Event) {
+  use <- bool.guard(movement.aboard(state: from) != None, [])
+  let from = movement.place(state: from)
+  let to = movement.place(state: to)
   use <- bool.guard(from == to || !pad.may_step(entered:), [])
   let view = entered.copies.quests.view
   let open =
     list.filter_map(goals, fn(goal) {
+      use <- bool.guard(
+        !quest_view.is_active(view:, quest_id: goal.quest_id),
+        Error(Nil),
+      )
       let quest = quest_view.quest_of(tables:, quest_id: goal.quest_id)
       case quest_view.objective_open(view:, quest:, index: goal.index) {
         True -> Ok(goal.creature_id)
@@ -51,9 +60,10 @@ pub fn crossed(
   use <- bool.guard(list.is_empty(open), [])
   list.filter_map(dict.to_list(entered.shown), fn(entry) {
     let #(unit_id, one) = entry
+    use creature_id <- result.try(shown.creature_of(one))
+    use <- bool.guard(!list.contains(open, creature_id), Error(Nil))
     use spawn_id <- result.try(shown.spawn_of(one))
     use #(unit, _) <- result.try(shown.target_of(tables:, shown: one))
-    use <- bool.guard(!list.contains(open, unit.creature_id), Error(Nil))
     use at <- result.try(shown.place_of(
       picture: entered.shown,
       unit_id:,

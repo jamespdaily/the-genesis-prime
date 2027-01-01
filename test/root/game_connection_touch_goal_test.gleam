@@ -56,7 +56,6 @@ fn settings(database: String) -> connection_state.Settings {
     )
   connection_state.Settings(
     ..connection_support.settings(),
-    touch_goals: goals,
     script_rows: objective.ScriptRows(
       ..objective.no_rows(),
       touches: goals,

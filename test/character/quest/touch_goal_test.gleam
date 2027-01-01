@@ -2,7 +2,7 @@
 //// come from these places.
 //// - `support/touch_support`: quest 7759's objectives and the five stored shards.
 //// - `QuestObjective.flags` 7 on 18016: its bit 2 keeps it closed until 14247 is done.
-//// - 18011 is hidden (flag 8) with no marker and no quest direction, and its TargetGroup
+//// - 18011 is hidden (flag 8) with a marker (44922) and no quest direction, and its TargetGroup
 ////   8911 holds only Creature2 58867, of which the client offers no use: nothing the player
 ////   does counts it. That the capacitors light at the fifth shard, and not one by one, is
 ////   this server's guess.

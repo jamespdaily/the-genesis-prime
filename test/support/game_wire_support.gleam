@@ -1090,7 +1090,10 @@ pub fn with_database_filled(
           loaded_spawns: content_spawn.loaded_spawns(key:),
           bind_places: content_spawn.bind_places(key:),
           cave_pads: content_cave_entrance.pads(key:),
-          touch_goals: content_standing_creature.touch_goals(key:),
+          script_rows: objective.ScriptRows(
+            ..settings.game.settings().script_rows,
+            touches: content_standing_creature.touch_goals(key:),
+          ),
         )
       }),
       world: server.World(..settings.world, spawns: key),

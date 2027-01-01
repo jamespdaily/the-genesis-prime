@@ -69,12 +69,10 @@ pub fn visibility_links(
   tables tables: table_store.Tables,
   row row: creature2.Creature2,
 ) -> List(#(Int, Int)) {
-  prerequisite.load(
+  links_named(by: prerequisite.load(
     id: PrerequisiteId(row.prerequisite_id_visibility),
     lookups: prerequisite.lookups_of(tables:),
-  )
-  |> result.map(fn(held) { prerequisite.objective_links(prerequisite: held) })
-  |> result.unwrap([])
+  ))
 }
 
 /// The key of the linked objectives in the tables' store: for each (quest id, objective
@@ -150,7 +148,15 @@ fn prerequisite_links(
   activations activations: activate.Activations,
   prerequisite_id prerequisite_id: Int,
 ) -> List(#(Int, Int)) {
-  dict.get(activations.prerequisites, prerequisite_id)
+  links_named(by: dict.get(activations.prerequisites, prerequisite_id))
+}
+
+/// The (quest, index) pairs the loaded prerequisite names as open; none for one the tables
+/// cannot load.
+fn links_named(
+  by loaded: Result(prerequisite.Prerequisite, refusal),
+) -> List(#(Int, Int)) {
+  loaded
   |> result.map(fn(held) { prerequisite.objective_links(prerequisite: held) })
   |> result.unwrap([])
 }
