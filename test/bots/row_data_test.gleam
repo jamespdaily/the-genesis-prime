@@ -120,6 +120,7 @@ pub fn the_shared_sources_hold_the_tables_landings_kinds_and_scripts_of_the_give
       tools: set.from_list([3]),
       virtual_panes: set.from_list([4]),
       uncountable_hidden: set.from_list([5]),
+      stored_places: dict.new(),
     )
   let served =
     login_support.settings(

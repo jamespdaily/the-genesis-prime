@@ -269,6 +269,14 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "dungeon_quest_goal",
       "insert into dungeon_quest_goal (quest2_id, objective_id, event_id, source) values (1, 1, 1, 'server_choice')",
     ),
+    Row(
+      "place_goal_marker",
+      "insert into place_goal_marker (objective_id, world_location2_id, source) values (1, 1, 'server_choice')",
+    ),
+    Row(
+      "standing_creature",
+      "insert into standing_creature (creature_id, objective_id, source) values (1, 1, 'server_choice')",
+    ),
   ]
   assert list.sort(list.map(rows, fn(row) { row.table }), string.compare)
     == string.split(content_support.psql(database:, sql: content_tables), "\n")

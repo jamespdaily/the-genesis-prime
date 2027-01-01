@@ -27,6 +27,7 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
@@ -87,14 +88,16 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
     })
     == 468
     as "468 of them name a marker row"
-  assert list.length(place_objective.unmarked(tables:)) == 43
+  assert list.length(place_objective.unmarked(tables:, stored: dict.new()))
+    == 43
     as "the other 43 are the ones the start reports"
   assert list.map(place_objective.repeated(tables:), fn(row) { row.id })
     == [14_205, 14_577]
     as "two type 22 objectives have a count above 1, which the start reports with the unmarked ones"
-  assert list.all(place_objective.unmarked(tables:), fn(row) {
-    place_objective.markers(tables:, objective: row) == []
-  })
+  assert list.all(
+    place_objective.unmarked(tables:, stored: dict.new()),
+    fn(row) { place_objective.markers(tables:, objective: row) == [] },
+  )
     as "a reported objective names no marker row"
 
   // The place-counted checklists and, from the world database's rows of their units,
@@ -113,6 +116,16 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
   let assert Ok(rows) =
     content_spawn.rows(db: content_support.connect(database:))
     as "the spawn rows read back"
+  let assert Ok(place_rows) =
+    content_place_goal_marker.rows(db: content_support.connect(database:))
+    as "the stored places read back"
+  let stored =
+    list.group(place_rows, fn(row) { row.objective_id })
+    |> dict.map_values(fn(_, rows) {
+      list.map(rows, fn(row) { row.world_location2_id })
+    })
+  assert list.length(place_objective.unmarked(tables:, stored:)) == 35
+    as "the stored places of migration 0199 give 8 of the 43 a place, so the start reports 35; the yes at an exit counts one of them, 14634"
   let selection =
     spawn.select(
       kills: set.new(),

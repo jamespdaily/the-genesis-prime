@@ -24,6 +24,19 @@
 -- Gap: the ring on the ground (Creature2 16585), Agent Marcus, what Master Rodaeus does after the win and all spoken lines of Auroria's holdouts are not played
 -- Gap: the waves, their points and the pause of the holdouts of Auroria's quests 6706 and 6776 are guesses of this server, and so is the place where the attackers of quest 6706 come
 -- Gap: the levels of the attackers of Auroria's holdouts (quests 5630, 6706 and 6776) are guesses of this server, taken from the quest's level
+--
+-- Quest 6421 (PathSoldierEvent 254) is a Defend event. Its starter 28632 stands from
+-- migration 0201 at the goal's marker (WorldLocation2 22094). It defends the researcher
+-- 28636, one, at a guessed place. The XT-9 kinds are ones the retail record saw within 45 of
+-- the marker; it saw four, and the Augmentor 28648 does not come. Some of them may belong to the land round it. How many come,
+-- when, the two points and the 5 s pause are guesses (`server_choice`). A guess that would
+-- take more of the defended unit's health than the recorded Defend events 293 and 489 do has
+-- attackers left out, the weakest first: one comes in each wave.
+--
+-- Gap: the counts, the order, the points and the pause of the Defend event of Auroria's quest 6421 are guesses of this server
+-- Gap: the client calls the researcher of the Defend event of Auroria's quest 6421 an escapee, and here one stands still, at a guessed place
+-- Gap: the levels of the creatures of the Defend event of Auroria's quest 6421 are guesses of this server, taken from the quest's level
+-- Gap: the ring on the ground (Creature2 16585) and the spoken lines of the Defend event of Auroria's quest 6421 are not played
 
 insert into content.soldier_event (event_id, starter_creature_id, pause_ms, source)
 values
@@ -60,3 +73,18 @@ values
   (304, 1, 31970, 22, 22, 1548, -2513.6, -938.72, -529.9, false, 'server_choice'),
   (304, 2, 31878, 22, 22, 1548, -2508.5, -938.72, -527.8, true, 'server_choice'),
   (304, 2, 31969, 22, 22, 1548, -2514.5, -938.71, -527.8, false, 'server_choice');
+
+insert into content.soldier_event (event_id, starter_creature_id, pause_ms, attacks, source)
+values
+  (254, 28632, 5000, 'each_defended', 'server_choice');
+
+insert into content.soldier_event_defended (event_id, position, creature_id, level, world_id, world_zone_id, x, y, z, source)
+values
+  (254, 1, 28636, 18, 22, 43, -1766.9, -955.54, -1277.4, 'server_choice');
+
+insert into content.soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source)
+values
+  (254, 0, 28640, 19, 22, 43, -1790, -956.22, -1276, false, 'server_choice'),
+  (254, 1, 28642, 19, 22, 43, -1787, -956.22, -1279, false, 'server_choice'),
+  (254, 2, 28642, 19, 22, 43, -1790, -956.22, -1276, false, 'server_choice'),
+  (254, 3, 28641, 19, 22, 43, -1790, -956.22, -1276, false, 'server_choice');

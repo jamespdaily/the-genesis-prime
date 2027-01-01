@@ -369,6 +369,7 @@ pub fn advanced(
         tables: rules.tables,
         advances:,
         with:,
+        tools: rules.quests.script_rows.tools,
         now_ms: now.monotonic_ms,
       )
     })

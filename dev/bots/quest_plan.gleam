@@ -2058,11 +2058,20 @@ pub fn slot_action(
   )
   case objective.kind {
     objective_kind.ReachPlace ->
-      first_marker(tables:, objective_id: objective.objective_id)
+      first_place(
+        tables:,
+        stored_places: sources.scripts.rows.stored_places,
+        objective_id: objective.objective_id,
+      )
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective_kind.ChecklistUse(..) | objective_kind.ServerGroupChecklist(..) ->
-      checklist_action(tables:, quest_id:, slot:, objective:, stored:)
+      case set.contains(sources.scripts.rows.tools, objective.objective_id) {
+        True ->
+          tool_press(tables:, quest_id:, slot:, row: objective, unhandled:)
+        False ->
+          checklist_action(tables:, quest_id:, slot:, objective:, stored:)
+      }
     objective_kind.UseCreature(creature2_id:) ->
       case
         projector.projector_for(
@@ -2356,7 +2365,7 @@ fn scripted_action(
         [] -> unhandled
       }
     objective.ToolScript ->
-      tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
+      tool_press(tables:, quest_id:, slot:, row:, unhandled:)
     objective.NamedAction ->
       effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
     objective.Optional
@@ -2416,17 +2425,21 @@ fn advances(
 }
 
 /// The press of a tool slot: the button of the spell the slot is linked to
-/// (`tool_link.link_of`) at a unit of its reward pane (`button_press`). A slot with no link is
-/// the stop of an unhandled objective.
+/// (`tool_link.link_of`) at a unit of the group it counts (`tool_link.counted_group`,
+/// `button_press`). A slot with no link is the stop of an unhandled objective.
 fn tool_press(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
   slot slot: Int,
   row row: quest_row.Objective,
-  creatures creatures: List(Int),
   unhandled unhandled: Action,
 ) -> Action {
-  tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane)
+  let creatures =
+    target_group.listed_creatures(
+      tables:,
+      group: tool_link.counted_group(objective: row),
+    )
+  tool_link.link_of(tables:, quest_id:, index: slot, objective: row)
   |> result.map(fn(link) {
     button_press(
       tables:,
@@ -2895,11 +2908,21 @@ fn first_marker(
   tables tables: table_store.Tables,
   objective_id objective_id: Int,
 ) -> Result(Place, Nil) {
+  first_place(tables:, stored_places: dict.new(), objective_id:)
+}
+
+/// The first of the objective's places (`place_objective.places_of`) that the server can place
+/// a unit at: a marker, and for a goal with none a stored place.
+fn first_place(
+  tables tables: table_store.Tables,
+  stored_places stored_places: Dict(Int, List(Int)),
+  objective_id objective_id: Int,
+) -> Result(Place, Nil) {
   use row <- result.try(quest_objective.get(
     tables:,
     id: QuestObjectiveId(objective_id),
   ))
-  place_objective.markers(tables:, objective: row)
+  place_objective.places_of(tables:, stored: stored_places, objective: row)
   |> list.find_map(fn(location) { start_place.of_row(row: location) })
 }
 

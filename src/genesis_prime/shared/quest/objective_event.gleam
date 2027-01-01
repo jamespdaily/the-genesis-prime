@@ -44,7 +44,12 @@ pub type Event {
 }
 
 /// The unit a cast was at: as the client's group test reads it, and as the object that a
-/// cast objective counts once.
+/// cast objective counts once, with the unit's checklist index: the bit it stands for in a
+/// checklist objective's mask.
 pub type CastTarget {
-  CastTarget(unit: target_group.Unit, ref: SpawnedUnit)
+  CastTarget(
+    unit: target_group.Unit,
+    ref: SpawnedUnit,
+    checklist_index: Int,
+  )
 }

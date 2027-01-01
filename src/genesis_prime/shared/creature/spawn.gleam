@@ -738,8 +738,9 @@ type Catalog {
     special_plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
     /// The Creature2 rows an objective needs to stand, whatever their faction: those the
-    /// dungeons' events name (`dungeon_event.standing_creatures`) and those the creature_set
-    /// table gives a set, which a goal tests.
+    /// dungeons' events name (`dungeon_event.standing_creatures`), those the creature_set
+    /// table gives a set, which a goal tests, and those of the standing_creature table
+    /// (genesis_prime/character/quest/standing_creature).
     objective_named: Set(Int),
     /// The captured healths of the rows the load was given (`captures_of`).
     captures: Dict(#(Int, Int), #(Int, Int)),
@@ -772,6 +773,7 @@ pub fn select(
     kinds:,
     factions:,
     sets: creature_set.none(),
+    standing_creatures: set.new(),
     vendor_creatures:,
     bound_of: no_bound,
     grounds: dict.new(),
@@ -788,11 +790,13 @@ pub fn select_routed(
   kinds kinds: Kinds,
   factions factions: Factions,
   sets sets: Sets,
+  standing_creatures standing_creatures: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Selection {
-  let catalog = catalog(tables:, kinds:, kills:, rows:, sets:)
+  let catalog =
+    catalog(tables:, kinds:, kills:, rows:, sets:, standing_creatures:)
   let #(_shared, judged_by_checks) =
     list.map_fold(rows, nothing_shared(), fn(shared, row) {
       judge_row(
@@ -1036,11 +1040,13 @@ pub fn plan_routed(
   kinds kinds: Kinds,
   factions factions: Factions,
   sets sets: Sets,
+  standing_creatures standing_creatures: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Plan {
-  let catalog = catalog(tables:, kinds:, kills:, rows:, sets:)
+  let catalog =
+    catalog(tables:, kinds:, kills:, rows:, sets:, standing_creatures:)
   let #(cache, candidates, refusals, unseen) =
     list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
       let #(cache, candidates, refusals, unseen) = so_far
@@ -1450,6 +1456,7 @@ pub fn summon_checks(
       kills:,
       rows: [],
       sets: creature_set.none(),
+      standing_creatures: set.new(),
     ),
     formulas:,
     kinds:,
@@ -1879,13 +1886,15 @@ fn catalog(
   kills kills: Set(Int),
   rows rows: List(Row),
   sets sets: Sets,
+  standing_creatures standing_creatures: Set(Int),
 ) -> Catalog {
   let lookups =
     Catalog(
       healths: dict.new(),
       objective_named: dict.keys(sets.by_creature)
         |> set.from_list
-        |> set.union(dungeon_event.standing_creatures(tables:)),
+        |> set.union(dungeon_event.standing_creatures(tables:))
+        |> set.union(standing_creatures),
       tables:,
       captures: captures_of(tables:, rows:),
       overrides: overrides(rows: creature2_override_properties.all(tables)),

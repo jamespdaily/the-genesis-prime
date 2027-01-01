@@ -13,7 +13,6 @@ import genesis_prime/character/path_place
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/communicator_call
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_start_item
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/character/quest/tool_objective
@@ -35,6 +34,7 @@ import genesis_prime/shared/item/appearance
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/periodic_offers
 import genesis_prime/shared/quest/tool_link
@@ -90,7 +90,7 @@ import gleam/set.{type Set}
 /// - The linked objectives: the quest objectives some creature's row links, built after
 ///   the activations whose prerequisites its links read (genesis_prime/shared/quest/objective_link).
 /// - The named objectives: the quest objectives a spell effect advances and an item needs
-///   open (genesis_prime/character/quest/objective_action).
+///   open (genesis_prime/shared/quest/objective_action).
 /// - The quest items: each item of Item2Family 24 that a type 4 objective names, which a drop gives
 ///   only to a player whose open objective needs it, whose missing Item2Family 24 row fails the load
 ///   (genesis_prime/character/quest/collect_source).

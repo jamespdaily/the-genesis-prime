@@ -30,6 +30,7 @@ import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/unit/movement/projector
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -133,6 +134,7 @@ pub fn scripts() -> Scripts {
         tools: content_support.objective_ids(table: tool_objective.table),
         virtual_panes: set.new(),
         uncountable_hidden: set.new(),
+        stored_places: dict.new(),
       ),
     )
   })

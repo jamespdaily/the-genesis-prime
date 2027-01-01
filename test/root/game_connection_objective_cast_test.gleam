@@ -3,6 +3,11 @@
 //// the unit the press names when the spell takes a target, and the go counts it. Expected
 //// values come from these places, and never from the helpers that
 //// build the input.
+//// - The goals a spell advances and the checklist a press counts: quest 7402's objective
+////   13544 (type 5, count 12) is advanced by row 166903 of Spell4 39619, its button; quest
+////   7782's objective 14590 is a use of Creature2 40239 (activate spell 1817, castTime 2000,
+////   range 5.0) and opens 13987 (type 14, count 8, a checklist of Creature2 39082), whose
+////   button is Spell4 41170 (castTime 600, range 20.0).
 //// - `opcode.0x176`: a spell shortcut is the spell (18 bits), the kind (3 bits, 2 for an
 ////   objective), the objective's id (32) and an add bit (1 add, 0 remove), written by the
 ////   widths of the client's reader (`message_support.packed`), not by our codec.
@@ -28,6 +33,7 @@
 import genesis_prime/character/quest/objective
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
@@ -1045,4 +1051,316 @@ pub fn a_type_5_tool_row_gives_its_button_counts_each_press_and_sends_the_progre
       button_of(spell4_id: tool_spell, objective_id: tool_objective, add: 0),
     ]
     as "opcode.0x361 {5041, 0, 5}, opcode.0x35c 2 for the quest's only objective done, then opcode.0x176 {28447, 2, 7367, remove}"
+}
+
+const served_quest = 7402
+
+const served_goal = 13_544
+
+const served_spell = 39_619
+
+const corruption_quest = 7782
+
+const corruption_goal = 13_987
+
+const cleansing_spell = 41_170
+
+/// A connection whose server's tool table holds these objectives, its character at level 45
+/// of the Exile holding these quests, and the step of its entry.
+fn with_tools(
+  tools tools: List(Int),
+  tables tables: store_tables.Tables,
+  quests quests: List(store.QuestRow),
+) {
+  connection_support.entered_as_with_quests_in(
+    settings: connection_state.Settings(
+      ..connection_support.settings(),
+      tables:,
+      script_rows: objective.ScriptRows(
+        ..objective.no_rows(),
+        tools: set.from_list(tools),
+      ),
+    ),
+    character: Character(
+      ..connection_support.world_character(),
+      level: 45,
+      faction_id: 167,
+    ),
+    quests:,
+  )
+}
+
+/// The 0x97 right-click of the unit, inside the client's 0x038C.
+fn right_click(
+  unit_id unit_id: Int,
+  client_cast_id client_cast_id: Int,
+) -> BitArray {
+  let assert Ok(body) =
+    cast_activate.encode(CastActivate(client_cast_id:, target_unit_id: unit_id))
+    as "the message fits"
+  connection_support.world_message(message_id: cast_activate.message_id, body:)
+}
+
+/// A Legal Documents target, Creature2 35889 (display 22798), as unit `unit_id`.
+fn a_server_target(
+  unit_id unit_id: Int,
+) -> Event(ConnectionEvent(Message, Answer)) {
+  appears_at_ten(
+    unit_id:,
+    creature_id: 35_889,
+    display_info_id: 22_798,
+    outfit_info_id: 0,
+    hit_radius: 1.0,
+  )
+}
+
+/// The frames about quests and buttons of the press of the spell at the unit, run to the end of
+/// its cast.
+fn pressed_goal(
+  state state: game_connection.State,
+  ms ms: Int,
+  spell4_id spell4_id: Int,
+  unit_id unit_id: Int,
+  client_cast_id client_cast_id: Int,
+) -> #(game_connection.State, List(#(Int, BitArray))) {
+  pressed_and_kept(
+    state:,
+    ms:,
+    press: press_at(spell4_id:, unit_id:, client_cast_id:),
+    until_ms: ms + 4999,
+    keeping: [0x07FC, 0x0361, 0x035C, 0x0176],
+  )
+}
+
+/// The frames of the abandon of the quest that are about the button.
+fn given_up(
+  state state: game_connection.State,
+  quest_id quest_id: Int,
+) -> List(#(Int, BitArray)) {
+  let assert Ok(body) = quest_abandon.encode(QuestAbandon(quest_id:))
+    as "a quest id fits the message"
+  let #(_, taken) =
+    connection_support.read(
+      state,
+      connection_support.world_message(
+        message_id: quest_abandon.message_id,
+        body:,
+      ),
+    )
+  quest_frames(frames: connection_support.written(taken:))
+  |> list.filter(fn(pair) { pair.0 == 0x0176 })
+}
+
+pub fn the_button_of_a_named_goal_comes_counts_and_goes_test() -> Nil {
+  use <- owned_test.run(30_000)
+  use tables <- fixture_tables.changed(table: "Quest2", id: served_quest, with: [
+    #("flags", Integer(0x8 + 0x4)),
+  ])
+  let served_button = fn(add) {
+    button_of(spell4_id: served_spell, objective_id: served_goal, add:)
+  }
+  // Quest 7402: the accept gives the button, a press counts once for a unit, and giving the
+  // quest up takes the button away.
+  let #(state, _) =
+    with_tools(tools: [served_goal], tables:, quests: [
+      quest_support.known(served_quest, 5),
+    ])
+  let #(state, taken) =
+    connection_support.read(state, accept(quest_id: served_quest))
+  assert quest_frames(frames: connection_support.written(taken:))
+    == [
+      message_support.quest_state_frame(quest: served_quest, state: 1),
+      served_button(1),
+    ]
+    as "opcode.0x35c 1, then opcode.0x176 {39619, kind 2, objective 13544, add}"
+  let state = shown(state:, events: [a_server_target(unit_id: 40)])
+  let #(state, first) =
+    pressed_goal(
+      state:,
+      ms: 0,
+      spell4_id: served_spell,
+      unit_id: 40,
+      client_cast_id: 7,
+    )
+  assert first == [progress_of(quest: served_quest, progress: 1)]
+    as "one press counts one: opcode.0x361 {7402, 0, 1}, and row 166903 adds nothing"
+  // Spell4 39619 has a cooldown of 6 s, so the second press comes after it.
+  let #(state, again) =
+    pressed_goal(
+      state:,
+      ms: 7000,
+      spell4_id: served_spell,
+      unit_id: 40,
+      client_cast_id: 8,
+    )
+  let assert [#(0x07FC, refusal)] = again
+    as "the same unit counts once: a refusal and nothing else"
+  let assert Ok(refused) = spell_cast_refused.decode(refusal)
+  assert refused.result == cast_result.PrereqTargetCast
+    as "the spell's own Prerequisite 16870 refuses a unit that carries it"
+  assert given_up(state:, quest_id: served_quest) == [served_button(0)]
+    as "opcode.0x176 remove: a quest given up takes its button away"
+  // The press that reaches the count takes the button away.
+  let #(state, _) =
+    with_tools(tools: [served_goal], tables:, quests: [
+      quest_support.accepted(quest_id: served_quest, progress: [11]),
+    ])
+  let state = shown(state:, events: [a_server_target(unit_id: 40)])
+  let #(_, last) =
+    pressed_goal(
+      state:,
+      ms: 0,
+      spell4_id: served_spell,
+      unit_id: 40,
+      client_cast_id: 7,
+    )
+  assert last
+    == [
+      progress_of(quest: served_quest, progress: 12),
+      message_support.quest_state_frame(quest: served_quest, state: 2),
+      served_button(0),
+    ]
+    as "opcode.0x361 12, 0x35c 2, then the 0x176 remove"
+  // Quest 7782: no button while the checklist is closed behind the use of Creature2 40239.
+  let cleansing_button = fn(add) {
+    button_of(spell4_id: cleansing_spell, objective_id: corruption_goal, add:)
+  }
+  let #(state, entry) =
+    with_tools(tools: [corruption_goal], tables:, quests: [
+      quest_support.accepted(quest_id: corruption_quest, progress: [0, 0]),
+    ])
+  assert quest_frames(frames: connection_support.written(taken: entry))
+    |> list.filter(fn(pair) { pair.0 == 0x0176 })
+    == []
+    as "no button before objective 14590 is done"
+  let state =
+    shown(state:, events: [
+      connection_support.creature_appears(
+        unit_id: 50,
+        creature_id: 40_239,
+        display_info_id: 25_465,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+        place: vendor_support.ahead_of_the_player(hit_radius: 1.0, gap: 3.0),
+        hostile_to: Hostile(exile: False, dominion: False),
+      ),
+      appears_at_ten(
+        unit_id: 51,
+        creature_id: 39_082,
+        display_info_id: 27_975,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+      ),
+    ])
+  let #(state, used) =
+    pressed_and_kept(
+      state:,
+      ms: 0,
+      press: right_click(unit_id: 50, client_cast_id: 3),
+      until_ms: 5000,
+      keeping: [0x07FC, 0x0361, 0x035C, 0x0176],
+    )
+  assert used
+    == [
+      message_support.quest_progress_frame(
+        quest: corruption_quest,
+        index: 0,
+        progress: 1,
+      ),
+      cleansing_button(1),
+    ]
+    as "the use finishes objective 14590 and opens 13987: its button comes"
+  let #(state, cleansed) =
+    pressed_goal(
+      state:,
+      ms: 10_000,
+      spell4_id: cleansing_spell,
+      unit_id: 51,
+      client_cast_id: 4,
+    )
+  assert cleansed
+    == [
+      message_support.quest_progress_frame(
+        quest: corruption_quest,
+        index: 1,
+        progress: 1,
+      ),
+    ]
+    as "opcode.0x361 {7782, 1, 1}: the unit's checklist index 0 sets bit 0"
+  // The log as it is stored then: objective 14590 done (bit 0), 13987 at 1 of 8.
+  let #(_, relogged) =
+    with_tools(tools: [corruption_goal], tables:, quests: [
+      quest_support.active(
+        quest_id: corruption_quest,
+        state: 1,
+        placeholder: 0,
+        tracked: False,
+        done_mask: 1,
+        progress: [1, 1],
+      ),
+    ])
+  assert quest_frames(frames: connection_support.written(taken: relogged))
+    |> list.filter(fn(pair) { pair.0 == 0x0176 })
+    == [cleansing_button(1)]
+    as "the button comes back at a login"
+  assert given_up(state:, quest_id: corruption_quest) == [cleansing_button(0)]
+    as "a quest given up takes its button away"
+}
+
+pub fn a_unit_gone_before_the_go_counts_nothing_test() -> Nil {
+  use <- owned_test.run(10_000)
+  use #(how, news) <- list.each([
+    #("died", unit_news.Died),
+    #("left the player's sight", unit_news.Removed),
+  ])
+  let #(state, _) =
+    with_tools(tools: [served_goal], tables: fixture_tables.shared(), quests: [
+      quest_support.accepted(quest_id: served_quest, progress: [0]),
+    ])
+  let state = shown(state:, events: [a_server_target(unit_id: 40)])
+  let #(state, pressed) =
+    connection_support.at(
+      state:,
+      ms: 0,
+      event: OwnEvent(
+        step.Read(press_at(
+          spell4_id: served_spell,
+          unit_id: 40,
+          client_cast_id: 7,
+        )),
+      ),
+    )
+  let #(state, pending, before) =
+    connection_support.casts_left(
+      state:,
+      pending: connection_support.cast_timers(steps: [pressed], ms: 0),
+      until_ms: 50,
+      steps: [pressed],
+    )
+  assert list.contains(
+    list.flat_map(before, fn(taken) {
+      list.map(connection_support.written(taken:), fn(frame) {
+        frame.message_id
+      })
+    }),
+    0x07FD,
+  )
+    as "the press is confirmed"
+  assert pending != [] as "the cast of 100 ms is still to go at 50 ms"
+  let #(state, _) =
+    connection_support.at(
+      state:,
+      ms: 50,
+      event: connection_support.news_sent_by_a_peer(unit_id: 40, news:),
+    )
+  let #(_, after) =
+    connection_support.casts_run(state:, pending:, until_ms: 4000, steps: [])
+  assert list.flat_map(after, fn(taken) { connection_support.written(taken:) })
+    |> list.filter(fn(frame) { frame.message_id == 0x0361 })
+    == []
+    as {
+      "neither the press nor row 166903 counts a unit that "
+      <> how
+      <> " before the go"
+    }
 }

@@ -15,7 +15,6 @@ import bots/quest_plan.{
 }
 import bots/route_bot/moving
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
@@ -34,6 +33,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{CastTarget}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -568,13 +568,14 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
   let rows = sources.scripts.rows
-  assert set.size(rows.tools) == 14
-    as "the tool table the migration seeds holds the 14 rows"
+  assert set.size(rows.tools) == 19
+    as "the tool table the migrations seed holds the 19 rows"
   let slots =
     list.filter(required_slots(tables:), fn(slot) {
       set.contains(rows.tools, slot.objective.objective_id)
     })
-  assert list.length(slots) == 14 as "each row is a required slot of one quest"
+  assert list.length(slots) == 18
+    as "each type 5 row is a required slot of one quest; the checklist row 13987 is no scripted slot"
   let wrong =
     list.filter_map(slots, fn(slot) {
       let planned =
@@ -615,6 +616,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
                   target: Some(CastTarget(
                     unit: quest_plan_support.unit_of(tables:, creature:),
                     ref: quest_support.unit_ref(unit_id: 1),
+                    checklist_index: -1,
                   )),
                 ),
                 quest_id: slot.quest.id,
@@ -666,4 +668,98 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
       )
       as { int.to_string(pressed) <> " of 5 is asked one press more" }
   })
+}
+
+// A goal the client gives no marker: the bot walks to the place stored for it (migration
+// 0199), 9088 at the landing 24938 and 12734 at its first wing, 25459.
+pub fn the_bot_walks_to_a_place_goals_stored_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let sources = quest_plan_support.sources()
+  let stored = dict.from_list([#(9088, [24_938]), #(12_734, [25_459, 25_993])])
+  let sources =
+    quest_plan.Sources(
+      ..sources,
+      scripts: quest_plan.Scripts(
+        ..sources.scripts,
+        rows: objective.ScriptRows(
+          ..sources.scripts.rows,
+          stored_places: stored,
+        ),
+      ),
+    )
+  // #(quest, the goal, the place)
+  list.each([#(5992, 9088, 24_938), #(6880, 12_734, 25_459)], fn(row) {
+    let #(quest_id, objective_id, place) = row
+    let assert Ok(quest) =
+      quest_row.quest_of(tables: sources.tables, id: quest_id)
+    let assert [first, ..] = quest.objectives
+    assert first.objective_id == objective_id
+    assert quest_plan.slot_action(
+        sources:,
+        quest_id:,
+        slot: 0,
+        objective: first,
+        stored: 0,
+      )
+      == quest_plan.Visit(
+        quest_id:,
+        slot: 0,
+        place: quest_plan_support.place_of(place),
+      )
+  })
+}
+
+/// A goal a press of a spell counts: its quest and slot, the spell, and the creatures the press
+/// is aimed at (`TargetGroup`, the goal's pane, or for 7782's checklist its own group 4906).
+type PressedGoal {
+  PressedGoal(quest: Int, slot: Int, spell4_id: Int, group: Int)
+}
+
+pub fn the_bot_presses_the_button_of_a_goal_a_spell_advances_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = quest_plan_support.sources_over(tables:)
+  // Rows 166903, 93960, 87410 and 59362 advance the first four; 41170 names quest 7782 and
+  // its cast group is the checklist's group.
+  list.each(
+    [
+      PressedGoal(quest: 7402, slot: 0, spell4_id: 39_619, group: 6776),
+      PressedGoal(quest: 8000, slot: 0, spell4_id: 41_780, group: 4764),
+      PressedGoal(quest: 6650, slot: 2, spell4_id: 39_690, group: 3627),
+      PressedGoal(quest: 5825, slot: 0, spell4_id: 31_748, group: 3618),
+      PressedGoal(quest: 7782, slot: 1, spell4_id: 41_170, group: 4906),
+    ],
+    fn(goal) {
+      let objective =
+        quest_support.objective_at(
+          tables:,
+          quest_id: goal.quest,
+          index: goal.slot,
+        )
+      let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(goal.spell4_id))
+        as "the spell has a Spell4 row"
+      assert quest_plan.slot_action(
+          sources:,
+          quest_id: goal.quest,
+          slot: goal.slot,
+          objective:,
+          stored: 0,
+        )
+        == UseTool(
+          quest_id: goal.quest,
+          slot: goal.slot,
+          spell4_id: goal.spell4_id,
+          creatures: target_group.listed_creatures(tables:, group: goal.group),
+          cast_ms: spell.cast_time,
+          limits: spell_plan.limits_of(row: spell),
+        )
+        as {
+          "quest "
+          <> int.to_string(goal.quest)
+          <> "'s slot is the press of Spell4 "
+          <> int.to_string(goal.spell4_id)
+        }
+    },
+  )
 }

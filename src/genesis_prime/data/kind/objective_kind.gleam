@@ -173,6 +173,12 @@ pub fn of_row(row: QuestObjective) -> Kind {
   kind_of(type_number: row.type_, data: row.data)
 }
 
+/// Whether the row is of type 11 itself (`QuestObjective.type.11`), which `cast_spell`
+/// does not tell from types 35 and 36.
+pub fn is_type_11(row: QuestObjective) -> Bool {
+  row.type_ == 11
+}
+
 /// The creature a use objective names: type 12 (`QuestObjective.type.12`).
 pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
   case kind {
@@ -246,6 +252,16 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | KillByDifficulty(_)
     | LearnTradeskills
     | Unread(_) -> Error(Nil)
+  }
+}
+
+/// The TargetGroup of a type 14 checklist, the one checklist of units a press of a tool
+/// button counts (`QuestObjective.type.14`; the tracker draws its button as for any goal,
+/// `QuestObjective.type.5.button`).
+pub fn used_each_group(kind: Kind) -> Result(TargetGroupId, Nil) {
+  case kind {
+    ChecklistUse(target_group_id:) -> Ok(target_group_id)
+    _ -> Error(Nil)
   }
 }
 
