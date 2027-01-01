@@ -96,7 +96,11 @@ fn event_for(
     Ok(spell4_id) ->
       objective_event.Cast(
         spell4_id:,
-        target: Some(objective_event.CastTarget(unit:, ref:)),
+        target: Some(objective_event.CastTarget(
+          unit:,
+          ref:,
+          checklist_index: -1,
+        )),
       )
     Error(Nil) ->
       objective_event.Used(

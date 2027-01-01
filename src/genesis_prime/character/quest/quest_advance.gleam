@@ -34,6 +34,7 @@ import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 
 /// The log and the messages after a cast advanced these objectives, `with` the event of the
 /// cast's own use or cast, when it made one (`objective_event.Event`), which counts for the
@@ -43,6 +44,7 @@ pub fn advance(
   tables tables: table_store.Tables,
   advances advances: List(Advance),
   with with: Option(objective_event.Event),
+  tools _tools: Set(Int),
   now_ms now_ms: Int,
 ) -> Advanced {
   list.fold(

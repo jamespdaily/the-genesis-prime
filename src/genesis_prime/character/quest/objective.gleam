@@ -178,18 +178,19 @@ pub fn buttons(
         log:,
         quest: quest_view.quest_of(tables:, quest_id:),
       )
-      |> list.map(fn(open) { #(quest_id, open.1) })
+      |> list.map(fn(open) { #(quest_id, open.0, open.1) })
     },
   )
   |> list.filter_map(fn(open) {
-    let #(quest_id, objective) = open
+    let #(quest_id, index, objective) = open
     case objective_kind.cast_spell(objective.kind) {
       Ok(spell4_id) ->
         case spell4.get(tables:, id: spell4_id) {
           Ok(_) -> Ok(Button(spell4_id:, objective_id: objective.objective_id))
           Error(Nil) -> Error(Nil)
         }
-      Error(Nil) -> tool_button(tables:, quest_id:, objective:, scripts:)
+      Error(Nil) ->
+        tool_button(tables:, quest_id:, index:, objective:, scripts:)
     }
   })
   |> set.from_list
@@ -199,6 +200,7 @@ pub fn buttons(
 fn tool_button(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
+  index index: Int,
   objective objective: quest_row.Objective,
   scripts scripts: ScriptRows,
 ) -> Result(Button, Nil) {
@@ -206,7 +208,7 @@ fn tool_button(
     !in_script_rows(objective:, rows: scripts.tools),
     Error(Nil),
   )
-  tool_link.link_of(tables:, quest_id:, reward_pane: objective.reward_pane)
+  tool_link.link_of(tables:, quest_id:, index:, objective:)
   |> result.map(fn(link) {
     Button(
       spell4_id: Spell4Id(link.spell4_id),
@@ -602,7 +604,7 @@ pub fn counts(
         in_script_rows(objective:, rows: scripts.tools)
         && case target {
           Some(CastTarget(unit:, ..)) ->
-            pressed_tool(tables:, quest_id:, objective:, spell4_id:)
+            pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
             && in_listed_pane(tables:, objective:, unit:)
           None -> False
         }
@@ -700,10 +702,11 @@ fn in_script_rows(
 fn pressed_tool(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
+  index index: Int,
   objective objective: quest_row.Objective,
   spell4_id spell4_id: Spell4Id,
 ) -> Bool {
-  tool_link.link_of(tables:, quest_id:, reward_pane: objective.reward_pane)
+  tool_link.link_of(tables:, quest_id:, index:, objective:)
   |> result.map(fn(link) { link.spell4_id == spell4_id.value })
   |> result.unwrap(or: False)
 }

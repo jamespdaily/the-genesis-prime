@@ -121,6 +121,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -676,7 +677,22 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     == [
       171 + 11 + 31 + 4 + 3 + 6,
       4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13,
-      17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19 + 2,
+      17_904
+        + 71
+        + 1
+        + 6
+        + 15
+        + 312
+        + 1
+        + 530
+        + 3
+        + 2
+        + 10
+        + 1
+        + 5
+        + 82
+        + 19
+        + 2,
       491 + 4 + 20,
       101,
       239 + 1,
@@ -1045,6 +1061,48 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
         <> int.to_string(world_id)
       }
   })
+}
+
+pub fn the_surface_corruptions_hold_distinct_checklist_bits_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw the variable"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  let tables = client_tables.shared()
+  // QuestObjective 13987 is a checklist of TargetGroup 4906, Creature2 39082 alone, counted
+  // by a 32-bit mask of the units' checklist indexes (`0x140611680`).
+  let corruptions =
+    list.filter(content_support.stored_spawns(database:), fn(row) {
+      row.creature_id == 39_082
+    })
+  assert list.length(corruptions) == 32
+    as "the world database stores 32 Surface Corruptions"
+  let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(39_082))
+    as "Creature2 39082 is a row"
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: list.map(corruptions, fn(row) {
+        checklist_index.Candidate(
+          spawn: row.id,
+          world_id: row.world_id,
+          unit: spawn.shown_unit(creature:, faction_id: row.faction_id),
+        )
+      }),
+    )
+  let bits = dict.values(indexes)
+  assert list.all(bits, fn(bit) { bit >= 0 && bit < 32 })
+    && set.size(set.from_list(bits)) == 32
+    as "each of the 32 holds a bit of its own in the 32 of the mask"
 }
 
 pub fn a_station_row_names_a_tradeskill_row_or_is_listed_as_a_gap_test() -> Nil {

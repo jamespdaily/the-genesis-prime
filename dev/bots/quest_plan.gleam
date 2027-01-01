@@ -2383,7 +2383,7 @@ fn tool_press(
   creatures creatures: List(Int),
   unhandled unhandled: Action,
 ) -> Action {
-  tool_link.link_of(tables:, quest_id:, reward_pane: row.reward_pane)
+  tool_link.link_of(tables:, quest_id:, index: slot, objective: row)
   |> result.map(fn(link) {
     button_press(
       tables:,

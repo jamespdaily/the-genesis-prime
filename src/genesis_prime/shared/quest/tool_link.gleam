@@ -28,6 +28,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
+import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -38,6 +39,8 @@ import gleam/string
 
 /// How a spell came to be the link.
 pub type Rule {
+  /// It is the one spell with a row that advances the objective.
+  ByAdvance
   /// Its cast group is the objective's reward pane.
   ByCastGroup
   /// It is the one spell that names the quest, and its cast group is not the pane.
@@ -57,6 +60,8 @@ pub type Why {
   SeveralNameNoneMatches
   /// More than one spell has the reward pane as its cast group.
   SeveralMatch
+  /// More than one spell advances the goal.
+  SeveralAdvance
 }
 
 /// The key of the naming spells in the tables' store: for each quest the Spell4 ids whose
@@ -72,12 +77,19 @@ pub fn derivation() -> table_store.Derivation {
   })
 }
 
-/// The link of the quest's objective with this reward pane, or why it has none.
+/// The TargetGroup whose units a tool goal counts, 0 for none.
+pub fn counted_group(objective objective: quest_row.Objective) -> Int {
+  objective.reward_pane
+}
+
+/// The link of the objective at `index` of the quest, or why it has none.
 pub fn link_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
-  reward_pane reward_pane: Int,
+  index _index: Int,
+  objective objective: quest_row.Objective,
 ) -> Result(Link, Why) {
+  let reward_pane = objective.reward_pane
   let named = naming(tables:, quest_id:)
   let on_the_pane = case reward_pane {
     0 -> []

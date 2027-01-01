@@ -110,12 +110,8 @@ pub fn candidate_spells(tables tables: table_store.Tables) -> List(Int) {
       True ->
         list.first(places)
         |> result.try(fn(place) {
-          let #(quest, _, objective) = place
-          tool_link.link_of(
-            tables:,
-            quest_id: quest.id,
-            reward_pane: objective.reward_pane,
-          )
+          let #(quest, index, objective) = place
+          tool_link.link_of(tables:, quest_id: quest.id, index:, objective:)
           |> result.map(fn(link) { link.spell4_id })
           |> result.replace_error(Nil)
         })
@@ -151,7 +147,8 @@ fn broken_by(
         link: tool_link.link_of(
           tables:,
           quest_id: quest.id,
-          reward_pane: listed_objective.reward_pane,
+          index:,
+          objective: listed_objective,
         ),
         aimed:,
       )
@@ -172,7 +169,8 @@ fn tables_broken(
     tool_link.link_of(
       tables:,
       quest_id: quest.id,
-      reward_pane: listed_objective.reward_pane,
+      index:,
+      objective: listed_objective,
     )
   list.flatten([
     objective.visible_script_broken(
@@ -220,6 +218,9 @@ fn link_broken(
     Error(tool_link.SeveralMatch) -> [
       "more than one spell has the reward pane as its cast group, so no one spell is its tool",
     ]
+    Error(tool_link.SeveralAdvance) -> [
+      "more than one spell advances it, so no one spell is its tool",
+    ]
     Ok(_) -> []
   }
 }
@@ -232,7 +233,8 @@ fn aim_broken(
   case link {
     Error(tool_link.NoSpellNames)
     | Error(tool_link.SeveralNameNoneMatches)
-    | Error(tool_link.SeveralMatch) -> []
+    | Error(tool_link.SeveralMatch)
+    | Error(tool_link.SeveralAdvance) -> []
     Ok(tool_link.Link(spell4_id:, ..)) ->
       case aimed(spell4_id) {
         Ok(Nil) -> []
@@ -260,7 +262,8 @@ fn in_cast_group(
   case link {
     Error(tool_link.NoSpellNames)
     | Error(tool_link.SeveralNameNoneMatches)
-    | Error(tool_link.SeveralMatch) -> True
+    | Error(tool_link.SeveralMatch)
+    | Error(tool_link.SeveralAdvance) -> True
     Ok(tool_link.Link(spell4_id:, ..)) ->
       case
         tool_link.cast_group_of(tables:, spell4_id:),
