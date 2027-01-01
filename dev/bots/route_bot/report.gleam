@@ -24,6 +24,7 @@ import bots/refusal_kind
 import bots/route_bot
 import bots/route_bot/bot_state
 import bots/route_bot/stops
+import bots/telegraph_step
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/quest_state.{type QuestState}
@@ -95,6 +96,10 @@ pub type Note {
   Fell(died: bot_state.Died, level: Int, strikers: List(Int))
   /// The bot left the creature out of its fights.
   LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
+  /// What came of one warned strike of the spell, or of a spell that gave no warning.
+  Telegraph(spell4_id: Int, came: telegraph_step.Came)
+  /// The bot fought this long, and its casts and the casts on it did this damage.
+  Fought(ms: Int, dealt: Int, taken: Int)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -199,6 +204,7 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     }
     Waited(creature_ids:, ms:) ->
       Gathered(..gathered, waits: [#(creature_ids, ms), ..gathered.waits])
+    Telegraph(..) | Fought(..) -> gathered
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {

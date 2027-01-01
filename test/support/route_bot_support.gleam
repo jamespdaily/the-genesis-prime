@@ -370,6 +370,10 @@ pub fn play(
               report.Fell(died:, level:, strikers:)
             bot_state.LeftAlone(creature_id:, why:) ->
               report.LeftAlone(creature_id:, why:)
+            bot_state.Telegraph(spell4_id:, came:) ->
+              report.Telegraph(spell4_id:, came:)
+            bot_state.Fought(ms:, dealt:, taken:) ->
+              report.Fought(ms:, dealt:, taken:)
           })
         },
       ),

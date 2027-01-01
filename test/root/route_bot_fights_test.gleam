@@ -5,6 +5,7 @@ import bots/fight_plan
 import bots/game_client
 import bots/route_bot/bot_state
 import bots/route_bot/hearing
+import bots/telegraph_step
 import data/world/terrain_support
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/spell/spell_plan
@@ -62,7 +63,8 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
       ),
     ),
   ]
-  fights_won(world:, rows:)
+  let _ = fights_won(world:, rows:)
+  Nil
 }
 
 // Whole server: the strikes of two creatures and the bot's answer to each meet only there
@@ -89,18 +91,29 @@ pub fn the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test() -> Nil 
       ),
     ),
   ]
-  fights_won(world:, rows:)
+  // 52863 casts Maelstrom (Spell4 51993), nine circles of 10 m on itself.
+  let told = fights_won(world:, rows:)
+  assert list.any(told, fn(one) {
+    one == bot_state.Telegraph(spell4_id: 51_993, came: telegraph_step.LeftIt)
+  })
+    as "the bot walks out of at least one strike of the Maelstrom"
 }
 
 /// Each fight fought on the world, which then stops: the bot lives, the creature is dead, and
-/// so is every unit that struck the bot.
+/// so is every unit that struck the bot. It gives what the bots told of their fights.
 fn fights_won(
   world world: quest_walk_support.World,
   rows rows: List(#(String, route_bot_support.Fight)),
-) -> Nil {
+) -> List(bot_state.Told) {
+  let told = process.new_subject()
   let fought =
     list.map(rows, fn(row) {
-      #(row, route_bot_support.fight(world:, fight: row.1))
+      #(
+        row,
+        route_bot_support.fight_with(world:, fight: row.1, changed: fn(env) {
+          bot_state.Env(..env, told: process.send(told, _))
+        }),
+      )
     })
   quest_walk_support.stop(world:)
   list.each(fought, fn(entry) {
@@ -124,6 +137,10 @@ fn fights_won(
       == []
       as { name <> ": every unit that struck the bot is dead" }
   })
+  already_there.drained(
+    from: told,
+    because: "the runs' own process told each thing it did",
+  )
 }
 
 /// Spell4Base 38017, the Warrior's Kick, whose Spell4.spellCoolDown is 20,000 ms, and 37968,

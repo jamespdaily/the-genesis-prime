@@ -8,6 +8,7 @@ import bots/quest_plan
 import bots/route_bot/stops.{type Killer, type Stop}
 import bots/silence.{type Silence}
 import bots/soldier_hold
+import bots/telegraph_step
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/resurrection_window.{type ResurrectionWindow}
 import genesis_prime/data/table/id.{type PathSoldierEventId}
@@ -61,6 +62,10 @@ pub type Told {
   Fell(died: Died, level: Int, strikers: List(Int))
   /// It leaves the creature out of a slay.
   LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
+  /// What came of one warned strike of the spell, or of a spell that gave no warning.
+  Telegraph(spell4_id: Int, came: telegraph_step.Came)
+  /// It fought this long, and its casts and the casts on it did this damage.
+  Fought(ms: Int, dealt: Int, taken: Int)
 }
 
 /// Why a route's hunt at a level, or in a leg, ends.
