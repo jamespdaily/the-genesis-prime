@@ -677,22 +677,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
     == [
       171 + 11 + 31 + 4 + 3 + 6,
       4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13,
-      17_904
-        + 71
-        + 1
-        + 6
-        + 15
-        + 312
-        + 1
-        + 530
-        + 3
-        + 2
-        + 10
-        + 1
-        + 5
-        + 82
-        + 19
-        + 2,
+      17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19 + 2,
       491 + 4 + 20,
       101,
       239 + 1,
@@ -946,10 +931,11 @@ pub fn every_bind_place_names_a_world_row_test() -> Nil {
 }
 
 /// The tool table's rows with what each needs of the world: its quest, the spell it is linked
-/// to and the number of stored spawn rows of the creatures in both the spell's cast group and
-/// the objective's pane (the pane alone where the cast group is 0), in the world of the
-/// objective's marker, that the rows of the issue's table name (`table_rows -- QuestObjective
-/// <id>`, `Spell4 <spell>`, `Spell4Base`, `TargetGroup`, `WorldLocation2`).
+/// to and the number of spawn rows, of the world database and the place files, of the
+/// creatures in both the spell's cast group and the objective's pane (the pane alone where the
+/// cast group is 0), in the world of the objective's marker, that the rows of the issue's table
+/// name (`table_rows -- QuestObjective <id>`, `Spell4 <spell>`, `Spell4Base`, `TargetGroup`,
+/// `WorldLocation2`).
 fn tool_units() -> List(#(Int, Int, Int, Int)) {
   [
     #(7367, 5041, 28_447, 82),
@@ -967,21 +953,16 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
     #(13_777, 7411, 39_937, 8),
     #(13_904, 5489, 40_527, 88),
     #(13_544, 7402, 39_619, 113),
-    #(14_488, 8000, 41_780, 0),
+    #(14_488, 8000, 41_780, 78),
     #(13_480, 6650, 39_690, 65),
     #(8753, 5825, 31_748, 16),
     #(13_987, 7782, 41_170, 32),
   ]
 }
 
-/// The tool goal whose group has no stored unit: the world database holds no spawn of the five
-/// creatures of TargetGroup 4764, and none at all in world 1421, where its markers are. The
-/// quest's button comes and has nothing to be pressed on until such units stand.
-const unstood_objective = 14_488
-
-/// The quests whose giver the world database does not stand in the marker's world: their
-/// givers (Creature2 26058 to 26060, 30313 and 38215) have no spawn in any world.
-const ungiven_quests = [5825, 6650, 8000]
+/// The quests whose giver (Creature2 26058 to 26060, and 30313) has no spawn in any world, in
+/// the world database or in a place file.
+const ungiven_quests = [5825, 6650]
 
 pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -990,7 +971,8 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(
       db: content_support.connect(database:),
@@ -1046,8 +1028,6 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
         row.world_id == world_id && pressable(row.creature_id)
       })
     assert list.length(stands) >= objective.count
-      || objective_id == unstood_objective
-      && stands == []
       as {
         name
         <> ": "
