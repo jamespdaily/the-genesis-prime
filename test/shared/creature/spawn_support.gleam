@@ -45,6 +45,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Defence, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/boss_ability
+import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
@@ -62,6 +63,7 @@ import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
 }
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/tradeskill/harvest_yield
 import gleam/dict
@@ -688,6 +690,20 @@ pub fn kinds_with_autos(
         ),
       ),
     ]),
+  )
+}
+
+/// The load's check of the spell as a special read by `reading`, over these tables.
+pub fn checked(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(Nil, creature_attack.Unevaluated) {
+  creature_attack.special_checked(
+    tables:,
+    sources: spell_plan.sources_of(tables:),
+    spell4_id:,
+    reading:,
   )
 }
 

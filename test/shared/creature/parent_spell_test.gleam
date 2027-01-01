@@ -3,7 +3,6 @@
 //// where they are used. The creature is the Virtual Battle Beast (Creature2 73464).
 
 import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
-import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_attack
@@ -76,25 +75,12 @@ pub fn each_parent_names_its_child_in_a_proxy_row_test() -> Nil {
   assert parent_spell.parent_of(plasma_barrage) == Error(Nil)
 }
 
-fn checked(
-  tables tables: store.Tables,
-  spell4_id spell4_id: Int,
-  reading reading: creature_attack.Reading,
-) -> Result(Nil, creature_attack.Unevaluated) {
-  creature_attack.special_checked(
-    tables:,
-    sources: spell_plan.sources_of(tables:),
-    spell4_id:,
-    reading:,
-  )
-}
-
 pub fn the_four_parents_load_as_kits_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   list.each([missile_barrage, tri_shot, spore_bomb, mortar_barrage], fn(parent) {
     assert parent_spell.reading_of(parent) != creature_attack.Ordinary
-    assert checked(
+    assert spawn_support.checked(
         tables:,
         spell4_id: parent,
         reading: parent_spell.reading_of(parent),
@@ -246,7 +232,7 @@ pub fn a_chain_deeper_than_two_or_in_a_circle_is_refused_test() -> Nil {
       id: 122_851,
       with: [#("dataBits00", Integer(named))],
     )
-    checked(tables:, spell4_id: mortar_barrage, reading:)
+    spawn_support.checked(tables:, spell4_id: mortar_barrage, reading:)
   }
   // 122853 (51960) starts 52010, whose row 122851 is changed to start another spell.
   let through_the_circle = fn(too_deep: Int) {
