@@ -16,9 +16,18 @@
 ////   unit, 2.1 m and 2.6 m for 37681) and 2.5 s between two throws: bezgelor, from two
 ////   recordings of the live game.
 //// - `WorldLocation2` 33429: a spot of World 1061 the tests stand a mushroom on.
+//// - `Creature2` 36581: the Tanglewind Dust Devil, a creature of creation type 0. Spell4
+////   39913, its throw: `Spell4Effects` 88109 (gravity x 0.5) and 88110 (speed x 2) for 7 s,
+////   88112, the launch, and 90480, which advances goal 1 of Quest2 7652 by 1 behind
+////   Prerequisite 14656 (the player is in WorldZone 1936). Zone 1941 lies under 1936; 1928,
+////   Malgrave, lies above it.
+//// - The dust devil's sphere, 3 m round its foot: bezgelor 3211739ae.
+//// - The world database's spawn rows 36250, 36251 and 36252: where dust devils stand, the
+////   last two 1.5 m apart.
 
 import bots/bot_frames
 import bots/game_client
+import genesis_prime/character/message as character_message
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_platform.{MovementPlatform}
@@ -28,11 +37,15 @@ import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_properties_changed
-import genesis_prime/data/table/id.{UnitProperty2Id}
+import genesis_prime/data/table/id.{Creature2Id, UnitProperty2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object
+import genesis_prime/shared/quest/objective_advance.{Advance}
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/input as unit_input
@@ -41,8 +54,10 @@ import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/step_on
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
@@ -726,4 +741,248 @@ pub fn a_jumpshroom_is_sent_as_type_32_with_health_test() -> Nil {
   assert static_unit_type.to_value(created.unit_type) == 32
   let assert Some(health) = object.health as "it has health"
   assert health.value > 0
+}
+
+/// Creature2 36581, the Tanglewind Dust Devil.
+const dust_devil = 36_581
+
+/// The unit ids of the dust devils a test's player is shown.
+const devil_unit = 91
+
+const second_devil_unit = 92
+
+/// Quest2 7652's goal 13938, its second, one ride more.
+const one_ride = Advance(quest_id: 7652, objective_index: 1, amount: 1)
+
+/// A spot of World 1061 in the WorldZone `zone`, `x` m from where the world database's spawn
+/// 36250 stands a dust devil.
+fn devil_side(zone zone: Int, x x: Float) -> Place {
+  let assert Ok(place) =
+    start_place.place(
+      world_id: 1061,
+      world_zone_id: zone,
+      x: 2016.286 +. x,
+      y: -680.1362,
+      z: 3181.292,
+      facing: start_place.unturned,
+    )
+    as "World 1061 is a world"
+  place
+}
+
+/// `unit` shown a dust devil standing at `at` as the unit `unit_id`, as its 0x262 gives a
+/// creature.
+fn seeing_devil(
+  unit unit: unit_state.State,
+  unit_id unit_id: Int,
+  at at: Place,
+) -> unit_state.State {
+  let creature =
+    shown.ShownCreature(
+      spawn_id: SpawnId(unit_id),
+      creature_id: Creature2Id(dust_devil),
+      faction_id: 219,
+      checklist_index: 0,
+      path: creature_path.Standing(at:),
+      life: 1,
+      alive: True,
+      hit_radius: 1.0,
+      attackable: creature_combat.Attackable(exile: False, dominion: False),
+      hostile_to: creature_combat.Hostile(exile: False, dominion: False),
+      area_pickable: False,
+      in_combat: False,
+      held: [],
+      unit_states: [],
+      face: None,
+      faced_yaw: None,
+    )
+  unit_state.State(..unit, shown: dict.insert(unit.shown, unit_id, creature))
+}
+
+/// A ready player of the zone, 10 m beside a dust devil, shown it.
+fn player_beside_devil(zone zone: Int) -> unit_state.State {
+  let player = portal_support.player(level: 45)
+  unit_state.State(
+    ..player,
+    movement: movement.placed(
+      state: player.movement,
+      place: devil_side(zone:, x: 10.0),
+    ),
+  )
+  |> seeing_devil(unit_id: devil_unit, at: devil_side(zone:, x: 0.0))
+}
+
+/// The quest advances the outs hand to the character.
+fn advances(outs: List(Out)) -> List(objective_advance.Advance) {
+  list.flat_map(outs, fn(one) {
+    case one {
+      out.ToCharacter(message: character_message.Event(
+        event: character_message.Advanced(advances:, with: _),
+        ..,
+      )) -> advances
+      _ -> []
+    }
+  })
+}
+
+fn spells_started(outs: List(Out)) -> List(Int) {
+  list.map(starts(outs), fn(start) { start.spell4_id })
+}
+
+pub fn a_step_into_a_dust_devil_throws_the_player_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(case, where the move from 10 m beside the dust devil ends)
+  [#("a move that ends inside 3 m", 2.9), #("a move that crosses it", -10.0)]
+  |> list.each(fn(row) {
+    let #(name, x) = row
+    let player = player_beside_devil(zone: 1936)
+    let #(_, outs) =
+      walk(unit: player, to: devil_side(zone: 1936, x:), at_ms: 0)
+    assert list.map(starts(outs), fn(start) {
+        #(start.spell4_id, start.caster_unit_id, start.primary_target_unit_id)
+      })
+      == [#(39_913, devil_unit, player.unit_id)]
+      as name
+  })
+}
+
+pub fn a_dust_devil_out_of_reach_throws_nobody_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let at = fn(x) { devil_side(zone: 1936, x:) }
+  let player = player_beside_devil(zone: 1936)
+  let standing_in =
+    unit_state.State(
+      ..player,
+      movement: movement.placed(state: player.movement, place: at(1.0)),
+    )
+  // #(case, unit, where it moves, the spells the move starts)
+  [
+    #("2.9 m away", player, at(2.9), [39_913]),
+    #("3.1 m away", player, at(3.1), []),
+    #("stands inside and does not move", standing_in, at(1.0), []),
+    #(
+      "dead",
+      unit_state.State(..player, life: player_life_support.dead()),
+      at(1.0),
+      [],
+    ),
+    #(
+      "leaving the map",
+      unit_state.State(..player, departing: Some(mushroom_place())),
+      at(1.0),
+      [],
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(name, unit, to, expected) = row
+    let #(_, outs) = walk(unit:, to:, at_ms: 0)
+    assert spells_started(outs) == expected as name
+  })
+}
+
+pub fn a_dust_devil_halves_gravity_and_doubles_speed_for_seven_seconds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let player = player_beside_devil(zone: 1936)
+  assert near(values(player), #(1.0, 1.0, 1.0))
+  let #(unit, outs) =
+    walk(unit: player, to: devil_side(zone: 1936, x: 0.0), at_ms: 0)
+  assert near(values(unit), #(0.5, 2.0, 1.0))
+  assert set.from_list(told_properties(outs)) == set.from_list([130, 100])
+  let #(timer, after_ms) = timer_started(outs)
+  assert after_ms == 7000
+  let #(unit, ended) = take(unit:, input: timer, at_ms: 7000)
+  assert near(values(unit), #(1.0, 1.0, 1.0))
+  assert set.from_list(told_properties(ended)) == set.from_list([130, 100])
+}
+
+pub fn a_throw_hands_on_the_quest_rows_of_its_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(case, the player beside the thing, where it steps, the advances the step hands on)
+  [
+    #(
+      "a dust devil in zone 1936",
+      player_beside_devil(zone: 1936),
+      devil_side(zone: 1936, x: 0.0),
+      [one_ride],
+    ),
+    #(
+      "a dust devil in zone 1941, under 1936",
+      player_beside_devil(zone: 1941),
+      devil_side(zone: 1941, x: 0.0),
+      [one_ride],
+    ),
+    #("a Jumpshroom", player_beside(jumpshroom), middle(), []),
+    #("the jump pad", player_beside_pad(), pad_side(0.0), []),
+  ]
+  |> list.each(fn(row) {
+    let #(name, player, to, expected) = row
+    let #(_, outs) = walk(unit: player, to:, at_ms: 0)
+    assert list.length(starts(outs)) == 1 as name
+    assert advances(outs) == expected as name
+  })
+}
+
+pub fn a_throw_outside_the_rows_zone_counts_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(_, outs) =
+    walk(
+      unit: player_beside_devil(zone: 1928),
+      to: devil_side(zone: 1928, x: 0.0),
+      at_ms: 0,
+    )
+  assert spells_started(outs) == [39_913] as "the player is thrown"
+  assert advances(outs) == [] as "no ride is counted"
+}
+
+pub fn a_throw_too_soon_after_the_last_counts_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let at = fn(x) { devil_side(zone: 1936, x:) }
+  // The second dust devil 1.5 m from the first, as spawns 36251 and 36252 stand.
+  let pair =
+    player_beside_devil(zone: 1936)
+    |> seeing_devil(unit_id: second_devil_unit, at: at(1.5))
+  // #(case, unit, the moves after 10 m beside, each with its time)
+  [
+    #("a second step within 2.5 s", player_beside_devil(zone: 1936), [
+      #(0, at(0.0)),
+      #(1000, at(10.0)),
+      #(2400, at(0.0)),
+    ]),
+    #("one step into two dust devils", pair, [#(0, at(0.0))]),
+  ]
+  |> list.each(fn(row) {
+    let #(name, player, moves) = row
+    let #(_, thrown, counted) =
+      list.fold(moves, #(player, [], []), fn(walked, move) {
+        let #(unit, thrown, counted) = walked
+        let #(unit, outs) = walk(unit:, to: move.1, at_ms: move.0)
+        #(
+          unit,
+          list.append(thrown, spells_started(outs)),
+          list.append(counted, advances(outs)),
+        )
+      })
+    assert thrown == [39_913] as name
+    assert counted == [one_ride] as name
+  })
+}
+
+pub fn a_moved_creature_is_stepped_on_where_it_is_now_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let at = fn(x) { devil_side(zone: 1936, x:) }
+  let player = player_beside_devil(zone: 1936)
+  // The dust devil's owner moved it 30 m on.
+  let player =
+    unit_state.State(
+      ..player,
+      shown: shown.with_path(
+        picture: player.shown,
+        unit_id: devil_unit,
+        path: creature_path.Standing(at: at(-30.0)),
+      ),
+    )
+  let #(_, first) = walk(unit: player, to: at(0.0), at_ms: 0)
+  assert spells_started(first) == [] as "its first place throws nobody"
+  let #(_, moved) = walk(unit: player, to: at(-30.0), at_ms: 0)
+  assert spells_started(moved) == [39_913] as "where it is now throws"
 }
