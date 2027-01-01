@@ -61,7 +61,6 @@ import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/result
 
 /// The least time between the starts of two throws, in milliseconds: bezgelor's choice, a
 /// guess.
@@ -198,14 +197,7 @@ fn advances_of(
   list.filter_map(throw.advances, fn(row) {
     let passes = case row.gate {
       None -> True
-      // An id the server cannot load fails, as a client's does with no row.
-      Some(id) ->
-        prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
-        |> result.map(fn(gate) {
-          prerequisite.check(prerequisite: gate, subject:)
-          == prerequisite.Passes
-        })
-        |> result.unwrap(or: False)
+      Some(id) -> prerequisite.is_met(tables:, id:, subject:)
     }
     use <- bool.guard(!passes, Error(Nil))
     Ok(Advance(
@@ -335,7 +327,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Dust devils",
-      missing: "The sphere a player steps into, 3 m round the dust devil's foot, is bezgelor's and not the client's, whose spell on the dust devil reaches 7 m.",
+      missing: "The client gives the 5 m a dust devil reaches round its foot as a circle: that the same 5 m is also how far above or below it a player is thrown is this server's choice.",
     ),
     gap.Entry(
       area: "Dust devils",

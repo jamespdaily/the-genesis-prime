@@ -270,8 +270,8 @@ fn step_on_of(
 
 /// What a QuestAdvanceObjective row of a throw's spell counts for the thrown player, or the
 /// refusal `refused` makes of why the server cannot: a row the plans refuse or leave out, one
-/// with a delay, or one behind a caster apply prerequisite, which would ask the unit stepped
-/// on.
+/// with a delay, one behind a caster apply prerequisite, which would ask the unit stepped on,
+/// or one aimed at that unit alone.
 fn advance_of(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
@@ -283,6 +283,10 @@ fn advance_of(
       <> int.to_string(effect.id)
       <> " holds a quest advance a throw cannot apply",
     )
+  let reaches_the_player =
+    spell_plan.aim_of(target_flags: effect.target_flags)
+    |> result.map(fn(aim) { spell_plan.reaches_past_caster(aim:) })
+  use <- bool.guard(reaches_the_player != Ok(True), Error(not_applied))
   use read <- result.try(
     spell_plan.quest_advance_of(tables:, effect:)
     |> result.map_error(fn(error) { refused(spell_plan.describe(error:)) }),
@@ -544,10 +548,19 @@ pub fn walked(
   use <- bool.guard(!may_step(entered:), None)
   boarded(entered:, pads:, from:, to:)
   |> result.lazy_or(fn() {
+    // The place held while aboard is where the player boarded, not where the ride took them.
+    let rode = movement.aboard(state: from) != None
     let from = movement.place(state: from)
     let to = movement.place(state: to)
     use <- bool.guard(from == to, Error(Nil))
-    use <- result.lazy_or(shown_step(entered:, pads:, from:, to:, now_ms:))
+    use <- result.lazy_or(shown_step(
+      entered:,
+      pads:,
+      from:,
+      to:,
+      now_ms:,
+      throws: !rode,
+    ))
     teleporter_landing(
       pads:,
       side: Faction2Id(entered.unit.tail.faction_id),
@@ -594,13 +607,15 @@ fn carried(place place: Place, to to: Place) -> Carry {
 }
 
 /// What the move stepped onto among the units the player is shown: the other end of a
-/// cave's pad, or the throw of a Jumpshroom or a dust devil.
+/// cave's pad, or, where the move can throw, the throw of a Jumpshroom or a dust devil. A
+/// move that leaves a platform throws nobody.
 fn shown_step(
   entered entered: unit_state.State,
   pads pads: Pads,
   from from: Place,
   to to: Place,
   now_ms now_ms: Int,
+  throws throws: Bool,
 ) -> Result(Carry, Nil) {
   dict.to_list(entered.shown)
   |> list.find_map(fn(entry) {
@@ -615,7 +630,7 @@ fn shown_step(
       {
         Ok(other_end), _ ->
           Ok(#(Cylinder(cave_reach), fn(_) { carried(place: other_end, to:) }))
-        Error(Nil), Ok(throw) ->
+        Error(Nil), Ok(throw) if throws ->
           Ok(
             #(Sphere(radius: throw.radius, height: throw.height), Thrown(
               unit_id:,
@@ -623,7 +638,7 @@ fn shown_step(
               throw:,
             )),
           )
-        Error(Nil), Error(Nil) -> Error(Nil)
+        Error(Nil), _ -> Error(Nil)
       },
     )
     use place <- result.try(shown.place_of(

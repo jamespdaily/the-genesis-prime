@@ -21,7 +21,8 @@
 ////   88112, the launch, and 90480, which advances goal 1 of Quest2 7652 by 1 behind
 ////   Prerequisite 14656 (the player is in WorldZone 1936). Zone 1941 lies under 1936; 1928,
 ////   Malgrave, lies above it.
-//// - The dust devil's sphere, 3 m round its foot: bezgelor 3211739ae.
+//// - The dust devil's reach, 5 m round its foot: TelegraphDamage 10838, a circle of 5.0, and
+////   Spell4AoeTargetConstraints 114, which ends at 5.0, both of Spell4 39913.
 //// - The world database's spawn rows 36250, 36251 and 36252: where dust devils stand, the
 ////   last two 1.5 m apart.
 
@@ -725,6 +726,7 @@ pub fn a_quest_row_a_throw_cannot_apply_is_refused_test() -> Nil {
     #("a column the client does not read for the type", "dataBits03", 1),
     #("it waits a delay", "delayTime", 1000),
     #("it asks the caster's state", "prerequisiteIdCasterApply", 14_656),
+    #("it is aimed at the dust devil alone", "targetFlags", 1),
   ]
   |> list.each(fn(row) {
     let #(name, column, value) = row
@@ -854,7 +856,7 @@ fn spells_started(outs: List(Out)) -> List(Int) {
 pub fn a_step_into_a_dust_devil_throws_the_player_test() -> Nil {
   use <- owned_test.run(60_000)
   // #(case, where the move from 10 m beside the dust devil ends)
-  [#("a move that ends inside 3 m", 2.9), #("a move that crosses it", -10.0)]
+  [#("a move that ends inside 5 m", 4.9), #("a move that crosses it", -10.0)]
   |> list.each(fn(row) {
     let #(name, x) = row
     let player = player_beside_devil(zone: 1936)
@@ -879,8 +881,8 @@ pub fn a_dust_devil_out_of_reach_throws_nobody_test() -> Nil {
     )
   // #(case, unit, where it moves, the spells the move starts)
   [
-    #("2.9 m away", player, at(2.9), [39_913]),
-    #("3.1 m away", player, at(3.1), []),
+    #("4.9 m away", player, at(4.9), [39_913]),
+    #("5.1 m away", player, at(5.1), []),
     #("stands inside and does not move", standing_in, at(1.0), []),
     #(
       "dead",
@@ -987,6 +989,24 @@ pub fn a_throw_too_soon_after_the_last_counts_nothing_test() -> Nil {
     assert thrown == [39_913] as name
     assert counted == [one_ride] as name
   })
+}
+
+pub fn a_step_off_a_platform_throws_nobody_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let at = fn(x) { devil_side(zone: 1936, x:) }
+  // Aboard, the unit's place stays where it boarded, 10 m on one side of the dust devil.
+  let #(aboard, _) =
+    board(
+      unit: player_beside_devil(zone: 1936),
+      unit_id: mushroom_unit,
+      x: 0.0,
+      at_ms: 0,
+    )
+  let #(off, outs) = walk(unit: aboard, to: at(-40.0), at_ms: 4000)
+  assert starts(outs) == [] as "the ride went round the dust devil"
+  assert advances(outs) == [] as "and no ride of it is counted"
+  let #(_, outs) = walk(unit: off, to: at(0.0), at_ms: 8000)
+  assert spells_started(outs) == [39_913] as "the next step on foot throws"
 }
 
 pub fn a_moved_creature_is_stepped_on_where_it_is_now_test() -> Nil {
