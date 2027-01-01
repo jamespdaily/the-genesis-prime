@@ -2003,8 +2003,8 @@ fn aimed_in_range(
 /// (`opcode.0xb3`, `0x14039d4a0`): no cast and no delay, so the use is `Activated` at
 /// once. `unit_of` says what the unit the message names is, or `Error(Nil)` for a unit
 /// that is no creature or object the caster's client shows. The client sends 0xb3 only
-/// from its click of an offered interaction within reach (`0x14039d2c0`, range
-/// `activate.use_limits`) and only when the creature's pick is spell 0 (`0x14039d510`),
+/// from its click of an offered interaction within reach (`0x14039d2c0`, the unit's
+/// `UsedUnit.limits`) and only when the creature's pick is spell 0 (`0x14039d510`),
 /// so a dead creature, a unit out of reach, one the server does not offer, one whose pick is
 /// a spell and one the server cannot pick for are logged and change nothing.
 pub fn activate_unit(
@@ -2048,6 +2048,7 @@ pub fn activate_unit(
       checklist_index:,
       body: unit,
       offered:,
+      limits:,
       link: activate.NoLink,
       ..,
     ))
@@ -2057,12 +2058,13 @@ pub fn activate_unit(
         checklist_index:,
         body: unit,
         offered:,
+        limits:,
         link: activate.OpenLink,
         ..,
       )) ->
       case
         activate.range_of(
-          limits: activate.use_limits,
+          limits:,
           caster: activate.Body(place: caster.place, radius: caster_radius),
           target: unit,
         ),

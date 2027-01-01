@@ -103,6 +103,7 @@ fn unit(
     ),
     alive: True,
     offered:,
+    limits: activate.use_limits,
   )
 }
 

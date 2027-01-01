@@ -54,7 +54,9 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
-import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
+import genesis_prime/shared/spell/spell_plan.{
+  type Limits, type Proxy, type Spell,
+}
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/spell/unit_state
@@ -1789,6 +1791,8 @@ pub type UsedUnit {
     /// offers it (`path_target.offers`). The client sends 0xb3 only for a unit whose
     /// interaction it offers.
     offered: Bool,
+    /// How far the client takes the press (`zone_exit.press_limits`).
+    limits: Limits,
   )
 }
 
