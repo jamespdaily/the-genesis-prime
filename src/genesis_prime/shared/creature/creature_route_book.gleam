@@ -238,11 +238,8 @@ pub fn node_rows(
 pub fn nodes_by_spline(
   rows rows: List(Spline2Node),
 ) -> Dict(Int, List(Spline2Node)) {
-  list.fold(list.reverse(rows), dict.new(), fn(held, row) {
-    dict.upsert(held, row.spline_id, fn(of_spline) {
-      [row, ..option.unwrap(of_spline, [])]
-    })
-  })
+  // `list.group` gives each group in the reverse of the order it reads.
+  list.group(list.reverse(rows), by: fn(row) { row.spline_id })
 }
 
 /// The nodes of a spline in ordinal order (unsigned, ties in the order the rows come in, which is
