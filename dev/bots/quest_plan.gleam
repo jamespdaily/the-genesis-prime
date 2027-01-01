@@ -2480,13 +2480,17 @@ pub fn activation_needs_calm_caster(
   creature creature: Int,
   subject subject: prerequisite.Subject,
 ) -> Bool {
-  case activation_of(tables:, creature:, subject:) {
-    Ok(#(_, spell4_id)) ->
-      needs_calm(tables:, spell4_id:, of: fn(spell) {
-        spell.spell4_conditions_id_caster
-      })
-    Error(_) -> False
+  {
+    use #(_, spell4_id) <- result.map(activation_of(
+      tables:,
+      creature:,
+      subject:,
+    ))
+    needs_calm(tables:, spell4_id:, of: fn(spell) {
+      spell.spell4_conditions_id_caster
+    })
   }
+  |> result.unwrap(False)
 }
 
 /// Whether a condition row of the spell asks for a unit out of combat.
