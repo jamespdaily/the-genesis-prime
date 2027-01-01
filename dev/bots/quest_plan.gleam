@@ -132,6 +132,7 @@ import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/movement/projector
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -2237,9 +2238,57 @@ fn scripted_action(
       }
     objective.ToolScript ->
       tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
-    objective.NamedAction | objective.Optional | objective.NotScripted ->
-      unhandled
+    objective.NamedAction ->
+      effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
+    objective.Optional | objective.NotScripted -> unhandled
   }
+}
+
+/// The press of the creatures of these whose activate spell advances the slot
+/// (`advances`); `unhandled` with none, as for a slot that an item or another unit's spell
+/// names.
+fn effect_press(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  creatures creatures: List(Int),
+  unhandled unhandled: Action,
+) -> Action {
+  case
+    list.filter(creatures, advances(tables:, creature: _, quest_id:, slot:))
+  {
+    [] -> unhandled
+    casting -> press_or_stop(tables:, quest_id:, slot:, listed: casting)
+  }
+}
+
+/// Whether the spell the creature casts for the bot holds a QuestAdvanceObjective effect
+/// (`Spell4Effects.effectType.42`) of the quest's slot.
+fn advances(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  quest_id quest_id: Int,
+  slot slot: Int,
+) -> Bool {
+  {
+    use #(_, column) <- result.try(first_column_of(tables:, creature:))
+    use planned <- result.map(activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id: column.spell4_id,
+    ))
+    case planned {
+      activate.Planned(spell:, ..) ->
+        list.any(spell.effects, fn(effect) {
+          case spell_plan.as_quest_advance(effect.kind) {
+            Ok(advance) ->
+              advance.quest_id == quest_id && advance.objective_index == slot
+            Error(Nil) -> False
+          }
+        })
+      activate.NoSpell4Row | activate.CannotBePlanned(..) -> False
+    }
+  }
+  |> result.unwrap(False)
 }
 
 /// The press of a tool slot: the button of the spell the slot is linked to
@@ -2608,7 +2657,7 @@ fn class_without_way(
 }
 
 /// The press of one creature a checklist counts: the creature's column for a player under no
-/// cast (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
+/// effect (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
 /// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
 /// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
@@ -2618,7 +2667,7 @@ pub fn way_of(
 ) -> Result(Way, Nil) {
   use #(activation, column) <- result.try(first_column_of(tables:, creature:))
   use <- bool.guard(
-    when: verdict_of(tables:, column:, subject: prerequisite.bare_subject())
+    when: verdict_of(tables:, column:, subject: holding_no_effect())
       != prerequisite.Passes,
     return: Error(Nil),
   )
@@ -2758,13 +2807,13 @@ fn is_a_step(
 }
 
 /// The creature's activation and its first activate column that holds a spell and is not one
-/// the server's check fails for a player under no cast (`verdict_of`); a column the check
+/// the server's check fails for a player under no effect (`verdict_of`); a column the check
 /// cannot judge is kept. None for a creature with no such column.
 pub fn first_column_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(#(activate.Creature, activate.Column), Nil) {
-  column_of(tables:, creature:, subject: prerequisite.bare_subject())
+  column_of(tables:, creature:, subject: holding_no_effect())
 }
 
 /// `first_column_of` for the player the check runs for.
@@ -2800,6 +2849,11 @@ fn verdict_of(
   )
 }
 
+/// What the check reads of a player the plan has no log of: it holds no effect (type 102).
+fn holding_no_effect() -> prerequisite.Subject {
+  prerequisite.Subject(..prerequisite.bare_subject(), effects_held: Some([]))
+}
+
 /// What the check reads of the bot at its press: it holds no effect (type 102), and its
 /// quests are the ones it was told (types 6 and 68); a log the server's reader refuses leaves
 /// the quest conditions unjudged.
@@ -2808,8 +2862,7 @@ pub fn pressing_subject(
   log log: Log,
 ) -> prerequisite.Subject {
   prerequisite.Subject(
-    ..prerequisite.bare_subject(),
-    effects_held: Some([]),
+    ..holding_no_effect(),
     quests: quest_log_of(sources:, log:)
       |> result.map(quest_log.view)
       |> option.from_result,
@@ -2973,7 +3026,8 @@ fn project(
 }
 
 /// A kill of one unit of the creatures: a turret fight for the first that has a guard
-/// among the kinds, else a plain kill; the stop when no creature is named.
+/// among the kinds, the press of creatures that are all Friendly to the bot (`is_friendly`),
+/// else a plain kill; the stop when no creature is named.
 fn kill(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -2994,7 +3048,35 @@ fn kill(
     Ok(#(creature, kind)), _ ->
       DestroyTurret(quest_id:, slot:, creature:, kind:)
     Error(Nil), [] -> unhandled
-    Error(Nil), [_, ..] -> Slay(quest_id:, slot:, creatures:)
+    Error(Nil), [_, ..] ->
+      case list.all(creatures, is_friendly(sources:, creature: _)) {
+        True ->
+          press_or_stop(
+            tables: sources.tables,
+            quest_id:,
+            slot:,
+            listed: creatures,
+          )
+        False -> Slay(quest_id:, slot:, creatures:)
+      }
+  }
+}
+
+/// Whether the creature is Friendly to the bot's faction, so the client refuses an attack on
+/// it (`faction_level.friendly_to`). Without a zone family the plan holds no faction, and no
+/// creature counts as Friendly.
+fn is_friendly(sources sources: Sources, creature creature: Int) -> Bool {
+  case
+    sources.zone_family,
+    creature2.get(tables: sources.tables, id: Creature2Id(creature))
+  {
+    Some(family), Ok(row) ->
+      faction_level.friendly_to(
+        levels: faction_level.of(tables: sources.tables),
+        player: family.factions.current,
+        unit: row.faction_id,
+      )
+    _, _ -> False
   }
 }
 

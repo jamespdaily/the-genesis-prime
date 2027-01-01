@@ -50,6 +50,7 @@ import bots/fight_bot
 import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/item_bot
+import bots/press_clearing
 import bots/quest_bot
 import bots/quest_plan
 import bots/silence.{type Silence}
@@ -3880,9 +3881,11 @@ fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
   let subject =
     quest_plan.pressing_subject(sources: bot.env.sources, log: bot.log)
+  let creatures = list.map(ways, fn(way) { way.creature })
+  use bot <- result.try(cleared(bot, creatures:, kills_left: kills_to_clear))
   use #(bot, server_cast_id, creature) <- result.try(pressed_for_goal(
     bot,
-    creatures: list.map(ways, fn(way) { way.creature }),
+    creatures:,
   ))
   use way <- result.try(
     list.find(ways, fn(way) { way.creature == creature })
@@ -3924,6 +3927,47 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
       }
     }
     Error(Nil) -> gone(bot:, cast_ms:)
+  }
+}
+
+/// The most units the bot kills before one press: a bound of its own, a guess.
+const kills_to_clear = 12
+
+/// On a route past the landing, the bot beside the unit it is to press once it killed what
+/// fights it there (`press_clearing`). A fight it cannot end halts the step.
+fn cleared(
+  bot: Bot,
+  creatures creatures: List(Int),
+  kills_left kills_left: Int,
+) -> Result(Bot, Halt) {
+  use <- bool.guard(
+    when: option.is_none(bot.going) || !bot.landed || kills_left == 0,
+    return: Ok(bot),
+  )
+  use #(bot, _) <- result.try(approach_one_of(bot, creatures, present: True))
+  bot.env.advance(rest_step_ms)
+  let bot = heard_all(bot)
+  case
+    press_clearing.before(
+      own: bot.own,
+      fighting: bot.units.fighting,
+      hostiles: hostile_units(bot) |> result.unwrap([]),
+      creatures: bot.units.creatures,
+      pressed: creatures,
+      from: bot.at,
+    )
+  {
+    press_clearing.Press -> Ok(bot)
+    press_clearing.Wait -> Ok(out_of_combat(bot, tries: approach_tries).0)
+    press_clearing.Kill(creature:) -> {
+      use bot <- result.try(slay(
+        bot:,
+        creatures: [creature],
+        kills: 1,
+        slaying: fight_plan.ForHunt,
+      ))
+      cleared(bot, creatures:, kills_left: kills_left - 1)
+    }
   }
 }
 

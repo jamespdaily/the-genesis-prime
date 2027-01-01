@@ -14,6 +14,13 @@ Spell4	42303	the press of a mine	crimson isle bot
 Spell4	56651	the cannon press after a failed try	crimson isle bot
 Spell4	30697	the cannon press	crimson isle bot
 Prerequisite	23266	the player is under a failed try	crimson isle bot
+WorldLocation2	17820	a marker of goal 8247	crimson isle bot
+WorldLocation2	17821	a marker of goal 8247	crimson isle bot
+WorldLocation2	17837	a marker of goal 8250	crimson isle bot
+WorldLocation2	17842	a marker of goal 8250	crimson isle bot
+WorldLocation2	17843	a marker of goal 8250	crimson isle bot
+WorldLocation2	39036	a marker of goal 8250	crimson isle bot
+WorldLocation2	17867	the marker of goal 8268	crimson isle bot
 [ClientSideInteraction]
 ID	interactionType	threshold	duration	incrementValue	windowSize	decay	flags	tapTime0	tapTime1	visualEffectId0	visualEffectId1	visualEffectId2	visualEffectId3	visualEffectIdTarget00	visualEffectIdTarget01	visualEffectIdTarget02	visualEffectIdTarget03	visualEffectIdTarget04	visualEffectIdCaster00	visualEffectIdCaster01	visualEffectIdCaster02	visualEffectIdCaster03	visualEffectIdCaster04	localizedTextIdContext
 992	1	2000	5000	400	0	500	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	493603
@@ -65,3 +72,16 @@ ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	fla
 ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
 2546	0	1	24298	0	0	0	0	0	0
 2550	204366	1	24298	0	0	0	0	0	0
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+17820	0x42c20000	0x00000000	0xc5fcfd90	0xc47912c5	0xc30b70dc	0x00000000	0x00000000	0x00000000	0x3f800000	870	1236	-1
+17821	0x42efffff	0x00000000	0xc5f944d0	0xc4764ecb	0xc351d1eb	0x00000000	0x00000000	0x00000000	0x3f800000	870	1236	-1
+17837	0x428c0000	0x00000000	0xc5f1eb9e	0xc4773992	0x414d183a	0x00000000	0x00000000	0x00000000	0x3f800000	870	1237	-1
+17842	0x42960000	0x00000000	0xc5ecbf4c	0xc4777fe0	0x423e6d00	0x00000000	0x00000000	0x00000000	0x3f800000	870	1237	-1
+17843	0x42afffff	0x00000000	0xc5eece87	0xc474eba5	0xc2bd1b37	0x00000000	0x00000000	0x00000000	0x3f800000	870	1237	-1
+17867	0x42960000	0x00000000	0xc5e73714	0xc46dc739	0xc48abca9	0xbd1b1641	0x396ca2b9	0xbbc32985	0x3f7fcfd7	870	1226	-1
+39036	0x42960000	0x00000000	0xc5efd2ad	0xc477fe86	0x4305bc85	0x00000000	0x00000000	0x00000000	0x3f800000	870	1237	-1
+[WorldZone]
+ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocation2IdExit	flags	zonePvpRulesEnum	rewardRotationContentId
+1226	203775	1218	true	8787357	200	0	0	0	0
+1237	204128	623	true	167470	0	0	0	0	0

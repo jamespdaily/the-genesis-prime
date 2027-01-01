@@ -2187,9 +2187,15 @@ fn verdict_for_no_cast(
     column:,
     check: activate.checker(
       activations: activate.activations(tables:),
-      subject: prerequisite.bare_subject(),
+      subject: under_no_cast(),
     ),
   )
+}
+
+/// A player under no cast: it holds no effect (Prerequisite type 102), and the check is told
+/// nothing else of it.
+fn under_no_cast() -> prerequisite.Subject {
+  prerequisite.Subject(..prerequisite.bare_subject(), effects_held: Some([]))
 }
 
 /// Whether a Spell4Effects row of the spell has effect type 7, Activate, read from the table
@@ -2296,9 +2302,9 @@ pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_
   use <- unitest.guard(client_tables.present())
   // Over the client's whole tables, each type 14 objective that a quest holds is planned as
   // the rows say (`worked_out`), and the split is the one measured at 418 objectives: 7
-  // visits (quests 6279, 6512, 9056, 9073, 9537, 10520 and 10523, each at slot 0), 369
-  // presses and 42 stops (never offered 14, no creature in the group 12, link only 2, gated
-  // by a prerequisite 14: quest 4760 is one, whose only passing column casts the "Fail"
+  // visits (quests 6279, 6512, 9056, 9073, 9537, 10520 and 10523, each at slot 0), 371
+  // presses and 40 stops (never offered 14, no creature in the group 12, link only 2, gated
+  // by a prerequisite 12: quest 4760 is one, whose only passing column casts the "Fail"
   // spells). A difference lists its quest, slot and both plans.
   let tables = client_tables.shared()
   let slots = type_14_slots(tables:)
@@ -2334,7 +2340,7 @@ pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_
         Visits | Stops(..) | Other -> False
       }
     })
-  assert list.length(presses) == 369
+  assert list.length(presses) == 371
   let stops = fn(class) {
     list.length(list.filter(planned, fn(pair) { pair.1 == Stops(class) }))
   }
@@ -2344,7 +2350,7 @@ pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_
       stops(LinkOnly),
       stops(GatedByPrerequisite),
     )
-    == #(14, 12, 2, 14)
+    == #(14, 12, 2, 12)
 }
 
 /// Whether the server counts a use of a unit of the creature for the objective at the slot
@@ -2410,7 +2416,7 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
         _ -> Error(Nil)
       }
     })
-  assert list.length(presses) == 369 as "369 objectives are planned as a press"
+  assert list.length(presses) == 371 as "371 objectives are planned as a press"
   let visits =
     list.filter(planned, fn(pair) {
       case pair.1 {
@@ -2590,8 +2596,7 @@ pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_an
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
   let activations = activate.activations(tables:)
-  let check =
-    activate.checker(activations:, subject: prerequisite.bare_subject())
+  let check = activate.checker(activations:, subject: under_no_cast())
   let pick_of = fn(creature: Int) {
     let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature))
       as "a creature a plan presses is a row of the tables"
@@ -2658,7 +2663,7 @@ pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_an
         _ -> False
       }
     })
-  assert list.length(unread) == 57
+  assert list.length(unread) == 52
     as { "the creatures whose pick is Unread: " <> string.inspect(unread) }
 }
 
