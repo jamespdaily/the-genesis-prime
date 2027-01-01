@@ -1369,7 +1369,7 @@ pub fn a_unit_gone_before_the_go_counts_nothing_test() -> Nil {
 
 /// Quest 5887's objective 9215: type 5, count 4, no pane. Its button is Spell4 31895
 /// (castTime 1500, spellCoolDown 7500), cast on the caster, and Prerequisite 33691 lets a
-/// player with quest 5887 or 5888 cast it. Slot 1 (9218, hidden) is the second line.
+/// player with quest 5887 or 5888 cast it.
 const robot_quest = 5887
 
 const robot_goal = 9215
@@ -1432,14 +1432,9 @@ pub fn the_extractor_button_is_finished_on_the_wire_test() -> Nil {
   assert last
     == [
       progress_of(quest: robot_quest, progress: 4),
-      message_support.quest_progress_frame(
-        quest: robot_quest,
-        index: 1,
-        progress: 4,
-      ),
       robot_button(0),
     ]
-    as "opcode.0x361 {5887, 0, 4}, the second line stands in, and opcode.0x176 {31895, 2, 9215, remove}"
+    as "opcode.0x361 {5887, 0, 4}, then opcode.0x176 {31895, 2, 9215, remove}; the hidden second slot waits for the samples"
 }
 
 pub fn a_press_of_the_extractor_button_that_does_not_finish_counts_nothing_test() -> Nil {

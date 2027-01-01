@@ -11,7 +11,8 @@
 
 import bots/quest_plan.{
   AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, NoVirtualWay, Press,
-  PressOneOf, Slay, StandIn, Stop, UnhandledObjective, UseTool, UseUnit, Visit,
+  PressOneOf, Slay, StandIn, Stop, UnhandledObjective, UseTool, UseToolAlone,
+  UseUnit, Visit,
 }
 import bots/route_bot/moving
 import genesis_prime/character/quest/objective
@@ -43,7 +44,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -174,6 +175,7 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         | Press(..)
         | PressOneOf(..)
         | UseTool(..)
+        | UseToolAlone(..)
         | Stop(..) -> False
         _ -> True
       }
@@ -293,6 +295,37 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
     as {
       "creatures a use or press names whose use the server does not count, as quest, slot and creature: "
       <> string.inspect(uncounted_uses)
+    }
+
+  // A press with no target: a cast of the spell with no unit counts for the slot.
+  let alone =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        UseToolAlone(spell4_id:, ..) -> Ok(#(pair.0, spell4_id))
+        _ -> Error(Nil)
+      }
+    })
+  assert alone != [] as "some slot is a press with no target"
+  let uncounted_alone =
+    list.filter(alone, fn(press) {
+      let #(slot, spell4_id) = press
+      !objective.counts(
+        tables:,
+        event: objective_event.Cast(
+          spell4_id: Spell4Id(spell4_id),
+          target: None,
+        ),
+        quest_id: slot.quest.id,
+        index: slot.index,
+        objective: slot.objective,
+        scripts: scripts.rows,
+      )
+    })
+    |> list.map(fn(press) { named(press.0) })
+  assert uncounted_alone == []
+    as {
+      "slots pressed with no target whose cast the server does not count, as quest and slot: "
+      <> string.inspect(uncounted_alone)
     }
 
   // A press of several ways: a spell effect advances the slot, and each creature it names
@@ -594,7 +627,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
         stored: 0,
       )
     {
-      quest_plan.UseToolAlone(..) -> True
+      UseToolAlone(..) -> True
       _ -> False
     }
   })

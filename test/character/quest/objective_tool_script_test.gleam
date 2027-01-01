@@ -854,14 +854,17 @@ const robot_spell = 31_895
 /// A creature of TargetGroup 4196, the pane of the samples of quests 5887 and 5888.
 const an_ikthian = 26_034
 
-/// A side of the extractor robot: its quest, the robot goal and the samples.
+/// A side of the extractor robot: its quest, the robot goal, the samples and the progress of
+/// the three slots after the fourth summon. The Exile's second slot is hidden (flags 11), so
+/// it stands in with the quest, once the samples are counted (`0x1405fbc40`); the Dominion's
+/// is shown (flags 3) and stands in as soon as the first is done (`0x140553790`).
 type Side {
-  Side(quest: Int, robot: Int, samples: Int)
+  Side(quest: Int, robot: Int, samples: Int, after_summons: List(Int))
 }
 
 const sides = [
-  Side(quest: 5887, robot: 9215, samples: 8858),
-  Side(quest: 5888, robot: 9219, samples: 8859),
+  Side(quest: 5887, robot: 9215, samples: 8858, after_summons: [4, 0, 0]),
+  Side(quest: 5888, robot: 9219, samples: 8859, after_summons: [4, 4, 0]),
 ]
 
 /// A cast and whether the objective counts it.
@@ -1004,9 +1007,8 @@ pub fn four_summons_finish_the_goal_and_open_the_samples_test() -> Nil {
         as { "summon " <> int.to_string(count) <> " of 4 counts one" }
       log
     })
-  let assert [4, second, 0] = progress(log)
+  assert progress(log) == side.after_summons
     as "4 summons finish the goal, and no sample is counted by a summon"
-  assert second == 4 as "the second slot stands in once the first is done"
   assert objective.buttons(log:, tables:, scripts: rows) == set.new()
     as "the finished goal has no button"
   let #(log, effects, _) = step(log, summon)
