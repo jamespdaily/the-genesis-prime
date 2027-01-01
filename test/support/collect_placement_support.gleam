@@ -1,8 +1,12 @@
 //// What the tests of the placement (`genesis_prime/map/objective_spawn`) share: a stored row of a
-//// creature, and the placement the content load makes over the fixture's tables with one stored
-//// row of a creature no objective names in each world a test holds spawns for.
+//// creature, the placement the content load makes over the fixture's tables with one stored
+//// row of a creature no objective names in each world a test holds spawns for, and the
+//// placement over the place files and the world database.
 
 import data/world/terrain_support
+import envoy
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
 import genesis_prime/data/table/loader/store
@@ -10,6 +14,7 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index.{type Candidate}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/objective_spawn.{type Placed}
+import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import genesis_prime/shared/creature/spawn.{type Row}
@@ -19,9 +24,12 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import shared/creature/spawn_support
+import support/client_tables
 import support/content_support
+import support/database_support
 import support/place_support
 import support/world_content_support
+import tools/import_world_data
 
 /// A creature that no objective names (Creature2 4064), which a test stores in a world so that
 /// the world is one the server holds spawns for.
@@ -204,4 +212,64 @@ pub fn nearest_pair(rows rows: List(Row)) -> Float {
       terrain_support.distance(across: one.x -. other.x, down: one.z -. other.z),
     )
   })
+}
+
+/// A database of its own with the place files and the world database, and what the placement
+/// reads over it as the content load does.
+pub type World {
+  World(
+    database: String,
+    tables: store.Tables,
+    factions: creature_faction.Factions,
+    kills: set.Set(Int),
+    clicks: set.Set(Int),
+    stored: List(Row),
+  )
+}
+
+/// The places and the world database in a new database (`GENESIS_WORLD_DATA`), over the
+/// client's tables.
+pub fn places_and_world_database() -> World {
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the sweep saw GENESIS_WORLD_DATA"
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  let tables = client_tables.with_content_tables()
+  let assert Ok(rows) =
+    content_creature_faction.rows(db: content_support.connect(database:))
+    as "the creature_faction rows read back"
+  let assert Ok(factions) = creature_faction.select(rows:, tables:)
+  World(
+    database:,
+    tables:,
+    factions:,
+    kills: content_support.objective_ids_in(
+      database:,
+      table: kill_objective.table,
+    ),
+    clicks: content_support.objective_ids_in(
+      database:,
+      table: click_objective.table,
+    ),
+    stored: content_support.stored_spawns(database:),
+  )
+}
+
+/// What the placement stands beside these stored rows of the world.
+pub fn placed_beside(world world: World, stored stored: List(Row)) -> Placed {
+  objective_spawn.place(
+    tables: world.tables,
+    stored:,
+    factions: world.factions,
+    kinds: spawn_support.turret_kinds(),
+    kills: world.kills,
+    clicks: world.clicks,
+    grounds: dict.new(),
+  )
 }
