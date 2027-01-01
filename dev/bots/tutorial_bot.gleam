@@ -34,8 +34,8 @@
 //// the tutorial's play in these ways:
 ////
 //// - a third death on a quest sets the quest aside and goes on, until a higher level brings
-////   it back (`quest_plan.returns`); deaths in a hunt are counted for each level, where the
-////   third ends that level's hunt;
+////   it back (`quest_plan.returns`), and its next death then sets it aside again; deaths in a
+////   hunt are counted for each level, where the third ends that level's hunt;
 //// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
 ////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
 ////   (`bag_keeping`);
@@ -399,7 +399,10 @@ pub fn describe(stop stop: Stop) -> String {
     RepeatedDeath(quest_id:, deaths:, killer:) ->
       "the bot's unit died "
       <> int.to_string(deaths)
-      <> " times "
+      <> case deaths {
+        1 -> " time "
+        _ -> " times "
+      }
       <> case quest_id {
         Some(quest_id) -> "on quest " <> int.to_string(quest_id)
         None -> "in steps that name no quest"
@@ -1910,20 +1913,29 @@ fn carry_out_or_set_aside(
 /// get through them; no frame says so.
 const death_limit = 3
 
-/// On a route, the bot with the action's quest set aside once it died `death_limit` times on
-/// it.
+/// On a route, the bot with the action's quest set aside once its deaths on it give it up
+/// (`quest_plan.lost_to_deaths`, with `death_limit`).
 fn given_up(
   bot: Bot,
   action action: quest_plan.Action,
   died died: Died,
 ) -> Bot {
   let deaths = times_died(bot:, died:)
-  let too_often = deaths >= death_limit && option.is_some(bot.going)
-  use <- bool.guard(when: !too_often, return: bot)
   let quest_id = case died {
     OnStep(quest_id:) -> quest_id
     Hunting(..) | AtExit -> None
   }
+  let too_often = case quest_id, bot.going {
+    Some(quest_id), Some(_) ->
+      quest_plan.lost_to_deaths(
+        log: bot.log,
+        quest_id:,
+        deaths:,
+        limit: death_limit,
+      )
+    _, _ -> False
+  }
+  use <- bool.guard(when: !too_often, return: bot)
   let reason =
     describe(stop: RepeatedDeath(quest_id:, deaths:, killer: killer_of(bot:)))
     <> " at level "

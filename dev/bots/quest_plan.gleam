@@ -47,7 +47,8 @@
 ////   caller's to send. A stop that names no quest, or the quest of an earlier pass, still ends
 ////   the run, and a plan with no zone family keeps every stop.
 //// - **Coming back.** A quest set aside for deaths is no longer set aside once the level
-////   reaches its `Quest2.conLevel` and is above the level it was lost at (`returns`).
+////   reaches its `Quest2.conLevel` and is above the level it was lost at (`returns`), and is
+////   then given up at its first death (`lost_to_deaths`).
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
@@ -816,7 +817,7 @@ pub opaque type Log {
     /// The achievements the server told the bot it completed.
     achievements: Set(Int),
     aside: List(Aside),
-    /// The level at which each quest set aside for deaths was lost.
+    /// The level at which each quest was last lost to deaths, kept once it comes back.
     lost: Dict(Int, Int),
     /// The quests whose communicator call the bot has heard ring (`ring`): the client
     /// keeps each as Mentioned after the row's conditions end.
@@ -1171,8 +1172,8 @@ pub fn sent(log log: Log, action action: Action) -> Log {
   }
 }
 
-/// The log with the quest set aside, unless it already is; one lost to deaths is kept with
-/// the level it was lost at.
+/// The log with the quest set aside, unless it already is. One lost to deaths is kept with
+/// the level it was lost at, and one set aside for another reason is no longer held as lost.
 fn set_aside(log log: Log, aside aside: Aside) -> Log {
   use <- bool.guard(
     when: is_set_aside(log:, quest_id: aside.quest_id),
@@ -1180,7 +1181,7 @@ fn set_aside(log log: Log, aside aside: Aside) -> Log {
   )
   Log(..log, aside: list.append(log.aside, [aside]), lost: case aside.kind {
     aside_kind.RepeatedDeath -> dict.insert(log.lost, aside.quest_id, log.level)
-    _ -> log.lost
+    _ -> dict.delete(log.lost, aside.quest_id)
   })
 }
 
@@ -1228,14 +1229,19 @@ pub fn returns(tables tables: table_store.Tables, log log: Log) -> List(Int) {
   }
 }
 
-/// Whether this many deaths on the quest give it up: `limit` of them.
+/// Whether this many deaths on a quest the log does not hold set aside give it up: `limit`
+/// of them, and the first for one that was lost before and came back, so that a return costs
+/// one death at most.
 pub fn lost_to_deaths(
-  log _log: Log,
-  quest_id _quest_id: Int,
+  log log: Log,
+  quest_id quest_id: Int,
   deaths deaths: Int,
   limit limit: Int,
 ) -> Bool {
-  deaths >= limit
+  case dict.has_key(log.lost, quest_id) {
+    True -> deaths >= 1
+    False -> deaths >= limit
+  }
 }
 
 /// The quest state (0x35C) of an abandoned quest.
@@ -1249,7 +1255,6 @@ pub fn returned(log log: Log, quest_id quest_id: Int) -> Log {
     Log(
       ..log,
       aside: list.filter(log.aside, fn(aside) { aside.quest_id != quest_id }),
-      lost: dict.delete(log.lost, quest_id),
     )
   case state_of(log:, quest_id:) {
     Some(OtherState(state:)) if state == abandoned_state -> {
