@@ -118,17 +118,9 @@ fn by_name(
   group group: Int,
 ) -> Result(Link, Why) {
   let every_name = naming(tables:, quest_id:)
-  // With no spell cast on the caster every name stays, so that the reason, and the load's
-  // of the one spell's plan, say what the names are.
-  let named = case
-    group,
-    list.filter(every_name, target_mechanic.casts_on_caster(
-      tables:,
-      spell4_id: _,
-    ))
-  {
-    0, [_, ..] as on_the_caster -> on_the_caster
-    _, _ -> every_name
+  let named = case group {
+    0 -> on_the_caster_or_all(tables:, spells: every_name)
+    _ -> every_name
   }
   let on_the_group = case group {
     0 -> []
@@ -143,6 +135,20 @@ fn by_name(
     [], [] -> Error(NoSpellNames)
     [], [spell4_id] -> Ok(Link(spell4_id:, rule: ByOnlyName))
     [], [_, _, ..] -> Error(SeveralNameNoneMatches)
+  }
+}
+
+/// The spells cast on the caster, or all of them where none is, so that the reason for no
+/// link, and the load's reading of one spell's plan, say what the names are.
+fn on_the_caster_or_all(
+  tables tables: table_store.Tables,
+  spells spells: List(Int),
+) -> List(Int) {
+  case
+    list.filter(spells, target_mechanic.casts_on_caster(tables:, spell4_id: _))
+  {
+    [] -> spells
+    on_the_caster -> on_the_caster
   }
 }
 
