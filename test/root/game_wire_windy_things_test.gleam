@@ -4,6 +4,8 @@
 //// - Quest2 7652 (level 45, flags 8, so handed in over the communicator): QuestObjective
 ////   13935, 8 kills of TargetGroup 8867 (Creature2 35955 among them), and 13938, 6 rides
 ////   of the dust devils.
+//// - Creature2 43050, Whirlygig: `questIdReceive02` is 7652, so the player hands the quest in
+////   and the server does not complete it by itself.
 //// - Creature2 36581, the Tanglewind Dust Devil, and Spell4 39913, its throw:
 ////   `Spell4Effects` 90480 adds 1 to goal 1 of the quest for a thrown player in WorldZone
 ////   1936.
