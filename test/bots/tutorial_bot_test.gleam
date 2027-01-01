@@ -7767,12 +7767,7 @@ fn commands_before(
 ) -> List(movement_command.MovementCommand) {
   let #(before_the_press, _) =
     list.split_while(run.sent, fn(frame) { frame.message_id != press })
-  commands_of(before_the_press)
-}
-
-/// The movement commands of these frames, in order.
-fn commands_of(frames: List(Frame)) -> List(movement_command.MovementCommand) {
-  list.flat_map(frames, fn(frame) {
+  list.flat_map(before_the_press, fn(frame) {
     case player_movement.decode(frame.body) {
       Ok(report) if frame.message_id == 0x0637 -> report.commands
       _ -> []
@@ -11226,15 +11221,7 @@ fn asides_of(
 
 /// The places along the starter's line, farther than 40 m from it, that the bot moved to.
 fn strayed(run run: PeerRun) -> List(Float) {
-  let stood =
-    commands_of(run.sent)
-    |> list.filter_map(fn(command) {
-      case command {
-        movement_command.Position(UnitPositionCommand(x:, ..)) ->
-          float32.bits(x) |> result.try(float32.value)
-        _ -> Error(Nil)
-      }
-    })
+  let stood = list.flat_map(run.sent, moved_xs)
   assert stood != [] as "the bot moved"
   list.filter(stood, fn(x) {
     float.absolute_value(x -. holdout_starter_x) >. 40.01
