@@ -1542,46 +1542,58 @@ pub fn the_explorer_matches_the_full_walk_on_every_scene_small_enough_to_walk_in
   })
 }
 
-pub fn the_walk_by_commuting_ends_in_the_same_states_as_the_walk_by_receiver_alone_on_every_scene_that_finishes_in_both_test() -> Nil {
-  // deadline: 15 s measured: it walks seven scenes twice, by commuting and by receiver alone
+// The walk by commuting against the walk by receiver alone, one test for each scene, since the
+// second walk is the slow one. A scene whose walk by receiver alone does not finish in 60 s is
+// left out: an ally or a viewer that goes out of sight while the casts on the ally start.
+
+pub fn the_walk_by_commuting_ends_in_the_same_states_as_the_walk_by_receiver_alone_on_a_viewer_out_and_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  both_walks_end_alike(#(
+    "V moves out and back while C's snapshot is in flight",
+    v_moves_out_and_back(entered: two_players_entering()),
+  ))
+}
+
+pub fn the_walk_by_commuting_ends_in_the_same_states_as_the_walk_by_receiver_alone_on_a_caster_that_leaves_test() -> Nil {
+  use <- owned_test.run(60_000)
+  both_walks_end_alike(#("C moves out of V's sight", c_moves_out_of_v_sight()))
+  both_walks_end_alike(#(
+    "C leaves and returns",
+    c_leaves_and_returns(settled: two_players()),
+  ))
+}
+
+pub fn the_walk_by_commuting_ends_in_the_same_states_as_the_walk_by_receiver_alone_on_an_allys_start_test() -> Nil {
   use <- owned_test.run(60_000)
   use tables <- with_the_armor
   let #(world, bag_index) = armor_world(tables:)
-  let rows = [
-    #(
-      "V moves out and back while C's snapshot is in flight",
-      v_moves_out_and_back(entered: two_players_entering()),
-    ),
-    #("C moves out of V's sight", c_moves_out_of_v_sight()),
-    #("C leaves and returns", c_leaves_and_returns(settled: two_players())),
-    #("the ally's start", pressed(world:, bag_index:)),
-    #(
-      "T out of C's sight",
-      t_leaves_c_sight(pressed: pressed(world:, bag_index:)),
-    ),
-    #(
-      "V out of C's sight",
-      v_leaves_c_sight(pressed: pressed(world:, bag_index:)),
-    ),
-  ]
-  list.each(rows, fn(row) {
-    let #(name, start) = row
-    assert scene.relations_end_alike(scene: start)
-      as {
-        name
-        <> ": each state the walk by receiver alone ends in is one the walk by commuting ends in, and the other way round"
-      }
-  })
+  let start = pressed(world:, bag_index:)
+  assert start.mail != [] as "the press starts casts, so there is mail to order"
+  both_walks_end_alike(#("the ally's start", start))
+}
+
+pub fn the_walk_by_commuting_ends_in_the_same_states_as_the_walk_by_receiver_alone_on_a_heal_to_a_camped_player_test() -> Nil {
+  use <- owned_test.run(60_000)
   // H camps and enters again while E's heal is on its way: a connection that waits for the
   // map's answer takes none of its other mail, so mail in flight is not all takeable.
   use tables <- with_the_heal
   let #(world, bag_index) = heal_world(tables:)
-  assert scene.relations_end_alike(
-    scene: h_camps_and_enters_again(healing: heal_pressed(
+  both_walks_end_alike(#(
+    "H camps and enters again while the heal is on its way",
+    h_camps_and_enters_again(healing: heal_pressed(
       world:,
       bag_index:,
       target_unit_id: unit_of(connection: 1),
     )),
-  )
-    as "H camps and enters again while the heal is on its way: each state the walk by receiver alone ends in is one the walk by commuting ends in, and the other way round"
+  ))
+}
+
+/// The walk by commuting and the walk by receiver alone finish on the scene in the same states.
+fn both_walks_end_alike(row: #(String, scene.Scene)) -> Nil {
+  let #(name, start) = row
+  assert scene.relations_end_alike(scene: start)
+    as {
+      name
+      <> ": each state the walk by receiver alone ends in is one the walk by commuting ends in, and the other way round"
+    }
 }

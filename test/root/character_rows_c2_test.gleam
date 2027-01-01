@@ -1107,17 +1107,21 @@ pub fn inventory_rows_7_test() -> Nil {
         )),
       )
     let frames = unit_out.frames(outs:)
-    // The begin ends with the player's own sprint cast; the casts of the class and the items
-    // come before it.
+    // The begin casts what every player enters with too (`entry_spells`); the casts of the
+    // class's innate and the items are what is left.
     let started =
       list.filter(
         game_connection_support.started_spells(frames:),
-        fn(spell4_id) { spell4_id != game_connection_support.sprint_spell },
+        fn(spell4_id) {
+          !list.contains(game_connection_support.entry_spells(), spell4_id)
+        },
       )
     assert list.last(
         list.filter(
           game_connection_support.started_item_levels(frames:),
-          fn(start) { start.0 != game_connection_support.sprint_spell },
+          fn(start) {
+            !list.contains(game_connection_support.entry_spells(), start.0)
+          },
         ),
       )
       == Ok(#(worn_item_support.deflector_spell, 5))
