@@ -425,6 +425,7 @@ fn standing(
     at: bot.at,
     achievements: quest_plan.achievements(bot.log),
     exit_tried: going.exit_tried,
+    damage_a_second: fight_plan.damage_a_second(bot.foes),
   )
 }
 
@@ -1262,6 +1263,7 @@ fn at_the_entry(
       empty: dict.new(),
       holdouts: dict.new(),
       holding: None,
+      foes: fight_plan.no_foes(),
     ),
     frames: entry,
     have:,

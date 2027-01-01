@@ -25,23 +25,39 @@ import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
-/// The stop the unit is to the bot alone, by the client's Creature2 row of what it was
-/// created as and that row's difficulty; none for a unit with no such rows.
-pub fn group_stop_of(bot bot: Bot, unit_id unit_id: Int) -> Option(Stop) {
-  let difficulty = {
+/// Why the bot does not fight the unit alone: its creature is made for a group, by the
+/// client's Creature2 row of what it was created as and that row's difficulty, or, on a route,
+/// its health is more than the bot takes (`fight_plan.may_be_fought`). None for a unit with no
+/// such rows.
+pub fn unit_stop(bot bot: Bot, unit_id unit_id: Int) -> Option(Stop) {
+  let found = {
     use creature_id <- result.try(dict.get(bot.units.creatures, unit_id))
     fight_plan.creature_rows(
       tables: bot.env.sources.tables,
       creature: creature_id,
     )
-    |> result.map(fn(rows) { #(creature_id, rows.1) })
+    |> result.map(fn(rows) { #(creature_id, rows) })
   }
-  case difficulty {
-    Ok(#(creature_id, row)) ->
+  case found {
+    Ok(#(creature_id, #(creature, difficulty))) ->
       stops.group_stop(
         creature_id:,
-        strength: fight_plan.strength_of(difficulty: row),
+        strength: fight_plan.strength_of(difficulty:),
       )
+      |> option.lazy_or(fn() {
+        use <- bool.guard(when: option.is_none(bot.going), return: None)
+        case
+          fight_plan.may_be_fought(
+            creature:,
+            health: option.from_result(dict.get(bot.foes.health, unit_id)),
+            damage_a_second: fight_plan.damage_a_second(bot.foes),
+          )
+        {
+          Ok(Nil) -> None
+          Error(why) ->
+            Some(stops.NoCreatureToFight(left: [#(creature_id, why)]))
+        }
+      })
     Error(Nil) -> None
   }
 }
@@ -372,7 +388,7 @@ pub fn loneliest(
   fight_plan.loneliest(
     wanted: wanted_in_sight(units: bot.units, from: bot.at, creatures:)
       |> list.filter(fn(held) {
-        option.is_none(group_stop_of(bot:, unit_id: held.0))
+        option.is_none(unit_stop(bot:, unit_id: held.0))
       }),
     hostiles:,
     stand_metres:,

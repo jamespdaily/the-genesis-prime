@@ -111,7 +111,17 @@ pub fn describe(stop stop: Stop) -> String {
       describe(stop: PressRefused(client_cast_id:, results:))
       <> ", the bot's unit was dead and the bot sent no choice for it, "
       <> struck_by(killer:)
-    NoCreatureToFight(..) -> ""
+    NoCreatureToFight(left:) ->
+      "no creature to fight: "
+      <> string.join(
+        list.map(left, fn(left) {
+          "Creature2 "
+          <> int.to_string(left.0)
+          <> " "
+          <> fight_plan.left_words(why: left.1)
+        }),
+        ", ",
+      )
     MissingSpawn(creature_id:) ->
       "no spawn row of Creature2 " <> int.to_string(creature_id)
     ChargeNotBroken(client_cast_id:, struck:) ->
@@ -239,8 +249,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | ChargeNotBroken(..)
     | TurretFlowNotOnARealClock(..)
     | RideRefused(..)
-    | NoCreatureToFight(..)
     | BarRefused(..) -> None
+    NoCreatureToFight(..) -> Some(aside_kind.NothingToFight)
     GroupCreature(..) -> Some(aside_kind.GroupCreature)
     EventLost(..) -> Some(aside_kind.EventLost)
     EventNotStarted(..) -> Some(aside_kind.EventNotStarted)

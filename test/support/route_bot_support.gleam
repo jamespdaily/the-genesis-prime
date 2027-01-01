@@ -15,7 +15,6 @@
 
 import bots/bot_frames
 import bots/bot_measure
-import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot.{type Leg}
@@ -922,7 +921,7 @@ fn turn(route: Route, standing: bot_state.Standing) -> bot_state.Turn {
       tables: world.tables,
       faction_id: route.creation.faction_id,
       level: standing.level,
-      damage_a_second: fight_plan.damage_a_second_guess,
+      damage_a_second: standing.damage_a_second,
     )
   let order =
     route_bot.next(

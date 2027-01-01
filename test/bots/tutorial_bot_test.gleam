@@ -10121,20 +10121,21 @@ fn hunting_run(
     beasts:,
     hunts:,
     presses:,
-    watching: fn(_) { raw_socket() },
-    answer:,
+    watching: raw_socket(),
+    answer: fn(sent) { list.flat_map(sent, answer) },
   )
 }
 
-/// `hunting_run` with what is watched of the run, given the peer it plays over.
+/// `hunting_run` with what is watched of the run, and with `answer` given all the bot sent
+/// since the last read, at each read.
 fn hunting_run_watching(
   level level: Int,
   bag bag: List(#(Int, Int)),
   beasts beasts: Int,
   hunts hunts: Int,
   presses presses: Int,
-  watching watching: fn(tutorial_bot_support.Peer) -> Watching,
-  answer answer: fn(Frame) -> List(Frame),
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
 ) -> #(PeerRun, List(bot_state.Standing)) {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   pongs(peer:, presses:)
@@ -10168,8 +10169,8 @@ fn hunting_run_watching(
       }
     },
     moved: fn(_) { None },
-    watching: watching(peer),
-    answer: fn(sent) { list.flat_map(sent, answer) },
+    watching:,
+    answer:,
   )
 }
 
@@ -10210,8 +10211,18 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
     list.append(killed_by(press: frame, unit:), [own_health(health: 1)])
   }
 
-  // A second unit of it strikes: it is struck too, and the health rests to full.
+  // A second unit of it strikes: it is struck too, and the health rests to full, which the
+  // server tells after the rest's first wait.
   let pressed = process.new_subject()
+  let waited = process.new_subject()
+  let waits = fn(waited) {
+    Watching(..raw_socket(), passing: fn(ms) {
+      case ms {
+        1000 -> process.send(waited, Nil)
+        _ -> Nil
+      }
+    })
+  }
   let #(run, _) =
     hunting_run_watching(
       level: 3,
@@ -10219,44 +10230,41 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
       beasts: 1,
       hunts: 1,
       presses: 2,
-      watching: fn(peer) {
-        Watching(..raw_socket(), passing: fn(ms) {
-          case ms, count(of: pressed) {
-            1000, 2 ->
-              tutorial_bot_support.write_frames(peer:, frames: [
-                own_health(health: 1_000_000),
-              ])
-            _, _ -> Nil
-          }
-        })
-      },
-      answer: fn(frame) {
-        case frame.message_id {
-          0x009A -> {
-            let nth = count(of: pressed)
-            process.send(pressed, Nil)
-            case nth {
-              0 ->
-                list.flatten([
-                  tutorial_bot_support.standing_beside_the_player(
-                    unit_id: 0x2002,
-                    creature_id: battle_beast,
-                  ),
-                  [
-                    combat(unit_id: player, in_combat: 1),
-                    combat(unit_id: 0x2002, in_combat: 1),
-                    targets_the_player(unit_id: 0x2002),
-                  ],
-                  killed(frame, 0x2001),
-                ])
-              _ ->
-                list.append(killed(frame, 0x2002), [
-                  combat(unit_id: 0x2002, in_combat: 0),
-                  combat(unit_id: player, in_combat: 0),
-                ])
+      watching: waits(waited),
+      answer: fn(sent) {
+        let answers =
+          list.flat_map(sent, fn(frame) {
+            case frame.message_id {
+              0x009A -> {
+                let nth = count(of: pressed)
+                process.send(pressed, Nil)
+                case nth {
+                  0 ->
+                    list.flatten([
+                      tutorial_bot_support.standing_beside_the_player(
+                        unit_id: 0x2002,
+                        creature_id: battle_beast,
+                      ),
+                      [
+                        combat(unit_id: player, in_combat: 1),
+                        combat(unit_id: 0x2002, in_combat: 1),
+                        targets_the_player(unit_id: 0x2002),
+                      ],
+                      killed(frame, 0x2001),
+                    ])
+                  _ ->
+                    list.append(killed(frame, 0x2002), [
+                      combat(unit_id: 0x2002, in_combat: 0),
+                      combat(unit_id: player, in_combat: 0),
+                    ])
+                }
+              }
+              _ -> []
             }
-          }
-          _ -> []
+          })
+        case count(of: pressed) >= 2 && count(of: waited) >= 1 {
+          True -> list.append(answers, [own_health(health: 1_000_000)])
+          False -> answers
         }
       },
     )
@@ -10283,31 +10291,29 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
         beasts: 1,
         hunts: 1,
         presses: 1,
-        watching: fn(peer) {
-          Watching(..raw_socket(), passing: fn(ms) {
-            case ms {
-              1000 -> {
-                process.send(waited, Nil)
-                case Some(count(of: waited)) == ends_after {
-                  True ->
-                    tutorial_bot_support.write_frames(peer:, frames: [
-                      combat(unit_id: player, in_combat: 0),
-                      own_health(health: 1_000_000),
-                    ])
-                  False -> Nil
-                }
+        watching: waits(waited),
+        answer: fn(sent) {
+          let answers =
+            list.flat_map(sent, fn(frame) {
+              case frame.message_id {
+                0x009A -> [
+                  combat(unit_id: player, in_combat: 1),
+                  ..killed_by(press: frame, unit: 0x2001)
+                ]
+                _ -> []
               }
-              _ -> Nil
-            }
-          })
-        },
-        answer: fn(frame) {
-          case frame.message_id {
-            0x009A -> [
-              combat(unit_id: player, in_combat: 1),
-              ..killed_by(press: frame, unit: 0x2001)
-            ]
-            _ -> []
+            })
+          case ends_after {
+            Some(after) ->
+              case count(of: waited) >= after {
+                True ->
+                  list.append(answers, [
+                    combat(unit_id: player, in_combat: 0),
+                    own_health(health: 1_000_000),
+                  ])
+                False -> answers
+              }
+            None -> answers
           }
         },
       )
@@ -10320,7 +10326,6 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
   })
 }
 
-/// The go on the unit and its death, after the press's confirmation.
 fn killed_by(press press: Frame, unit unit: Int) -> List(Frame) {
   [
     confirmed_press(client_cast_id: cast_id_of(press), spell4_id: 58_832),

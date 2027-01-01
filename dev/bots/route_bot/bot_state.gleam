@@ -80,6 +80,9 @@ pub type Standing {
     achievements: Set(Int),
     /// Whether this zone's exit was pressed and did not move the bot.
     exit_tried: Bool,
+    /// The damage a second the bot does (`fight_plan.damage_a_second`), which its prey is
+    /// chosen by.
+    damage_a_second: Int,
   )
 }
 
@@ -266,6 +269,9 @@ pub type Bot {
     /// The starter of the holdout whose attacker the bot fights, so that it stands again
     /// toward it (`soldier_hold.stand_toward`).
     holding: Option(Point),
+    /// What the bot heard of its fights: who strikes it, what it gave up and what it may not
+    /// press.
+    foes: fight_plan.Foes,
   )
 }
 

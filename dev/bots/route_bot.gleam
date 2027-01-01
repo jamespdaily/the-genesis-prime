@@ -46,6 +46,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// The level a route ends at (GameFormula 145's first value).
@@ -61,11 +62,6 @@ const level_kills = 100
 const prey_below = 2
 
 const prey_above = 1
-
-/// The most health a creature the bot hunts may have: a guess, so that no hunt is spent on a
-/// creature nobody kills in time. The health of a Solo creature on Jabbithole's pages is at most
-/// 1,390,014 or at least 10,089,284, a target dummy's 100,000,248.
-const prey_health_most = 2_000_000
 
 pub type Side {
   Exile
@@ -361,14 +357,15 @@ fn prerequisites(
 }
 
 /// The creatures a hunt may kill: those a stored spawn of the world places at a level near
-/// the bot's, with no more health than `prey_health_most`, that its faction may attack, that a
-/// player can strike and that one player fights.
+/// the bot's, that its faction may attack, that the bot may fight at `damage_a_second`
+/// (`fight_plan.may_be_fought`, which leaves out a target dummy by its health) and that one
+/// player fights.
 pub fn prey(
   spawns spawns: WorldSpawns,
   tables tables: table_store.Tables,
   faction_id faction_id: Int,
   level level: Int,
-  damage_a_second _damage_a_second: Int,
+  damage_a_second damage_a_second: Int,
 ) -> List(Int) {
   let levels = faction_level.build(tables:)
   dict.values(spawns.by_id)
@@ -380,26 +377,35 @@ pub fn prey(
       player: faction_id,
       unit: spawn.faction_id,
     )
-    && spawn.max_health <= prey_health_most
-    && struck_and_fought_alone(tables:, creature: spawn.creature_id)
+    && fought_alone(
+      tables:,
+      creature: spawn.creature_id,
+      health: spawn.max_health,
+      damage_a_second:,
+    )
   })
   |> list.map(fn(spawn) { spawn.creature_id.value })
   |> list.unique
   |> list.sort(int.compare)
 }
 
-/// Whether the client lets a player target the creature and does not draw it as a lying body,
-/// which no area of the server picks (`combatant.area_pickable`), and whether one player fights
+/// Whether the bot may fight the creature at this health, whether a hunt may pick it (one
+/// whose flags let a player target it, `combatant.untargetable`), and whether one player fights
 /// it, by its difficulty row.
-fn struck_and_fought_alone(
+fn fought_alone(
   tables tables: table_store.Tables,
   creature creature: Creature2Id,
+  health health: Int,
+  damage_a_second damage_a_second: Int,
 ) -> Bool {
   case creature2.get(tables:, id: creature) {
     Ok(row) ->
-      !combatant.refused_as_target(creature: row)
-      && !combatant.untargetable(creature: row)
-      && !combatant.drawn_dead(creature: row)
+      !combatant.untargetable(creature: row)
+      && result.is_ok(fight_plan.may_be_fought(
+        creature: row,
+        health: Some(health),
+        damage_a_second:,
+      ))
       && case
         creature2_difficulty.get(
           tables:,
