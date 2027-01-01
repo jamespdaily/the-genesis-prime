@@ -200,13 +200,13 @@ pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil
     ),
     #(
       "a level's kill bound spent",
-      Facts(..facts(), has_quest: False, kills_at_level: 103),
+      Facts(..facts(), has_quest: False, kills_at_level: 503),
       limits(),
-      Stop(LevelShort(KillBound(bound: 100, kills: 103))),
+      Stop(LevelShort(KillBound(bound: 500, kills: 503))),
     ),
     #(
       "a level's kill bound not yet spent",
-      Facts(..facts(), has_quest: False, kills_in_leg: 250, kills_at_level: 99),
+      Facts(..facts(), has_quest: False, kills_in_leg: 650, kills_at_level: 499),
       limits(),
       Hunt,
     ),
@@ -347,6 +347,26 @@ fn ends(state: Facts, bounds: Limits, quests: Int, steps: Int) -> Bool {
   }
 }
 
+/// Level 49 takes 2,498,080 experience (`minXpForLevel` of XpPerLevel 49 and 50): 311 kills
+/// at a guess of about 8,000 for each.
+pub fn a_hunt_may_make_the_kills_that_level_49_takes_test() -> Nil {
+  use <- owned_test.run(5000)
+  let leg = leg_at(Exile, 46)
+  let hunting =
+    Facts(
+      ..facts(),
+      level: 49,
+      has_quest: False,
+      leg:,
+      onward: route_bot.onward(leg:),
+    )
+  assert route_bot.next(
+      facts: Facts(..hunting, kills_at_level: 311),
+      limits: limits(),
+    )
+    == Hunt
+}
+
 pub fn steps_with_no_progress_from_any_state_end_in_travel_or_a_stop_test() -> Nil {
   use <- owned_test.run(60_000)
   qcheck.run(
@@ -354,7 +374,7 @@ pub fn steps_with_no_progress_from_any_state_end_in_travel_or_a_stop_test() -> N
     any_state(),
     fn(generated) {
       let #(state, bounds, quests) = generated
-      assert ends(state, bounds, quests, quests + 201)
+      assert ends(state, bounds, quests, quests + 501)
         as { "the route goes on for ever from " <> string.inspect(state) }
       Nil
     },
