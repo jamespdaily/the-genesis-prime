@@ -15,6 +15,10 @@
 //// - The creatures the quests name alone, which stand on a deck no player reaches: Kothacheyah
 ////   46450, Project: Broon 40897 and Corrupted Ship Waste 50667 (the Fist), Tekli 46817 (the
 ////   Widowmaker).
+//// - The Luring Flares, Creature2 38200 (quest 7681, the Fist) and 40389 (quest 8095, the
+////   Widowmaker). Jabbithole's pages luring-flare-291 and luring-flare-292 see each once, at
+////   x 1501, z -4261 and x 1996, z -4263.
+//// - `QuestObjective` 17952 and 17951 (type 12, use a flare) mark the ships' doors.
 
 import genesis_prime/data/table/id.{QuestObjectiveId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store
@@ -28,6 +32,7 @@ import gleam/int
 import gleam/list
 import gleam/string
 import simplifile
+import support/character_tables
 import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
@@ -197,4 +202,44 @@ pub fn a_troopers_kind_stands_in_the_widowmaker_and_a_legionnaires_in_the_fist_t
         == [ship]
     },
   )
+}
+
+/// The stored spawns of the two Luring Flares.
+fn flares() -> List(Row) {
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  content_support.stored_spawns(database:)
+  |> list.filter(fn(row) { list.contains([38_200, 40_389], row.creature_id) })
+}
+
+pub fn the_luring_flares_stand_inside_the_ships_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let stored = flares()
+  // #(the flare, its ship, the retail sighting's x and z)
+  list.each(
+    [
+      #(38_200, fist, 1501.0, -4261.0),
+      #(40_389, widowmaker, 1996.0, -4263.0),
+    ],
+    fn(flare) {
+      let #(creature, ship, x, z) = flare
+      let assert [row] =
+        list.filter(stored, fn(row) { row.creature_id == creature })
+        as "the flare stands once"
+      assert row.world_id == 1061 && row.area_id == ship as "in its ship"
+      assert row.y >. -1538.0 && row.y <. -1528.0 as "on the entry deck"
+      assert within(ten: 1.0, x:, z:, row:) as "where retail saw it"
+    },
+  )
+}
+
+pub fn no_luring_flare_stands_at_a_ships_door_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let placed = collect.placed_over(tables:, stored: flares())
+  let flares_at = fn(door) {
+    at_door(tables, placed.stand_rows, door)
+    |> list.filter(list.contains([38_200, 40_389], _))
+  }
+  assert #(flares_at(32_779), flares_at(38_258)) == #([], [])
 }

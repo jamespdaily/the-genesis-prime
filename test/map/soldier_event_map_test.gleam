@@ -19,7 +19,7 @@ import genesis_prime/map/map.{type State}
 import genesis_prime/map/message.{SoldierEnded, SoldierStatus} as map_message
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started, Told,
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started,
 }
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/server
@@ -115,15 +115,7 @@ pub fn a_press_of_a_starter_that_is_a_static_object_starts_its_event_test() -> N
 
 /// An Exile in the map at `x`, its client ready.
 fn entered(state: State, connection: Int, x: Float) -> State {
-  let #(state, _) =
-    spawns.join_of_faction(
-      state:,
-      at_ms: 6000,
-      connection:,
-      x:,
-      faction_id: exile,
-    )
-  spawns.ready(state:, at_ms: 6000, connection:).0
+  support.entered(state:, connection:, x:, faction_id: exile)
 }
 
 fn press(
@@ -131,19 +123,7 @@ fn press(
   at_ms: Int,
   connection: Int,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  spawns.feed(
-    state:,
-    at_ms:,
-    event: OwnEvent(
-      Told(
-        message: map_message.Tells(map_message.SoldierPressed(
-          from: map_support.unit(state:, connection:),
-          event_id: PathSoldierEventId(event_id),
-          starter: SpawnId(1),
-        )),
-      ),
-    ),
-  )
+  support.press_starter(state:, at_ms:, connection:, event_id:)
 }
 
 /// The firing, at `at_ms`, of the timer the step started to run for `after_ms`.
