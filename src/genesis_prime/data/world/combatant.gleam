@@ -17,7 +17,8 @@
 ////                                                        starts a fight (creature_fight)
 //// ```
 ////
-//// - A creature whose uiFlags has bit 0x4000 (`refused_as_target`) fights no one, whatever else
+//// - A creature whose uiFlags has bit 0x4000 (`refused_as_target`) fights no one, unless a
+////   Soldier event brings it as an attacker (`attacker_fights`), whatever else
 ////   names it or gives it a row; the rule reads this first.
 //// - A creature whose uiFlags has bit 8 is created dead-posed at health 0, whatever health
 ////   its 0x262 carries, and no health write changes it (`Creature2.uiFlags.bit8`,
@@ -61,7 +62,7 @@
 ////   faction 219.
 
 import genesis_prime/data/gap
-import genesis_prime/data/table/creature2.{type Creature2}
+import genesis_prime/data/table/creature2.{type Creature2, Creature2}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import gleam/int
@@ -156,7 +157,11 @@ pub fn fights(
   && { set.contains(kill_named, creature.id) || !unarmed_bystander }
 }
 
-/// Whether an attacker that a Soldier event brings takes part in combat.
+/// Whether an attacker that a Soldier event brings takes part in combat: as `fights`, but
+/// uiFlags bit 0x4000 (`refused_as_target`) does not keep it out. Every other reason does. The
+/// client makes an attacker Hostile by its threat entry whatever its faction says
+/// (`0x14045a950.threat_entry`), and no player can target one with that bit, so an area is what
+/// strikes it. That such a creature attacks is a guess of this server.
 pub fn attacker_fights(
   kill_named kill_named: Set(Int),
   has_attack_row has_attack_row: Bool,
@@ -169,7 +174,13 @@ pub fn attacker_fights(
     has_attack_row:,
     no_strike:,
     gives_or_receives_quest:,
-    creature:,
+    creature: Creature2(
+      ..creature,
+      ui_flags: int.bitwise_and(
+        creature.ui_flags,
+        int.bitwise_not(untargetable_ui_flag),
+      ),
+    ),
   )
 }
 
@@ -194,7 +205,8 @@ fn has_activate_spell(creature: Creature2) -> Bool {
 /// Whether the creature is a targetable, kill-named creature of Friendly To All with no chosen
 /// faction (`has_override`, a `creature_faction` row): the creatures made Hostile and attackable
 /// but for the activate-spell guess. It does not read `refused_as_target`: a creature with
-/// uiFlags bit 0x4000 in the class stays Hostile and attackable and never fights.
+/// uiFlags bit 0x4000 in the class stays Hostile and attackable, and fights only when a
+/// Soldier event brings it (`attacker_fights`).
 fn friendly_kill_target(
   kill_named kill_named: Set(Int),
   has_override has_override: Bool,
@@ -207,7 +219,7 @@ fn friendly_kill_target(
 }
 
 /// Whether the creature of the Creature2 row is Hostile and attackable whatever its faction
-/// says (`fights` still decides whether it fights: one with uiFlags bit 0x4000 never does). A
+/// says (`fights` decides whether it fights: one with uiFlags bit 0x4000 does not). A
 /// kill objective names the creature and a player can target it, yet its faction is
 /// Friendly To All, so it is neither Hostile (the map sends it no `Approached`) nor attackable
 /// (no area pick reaches it) and no player could fight it. A creature with a chosen faction
@@ -302,11 +314,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures that fight on sight",
-      missing: "only a creature of faction 219 is made Hostile and attackable on sight (one with uiFlags bit 0x4000 still never fights); a kill-named, targetable creature of another faction Friendly to both player factions (Creature2 7537, faction 539, and 30896, faction 342) is still not Hostile and not attackable, so no player fights it",
+      missing: "only a creature of faction 219 is made Hostile and attackable on sight (one with uiFlags bit 0x4000 fights only when a Soldier event brings it); a kill-named, targetable creature of another faction Friendly to both player factions (Creature2 7537, faction 539, and 30896, faction 342) is still not Hostile and not attackable, so no player fights it",
     ),
     gap.Entry(
       area: "Creatures the client refuses as a target",
-      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. Of the five kill-named ones with spawns, an area spell reaches the Skeledroid Scrappers 26326, 26327 and 26630 (faction 219, kept Hostile and Attackable through `friendly_kill_target`, a server choice) though none fights, and passes the Ultraform Reapers 58265 and 58281 (faction 198) by, a server choice: the retail record gives a Reaper attacks, and the server never sends the message that changes a unit's flags (0x889), so none comes down to fight",
+      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry unless a Soldier event brings it, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. Of the five kill-named ones with spawns, an area spell reaches the Skeledroid Scrappers 26326, 26327 and 26630 (faction 219, kept Hostile and Attackable through `friendly_kill_target`, a server choice) though no stored spawn of one fights, and passes the Ultraform Reapers 58265 and 58281 (faction 198) by, a server choice: the retail record gives a Reaper attacks, and the server never sends the message that changes a unit's flags (0x889), so none comes down to fight",
     ),
     gap.Entry(
       area: "Creatures drawn dead",

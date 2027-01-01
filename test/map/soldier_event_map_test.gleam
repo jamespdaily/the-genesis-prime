@@ -305,7 +305,7 @@ pub fn a_kill_in_a_map_with_no_public_event_counts_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, start) = with_one(5.0)
   // The attacker's run-only spawn: the event's timer took an id before it.
-  let assert spawn_source.RunOnly(summoned:) = start.spawn
+  let assert spawn_source.OfEvent(summoned:, ..) = start.spawn
   let SpawnId(number) = summoned.id
   let #(_, killed) =
     public_event_support.relay_kill(

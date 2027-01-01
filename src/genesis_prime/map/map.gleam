@@ -1863,7 +1863,7 @@ fn standing_for_players(
   State(
     ..state,
     players: dict.map_values(state.players, fn(_connection, player) {
-      let range = ring_range(state:, spawn:, player: player.address)
+      let reach = ring_reach(state:, spawn:, player: player.address)
       let place = player_unit.place(player.unit)
       let seen = case sight.sees(place, run_spawn.place) {
         True -> set.insert(player.seen, spawn)
@@ -1876,7 +1876,7 @@ fn standing_for_players(
           place:,
           faction_id: player_unit.faction_id(player.unit),
           centre: run_spawn.place,
-          range:,
+          reach:,
         )
       {
         True -> set.insert(player.inside, spawn)
@@ -3260,22 +3260,30 @@ fn duellist(state state: State, player player: Player) -> duel.Duellist {
   )
 }
 
-/// The range of the spawn's ring for the player: the leash for an attacker of the Soldier
-/// event the player is in, so that the attacker takes it wherever in the event it stands, and
+/// Whom a spawn's ring takes, and how far from its centre.
+type RingReach {
+  /// An attacker of the Soldier event the player is in takes the player whatever its faction
+  /// says, out to `range`.
+  OfParticipant(range: Float)
+  /// Any other spawn takes a player whose faction it is Hostile to, out to `range`.
+  ByFaction(range: Float)
+}
+
+/// The reach of the spawn's ring for the player: for an attacker of the Soldier event the
+/// player is in, the leash, so that the attacker takes it wherever in the event it stands, and
 /// else the aggro range.
-fn ring_range(
+fn ring_reach(
   state state: State,
   spawn spawn: SpawnId,
   player player: UnitAddress,
-) -> Float {
+) -> RingReach {
   let numbers = state.settings.numbers
-  case dict.get(state.soldier_keys, spawn) {
-    Ok(key) ->
-      case soldier.participates(runs: state.soldiers, key:, player:) {
-        True -> numbers.leash_range
-        False -> numbers.aggro_range
-      }
-    Error(Nil) -> numbers.aggro_range
+  let takes_part =
+    dict.get(state.soldier_keys, spawn)
+    |> result.map(soldier.participates(runs: state.soldiers, key: _, player:))
+  case takes_part {
+    Ok(True) -> OfParticipant(range: numbers.leash_range)
+    Ok(False) | Error(Nil) -> ByFaction(range: numbers.aggro_range)
   }
 }
 
@@ -3457,7 +3465,10 @@ fn soldier_brought(
       level: Some(attacker.level),
       place: attacker.place,
     )
-  case run_spawn_made(state:, summoned:, check: spawn.summoned) {
+  let check = fn(checks, summoned) {
+    spawn.brought(checks:, summoned:, duty: spawn_source.Attacker)
+  }
+  case run_spawn_made(state:, summoned:, check:) {
     Error(refusal) -> {
       let line =
         log_error(
@@ -5007,19 +5018,26 @@ fn players_in_order(state: State) -> List(#(UnitAddress, Player)) {
 }
 
 /// Where the spawn's creature is started from: the run-only spawn the map keeps,
-/// carried whole, or the stored spawn by its id.
+/// carried whole, as an event's attacker when a Soldier event brought it, or the stored
+/// spawn by its id.
 fn source_of(
   state state: State,
   spawn spawn: SpawnId,
 ) -> spawn_source.SpawnSource {
   case dict.get(state.run_spawns, spawn) {
-    Ok(run_spawn) ->
-      spawn_source.RunOnly(summoned: spawn_source.Summoned(
-        id: spawn,
-        creature_id: run_spawn.creature_id,
-        level: Some(run_spawn.level),
-        place: run_spawn.place,
-      ))
+    Ok(run_spawn) -> {
+      let summoned =
+        spawn_source.Summoned(
+          id: spawn,
+          creature_id: run_spawn.creature_id,
+          level: Some(run_spawn.level),
+          place: run_spawn.place,
+        )
+      case dict.has_key(state.soldier_keys, spawn) {
+        True -> spawn_source.OfEvent(summoned:, duty: spawn_source.Attacker)
+        False -> spawn_source.RunOnly(summoned:)
+      }
+    }
     Error(Nil) -> spawn_source.Stored(id: spawn)
   }
 }
@@ -6409,8 +6427,8 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
   let range = state.settings.numbers.aggro_range
   let faction_id = player_unit.faction_id(player.unit)
   let pad = gate_pad(state:)
-  let holds = fn(found: creature_spawn.Spawn, centre: Place, reach: Float) {
-    in_ring(spawn: found, place:, faction_id:, centre:, range: reach)
+  let holds = fn(found: creature_spawn.Spawn, centre: Place, reach: RingReach) {
+    in_ring(spawn: found, place:, faction_id:, centre:, reach:)
     && shown(visibility: found.visibility, hidden: player.hidden)
   }
   let stored =
@@ -6422,15 +6440,16 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
     )
     |> list.filter(fn(id) {
       case dict.get(spawns.by_id, id), dict.get(spawns.bounds, id) {
-        Ok(found), Ok(bound) -> holds(found, bound.centre, bound.radius +. pad)
-        Ok(found), Error(Nil) -> holds(found, found.place, range)
+        Ok(found), Ok(bound) ->
+          holds(found, bound.centre, ByFaction(bound.radius +. pad))
+        Ok(found), Error(Nil) -> holds(found, found.place, ByFaction(range))
         Error(Nil), _ -> False
       }
     })
     |> set.from_list
   dict.fold(state.run_spawns, stored, fn(found, id, run_spawn) {
-    let range = ring_range(state:, spawn: id, player: player.address)
-    case holds(run_spawn, run_spawn.place, range) {
+    let reach = ring_reach(state:, spawn: id, player: player.address)
+    case holds(run_spawn, run_spawn.place, reach) {
       True -> set.insert(found, id)
       False -> found
     }
@@ -6456,8 +6475,9 @@ fn noticeable_by_rings(player player: Player) -> Bool {
   }
 }
 
-/// Whether the place is in a spawn's ring for a player of the faction: the spawn is hostile to
-/// the faction and the place is within `range` of `centre`, in three dimensions, inclusive. A point
+/// Whether the place is in a spawn's ring for a player of the faction: the spawn takes the
+/// player (`RingReach`: hostile to the faction, or for a participant of its event, fighting at
+/// all) and the place is within the reach of `centre`, in three dimensions, inclusive. A point
 /// spawn's ring is its own place with the aggro range; a routed spawn's gate is the sphere of its
 /// route with the aggro range and the pad (`gate_pad`).
 fn in_ring(
@@ -6465,10 +6485,15 @@ fn in_ring(
   place place: Place,
   faction_id faction_id: Int,
   centre centre: Place,
-  range range: Float,
+  reach reach: RingReach,
 ) -> Bool {
-  hostile(spawn:, faction_id:)
-  && sight.squared_distance(first: place, second: centre) <=. range *. range
+  let takes = case reach {
+    OfParticipant(..) -> spawn.combat.fights
+    ByFaction(..) -> hostile(spawn:, faction_id:)
+  }
+  takes
+  && sight.squared_distance(first: place, second: centre)
+  <=. reach.range *. reach.range
 }
 
 /// Whether a creature's `hostile_to` holds for a player of the faction: Exile's and
