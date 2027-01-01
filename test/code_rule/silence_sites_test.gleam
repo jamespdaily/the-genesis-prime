@@ -134,9 +134,9 @@ fn tutorial_rows() -> List(Row) {
 }
 
 /// The fight bot's two decisions after a press (8 and 9), the one press a route's turn shares
-/// with them and its wait for a held press, the wait over the frames they read and the waits that `tutorial_bot` shares
-/// with them: `waited_out` asks the silence, and
-/// `waited` is the one that raises where the wait ran out.
+/// with them and its wait for a held press, the wait over the frames they read and the waits
+/// that `tutorial_bot` shares with them: `waited_out` asks the silence, and `waited` is the one
+/// that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
     Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
