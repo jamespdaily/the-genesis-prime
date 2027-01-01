@@ -1,11 +1,17 @@
 -- The two crashed ships of Western Grimvault in World 1061: the Fist of Azrion (WorldZone 2081)
 -- and the Widowmaker (WorldZone 2309), 500 apart along x under the ground. Written by hand: the
--- exit console of each ship, its Luring Flare, its jump pads and its crew. The yes at a ship's
--- consoles is a row of `content.zone_exit`.
+-- exit console of each ship, its Luring Flare, its jump pads, its crew, the entry console of
+-- each ship's Department and the Fist's terminal. The yes at a ship's consoles is a row of
+-- `content.zone_exit`.
 --
 -- The exit consoles (Creature2 38467 and 46792) are `bezgelor` rows of bezgelor 3211739ae's
 -- designed_scenery.json: x and z in the metre the retail record gives, height and facing from
 -- bezgelor. Their displays are the one entry of each creature's display group.
+--
+-- The Departments' entry consoles (Creature2 38482 and 46796) are `bezgelor` rows of the same
+-- file, made the same way, at their own places on the ships' top decks. The Fist's terminal
+-- 2112 (38368) is bezgelor's row of its crashed_ships.json, bound to its prop of the client's
+-- map.
 --
 -- The Luring Flares (Creature2 38200, quest 7681, in the Fist; 40389, quest 8095, in the
 -- Widowmaker) start the ships' holdouts (`grimvault_events`). They are `bezgelor` rows within 1
@@ -50,13 +56,16 @@
 -- Gap: the main quest chain of each crashed ship stays shut, as no Beam Tether Anchor stands and the press of a power circuit was once refused with result 100
 -- Gap: 24 of the 58 places of the crashed ships' Sick Bay creatures are bezgelor's guesses
 -- Gap: the route bot uses no jump pad, so it cannot do quests 7687 and 7688
--- Gap: Grimvault's quest goals 17928, 17944 and 13983 cannot be done, as the way to their units is a console on a ship's upper deck
+-- Gap: what the force fields of the crashed ships' Departments (Creature2 42455 and 46982) do is not served
 -- Gap: Corrupted Legionnaire, Corrupted Garr, Dagun, Cryonymph and Zeke the Anguished do not stand in Grimvault's crashed ships, as no sighting of them there was found
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
   ('bezgelor', 10, 38467, 1061, 2081, 1536.6, -1528.75, -4266.84, 1.5708, 0, -1.5708, 27415, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor', 10, 46792, 1061, 2309, 2036.57, -1528.5, -4266.77, 1.5708, 0, -1.5708, 27725, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 10, 38482, 1061, 2448, 1255.0, -1424.1, -4133.65, 0.0, 0, -1.5708, 27415, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 10, 46796, 1061, 2513, 1754.32, -1423.2, -4133.77, 0.0, 0, -3.14159, 27725, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 10, 38368, 1061, 2081, 1526.344, -1424.24, -4176.657, 2.37775, 0.45296, 0.0, 28014, 0, 219, 219, 31443457889929, 0, null, null, false),
   ('bezgelor', 10, 38200, 1061, 2081, 1501.5, -1529.82, -4261.5, 0.0, 0, 0, 23309, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor', 10, 40389, 1061, 2309, 1996.5, -1530.11, -4263.5, 0.0, 0, 0, 23309, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor', 11, 38965, 1061, 2081, 1312.3, -1503.5, -4084.7, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
