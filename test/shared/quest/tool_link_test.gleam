@@ -33,6 +33,7 @@ import genesis_prime/shared/quest/tool_link.{
   ByAdvance, ByCastGroup, ByOnlyName, Link, SeveralAdvance, SeveralMatch,
   SeveralNameNoneMatches,
 }
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/dict
 import gleam/int
@@ -389,7 +390,7 @@ pub fn the_tool_spells_are_planned_aimed_test() -> Nil {
       // Spell4TargetMechanics 1 has targetType 0, the caster.
       True -> {
         assert shortcut_spell.press_target(shortcuts:, spell4_id:)
-          == Ok(shortcut_spell.OnTheCaster)
+          == Ok(target_mechanic.OnTheCaster)
           as "spell 31895 is planned as cast on the caster"
       }
       False -> aimed(shortcuts:, spell4_id:)

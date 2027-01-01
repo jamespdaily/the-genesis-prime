@@ -10,9 +10,9 @@
 //// that built this); here a class that holds none fails, so no claim below is empty.
 
 import bots/quest_plan.{
-  AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, NoVirtualWay, Press,
-  PressOneOf, Slay, StandIn, Stop, UnhandledObjective, UseTool, UseToolAlone,
-  UseUnit, Visit,
+  AwaitUpdate, DestroyTurret, HeldObjective, NoChecklistWay, NoToolUnit,
+  NoVirtualWay, Press, PressOneOf, Slay, StandIn, Stop, UnhandledObjective,
+  UseTool, UseToolAlone, UseUnit, Visit,
 }
 import bots/route_bot/moving
 import genesis_prime/character/quest/objective
@@ -51,6 +51,7 @@ import gleam/string
 import support/client_tables
 import support/fixture_tables
 import support/place_support
+import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/quest_support
 import support/settle_support
@@ -916,4 +917,25 @@ pub fn the_bot_fights_a_friendly_kill_target_that_fights_on_sight_test() -> Nil 
       == row.action
       as row.why
   })
+  // uiFlags bit 0x4000 makes the client refuse a unit as a target, so the Dreadnaught with it
+  // is not fought.
+  fixture_tables.changes(
+    edits: [#("Creature2", 26_042, [#("uiFlags", Integer(16_384))])],
+    body: fn(changed) {
+      let assert Stop(NoChecklistWay(quest_id: 5895, slot: 1, ..)) =
+        quest_plan_support.plan_at(
+          sources: standing(
+            quest_plan_support.zone_sources_over(
+              tables: changed,
+              spawned: set.new(),
+            ),
+            [26_042],
+          ),
+          quest: 5895,
+          slot: 1,
+        )
+        as "a friendly creature the client refuses as a target is not fought"
+      Nil
+    },
+  )
 }

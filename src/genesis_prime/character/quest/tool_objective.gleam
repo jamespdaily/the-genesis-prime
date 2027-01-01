@@ -50,7 +50,7 @@ import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
-import genesis_prime/unit/spell/shortcut_spell
+import genesis_prime/shared/spell/target_mechanic
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -68,7 +68,7 @@ pub fn select(
   tables tables: table_store.Tables,
   elsewhere elsewhere: Set(Int),
   press_target press_target: fn(Int) ->
-    Result(shortcut_spell.PressTarget, String),
+    Result(target_mechanic.PressTarget, String),
 ) -> Result(Set(Int), List(Refusal)) {
   objective_row.select(
     table:,
@@ -138,7 +138,7 @@ fn broken_by(
   objective listed_objective: quest_row.Objective,
   elsewhere elsewhere: Set(Int),
   press_target press_target: fn(Int) ->
-    Result(shortcut_spell.PressTarget, String),
+    Result(target_mechanic.PressTarget, String),
 ) -> List(String) {
   case
     tables_broken(
@@ -334,7 +334,7 @@ fn aim_broken(
   link link: Result(tool_link.Link, tool_link.Why),
   objective listed_objective: quest_row.Objective,
   press_target press_target: fn(Int) ->
-    Result(shortcut_spell.PressTarget, String),
+    Result(target_mechanic.PressTarget, String),
 ) -> List(String) {
   case link {
     Error(tool_link.NoSpellNames)
@@ -346,16 +346,16 @@ fn aim_broken(
         press_target(spell4_id),
         tool_link.counted_group(objective: listed_objective)
       {
-        Ok(shortcut_spell.OnTheCaster), 0 -> []
-        Ok(shortcut_spell.TakesAUnit), 0 -> [
+        Ok(target_mechanic.OnTheCaster), 0 -> []
+        Ok(target_mechanic.TakesAUnit), 0 -> [
           "QuestObjective "
           <> int.to_string(listed_objective.objective_id)
           <> " has no reward pane, so no unit is the one to use the tool at, and spell "
           <> int.to_string(spell4_id)
           <> " takes a unit the press names",
         ]
-        Ok(shortcut_spell.TakesAUnit), _ -> []
-        Ok(shortcut_spell.OnTheCaster), _ -> [
+        Ok(target_mechanic.TakesAUnit), _ -> []
+        Ok(target_mechanic.OnTheCaster), _ -> [
           not_aimed(
             spell4_id:,
             why: "it is aimed at the caster, not at a unit the press names",

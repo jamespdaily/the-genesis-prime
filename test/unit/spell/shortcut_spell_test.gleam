@@ -113,7 +113,7 @@ pub fn an_item_spell_with_a_weapon_factor_row_cannot_be_planned_and_is_refused_t
       shortcuts: shortcut_spell.shortcuts(tables: fixture_tables.shared()),
       spell4_id: 35_022,
     )
-    == Ok(shortcut_spell.OnTheCaster)
+    == Ok(target_mechanic.OnTheCaster)
     as "Spell4 35022 plans as it is, aimed at the caster"
   fixture_tables.changed(
     table: "Spell4Effects",

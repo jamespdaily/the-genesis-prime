@@ -218,14 +218,6 @@ pub fn item_refusal_of(
   dict.get(shortcuts.item_refusals, spell4_id)
 }
 
-/// Whom a press of a planned spell is cast at.
-pub type PressTarget {
-  /// The press names a unit.
-  TakesAUnit
-  /// The spell is cast on the caster and its press names no unit.
-  OnTheCaster
-}
-
 /// Why the shortcut plan holds no press of a spell.
 pub type NotPlanned {
   /// The Spell4 table has no row for the spell.
@@ -249,10 +241,10 @@ pub fn not_planned_in_words(not_planned not_planned: NotPlanned) -> String {
 pub fn press_target(
   shortcuts shortcuts: Shortcuts,
   spell4_id spell4_id: Int,
-) -> Result(PressTarget, NotPlanned) {
+) -> Result(target_mechanic.PressTarget, NotPlanned) {
   case planned_of(shortcuts:, spell4_id:) {
-    Ok(Aimed(..)) -> Ok(TakesAUnit)
-    Ok(Planned(..)) -> Ok(OnTheCaster)
+    Ok(Aimed(..)) -> Ok(target_mechanic.TakesAUnit)
+    Ok(Planned(..)) -> Ok(target_mechanic.OnTheCaster)
     Ok(NoSpell4Row) -> Error(HasNoSpell4Row)
     Ok(CannotBePlanned(why:)) -> Error(PlanNotBuilt(why:))
     Error(Nil) -> Error(HoldsNoPlan)

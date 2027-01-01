@@ -236,6 +236,14 @@ pub fn takes_target(kind: Kind) -> Bool {
   }
 }
 
+/// Whom a press of a planned spell is cast at.
+pub type PressTarget {
+  /// The press names a unit.
+  TakesAUnit
+  /// The spell is cast on the caster and its press names no unit.
+  OnTheCaster
+}
+
 /// Whether the spell of the Spell4 id is cast at its caster (`takes_caster` of its base's
 /// mechanics); `False` for a spell whose Spell4, Spell4Base or Spell4TargetMechanics row the
 /// tables lack.
