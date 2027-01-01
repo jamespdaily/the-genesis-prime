@@ -14898,21 +14898,24 @@ pub fn an_attacker_leashes_from_the_unit_it_was_given_test() -> Nil {
   let #(state, _) =
     tell(state:, at_ms: 200, message: moved(number: 2, x: 94.0, seq: 2))
   // Every attack tick up to 10.5 s: by then the attacker is at x = 90.
-  let #(state, last) =
+  let #(state, last, told) =
     list.fold(
       [1500, 3000, 4500, 6000, 7500, 9000, 10_500],
-      #(state, started),
+      #(state, started, []),
       fn(so_far, at_ms) {
-        fire(state: so_far.0, at_ms:, timer: timer_for(so_far.1, 1500))
+        let #(state, taken) =
+          fire(state: so_far.0, at_ms:, timer: timer_for(so_far.1, 1500))
+        #(state, taken, list.append(so_far.2, fights_told(taken)))
       },
     )
-  assert fights_told(last)
-    |> list.any(fn(told) {
-      case told.1 {
-        Attacks(..) -> told.0 == 2
+  assert stands_at(state:, at_ms: 10_500) == 90.0
+  assert list.all(told, fn(one) {
+      case one.1 {
+        Attacks(..) -> one.0 == 2
         _ -> False
       }
     })
+    && told != []
     as "54 m from the defended unit and 90 m from its own place, it still fights"
   let #(state, chased) =
     tell(state:, at_ms: 11_000, message: moved(number: 2, x: 200.0, seq: 3))

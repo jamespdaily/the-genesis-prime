@@ -1,11 +1,14 @@
-//// The Soldier events of one map, as a pure rule: a holdout's waves, the players in it and
-//// how it ends. The map owns it: it holds the players' places and lives and the creatures a
-//// wave brings, and carries out the rule's effects in order.
+//// The Soldier events of one map, as a pure rule: a holdout's or a defence's waves, the
+//// players in it, the units they defend and how it ends. The map owns it: it holds the
+//// players' places and lives and the creatures the event brings, and carries out the rule's
+//// effects in order.
 ////
 //// ```
 //// a press ─▶ first_ms ─▶ wave ─▶ dead: pause_ms ─▶ wave ─▶ .. ─▶ every wave dead: won
-////                          └─ longest_gap_ms at the latest ─▶ wave
-//// limit_ms, every participant dead, every participant gone, a creature lost ─▶ ends
+////   │                      └─ longest_gap_ms at the latest ─▶ wave
+////   └─▶ a defence's units, made at once
+//// limit_ms, every participant dead, every participant gone, a creature lost,
+//// every defended unit dead ─▶ ends
 //// ```
 ////
 //// Every input is judged at its own time, and a run past its limit ends before the input
@@ -14,12 +17,13 @@
 import genesis_prime/data/gap
 import genesis_prime/data/message/soldier_event_mode.{Active, InitialDelay}
 import genesis_prime/data/message/soldier_event_result.{
-  type SoldierEventResult, FailDeath, FailLeaveArea, FailTimeOut, ScriptCancel,
-  Success,
+  type SoldierEventResult, FailDeath, FailDefenceDeath, FailLeaveArea,
+  FailTimeOut, ScriptCancel, Success,
 }
 import genesis_prime/data/table/id.{type PathSoldierEventId}
 import genesis_prime/data/world/soldier_event.{
-  type Attacker, type Defended, type Event, type Wave,
+  type Attacker, type Defended, type Event, type Wave, EachDefended, OneDefended,
+  Players,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
@@ -28,9 +32,11 @@ import genesis_prime/map/message.{
 import genesis_prime/platform/address/spawn_source.{type Duty, Attacker}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/sight
+import gleam/bool
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The area of an event, round its starter: who leaves it is dropped, and a kill inside it
 /// makes its hitter a participant. A guess of this project.
@@ -111,9 +117,13 @@ type Run {
     /// The waves not yet brought, in order.
     coming: List(Wave),
     stage: Stage,
-    /// The brought creatures that still live.
+    /// The attackers that still live.
     living: List(Key),
-    /// How many attackers were brought, which numbers the next one.
+    /// The units the event defends, in row order, as they were made at the press.
+    defended: List(#(Key, Defended)),
+    /// The defended units that still live, in row order.
+    standing: List(Key),
+    /// How many creatures were brought, which numbers the next one.
     brought: Int,
   )
 }
@@ -263,6 +273,10 @@ fn pressed(
         }
       })
     False, False -> {
+      let defended =
+        list.index_map(event.defended, fn(unit, index) {
+          #(Key(event.id, runs.next_number, index + 1), unit)
+        })
       let run =
         Run(
           number: runs.next_number,
@@ -274,7 +288,9 @@ fn pressed(
           coming: event.waves,
           stage: Delay,
           living: [],
-          brought: 0,
+          defended:,
+          standing: list.map(defended, fn(one) { one.0 }),
+          brought: list.length(defended),
         )
       // With no first delay the first wave comes with the press, and the status is its.
       let #(run, brought) = case event.first_ms {
@@ -286,7 +302,12 @@ fn pressed(
           runs: list.append(runs.runs, [run]),
           next_number: runs.next_number + 1,
         ),
-        [Tell(player, status(run, now_ms)), Rering(player), ..brought],
+        // A defended unit is made before the status that names it.
+        list.flatten([
+          list.map(defended, fn(one) { Bring(one.0, Defending(one.1)) }),
+          [Tell(player, status(run, now_ms)), Rering(player)],
+          brought,
+        ]),
       )
     }
   }
@@ -340,7 +361,7 @@ fn released(run: Run, now_ms: Int) -> #(Run, List(Effect)) {
         list.index_map(wave.attackers, fn(attacker, index) {
           #(
             Key(run.event.id, run.number, run.brought + index + 1),
-            Attacking(attacker:, foes: []),
+            Attacking(attacker:, foes: foes(run, index)),
           )
         })
       let creatures = list.map(brought, fn(one) { one.0 })
@@ -360,6 +381,22 @@ fn released(run: Run, now_ms: Int) -> #(Run, List(Effect)) {
           brought: run.brought + list.length(brought),
         )
       #(run, list.map(brought, fn(one) { Bring(one.0, one.1) }))
+    }
+  }
+}
+
+/// The defended units an attacker is to go for, the first its first target: `place` counts
+/// the attackers of its wave from 0. Each for its own row, round to the first, and then the
+/// rows after it.
+fn foes(run: Run, place: Int) -> List(Key) {
+  case run.event.attacks {
+    Players -> []
+    OneDefended -> run.standing
+    EachDefended -> {
+      let rows = list.map(run.defended, fn(one) { one.0 })
+      let #(before, own) = list.split(rows, place % list.length(rows))
+      list.append(own, before)
+      |> list.filter(list.contains(run.standing, _))
     }
   }
 }
@@ -406,6 +443,9 @@ fn killed(
   hitters: List(Hitter),
   now_ms: Int,
 ) -> Stepped {
+  use <- bool.lazy_guard(when: list.contains(run.standing, key), return: fn() {
+    fell(run, key)
+  })
   case list.contains(run.living, key) {
     False -> #(Some(run), [])
     True -> {
@@ -423,7 +463,7 @@ fn killed(
         list.flat_map(helpers, fn(player) {
           [Tell(player, status(run, now_ms)), Rering(player)]
         })
-      let living = list.filter(run.living, fn(other) { other != key })
+      let living = without(run.living, key)
       let run = Run(..run, living:, stage: cleared(run.stage, living, now_ms))
       case living, run.coming {
         [], [] -> #(None, list.append(joins, ended(run, Success)))
@@ -431,6 +471,20 @@ fn killed(
       }
     }
   }
+}
+
+/// A defended unit died: the event is lost with the last of them, and until then the living
+/// attackers are told.
+fn fell(run: Run, key: Key) -> Stepped {
+  let run = Run(..run, standing: without(run.standing, key))
+  case run.standing {
+    [] -> #(None, ended(run, FailDefenceDeath))
+    [_, ..] -> #(Some(run), [FoeDied(key, run.living)])
+  }
+}
+
+fn without(keys: List(Key), key: Key) -> List(Key) {
+  list.filter(keys, fn(other) { other != key })
 }
 
 /// The stage once these creatures still live: cleared when none is of the latest wave.
@@ -445,18 +499,20 @@ fn cleared(stage: Stage, living: List(Key), now_ms: Int) -> Stage {
   }
 }
 
-/// A living attacker that is gone cancels its event, since the wave could not be beaten.
+/// A living creature of the event that is gone cancels it: a wave could not be beaten, or a
+/// unit could not be defended.
 fn cancelled(run: Run, key: Key, how: String) -> Stepped {
-  case list.contains(run.living, key) {
-    False -> #(Some(run), [])
-    True -> {
-      let run =
-        Run(..run, living: list.filter(run.living, fn(other) { other != key }))
-      #(None, [
-        Log(None, "a Soldier event is cancelled: a living attacker " <> how),
-        ..ended(run, ScriptCancel)
-      ])
-    }
+  let over = fn(run, who) {
+    #(None, [
+      Log(None, "a Soldier event is cancelled: a living " <> who <> " " <> how),
+      ..ended(run, ScriptCancel)
+    ])
+  }
+  case list.contains(run.living, key), list.contains(run.standing, key) {
+    True, _ -> over(Run(..run, living: without(run.living, key)), "attacker")
+    False, True ->
+      over(Run(..run, standing: without(run.standing, key)), "defended unit")
+    False, False -> #(Some(run), [])
   }
 }
 
@@ -529,10 +585,10 @@ fn told_all(run: Run, news: SoldierNews) -> List(Effect) {
 }
 
 fn retired(run: Run) -> List(Effect) {
-  list.map(run.living, Retire)
+  list.map(list.append(run.living, run.standing), Retire)
 }
 
-/// The end of a run: every participant is told the result and the living attackers leave.
+/// The end of a run: every participant is told the result and the living creatures leave.
 fn ended(run: Run, result: SoldierEventResult) -> List(Effect) {
   list.append(told_all(run, SoldierEnded(run.event.id, result)), retired(run))
 }
@@ -559,7 +615,7 @@ pub fn holds(runs runs: Runs, player player: UnitAddress) -> Bool {
   list.any(runs.runs, takes_part(_, player))
 }
 
-/// Whether the player is in the run of the attacker.
+/// Whether the player is in the run of the brought creature.
 pub fn participates(
   runs runs: Runs,
   key key: Key,
@@ -575,19 +631,23 @@ pub fn runs_on(runs runs: Runs, key key: Key) -> Bool {
 
 /// What the creature of the key is there for; `Error(Nil)` once its event no longer runs.
 pub fn duty_of(runs runs: Runs, key key: Key) -> Result(Duty, Nil) {
-  case runs_on(runs:, key:) {
-    True -> Ok(Attacker)
-    False -> Error(Nil)
+  use run <- result.map(list.find(runs.runs, is_of(_, key)))
+  case list.key_find(run.defended, key) {
+    Ok(unit) -> spawn_source.Defended(health_share: unit.health_share)
+    Error(Nil) -> Attacker
   }
 }
 
 /// The defended units of the event's run that live, in row order; `Error(Nil)` when the event
 /// does not run.
 pub fn standing(
-  runs _runs: Runs,
-  event_id _event_id: PathSoldierEventId,
+  runs runs: Runs,
+  event_id event_id: PathSoldierEventId,
 ) -> Result(List(Key), Nil) {
-  Ok([])
+  use run <- result.map(
+    list.find(runs.runs, fn(run) { run.event.id == event_id }),
+  )
+  run.standing
 }
 
 /// What the rule leaves out, for the coverage measure.
@@ -596,7 +656,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area:,
-      missing: "Defend, timed, thieves and burrow events do not run, and neither does a holdout that starts by talk or at a starter with no activate spell",
+      missing: "Timed, thieves and burrow events do not run, and neither does a holdout that starts by talk or at a starter with no activate spell",
     ),
     gap.Entry(
       area:,
@@ -613,6 +673,30 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area:,
       missing: "That one player of the quest's level wins each holdout is not shown by a fight",
+    ),
+    gap.Entry(
+      area:,
+      missing: "No recording shows a lost Defend event: that it is lost when the last defended unit dies is taken from bezgelor",
+    ),
+    gap.Entry(
+      area:,
+      missing: "What the game sent as the greatest defend health of a Defend event, and whether it took a dead unit's ring out of the window, are not known",
+    ),
+    gap.Entry(
+      area:,
+      missing: "A dead defended unit's body stays until its time is over, so a Defend event started again at once stands its new units on it",
+    ),
+    gap.Entry(
+      area:,
+      missing: "An attacker of a defended unit leashes from the first unit it was given, a choice of this server",
+    ),
+    gap.Entry(
+      area:,
+      missing: "A creature's blow on a creature draws its chances from the blow's own number, not from a random state",
+    ),
+    gap.Entry(
+      area:,
+      missing: "A player of the other side sees a defended unit as hostile and cannot hurt it",
     ),
   ]
 }

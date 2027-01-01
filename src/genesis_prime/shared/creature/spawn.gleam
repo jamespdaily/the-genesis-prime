@@ -1502,27 +1502,52 @@ pub fn summoned(
   }
 }
 
-/// The run-only spawn of a creature that an event brings: checked as `summoned` checks, and an
-/// event's attacker takes part in combat by `combatant.attacker_fights`. A destructible or a
-/// harvest node fights no one by its unit type (`load_checks`), which no event changes. The map,
-/// the creature's start and the load's check all build it here, so the three hold the same spawn.
+/// The run-only spawn of a creature that an event brings. An event's attacker is checked as
+/// `summoned` checks, and takes part in combat by `combatant.attacker_fights`; a destructible
+/// or a harvest node fights no one by its unit type (`load_checks`), which no event changes. A
+/// unit an event's players defend is checked as `called` checks, so one Friendly to both
+/// sides stands, and is made by `defended_unit`. The map, the creature's start and the load's
+/// check all build it here, so the three hold the same spawn.
 pub fn brought(
   checks checks: SummonChecks,
   summoned wanted: Summoned,
   duty duty: Duty,
 ) -> Result(Spawn, SummonRefusal) {
-  use spawn <- result.map(summoned(checks:, summoned: wanted))
-  case duty, spawn.unit_type {
-    spawn_source.Attacker, NonPlayer | spawn_source.Attacker, Turret ->
-      Spawn(
-        ..spawn,
-        combat: Combat(..spawn.combat, fights: brought_fights(checks:, spawn:)),
-      )
-    spawn_source.Attacker, Destructible
-    | spawn_source.Attacker, Harvest
-    | spawn_source.Defended(..), _
-    -> spawn
+  case duty {
+    spawn_source.Attacker -> {
+      use spawn <- result.map(summoned(checks:, summoned: wanted))
+      case spawn.unit_type {
+        NonPlayer | Turret ->
+          Spawn(
+            ..spawn,
+            combat: Combat(
+              ..spawn.combat,
+              fights: brought_fights(checks:, spawn:),
+            ),
+          )
+        Destructible | Harvest -> spawn
+      }
+    }
+    spawn_source.Defended(health_share:) ->
+      called(checks:, summoned: wanted)
+      |> result.map(defended_unit(_, health_share))
   }
+}
+
+/// A unit an event's players defend: it fights no one, no player can attack it or catch it in
+/// an area, and it stands with its share of its health, one point at the least.
+fn defended_unit(spawn: Spawn, health_share: Float) -> Spawn {
+  let health =
+    int.max(1, float.round(int.to_float(spawn.max_health) *. health_share))
+  Spawn(
+    ..spawn,
+    health:,
+    combat: Combat(
+      ..creature_combat.without_fight(spawn.combat),
+      attackable: Attackable(exile: False, dominion: False),
+      area_pickable: False,
+    ),
+  )
 }
 
 /// `combatant.attacker_fights` of the spawn's creature, with what the checks' kinds hold of it.

@@ -1,7 +1,8 @@
-//// The Soldier events the server runs: the holdouts. The client's rows give an event's times
-//// (PathSoldierEvent) and its waves (PathSoldierEventWave); the content tables of the server
-//// (`soldier_event`, `soldier_event_attacker`) give what no client row does: the creature
-//// whose press starts it, the pause after a dead wave and who attacks in each wave.
+//// The Soldier events the server runs: the holdouts and the defences. The client's rows give
+//// an event's times (PathSoldierEvent) and its waves (PathSoldierEventWave); the content
+//// tables of the server (`soldier_event`, `soldier_event_attacker`, `soldier_event_defended`)
+//// give what no client row does: the creature whose press starts it, the pause after a dead
+//// wave, who attacks in each wave, whom they go for and which units are defended.
 ////
 //// ```
 //// rows ─▶ select ─▶ events ─▶ indexed ─▶ the load's key ─▶ of_event, is_starter
@@ -18,6 +19,7 @@ import genesis_prime/data/table/path_soldier_event_wave
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/bool
 import gleam/dict.{type Dict}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
@@ -134,13 +136,17 @@ pub opaque type Events {
 /// The PathSoldierEvent type of a holdout.
 const holdout = 0
 
+/// The PathSoldierEvent type of a defence.
+const defence = 1
+
 /// The events of the rows, or each row that does not hold to the client's rows: an event of
-/// a holdout the client has, started by a creature it has, with attackers in each of its
-/// waves and in no other, all in one world.
+/// a holdout or a defence the client has, started by a creature it has, with attackers in
+/// each of its waves and in no other, and for a defence alone one or more defended units,
+/// all in one world. The units of an event come in the order of `defended`.
 pub fn select(
   events events: List(EventRow),
   attackers attackers: List(AttackerRow),
-  defended _defended: List(DefendedRow),
+  defended defended: List(DefendedRow),
   tables tables: table_store.Tables,
 ) -> Result(List(Event), List(Refusal)) {
   let #(selected, refusals) =
@@ -148,7 +154,9 @@ pub fn select(
       let #(selected, refusals) = done
       let attackers =
         list.filter(attackers, fn(one) { one.event_id == row.event_id })
-      case event_of(row:, attackers:, tables:) {
+      let defended =
+        list.filter(defended, fn(one) { one.event_id == row.event_id })
+      case event_of(row:, attackers:, defended:, tables:) {
         Ok(event) -> #([event, ..selected], refusals)
         Error(more) -> #(selected, list.append(more, refusals))
       }
@@ -162,6 +170,7 @@ pub fn select(
 fn event_of(
   row row: EventRow,
   attackers attackers: List(AttackerRow),
+  defended defended: List(DefendedRow),
   tables tables: table_store.Tables,
 ) -> Result(Event, List(Refusal)) {
   let refused = fn(rule) {
@@ -171,9 +180,26 @@ fn event_of(
     path_soldier_event.get(tables:, id: PathSoldierEventId(row.event_id))
     |> result.replace_error(refused("it names no PathSoldierEvent row")),
   )
+  let kind = client.path_soldier_event_type
   use <- bool.guard(
-    when: client.path_soldier_event_type != holdout,
-    return: Error(refused("its PathSoldierEvent row is no holdout")),
+    when: kind != holdout && kind != defence,
+    return: Error(refused(
+      "its PathSoldierEvent row is neither a holdout nor a defence",
+    )),
+  )
+  use attacks <- result.try(
+    attacks_of(row.attacks)
+    |> result.replace_error(refused("it names no way to attack")),
+  )
+  use <- bool.guard(
+    when: kind == holdout && { attacks != Players || defended != [] },
+    return: Error(refused(
+      "it is a holdout, which has no unit to defend and no attacker that goes for one",
+    )),
+  )
+  use <- bool.guard(
+    when: kind == defence && defended == [],
+    return: Error(refused("it is a defence with no unit to defend")),
   )
   use _ <- result.try(
     creature2.get(tables:, id: Creature2Id(row.starter_creature_id))
@@ -193,12 +219,16 @@ fn event_of(
       "an attacker's wave index is none of its PathSoldierEventWave rows",
     )),
   )
-  use <- bool.guard(
-    when: list.length(
-      list.unique(list.map(attackers, fn(one) { one.world_id })),
+  let worlds =
+    list.append(
+      list.map(attackers, fn(one) { one.world_id }),
+      list.map(defended, fn(one) { one.world_id }),
     )
-      > 1,
-    return: Error(refused("its attackers stand in more than one world")),
+  use <- bool.guard(
+    when: list.length(list.unique(worlds)) > 1,
+    return: Error(refused(
+      "its attackers and defended units stand in more than one world",
+    )),
   )
   use waves <- result.try(
     list.try_map(indexes, fn(index) {
@@ -222,43 +252,109 @@ fn event_of(
       "its PathSoldierEvent row gives no longest time between its waves",
     )),
   )
-  Ok(
-    Event(
-      id: PathSoldierEventId(row.event_id),
-      starter: Creature2Id(row.starter_creature_id),
-      pause_ms: row.pause_ms,
-      first_ms: client.initial_spawn_time,
-      longest_gap_ms: client.max_time_between_waves,
-      limit_ms: client.max_event_time,
-      waves:,
-      attacks: Players,
-      defended: [],
-    ),
+  use defended <- result.try(
+    list.try_map(defended, defended_of)
+    |> result.replace_error(refused("a defended unit stands in no world")),
   )
+  Ok(Event(
+    id: PathSoldierEventId(row.event_id),
+    starter: Creature2Id(row.starter_creature_id),
+    pause_ms: row.pause_ms,
+    first_ms: client.initial_spawn_time,
+    longest_gap_ms: client.max_time_between_waves,
+    limit_ms: client.max_event_time,
+    waves:,
+    attacks:,
+    defended:,
+  ))
 }
 
-/// The refusal of each event with an attacker out of the leash of a unit it may go for.
+/// The way to attack a row of `soldier_event` names.
+fn attacks_of(name: String) -> Result(Attacks, Nil) {
+  case name {
+    "players" -> Ok(Players)
+    "one_defended" -> Ok(OneDefended)
+    "each_defended" -> Ok(EachDefended)
+    _ -> Error(Nil)
+  }
+}
+
+/// The refusal of each event with an attacker that goes for defended units and stands farther
+/// than its leash from one of them: it could not fight that unit.
 pub fn beyond_leash(
   events events: List(Event),
-  leash_range _leash_range: Float,
+  leash_range leash_range: Float,
 ) -> List(Refusal) {
-  list.flat_map(events, fn(_) { [] })
+  use event <- list.filter_map(events)
+  let far = fn(attacker: Attacker) {
+    list.any(event.defended, fn(unit) {
+      start_place.squared_distance(first: attacker.place, second: unit.place)
+      >. leash_range *. leash_range
+    })
+  }
+  case
+    event.attacks,
+    list.any(event.waves, fn(wave) { list.any(wave.attackers, far) })
+  {
+    EachDefended, True | OneDefended, True ->
+      Ok(refusal.Refusal(
+        content_table,
+        refusal.RowId(event.id.value),
+        "an attacker stands beyond its leash of "
+          <> float.to_string(leash_range)
+          <> " m from a unit it defends",
+      ))
+    EachDefended, False | OneDefended, False | Players, _ -> Error(Nil)
+  }
 }
 
 fn attacker_of(row: AttackerRow) -> Result(Attacker, Nil) {
-  use place <- result.map(start_place.place(
-    world_id: row.world_id,
-    world_zone_id: row.world_zone_id,
-    x: row.x,
-    y: row.y,
-    z: row.z,
-    facing: start_place.Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
+  use place <- result.map(place_of(
+    row.world_id,
+    row.world_zone_id,
+    row.x,
+    row.y,
+    row.z,
   ))
   Attacker(
     creature_id: Creature2Id(row.creature_id),
     level: row.level,
     place:,
     boss: row.boss,
+  )
+}
+
+fn defended_of(row: DefendedRow) -> Result(Defended, Nil) {
+  use place <- result.map(place_of(
+    row.world_id,
+    row.world_zone_id,
+    row.x,
+    row.y,
+    row.z,
+  ))
+  Defended(
+    creature_id: Creature2Id(row.creature_id),
+    level: row.level,
+    place:,
+    health_share: row.health_share,
+  )
+}
+
+/// A stored place, which faces north.
+fn place_of(
+  world_id: Int,
+  world_zone_id: Int,
+  x: Float,
+  y: Float,
+  z: Float,
+) -> Result(Place, Nil) {
+  start_place.place(
+    world_id:,
+    world_zone_id:,
+    x:,
+    y:,
+    z:,
+    facing: start_place.Facing(yaw: 0.0, pitch: 0.0, roll: 0.0),
   )
 }
 

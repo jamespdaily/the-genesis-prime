@@ -46,10 +46,13 @@ import genesis_prime/shared/combat/strike_tell.{
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, type Combat, type GoStrike,
 }
+import gleam/bit_array
 import gleam/bool
+import gleam/crypto
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 
 /// The attack's offence for one go: its blows that the go names, with the attack's critical
 /// hit chance and severity and its strikethrough.
@@ -404,13 +407,37 @@ pub fn struck(
   }
 }
 
-/// The rolls of a strike on a creature: a player's, from its seed. A creature
-/// never strikes a creature.
+/// The rolls of a strike on a creature: a player's, from its seed. A creature keeps no
+/// random state, so those of a creature's blow come from the digest of the blow's key, and
+/// the same blow rolls the same.
 fn rolls_of(strike: Tell) -> hit.Rolls {
   case strike.striker {
     PlayerStriker(rolls:, ..) -> rolls
-    CreatureStriker(..) -> panic as "a creature struck a creature"
+    CreatureStriker(..) ->
+      case
+        crypto.hash(crypto.Sha256, blow_bytes(strike.key))
+        |> bit_array.slice(0, hit.roll_bytes)
+        |> result.try(hit.rolls_of)
+      {
+        Ok(rolls) -> rolls
+        Error(Nil) -> panic as "a SHA-256 holds the bytes of the rolls"
+      }
   }
+}
+
+/// The bytes that name one blow: its cast, the unit struck and the occasion of the cast.
+fn blow_bytes(key: strike_tell.Key) -> BitArray {
+  let occasion = case key.occasion {
+    strike_tell.AtGo(phase:) -> <<0, phase:32>>
+    strike_tell.AtTick(effect_id:, go:, tick:) -> <<
+      1,
+      effect_id.value:32,
+      go:32,
+      tick:32,
+    >>
+    strike_tell.AtBot -> <<2>>
+  }
+  <<key.cast_id:32, key.unit_id:32, occasion:bits>>
 }
 
 /// What a creature told to retire does: a creature that stands stops at once, and

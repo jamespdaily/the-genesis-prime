@@ -180,6 +180,7 @@ import genesis_prime/data/world/game_number
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/objective_spawn_report
@@ -805,10 +806,27 @@ fn read(
       defended: defended_rows,
       tables:,
     )
-  let soldier_refusals = case soldiers, summons {
-    Ok(events), Ok(checks) -> unmade_attackers(events:, checks:)
-    Ok(_), Error(Nil) -> []
-    Error(refusals), _ -> refusals
+  let soldier_refusals = case soldiers {
+    Ok(events) ->
+      list.flatten([
+        case summons {
+          Ok(checks) ->
+            list.append(
+              unmade_attackers(events:, checks:),
+              unmade_defended(events:, checks:),
+            )
+          Error(Nil) -> []
+        },
+        case numbers {
+          Ok(numbers) ->
+            soldier_event.beyond_leash(
+              events:,
+              leash_range: numbers.leash_range,
+            )
+          Error(_) -> []
+        },
+      ])
+    Error(refusals) -> refusals
   }
   let refusals_after =
     list.flatten([
@@ -1276,12 +1294,7 @@ fn unmade_attackers(
     ))
   }
   let summoned =
-    spawn_source.Summoned(
-      id: spawn_source.first_run_only_id,
-      creature_id: attacker.creature_id,
-      level: Some(attacker.level),
-      place: attacker.place,
-    )
+    event_summoned(attacker.creature_id, attacker.level, attacker.place)
   case spawn.brought(checks:, summoned:, duty: spawn_source.Attacker) {
     Ok(built) ->
       case built.combat.fights {
@@ -1298,6 +1311,44 @@ fn unmade_attackers(
         "its attacker cannot be made: " <> spawn.describe_refusal(refusal:),
       )
   }
+}
+
+/// The refusal of each defended unit the load's checks cannot make.
+fn unmade_defended(
+  events events: List(soldier_event.Event),
+  checks checks: spawn.SummonChecks,
+) -> List(Refusal) {
+  use event <- list.flat_map(events)
+  use unit <- list.filter_map(event.defended)
+  case
+    spawn.brought(
+      checks:,
+      summoned: event_summoned(unit.creature_id, unit.level, unit.place),
+      duty: spawn_source.Defended(unit.health_share),
+    )
+  {
+    Ok(_) -> Error(Nil)
+    Error(refusal) ->
+      Ok(refusal.Refusal(
+        soldier_event.defended_table,
+        refusal.RowId(event.id.value),
+        "its defended unit cannot be made: " <> spawn.describe_refusal(refusal:),
+      ))
+  }
+}
+
+/// The run-only spawn an event brings a creature as, for the load to try.
+fn event_summoned(
+  creature_id: id.Creature2Id,
+  level: Int,
+  place: start_place.Place,
+) -> spawn_source.Summoned {
+  spawn_source.Summoned(
+    id: spawn_source.first_run_only_id,
+    creature_id:,
+    level: Some(level),
+    place:,
+  )
 }
 
 /// The info lines of the type 22 objectives with no marker or, with one, a count above 1,
