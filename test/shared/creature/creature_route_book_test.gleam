@@ -14,6 +14,7 @@
 ////   own mode that comes back (not 0 or 3, the client's modes that walk once). The mode of each row here is the
 ////   one the world database stores for the platform of that path.
 
+import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spline2.{Spline2}
 import genesis_prime/data/table/spline2_node.{type Spline2Node, Spline2Node}
 import genesis_prime/shared/creature/creature_route
@@ -32,6 +33,7 @@ import gleam/string
 import gleam_community/maths
 import support/character_tables
 import support/owned_key
+import support/planted_table.{Integer}
 import tools/owned_test
 
 /// Every spawn of these rows stands on the first travelled node of `four_nodes`, the origin.
@@ -478,6 +480,71 @@ pub fn a_route_in_modes_9_to_15_is_refused_at_load_naming_the_mode_test() -> Nil
     assert refused(mode) == Ok(1)
       as { "mode " <> int.to_string(mode) <> " is walked" }
   })
+}
+
+/// The node rows of spline 14061, each as #(id, ordinal, position), in the order of their records in the client's
+/// Spline2Node.tbl, which is not the order of their ids: nodes 503572 and 434562 share the ordinal 8, and the file
+/// holds 503572 first.
+const spline_14061 = [
+  #(434_554, 0, #(-523.360595703125, -993.5708618164062, -2744.413818359375)),
+  #(434_555, 1, #(-523.465576171875, -993.4388427734375, -2745.92578125)),
+  #(434_556, 2, #(-502.8088684082031, -992.192626953125, -2741.981689453125)),
+  #(503_568, 2, #(-514.4539184570312, -993.0218505859375, -2746.864501953125)),
+  #(434_557, 3, #(-527.0345458984375, -992.4012451171875, -2725.260498046875)),
+  #(434_558, 4, #(-509.72259521484375, -991.3436279296875, -2720.01318359375)),
+  #(434_559, 5, #(-528.6244506835938, -989.24853515625, -2701.780029296875)),
+  #(434_560, 6, #(-510.12371826171875, -988.7295532226562, -2696.15283203125)),
+  #(434_561, 7, #(-529.2439575195312, -988.0586547851562, -2688.17529296875)),
+  #(503_572, 8, #(-514.7562255859375, -987.409912109375, -2689.916748046875)),
+  #(434_562, 8, #(-509.5311584472656, -991.2470092773438, -2708.65087890625)),
+  #(434_563, 9, #(-528.3330078125, -991.7554931640625, -2718.802490234375)),
+  #(434_564, 10, #(-504.416015625, -991.8344116210938, -2727.8662109375)),
+  #(503_573, 10, #(-526.4622192382812, -988.4406127929688, -2692.49169921875)),
+  #(434_565, 11, #(-523.5797119140625, -993.76416015625, -2741.066650390625)),
+  #(503_571, 11, #(-521.9883422851562, -989.3014526367188, -2695.8955078125)),
+  #(434_566, 12, #(-523.3753051757812, -993.678955078125, -2742.74462890625)),
+  #(503_570, 13, #(-521.1442260742188, -990.9560546875, -2713.9052734375)),
+  #(503_569, 16, #(-518.70849609375, -992.9259033203125, -2737.486572265625)),
+]
+
+/// The position of the node `id` of `spline_14061`.
+fn place_in_14061(id id: Int) -> #(Float, Float, Float) {
+  let assert Ok(row) = list.find(spline_14061, fn(row) { row.0 == id })
+    as "the node is of spline 14061"
+  row.2
+}
+
+/// The client reads the records of the file one after another and sorts each spline's by ordinal with a stable sort,
+/// so nodes of one ordinal keep the file's order (`Spline2Node.ordinal`, `0x140633380`).
+pub fn nodes_of_one_ordinal_keep_the_files_order_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let planted =
+    list.map(spline_14061, fn(node) {
+      let #(id, ordinal, #(x, y, z)) = node
+      planted_table.row(spline2_node.schema, [
+        #("ID", Integer(id)),
+        #("splineId", Integer(14_061)),
+        #("ordinal", Integer(ordinal)),
+        #("position0", planted_table.Float(x)),
+        #("position1", planted_table.Float(y)),
+        #("position2", planted_table.Float(z)),
+      ])
+    })
+  use folder <- planted_table.in_folder([
+    planted_table.file(schema: spline2_node.schema, rows: planted),
+  ])
+  let assert Ok(tables) =
+    store.read_without_digest(folder:, entries: [spline2_node.entry()])
+    as "the planted rows load through the content load's own entry"
+  let first = place_in_14061(id: 503_572)
+  let second = place_in_14061(id: 434_562)
+  let walked =
+    creature_route_book.node_rows(tables:, of: fn(id) { id == 14_061 })
+    |> creature_route_book.ordered_nodes
+    |> list.map(fn(node) { node.position })
+  assert list.filter(walked, fn(place) { place == first || place == second })
+    == [first, second]
+    as "the node the file holds first is walked first"
 }
 
 /// What a platform does, with the yaw of one that rides in whole degrees.

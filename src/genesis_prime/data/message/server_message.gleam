@@ -432,6 +432,12 @@ import genesis_prime/data/message/saved_instances.{type SavedInstances}
 import genesis_prime/data/message/schematic_learned.{type SchematicLearned}
 import genesis_prime/data/message/server_hello.{type ServerHello}
 import genesis_prime/data/message/server_tutorial.{type ServerTutorial}
+import genesis_prime/data/message/soldier_event_death.{type SoldierEventDeath}
+import genesis_prime/data/message/soldier_event_end.{type SoldierEventEnd}
+import genesis_prime/data/message/soldier_event_next_wave.{
+  type SoldierEventNextWave,
+}
+import genesis_prime/data/message/soldier_event_status.{type SoldierEventStatus}
 import genesis_prime/data/message/spell_cast_confirmed.{type SpellCastConfirmed}
 import genesis_prime/data/message/spell_cast_refused.{type SpellCastRefused}
 import genesis_prime/data/message/spell_effect_tick.{type SpellEffectTick}
@@ -907,6 +913,10 @@ pub type ServerMessage {
   DuelStarted(message: DuelStarted)
   UnitPvpFlags(message: UnitPvpFlags)
   GuildStandardChanged(message: GuildStandardChanged)
+  SoldierEventStatus(message: SoldierEventStatus)
+  SoldierEventNextWave(message: SoldierEventNextWave)
+  SoldierEventEnd(message: SoldierEventEnd)
+  SoldierEventDeath(message: SoldierEventDeath)
 }
 
 /// Why a body is not a message the server sends.
@@ -2017,6 +2027,19 @@ pub fn decode(
         guild_standard_changed.decode,
         GuildStandardChanged,
       )
+    0x067B ->
+      decoded(body, message_id, soldier_event_status.decode, SoldierEventStatus)
+    0x0679 ->
+      decoded(
+        body,
+        message_id,
+        soldier_event_next_wave.decode,
+        SoldierEventNextWave,
+      )
+    0x067C ->
+      decoded(body, message_id, soldier_event_end.decode, SoldierEventEnd)
+    0x067F ->
+      decoded(body, message_id, soldier_event_death.decode, SoldierEventDeath)
     _ -> Error(UnknownMessage(message_id:))
   }
 }
@@ -2377,6 +2400,10 @@ pub fn name(message: ServerMessage) -> String {
     DuelStarted(..) -> "duel_started"
     UnitPvpFlags(..) -> "unit_pvp_flags"
     GuildStandardChanged(..) -> "guild_standard_changed"
+    SoldierEventStatus(..) -> "soldier_event_status"
+    SoldierEventNextWave(..) -> "soldier_event_next_wave"
+    SoldierEventEnd(..) -> "soldier_event_end"
+    SoldierEventDeath(..) -> "soldier_event_death"
   }
 }
 

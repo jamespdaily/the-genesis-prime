@@ -676,24 +676,30 @@ fn drawn_by_seed(draws draws: List(Int)) -> List(BitArray) {
   list.reverse(drawn)
 }
 
-/// The rolls of a strike that took these 12 bytes.
+/// The seed bytes of a go that strikes one creature: its 12 bytes of rolls and its 4-byte
+/// multi-hit word.
+const strike_bytes = 16
+
+/// The rolls of a strike that took these 16 bytes.
 fn rolls_of_strike(bytes bytes: BitArray) -> hit.Rolls {
-  let assert Ok(rolls) = hit.rolls_of(bytes:)
-    as "the draw is the 12 bytes of a strike's rolls"
-  rolls
+  let assert <<hit_rolls:bytes-size(12), multi:size(32)>> = bytes
+    as "the draw is a strike's rolls and its multi-hit word"
+  let assert Ok(rolls) = hit.rolls_of(bytes: hit_rolls)
+    as "the first 12 bytes are the rolls"
+  hit.Rolls(..rolls, multi: random.fraction(multi))
 }
 
 pub fn a_go_with_a_chance_proc_draws_exactly_the_draws_the_pending_events_need_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Each Impale go draws its strike's 12 bytes of rolls and then 8 bytes of rolls for the
-  // gate rows of its go: blocks 0 and 1 of the unit's stream. The landing of the first strike
+  // Each Impale go draws its strike's 12 bytes of rolls and multi-hit word and then 8 bytes
+  // of rolls for the gate rows of its go: blocks 0 and 1 of the unit's stream. The landing of the first strike
   // is one pending event and the proc one chance word: a draw of 4 bytes, which takes
   // block 2. The word's fraction (`random.fraction`, `random.words`) is below a chance
   // halfway to 1 and not below one halfway to 0. A draw takes whole 32-byte blocks
   // (`random.bytes`), so the second strike's rolls are block 3 whatever the proc's outcome,
   // and a landing that drew more or less than the word would shift them.
   let assert [first_strike, _gate_rolls, word, second_strike, _more_gate_rolls] =
-    drawn_by_seed(draws: [hit.roll_bytes, 8, 4, hit.roll_bytes, 8])
+    drawn_by_seed(draws: [strike_bytes, 8, 4, strike_bytes, 8])
   let assert [word] = random.words(bytes: word)
   let word = random.fraction(word)
   let above_the_word = { word +. 1.0 } /. 2.0
@@ -723,9 +729,9 @@ pub fn an_input_with_nothing_pending_draws_nothing_and_makes_no_second_call_test
   use <- owned_test.run(60_000)
   // No press, no go and no timer of Impale's cast lands a hit: the first strike is
   // never answered, so nothing is pending in the four inputs. Each go draws its strike's
-  // 12 bytes and the 8 bytes of its gate rolls, so the second strike takes block 2.
+  // 16 bytes and the 8 bytes of its gate rolls, so the second strike takes block 2.
   let assert [first_strike, _gate_rolls, second_strike, _more_gate_rolls] =
-    drawn_by_seed(draws: [hit.roll_bytes, 8, hit.roll_bytes, 8])
+    drawn_by_seed(draws: [strike_bytes, 8, strike_bytes, 8])
   use state <- with_hit_proc(chance: 0.5, delay_ms: 0)
   let #(state, first_press, first) =
     impale_strikes(state:, client_cast_id: 1, ms: 1000)

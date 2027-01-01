@@ -25,6 +25,7 @@ import genesis_prime/unit/spell/strike.{
 }
 import gleam/bit_array
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{type Option}
 import map/map_support
@@ -115,24 +116,42 @@ pub const missing_word = 0xFFFFFFFF
 
 /// The seed a go of `selection` by the caster `attacker` takes (`strike.entropy_needed`):
 /// zeros for the strike rolls, the gates' and the throws' bytes, and `missing_word` for each
-/// word of the heal rows told to players, so no told heal is critical.
+/// word of the heal rows told to players and each multi-hit word.
 pub fn seed_for(selection selection: strike.Selection) -> BitArray {
   with_heal_words(seed: <<>>, selection:)
 }
 
 /// `seed`, the bytes before the heal words, padded with zeros up to the first heal word and
-/// followed by `missing_word` for each word of the heal rows told to players, so no told
-/// heal is critical.
+/// followed by `missing_word` for each word of the heal rows told to players and for each
+/// multi-hit word, so no told heal is critical and no strike multi-hits.
 pub fn with_heal_words(
   seed seed: BitArray,
   selection selection: strike.Selection,
 ) -> BitArray {
   let total = strike.entropy_needed(selection:, caster: caster_unit_id)
   let heals = strike.heal_roll_bytes_needed(selection:, caster: caster_unit_id)
-  let padding = { total - heals } * 8 - bit_array.bit_size(seed)
+  let multis = case total {
+    0 -> 0
+    _ -> strike.multi_roll_bytes_in(selection:)
+  }
+  let padding = { total - heals - multis } * 8 - bit_array.bit_size(seed)
   list.fold(
-    list.repeat(Nil, heals / 4),
+    list.repeat(Nil, { heals + multis } / 4),
     <<seed:bits, 0:size(padding)>>,
+    fn(seed, _) { <<seed:bits, missing_word:size(32)>> },
+  )
+}
+
+/// `seed` followed by `missing_word` words up to the bytes a go of `selection` takes, so a
+/// seed written up to its multi-hit words holds words that land no multi-hit.
+pub fn filled(
+  seed seed: BitArray,
+  selection selection: strike.Selection,
+) -> BitArray {
+  let needed = strike.entropy_needed(selection:, caster: caster_unit_id)
+  list.fold(
+    list.repeat(Nil, int.max(0, needed - bit_array.byte_size(seed)) / 4),
+    seed,
     fn(seed, _) { <<seed:bits, missing_word:size(32)>> },
   )
 }

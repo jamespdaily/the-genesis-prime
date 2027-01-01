@@ -2047,7 +2047,8 @@ fn round_ended(round round: Round, ending ending: News) -> List(Effect) {
   }
 }
 
-/// The threat a landed strike adds: each blow's damage taken (to health) times its
+/// The threat a landed strike adds: each blow's damage taken (to health), its extra hit's
+/// with it, times its
 /// effect's threatMultiplier (`Spell4Effects.threatMultiplier`), matched by effect. A server
 /// guess: only the health a blow took counts, not the shield's share, so a shielded creature's
 /// threat per blow is about half until its shield is gone.
@@ -2063,7 +2064,7 @@ pub fn threat_of(
       |> result.map(fn(blow) { blow.threat_multiplier })
       |> result.unwrap(1.0)
     sum
-    +. int.to_float(description.damage.health_damage_with_overkill)
+    +. int.to_float(hit.health_damage_with_overkill(description.damage))
     *. multiplier
   })
 }

@@ -13,10 +13,12 @@
 
 import genesis_prime/data/message/duel_end_reason.{type DuelEndReason}
 import genesis_prime/data/message/duel_failure.{type DuelFailure}
+import genesis_prime/data/message/soldier_event_mode.{type SoldierEventMode}
+import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PrerequisiteId, type Spell4Id,
+  type Creature2Id, type PathSoldierEventId, type PrerequisiteId, type Spell4Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -317,6 +319,14 @@ pub type Told {
   /// Not a re-wrap: the unit builds it from its player's life, and the character's
   /// `UnitLost` is the host's word that a unit stopped, so neither is built from the other.
   DuelYielded(from: UnitAddress)
+  /// The player of the unit `from` used the stored unit at `starter`, whose press starts the
+  /// Soldier event `event_id`, with the event's goal open. A tell, from a connection
+  /// (genesis_prime/map/soldier_event).
+  SoldierPressed(
+    from: UnitAddress,
+    event_id: PathSoldierEventId,
+    starter: SpawnId,
+  )
   /// A tell of a player's character, which its unit passes on as the character built it
   /// (genesis_prime/unit/message `TellMap`): the map handles it by its kind (`character_told`).
   FromCharacter(told: CharacterTold)
@@ -714,9 +724,32 @@ pub type Notice {
   PublicEvent(news: News)
   /// What the map tells the player about a duel.
   Duel(news: DuelNews)
+  /// What the map tells the player about a Soldier event.
+  SoldierEvent(news: SoldierNews)
   /// The map's answer to a tell of the player's character, sent to the asker's unit only (a
   /// chair claim's answer goes before the `ChairInUse` of the same step): the unit adds the
   /// facts it holds and hands `answer` to the character unchanged
   /// (`character_message.MapAnswered`).
   ForCharacter(answer: Answer)
+}
+
+/// What a map tells a player of a Soldier event it takes part in.
+pub type SoldierNews {
+  /// The event's whole state (0x67b): `event_unit_id` is its starter's unit, `stage_ms` the
+  /// time spent in this stage and `since_start_ms` the time since the event began.
+  SoldierStatus(
+    event_id: PathSoldierEventId,
+    event_unit_id: Int,
+    mode: SoldierEventMode,
+    wave_index: Int,
+    boss: Bool,
+    stage_ms: Int,
+    since_start_ms: Int,
+  )
+  /// The next wave (0x679).
+  SoldierNextWave(event_id: PathSoldierEventId, wave_index: Int, boss: Bool)
+  /// The death notice (0x67f).
+  SoldierDeath(event_id: PathSoldierEventId)
+  /// The end (0x67c).
+  SoldierEnded(event_id: PathSoldierEventId, result: SoldierEventResult)
 }

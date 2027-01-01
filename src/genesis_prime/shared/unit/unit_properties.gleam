@@ -135,6 +135,10 @@ pub const health_regen_multiplier = UnitProperty2Id(8)
 /// (`UnitProperty2.191`), which a mount's sprint and a riding licence raise.
 pub const mount_speed_multiplier = UnitProperty2Id(191)
 
+/// Rating_MultiHitChance (29): the rating the multi-hit chance formula takes
+/// (`0x140460670`).
+pub const multi_hit_chance_rating = UnitProperty2Id(29)
+
 /// Rating_AvoidReduce (32): the rating the strikethrough formula takes, worn gear's sum
 /// (`0x140462ef0`).
 pub const strikethrough_rating = UnitProperty2Id(32)
@@ -223,12 +227,23 @@ pub const healing_multiplier_incoming = UnitProperty2Id(163)
 /// instead, 0 by default.
 pub const heal_to_shield_conversion = UnitProperty2Id(111)
 
+/// BaseMultiHitAmount (112): the base the multi-hit size formula takes (`0x140460a30`).
+pub const base_multi_hit_amount = UnitProperty2Id(112)
+
+/// BaseMultiHitChance (154): the base the multi-hit chance formula takes
+/// (`0x140460670`).
+pub const base_multi_hit_chance = UnitProperty2Id(154)
+
 /// ShieldMitigationMax (175): the most of a blow the shield takes.
 pub const shield_mitigation_max = UnitProperty2Id(175)
 
 /// RatingIntensity (56): the rating the Focus cost's intensity fraction reads
 /// (`FUN_140462af0`).
 pub const intensity_rating = UnitProperty2Id(56)
+
+/// Rating_MultiHitAmount (60): the rating the multi-hit size formula takes
+/// (`0x140460a30`).
+pub const multi_hit_amount_rating = UnitProperty2Id(60)
 
 /// BaseFocusRecoveryInCombat (107): the share of the Focus pool recovered a second in
 /// combat, the base the recovery rating adds to (`FUN_1404602f0`).
@@ -337,6 +352,7 @@ const named = [
   base_health,
   health_regen_multiplier,
   mount_speed_multiplier,
+  multi_hit_chance_rating,
   strikethrough_rating,
   crit_chance_rating,
   assault_rating,
@@ -349,6 +365,7 @@ const named = [
   armor,
   interrupt_armor_threshold,
   crit_severity_rating,
+  multi_hit_amount_rating,
   move_speed_multiplier,
   base_crit_chance,
   base_avoid_reduce_chance,
@@ -359,6 +376,8 @@ const named = [
   healing_multiplier_outgoing,
   healing_multiplier_incoming,
   heal_to_shield_conversion,
+  base_multi_hit_amount,
+  base_multi_hit_chance,
   shield_mitigation_max,
   shield_regen_percent,
   shield_tick_time,

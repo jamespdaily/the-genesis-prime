@@ -21,9 +21,7 @@
 //// test fails when the list and the data disagree, so it cannot go stale.
 
 import data/world/terrain_support
-import envoy
 import genesis_prime
-import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/language_file
@@ -35,7 +33,6 @@ import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/content
-import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_quest
@@ -52,14 +49,13 @@ import gleam/order
 import gleam/result
 import gleam/set
 import gleam/string
-import shared/creature/spawn_support
 import simplifile
 import support/client_tables
+import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/owned_key
 import support/whole_data
-import tools/import_world_data
 import tools/import_zone/zone_quests.{type Asked, Checklist, Kill, Talk, Use}
 import tools/owned_test
 import tools/retail_zone_match
@@ -103,38 +99,14 @@ fn read() -> Read {
 }
 
 fn read_places() -> Read {
-  let shared = database_support.shared()
-  let database = database_support.new_database_with_places(on: shared)
-  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
-    as "the sweep saw GENESIS_WORLD_DATA"
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder:,
-    )
-    as "the world database imports"
-  let tables = client_tables.with_content_tables()
-  let stored = content_support.stored_spawns(database:)
-  let assert Ok(rows) =
-    content_creature_faction.rows(db: content_support.connect(database:))
-    as "the creature_faction rows read back"
-  let assert Ok(factions) = creature_faction.select(rows:, tables:)
-  let kills =
-    content_support.objective_ids_in(database:, table: kill_objective.table)
-  let clicks =
-    content_support.objective_ids_in(database:, table: click_objective.table)
+  let world = collect.places_and_world_database()
+  let collect.World(database:, tables:, factions:, kills:, clicks:, stored:) =
+    world
   let with_circles = fn(stored) {
-    objective_spawn.place(
-      tables:,
-      stored:,
-      factions:,
-      kinds: spawn_support.turret_kinds(),
-      kills:,
-      clicks:,
-      grounds: dict.new(),
+    list.append(
+      stored,
+      objective_spawn.rows_of(collect.placed_beside(world:, stored:)),
     )
-    |> objective_spawn.rows_of
-    |> list.append(stored, _)
   }
   let ids = fn(where) {
     content_support.ids(

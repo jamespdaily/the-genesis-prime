@@ -953,7 +953,7 @@ fn struck_by(
             left == least_health
             && left > 0
             && list.any(descriptions, fn(description) {
-              description.damage.health_damage_with_overkill > 0
+              hit.health_damage_with_overkill(description.damage) > 0
             })
           let #(life, yield) = case won {
             True -> #(Life(..life, duel: Yielded), [Yield])

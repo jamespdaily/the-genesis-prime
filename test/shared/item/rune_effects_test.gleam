@@ -230,10 +230,12 @@ pub fn a_sets_property_bonus_moves_the_bases_and_goes_with_the_rune_test() -> Ni
   let without = bases(bare)
   let with = bases(one)
   let twice = bases(two)
-  list.each([107, 112, 127], fn(id) {
+  list.each([107, 127], fn(id) {
     assert without(id) == default(id)
       as "a property no other list holds is at its default with no rune"
   })
+  assert close(without(112), to: 0.3)
+    as "112 is a base combat property, the guessed base multi-hit size"
   assert close(with(107), to: default(107) +. 0.5) as "offset added"
   assert close(with(127), to: default(127) +. 0.25)
   assert close(with(35), to: without(35) +. 10.0)

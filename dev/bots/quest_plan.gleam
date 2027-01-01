@@ -2164,6 +2164,7 @@ pub fn slot_action(
     | objective_kind.ObtainSchematic(..)
     | objective_kind.KillByDifficulty(..)
     | objective_kind.LearnTradeskills
+    | objective_kind.SoldierEvent(..)
     | objective_kind.Unread(..) -> unhandled
   }
 }

@@ -92,7 +92,8 @@ pub fn a_player_buys_a_flight_at_a_taxi_and_arrives_test() -> Nil {
       folder: "test/fixture/world_data_taxi",
       tables: character_tables.shared(),
       time:,
-      tutorial: False,
+      // The flight's path is in the book of this world's load, which `tutorial` has the tables name.
+      tutorial: True,
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let port = login_support.ports(started).game_port

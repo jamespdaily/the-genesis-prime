@@ -4736,10 +4736,13 @@ pub fn went(
     |> result.map(fn(holder) { holder.spell })
     |> result.lazy_or(fn() { asked_spell })
     |> result.map(fn(spell) {
-      list.append(cast_proc.hit_events(spell:, struck:), case lands {
-        True -> cast_proc.landed_events(spell:, struck:)
-        False -> []
-      })
+      list.append(
+        cast_proc.hit_events(spell:, struck:, application: cast_proc.Direct),
+        case lands {
+          True -> cast_proc.landed_events(spell:, struck:)
+          False -> []
+        },
+      )
     })
     |> result.unwrap([])
   let #(cast, effects) = {
@@ -5052,7 +5055,11 @@ pub fn ticked(
     })
   {
     Some(one), Ok(holder) ->
-      cast_proc.hit_events(spell: holder.spell, struck: [one])
+      cast_proc.hit_events(
+        spell: holder.spell,
+        struck: [one],
+        application: cast_proc.Periodic,
+      )
     _, _ -> []
   }
   let fired =
@@ -9847,6 +9854,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Casting",
       missing: "The struck creature tells its new health at the go, so its health bar falls before the number of a delayed drain shows.",
+    ),
+    gap.Entry(
+      area: "Casting",
+      missing: "A drain's extra hit is shown as a second drain line, which the client does not word multi-hits: message 0x247 of type 15 has no field for an extra hit.",
     ),
     gap.Entry(
       area: "Casting",

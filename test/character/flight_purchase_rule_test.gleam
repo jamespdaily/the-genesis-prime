@@ -52,6 +52,7 @@ import genesis_prime/data/message/client_request
 import genesis_prime/data/message/currency_changed
 import genesis_prime/data/message/flight_purchase_asked
 import genesis_prime/data/message/flight_purchase_request.{FlightPurchaseRequest}
+import genesis_prime/data/message/generic_error
 import genesis_prime/data/message/interaction_ended
 import genesis_prime/data/table/id.{TaxiRouteId}
 import genesis_prime/data/table/loader/store as table_store
@@ -61,6 +62,7 @@ import genesis_prime/link/message as link_message
 import genesis_prime/platform/step/step.{LogInfo, LogWarning}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/unit/unit_facts.{type Facts}
 import genesis_prime/unit/message as unit_message
@@ -71,8 +73,11 @@ import gleam/option.{type Option, None, Some}
 import gleam/string
 import support/character_rule_driver_support as driver
 import support/conversion_support
+import support/database_support
+import support/dungeon_content
 import support/fixture_tables
 import support/game_connection_support as connection_support
+import support/owned_key
 import support/path_unlock_support as path_support
 import support/planted_table.{Integer}
 import tools/owned_test
@@ -119,8 +124,41 @@ const row_taxis = [
   #(37, shuttle_creature),
 ]
 
+/// The one-time build's name for the book without the routes of `without`.
+fn flight_paths_key(without without: List(Int)) -> String {
+  "flight_paths_without_" <> string.join(list.map(without, int.to_string), "_")
+}
+
+/// `tables` naming a flight book with a path for every route of TaxiRoute but those of `without`.
+/// The paths hold no node: the purchase asks only whether a route has one. Tables name one content
+/// key, so it holds the built dungeons too, which a player's entry reads. A book is put once for
+/// the run.
+fn with_paths(
+  tables tables: table_store.Tables,
+  without without: List(Int),
+) -> table_store.Tables {
+  let key =
+    database_support.once(flight_paths_key(without:), fn() {
+      let key = owned_key.new_shared_key()
+      dungeon_content.put(key:)
+      let paths =
+        taxi_route.all(tables)
+        |> list.filter(fn(route) { !list.contains(without, route.id) })
+        |> list.map(fn(route) {
+          #(route.id, flight_book.Path(spline_id: route.id, nodes: []))
+        })
+        |> dict.from_list
+      flight_book.put(
+        key:,
+        book: flight_book.FlightBook(paths:, left_out: without),
+      )
+      key
+    })
+  table_store.with_content(tables:, key:)
+}
+
 /// Runs the body on the client's rows with a taxi at each node the tests start a route from,
-/// after `edits`.
+/// after `edits`, and a path for every route.
 fn on_taxis(
   edits edits: List(#(String, Int, List(#(String, planted_table.Cell)))),
   body body: fn(table_store.Tables) -> a,
@@ -129,7 +167,9 @@ fn on_taxis(
     list.map(planted_taxis, fn(planted) {
       #("Creature2", planted.1, [#("taxiNodeId", Integer(planted.0))])
     })
-  fixture_tables.changes(edits: list.append(taxis, edits), body:)
+  fixture_tables.changes(edits: list.append(taxis, edits), body: fn(tables) {
+    body(with_paths(tables:, without: []))
+  })
 }
 
 /// The creature of the node the first of the routes starts at; a request that names no route
@@ -1098,4 +1138,62 @@ pub fn a_flight_asked_for_during_a_leave_or_a_camp_costs_nothing_test() -> Nil {
     assert_expected(outs:, expected: Refused(LogInfo), why:)
     assert driver.moves(outs:) == [] as { why <> ": nobody is moved" }
   })
+}
+
+pub fn a_flight_with_no_path_is_refused_before_the_fare_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // `0x1403cc530`: the client's code 46 of 0x0106 is "No Spline for Taxi". `TaxiMap.generic_error`: it floats
+  // over the character and the taxi window stays open, so the server writes no 0x0237 and keeps the window. The
+  // refusal is the server's own choice.
+  use tables <- on_taxis(edits: [])
+  let rows = [
+    #([1], 1, "the only route has no path"),
+    #([1, 3, 4], 3, "the route in the middle of a chain has no path"),
+  ]
+  list.each(rows, fn(row) {
+    let #(routes, missing, why) = row
+    let #(before, after, outs) =
+      bought_by(
+        tables: with_paths(tables:, without: [missing]),
+        faction: dominion,
+        level: 10,
+        held: [1, 2, 3, 4],
+        credits: plenty,
+        routes:,
+      )
+    assert after == before as { why <> ": the window and the credits are kept" }
+    assert path_support.asked(outs:) == []
+      as { why <> ": nothing is asked of the store, so nothing is charged" }
+    let assert [#(seq, frames)] = path_support.settled(outs:)
+      as { why <> ": the intent is settled once" }
+    assert seq == purchase as { why <> ": under the request's number" }
+    assert list.map(frames, fn(sent) { sent.message_id })
+      == [generic_error.message_id]
+      as { why <> ": one 0x0106 and no 0x0237" }
+    assert connection_support.decoded(
+        frames,
+        generic_error.message_id,
+        generic_error.decode,
+      )
+      == [generic_error.GenericError(code: 46)]
+      as { why <> ": the code of No Spline for Taxi" }
+    assert driver.all_frames(outs:) == frames
+      as { why <> ": nothing else is written" }
+    let assert [#(_, line)] = driver.logs(outs:)
+      as { why <> ": the refusal is logged once" }
+    assert string.contains(line, int.to_string(missing))
+      as { why <> ": the line names the route: " <> line }
+  })
+  // A shuttle's route crosses worlds and is not looked up: route 53 with no path is charged.
+  let #(_, _, outs) =
+    bought_by(
+      tables: with_paths(tables:, without: [53]),
+      faction: exile,
+      level: 3,
+      held: [],
+      credits: plenty,
+      routes: [53],
+    )
+  assert list.length(path_support.asked(outs:)) == 1
+    as "a shuttle is accepted and charged though the book holds no path for it"
 }
