@@ -1,52 +1,89 @@
-//// The stored Soldier holdouts of Algoroc (`priv/places/algoroc_events.sql`), loaded over the
-//// client's rows. Expected values come from these places.
-//// - PathSoldierEvent 92 (quest 4023, level 9), 97 and 98 (quest 4853, level 13) and 99
-////   (quest 4978, level 12), and their PathSoldierEventWave indexes: 1 to 3 for 92, 0 and 1
-////   for 97 and 98, 0 to 2 for 99.
-//// - Their starters are Creature2 17748, 18341, 18342 and 20727, in World 51.
-//// - The quests are the Exiles'.
+//// The stored Soldier holdouts (`priv/places/*_events.sql`), loaded over the client's rows.
+//// Expected values come from these places.
+//// - `Quest2` and `QuestObjective` type 25: each event's quest, the quest's level and side.
+//// - PathSoldierEvent and the PathSoldierEventWave indexes of each event.
+//// - Each starter's Creature2 id; the stands of three of them are the quests' goals' markers
+////   (WorldLocation2 16876, 23356 and 25102).
+//// - The world database's spawns: where the other starters stand.
 //// - A decision of 2026-12-30: one player of the quest's level can win a guessed wave alone.
-//// - Events 92, 97 and 98 come from recordings of retail, so players won them; event 99's
-////   waves are a guess.
+//// - Events 92, 97, 98, 148, 156, 285, 289 and 334 come from recordings of retail or its
+////   beta, so players won them; the waves of the others are guesses.
 
 import genesis_prime
 import genesis_prime/data/content/refusal
-import genesis_prime/data/table/id.{PathSoldierEventId}
+import genesis_prime/data/table/id.{PathSoldierEventId, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
+import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/soldier_event as rule
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/root/content/content
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
+import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
+import map/map_support
+import shared/creature/spawn_support
 import simplifile
 import support/character_tables
 import support/content_support
 import support/database_support
 import support/owned_key
+import support/place_support
 import support/soldier_event_support as support
 import support/world_content_support
 import tools/owned_test
 import unitest
 
-/// Each event with its quest's level and its starter.
+/// The player faction of an event's quest.
+type Side {
+  Exile
+  Dominion
+}
+
+/// Each event with its quest's level, its starter and its quest's side.
 const events = [
-  #(92, 9, 17_748),
-  #(97, 13, 18_341),
-  #(98, 13, 18_342),
-  #(99, 12, 20_727),
+  #(92, 9, 17_748, Exile),
+  #(97, 13, 18_341, Exile),
+  #(98, 13, 18_342, Exile),
+  #(99, 12, 20_727, Exile),
+  #(148, 8, 23_785, Dominion),
+  #(153, 10, 23_991, Dominion),
+  #(184, 13, 26_280, Dominion),
+  #(285, 7, 30_248, Dominion),
+  #(289, 6, 30_662, Dominion),
+  #(313, 9, 32_551, Dominion),
+  #(312, 10, 32_913, Dominion),
+  #(156, 14, 24_398, Dominion),
+  #(300, 21, 30_968, Dominion),
+  #(304, 21, 32_206, Dominion),
+  #(334, 13, 32_826, Exile),
+  #(314, 11, 32_875, Exile),
+  #(100, 23, 20_025, Exile),
+  #(391, 23, 37_379, Dominion),
+  #(136, 23, 23_394, Dominion),
+  #(155, 25, 24_615, Exile),
+  #(163, 25, 34_196, Exile),
+  #(164, 25, 34_197, Exile),
+  #(162, 25, 25_039, Dominion),
+  #(165, 25, 34_206, Dominion),
+  #(173, 25, 34_207, Dominion),
 ]
 
-/// The place file of Algoroc's events, without `.sql`.
-const place = "algoroc_events"
+/// The place files of the events, without `.sql`.
+const places = [
+  "algoroc_events", "deradune_events", "ellevar_events", "auroria_events",
+  "celestion_events", "whitevale_events",
+]
 
-/// A database with the repository's migrations and that one place, put in by the script:
+/// A database with the repository's migrations and those places, put in by the script:
 /// the other places' rows need client rows the fixtures leave out.
 fn database_with_the_events() -> String {
   let shared = database_support.shared()
@@ -65,15 +102,17 @@ fn database_with_the_events() -> String {
         list.filter(names, string.ends_with(_, ".sql")),
         fn(name) { #(name, read("priv/migrations/" <> name)) },
       ),
-      places: Some([
-        #(
-          place <> ".sql",
-          read(database_support.places_folder <> "/" <> place <> ".sql"),
-        ),
-      ]),
+      places: Some(
+        list.map(places, fn(place) {
+          #(
+            place <> ".sql",
+            read(database_support.places_folder <> "/" <> place <> ".sql"),
+          )
+        }),
+      ),
       arguments: [],
     )
-    as "the script puts the place in"
+    as "the script puts the places in"
   database
 }
 
@@ -83,7 +122,7 @@ fn loaded() -> #(table_store.Key, table_store.Tables) {
   database_support.once("soldier_event_content", fn() {
     let recorded =
       list.filter(genesis_prime.load_places(), fn(file) {
-        file.name == "place/" <> place
+        list.any(places, fn(place) { file.name == "place/" <> place })
       })
     let #(result, key) =
       content_support.load_recorded(
@@ -111,7 +150,7 @@ pub fn every_event_names_a_client_event_and_its_waves_test() -> Nil {
   use <- unitest.tag("real_process")
   let #(_, tables) = loaded()
   list.each(events, fn(one) {
-    let #(event_id, _, starter) = one
+    let #(event_id, _, starter, _) = one
     let event = held(tables, event_id)
     assert event.starter.value == starter
     let client =
@@ -131,9 +170,12 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
   let #(key, tables) = loaded()
   let attackers =
     list.flat_map(events, fn(one) {
-      list.flat_map(held(tables, one.0).waves, fn(wave) { wave.attackers })
+      list.flat_map(held(tables, one.0).waves, fn(wave) {
+        list.map(wave.attackers, fn(attacker) { #(attacker, one.3) })
+      })
     })
-  assert list.filter(attackers, fn(attacker) {
+  assert list.filter(attackers, fn(one) {
+      let #(attacker, side) = one
       let assert Ok(built) =
         spawn.summoned(
           checks: content_spawn.summon_checks(key),
@@ -145,7 +187,11 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
           ),
         )
         as "the load's checks take the attacker"
-      !{ built.combat.fights && built.combat.hostile_to.exile }
+      let hostile = case side {
+        Exile -> built.combat.hostile_to.exile
+        Dominion -> built.combat.hostile_to.dominion
+      }
+      !{ built.combat.fights && hostile }
     })
     == []
 }
@@ -181,7 +227,7 @@ pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   let fights = fn(ids) {
     list.filter(events, fn(one) { list.contains(ids, one.0) })
     |> list.flat_map(fn(one) {
-      let #(event_id, level, _) = one
+      let #(event_id, level, _, _) = one
       support.won_alone(
         tables:,
         content: key,
@@ -194,7 +240,8 @@ pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   // too, which players won. So it shows no win: the guessed event is held to the recorded
   // ones, and for each class it takes no larger a share of the player's time and health than
   // the hardest recorded one does.
-  let recorded = fights([92, 97, 98])
+  let from_recordings = [92, 97, 98, 148, 156, 285, 289, 334]
+  let recorded = fights(from_recordings)
   let within = fn(guess: support.Fight, share: fn(support.Fight) -> Float) {
     list.any(recorded, fn(fight) {
       fight.ability == guess.ability && share(guess) <=. share(fight)
@@ -206,52 +253,181 @@ pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   let health = fn(fight: support.Fight) {
     int.to_float(fight.damage_taken) /. int.to_float(fight.health)
   }
-  let guessed = fights([99])
-  assert list.length(guessed) == 6
-  assert list.filter(guessed, fn(guess) {
-      !{ within(guess, time) && within(guess, health) }
+  let others =
+    list.map(events, fn(one) { one.0 })
+    |> list.filter(fn(id) { !list.contains(from_recordings, id) })
+  let harder =
+    list.flat_map(others, fn(id) {
+      let guessed = fights([id])
+      assert list.length(guessed) == 6 as "a fight for each class"
+      list.filter(guessed, fn(guess) {
+        !{ within(guess, time) && within(guess, health) }
+      })
+      |> list.map(fn(guess) { #(id, guess) })
     })
-    == []
+  assert harder == []
+}
+
+/// An attacker of a stored event: its event, the event's starter, and its world and place.
+type Brought {
+  Brought(event: Int, starter: Int, world: Int, x: Float, y: Float, z: Float)
+}
+
+/// Every attacker of every event file, and the stored stands: the world database's spawns and
+/// the migrations'.
+fn attackers_and_stands() -> #(List(Brought), List(spawn.Row)) {
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let attackers =
+    content_support.psql(
+      database:,
+      sql: "select e.event_id, e.starter_creature_id, a.world_id, a.x, a.y, a.z from content.soldier_event e join content.soldier_event_attacker a using (event_id) order by e.event_id, a.wave_index, a.x",
+    )
+    |> string.split("\n")
+    |> list.filter_map(fn(line) {
+      case string.split(line, "|") {
+        [event, starter, world, x, y, z] -> {
+          let assert Ok(event) = int.parse(event)
+          let assert Ok(starter) = int.parse(starter)
+          let assert Ok(world) = int.parse(world)
+          Ok(Brought(
+            event:,
+            starter:,
+            world:,
+            x: metres(x),
+            y: metres(y),
+            z: metres(z),
+          ))
+        }
+        _ -> Error(Nil)
+      }
+    })
+  assert list.map(attackers, fn(one) { one.event }) |> list.unique
+    == list.map(events, fn(one) { one.0 }) |> list.sort(int.compare)
+    as "every event file's events, each with attackers"
+  #(attackers, world_content_support.stored_rows())
+}
+
+/// Whether a spawn of the attacker's event starter stands within `range` metres of it.
+fn starter_near(
+  rows: List(spawn.Row),
+  attacker: Brought,
+  range: Float,
+) -> Bool {
+  list.any(rows, fn(row) {
+    let dx = row.x -. attacker.x
+    let dy = row.y -. attacker.y
+    let dz = row.z -. attacker.z
+    row.creature_id == attacker.starter
+    && row.world_id == attacker.world
+    && dx *. dx +. dy *. dy +. dz *. dz <=. range *. range
+  })
 }
 
 pub fn every_starter_stands_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(world_content_support.present())
-  let database =
-    database_support.new_database_with_places(on: database_support.shared())
-  // Each event's starter and where its first attacker comes.
-  let brought =
-    content_support.psql(
-      database:,
-      sql: "select distinct on (e.event_id) e.starter_creature_id, a.x, a.z from content.soldier_event e join content.soldier_event_attacker a using (event_id) order by e.event_id, a.wave_index, a.x",
+  let #(attackers, rows) = attackers_and_stands()
+  // Within the 80 m of the event's area of where an attacker comes.
+  assert list.filter(attackers, fn(one) { !starter_near(rows, one, 80.0) })
+    == []
+}
+
+pub fn a_player_at_the_starter_is_inside_every_attackers_ring_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(world_content_support.present())
+  let #(attackers, rows) = attackers_and_stands()
+  // A participant is in an attacker's ring within 55 m of it, the server's leash
+  // (game_number `leash_range`).
+  assert list.filter(attackers, fn(one) { !starter_near(rows, one, 55.0) })
+    == []
+}
+
+pub fn three_starters_stand_at_their_goals_markers_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows =
+    content_support.stored_spawns(
+      database: database_support.new_database(on: database_support.shared()),
     )
-    |> string.split("\n")
-    |> list.filter_map(fn(line) {
-      case string.split(line, "|") {
-        [starter, x, z] -> {
-          let assert Ok(starter) = int.parse(starter)
-          Ok(#(starter, metres(x), metres(z)))
-        }
-        _ -> Error(Nil)
-      }
-    })
-  assert list.length(brought) == list.length(events)
-  let rows = world_content_support.stored_rows()
-  list.each(brought, fn(one) {
-    let #(starter, x, z) = one
-    // Within the 80 m of the event's area of where its first attacker comes.
-    assert list.any(rows, fn(row) {
-      let dx = row.x -. x
-      let dz = row.z -. z
-      row.creature_id == starter
-      && row.world_id == 51
-      && dx *. dx +. dz *. dz <=. 80.0 *. 80.0
-    })
-      as {
-        "a spawn of Creature2 " <> int.to_string(starter) <> " stands there"
-      }
+  let tables = character_tables.content_tables()
+  use #(creature, location) <- list.each([
+    #(23_394, 16_876),
+    #(30_248, 23_356),
+    #(32_551, 25_102),
+  ])
+  let stands = list.filter(rows, fn(row) { row.creature_id == creature })
+  let assert [stand] = stands
+    as { "Creature2 " <> int.to_string(creature) <> " stands once" }
+  let assert Ok(marker) =
+    world_location2.get(tables:, id: WorldLocation2Id(location))
+    as "the fixture holds the marker"
+  assert stand.world_id == marker.world_id
+  assert stand.area_id == marker.world_zone_id
+  assert float.loosely_equals(stand.x, marker.position0, tolerating: 0.001)
+  assert float.loosely_equals(stand.y, marker.position1, tolerating: 0.001)
+  assert float.loosely_equals(stand.z, marker.position2, tolerating: 0.001)
+  let selection =
+    spawn_support.selection_of(
+      tables:,
+      rows: stands,
+      kinds: spawn_support.kinds(),
+      sets: creature_set.none(),
+    )
+  assert list.any(dict.values(selection.worlds), fn(world) {
+    !{ dict.is_empty(world.by_id) && dict.is_empty(world.objects) }
   })
+    as { "the server starts Creature2 " <> int.to_string(creature) }
+}
+
+pub fn two_flares_of_one_quest_run_one_event_for_a_player_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  // The world database's spawns of quest 5655's first two flares, Creature2 24615 and 34196,
+  // 58 m apart: each inside the other event's area of 80 m.
+  let flare = fn(x, y, z) {
+    place_support.at(world_id: 51, world_zone_id: 1251, x:, y:, z:)
+  }
+  let press = fn(event_id, unit, centre) {
+    rule.Pressed(
+      player: map_support.address(number: 1),
+      event: held(tables, event_id),
+      starter_unit_id: unit,
+      centre:,
+    )
+  }
+  let #(runs, first) =
+    rule.step(
+      runs: rule.new(),
+      input: press(155, 900, flare(3972.243, -966.1631, 232.2589)),
+      now_ms: 1000,
+    )
+  assert list.any(first, brings) as "the first flare's wave comes"
+  let #(runs, second) =
+    rule.step(
+      runs:,
+      input: press(163, 901, flare(3984.753, -968.8716, 175.4213)),
+      now_ms: 2000,
+    )
+  assert list.filter(second, fn(effect) {
+      case effect {
+        rule.Log(..) -> False
+        rule.Tell(..) | rule.Bring(..) | rule.Retire(..) | rule.Rering(..) ->
+          True
+      }
+    })
+    == []
+    as "the second flare starts nothing"
+  assert rule.holds(runs:, player: map_support.address(number: 1))
+}
+
+fn brings(effect: rule.Effect) -> Bool {
+  case effect {
+    rule.Bring(..) -> True
+    rule.Tell(..) | rule.Retire(..) | rule.Rering(..) | rule.Log(..) -> False
+  }
 }
 
 /// A coordinate as psql prints it, with or without a decimal point.
