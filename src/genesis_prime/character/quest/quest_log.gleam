@@ -1537,7 +1537,7 @@ pub fn kill_marked(
             ),
           ),
         )
-      let group = int.bitwise_shift_left(1, members) - 1
+      let group = quest_row.low_bits(count: members)
       Ok(#(marked, int.bitwise_and(mask, group) == group))
     }
     _, _ -> Error(Nil)
@@ -1576,8 +1576,8 @@ pub type Counted {
 /// `Error(Nil)` when the quest is not in the active list or has no such objective. The
 /// client counts nothing for a collect or visit objective and stores the value of the
 /// server's 0x361 (`0x140575a80`), so the stored progress is the value capped at the
-/// objective's count and the done bit follows it, set at the count and cleared below it
-/// (`0x1406115a0`). Reachability is not tested: the count is a fact about the world, not
+/// objective's count, or a checklist's whole mask of bits, which its count does not cap. The
+/// done bit follows it, set at the count and cleared below it (`0x1406115a0`). Reachability is not tested: the count is a fact about the world, not
 /// progress the objective takes. An Accepted quest whose every objective without flag
 /// 0x20 is then done becomes Achieved, and an Achieved quest with one not done becomes
 /// Accepted again (`0x1405fb830`, `0x1405fbdc0`).
@@ -1593,9 +1593,15 @@ pub fn counted(
     Ok(Active(done_mask:, progress:, ..) as entry), [objective, ..]
       if index >= 0
     -> {
-      let new_progress = int.max(0, int.min(objective.count, value))
+      let new_progress = case objective.checklist {
+        True -> value
+        False -> int.max(0, int.min(objective.count, value))
+      }
       let done_bit = int.bitwise_shift_left(1, index)
-      let done_mask = case new_progress >= quest_row.needed(objective:) {
+      let done_mask = case
+        quest_row.in_log_progress(objective:, stored: new_progress)
+        >= quest_row.needed(objective:)
+      {
         True -> int.bitwise_or(done_mask, done_bit)
         False -> int.bitwise_and(done_mask, int.bitwise_not(done_bit))
       }

@@ -608,8 +608,8 @@ pub fn is_checklist(
 /// measure's "handled". Types 13 and 15 decode but advance no objective (the progress
 /// of 13 comes only from the server, no kill advances 15). Type 31 is the slot the server
 /// gives a type 38 row, whose held count advances it. Type 10 is
-/// asked with data that names a group, as its rows with data 0 advance none; the measure's
-/// gap says so. Types 35 and 36 count a cast like type 11. Type 46 counts a kill by the unit's rank and hostility.
+/// asked with data that names a group, as no event advances its rows with data 0; the
+/// measure's gap says so. Types 35 and 36 count a cast like type 11. Type 46 counts a kill by the unit's rank and hostility.
 /// Types 27 and 28 both count a use of the creature of their
 /// PathSoldierActivate row (`0x1405517a0`). Type 37 takes the number of tradeskills held.
 pub fn is_counted(type_number type_number: Int) -> Bool {

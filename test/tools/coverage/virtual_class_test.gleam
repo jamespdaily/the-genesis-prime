@@ -12,7 +12,7 @@
 //// The type 4 measure does the same (`collect_class` asks `collect_source`).
 
 import genesis_prime/character/quest/virtual_pane.{
-  type Slot, Counted, NoPaneCreatureStands, Slot, Stopped,
+  type Slot, Counted, DoneWithTheQuest, NoPaneCreatureStands, Slot, Stopped,
 }
 import genesis_prime/shared/creature/creature_set
 import gleam/int
@@ -101,7 +101,17 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
           }
         count
       })
-    assert list.length(given) == list.length(counted) + int.sum(stopped_counts)
-      as "the print's stops cover every class the rule gives a slot"
+    let done_with =
+      list.count(given, fn(slot) { slot.class == DoneWithTheQuest })
+    assert done_with > 0
+      as "the fixture holds hidden slots with no pane, such as 13426"
+    assert string.contains(
+      printed,
+      "finishes " <> int.to_string(done_with) <> " with their quest",
+    )
+      as "the print gives the rule's slots done with their quest"
+    assert list.length(given)
+      == list.length(counted) + done_with + int.sum(stopped_counts)
+      as "the print's classes cover every class the rule gives a slot"
   })
 }
