@@ -73,7 +73,6 @@
 
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -104,6 +103,7 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/zone_exit
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{
   type Event, type SpawnedUnit, Cast, CastTarget, Killed, SpawnedUnit, TalkedTo,
   Used,

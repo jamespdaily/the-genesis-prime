@@ -35,13 +35,13 @@
 
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set.{type Sets}
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/dict

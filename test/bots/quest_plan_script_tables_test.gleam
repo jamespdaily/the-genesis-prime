@@ -15,7 +15,6 @@ import bots/quest_plan.{
 }
 import bots/tutorial_bot
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
@@ -34,6 +33,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{CastTarget}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row

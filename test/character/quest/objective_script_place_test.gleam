@@ -46,7 +46,6 @@ import genesis_prime/character/quest/objective.{
   type Advanced, type Effect, Advanced, CompleteByServer, ReleaseUnit,
   SendProgress, SendState,
 }
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/tool_objective
@@ -59,6 +58,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/list
