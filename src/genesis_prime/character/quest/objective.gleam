@@ -34,8 +34,9 @@
 ////   `Script` (`script_of`): a row of the kill table takes a kill and a row of the click
 ////   table a use, each by the reward pane alone (`ScriptRows.kills`, `ScriptRows.clicks`,
 ////   `counts`); a row of the tool table takes a press of its linked spell
-////   (`shared/quest/tool_link`) at a unit of its reward pane, one count for each unit
-////   (`counted_already`), and holds that spell's button while it is open (`buttons`); an
+////   (`shared/quest/tool_link`) at a unit of the group it counts, one count for each unit
+////   (`counted_already`), and holds that spell's button while it is open (`buttons`), as
+////   does a row for a type 14 checklist, whose press sets the unit's bit; an
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
 ////   (`stand_in_scripts`, a server choice); a held one stays open.
@@ -163,7 +164,7 @@ pub fn button_frame(change change: ButtonChange) -> Frame {
 
 /// The buttons of the log's open objectives that a press of a spell does: each open objective
 /// of type 11 whose data names a spell that has a Spell4 row (`QuestObjective.type.11.button`),
-/// and each open row of the tool table, the button of the spell it is linked to
+/// and each open goal of the tool table, the button of the spell it is linked to
 /// (`tool_link.link_of`). The client refuses a press of a spell with no record (`0x14039b340`,
 /// 22), so a button for one would be dead and is not given.
 pub fn buttons(
@@ -205,7 +206,7 @@ fn tool_button(
   scripts scripts: ScriptRows,
 ) -> Result(Button, Nil) {
   use <- bool.guard(
-    !in_script_rows(objective:, rows: scripts.tools),
+    !set.contains(scripts.tools, objective.objective_id),
     Error(Nil),
   )
   tool_link.link_of(tables:, quest_id:, index:, objective:)
@@ -331,8 +332,16 @@ pub fn counted_already(
     Used(checklist_index:, unit:, ..) ->
       quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
       || quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
-    Cast(target: Some(CastTarget(ref: SpawnedUnit(spawn_id:, ..), ..)), ..) ->
-      quest_view.is_used(view:, quest:, index:, unit: spawn_id)
+    Cast(
+      target: Some(CastTarget(
+        ref: SpawnedUnit(spawn_id:, ..),
+        checklist_index:,
+        ..,
+      )),
+      ..,
+    ) ->
+      quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+      || quest_view.is_used(view:, quest:, index:, unit: spawn_id)
     Killed(checklist_index:, ..) ->
       quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
     Cast(target: None, ..) -> False
@@ -380,8 +389,10 @@ pub fn advance(
             checklist_index: case event {
               TalkedTo(checklist_index:, ..)
               | Used(checklist_index:, ..)
-              | Killed(checklist_index:, ..) -> checklist_index
-              Cast(..) -> -1
+              | Killed(checklist_index:, ..)
+              | Cast(target: Some(CastTarget(checklist_index:, ..)), ..) ->
+                checklist_index
+              Cast(target: None, ..) -> -1
             },
             used_unit: case event {
               Used(unit:, ..)
@@ -590,7 +601,7 @@ pub fn counts(
           objective_kind.is_use_of_no_creature(objective.kind)
           || in_script_rows(objective:, rows: scripts.clicks)
         }
-        && in_listed_pane(tables:, objective:, unit: target)
+        && in_listed_group(tables:, group: objective.reward_pane, unit: target)
       }
     Cast(spell4_id:, target:) ->
       {
@@ -601,11 +612,15 @@ pub fn counts(
         }
       }
       || {
-        in_script_rows(objective:, rows: scripts.tools)
+        set.contains(scripts.tools, objective.objective_id)
         && case target {
           Some(CastTarget(unit:, ..)) ->
             pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
-            && in_listed_pane(tables:, objective:, unit:)
+            && in_listed_group(
+              tables:,
+              group: tool_link.counted_group(objective:),
+              unit:,
+            )
           None -> False
         }
       }
@@ -664,7 +679,7 @@ fn killed_in_pane(
     objective_kind.is_kill(objective.kind)
     || in_script_rows(objective:, rows: scripts.kills)
     || in_virtual_panes(objective:, rows: scripts.virtual_panes)
-  kills && in_listed_pane(tables:, objective:, unit: target)
+  kills && in_listed_group(tables:, group: objective.reward_pane, unit: target)
 }
 
 /// Whether the objective is a type 32 one a kill of a creature of its pane counts.
@@ -676,15 +691,14 @@ fn in_virtual_panes(
   && set.contains(rows, objective.objective_id)
 }
 
-/// Whether the objective names a reward pane and the unit is in it: a script row counts no
-/// unit when it names none.
-fn in_listed_pane(
+/// Whether the group is named and the unit is in it: a script row counts no unit when it
+/// names none.
+fn in_listed_group(
   tables tables: table_store.Tables,
-  objective objective: quest_row.Objective,
+  group group: Int,
   unit unit: target_group.Unit,
 ) -> Bool {
-  objective.reward_pane != 0
-  && target_group.contains(tables:, group: objective.reward_pane, unit:)
+  group != 0 && target_group.contains(tables:, group:, unit:)
 }
 
 /// Whether the objective is a type 5 objective (a scripted one) of the content table whose
@@ -1298,7 +1312,8 @@ pub type Script {
   /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
   ClickScript
   /// Visible, required, marked and listed in the tool table: done by pressing the button
-  /// of its linked spell at units of its reward pane (`counts`).
+  /// of its linked spell at units of its reward pane (`counts`), even when a spell effect
+  /// names it.
   ToolScript
   /// Visible, required and marked, and none of the above: done when it is open, whatever
   /// else the quest holds.
@@ -1318,8 +1333,9 @@ pub type Script {
 /// (`0x1405fbc40`). A visible required one without a marker waits for the quest (a
 /// `worldLocationsIdIndicator` that names no WorldLocation2 row is no marker: no position is
 /// at it, `0x140485fa0`); one with a marker sends the player to a place (`0x140553890`) and is
-/// the named action's, a place script (`arrival_objectives`), a kill script, a click script
-/// or a tool script (`scripts`) or a stand-in on accept, in that order. The held objectives are not
+/// the named action's (unless the tool table holds it), a place script
+/// (`arrival_objectives`), a kill script, a click script or a tool script (`scripts`) or a
+/// stand-in on accept, in that order. The held objectives are not
 /// looked at here: each rule leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
@@ -1348,7 +1364,8 @@ pub fn script_of(
   )
   use <- bool.guard(!objective.marked, StandInWithQuest)
   use <- bool.guard(
-    objective_action.named(tables:, quest_id:, index:),
+    !set.contains(scripts.tools, objective.objective_id)
+      && objective_action.named(tables:, quest_id:, index:),
     NamedAction,
   )
   use <- bool.guard(
@@ -1493,6 +1510,19 @@ pub fn visible_script_broken(
         <> " is of a type that is not 5 (a scripted objective)",
       ]
     },
+    unplayed_broken(tables:, quest_id:, index:, objective:),
+  ])
+}
+
+/// What keeps a content table's row from an objective of any kind: none when the player sees
+/// it, its quest waits for it and no creature links it.
+pub fn unplayed_broken(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+) -> List(String) {
+  list.flatten([
     case int.bitwise_and(objective.flags, hidden_flag) != 0 {
       True -> ["flag 0x8 hides it, so it is a hidden script"]
       False -> []

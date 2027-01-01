@@ -966,8 +966,22 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
     #(10_277, 6616, 34_275, 25),
     #(13_777, 7411, 39_937, 8),
     #(13_904, 5489, 40_527, 88),
+    #(13_544, 7402, 39_619, 113),
+    #(14_488, 8000, 41_780, 0),
+    #(13_480, 6650, 39_690, 65),
+    #(8753, 5825, 31_748, 16),
+    #(13_987, 7782, 41_170, 32),
   ]
 }
+
+/// The tool goal whose group has no stored unit: the world database holds no spawn of the five
+/// creatures of TargetGroup 4764, and none at all in world 1421, where its markers are. The
+/// quest's button comes and has nothing to be pressed on until such units stand.
+const unstood_objective = 14_488
+
+/// The quests whose giver the world database does not stand in the marker's world: their
+/// givers (Creature2 26058 to 26060, 30313 and 38215) have no spawn in any world.
+const ungiven_quests = [5825, 6650, 8000]
 
 pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -988,7 +1002,7 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
   let table = content_support.objective_ids(table: tool_objective.table)
   assert list.sort(set.to_list(table), int.compare)
     == list.sort(list.map(tool_units(), fn(row) { row.0 }), int.compare)
-    as "the tool table holds the 14 rows the units are counted for"
+    as "the tool table holds the 19 rows the units are counted for"
   list.each(tool_units(), fn(expected) {
     let #(objective_id, quest_id, spell4_id, units) = expected
     let name = int.to_string(objective_id)
@@ -1004,7 +1018,11 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
       )
       as { name <> "'s spell has a Spell4Base row" }
     let cast_group = base.target_group_id_cast_group
-    let pane = objective.target_group_id_reward_pane
+    // A type 14 row without a pane counts the group its data names.
+    let pane = case objective.type_, objective.target_group_id_reward_pane {
+      14, 0 -> objective.data
+      _, pane -> pane
+    }
     let in_group = fn(group, creature_id) {
       target_group.contains(
         tables:,
@@ -1028,6 +1046,8 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
         row.world_id == world_id && pressable(row.creature_id)
       })
     assert list.length(stands) >= objective.count
+      || objective_id == unstood_objective
+      && stands == []
       as {
         name
         <> ": "
@@ -1050,15 +1070,18 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
         list.contains(creature_quest.given_quest_ids(creature), quest_id)
       })
       |> list.map(fn(creature) { creature.id })
-    assert list.any(rows, fn(row) {
-      row.world_id == world_id && list.contains(givers, row.creature_id)
-    })
+    let given =
+      list.any(rows, fn(row) {
+        row.world_id == world_id && list.contains(givers, row.creature_id)
+      })
+    assert given == !list.contains(ungiven_quests, quest_id)
       as {
         name
         <> ": a giver of quest "
         <> int.to_string(quest_id)
         <> " has a stored spawn in world "
         <> int.to_string(world_id)
+        <> ", except for the quests named above"
       }
   })
 }

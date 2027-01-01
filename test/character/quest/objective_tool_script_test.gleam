@@ -15,8 +15,8 @@
 ////   that a count of n needs n presses at n different units is the coordinator's decision of
 ////   2026-12-06 (`counted_already`: a cast objective counts a unit once).
 //// - The order of the server's rules is the one `script_of` documents: a spell or an item
-////   that names the objective, the arrival table, the kill table, the click table, the tool
-////   table, the stand-in.
+////   that names an objective the tool table does not hold, the arrival table, the kill table,
+////   the click table, the tool table, the stand-in.
 ////
 //// The client's rows in the fixture (`table_rows -- QuestObjective`, `TargetGroup`, `Quest2`):
 //// - quest 5041: objective 7367 (type 5, count 5, flags 4, pane 2049, marker 33227), its only
@@ -389,18 +389,24 @@ pub fn a_row_in_the_tool_table_is_the_tool_script_and_never_a_stand_in_test() ->
     ),
     ScriptCase(
       ..base,
-      why: "a row Spell4Effects 89873 names is the cast's, whatever else lists it",
+      why: "a row Spell4Effects 89873 names is the cast's",
       quest_id: 3769,
       index: 0,
-      tools: [4849],
       script: objective.NamedAction,
     ),
     ScriptCase(
       ..base,
-      why: "a row Item2 12448 names is the item's, whatever else lists it",
+      why: "a tool row a spell advances is the tool's: the load takes one only when the button is that spell",
+      quest_id: 3769,
+      index: 0,
+      tools: [4849],
+      script: objective.ToolScript,
+    ),
+    ScriptCase(
+      ..base,
+      why: "a row Item2 12448 names is the item's",
       quest_id: 4748,
       index: 0,
-      tools: [6589],
       script: objective.NamedAction,
     ),
     ScriptCase(

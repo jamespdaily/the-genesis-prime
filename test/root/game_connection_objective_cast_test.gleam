@@ -1196,15 +1196,20 @@ pub fn the_button_of_a_named_goal_comes_counts_and_goes_test() -> Nil {
     )
   assert first == [progress_of(quest: served_quest, progress: 1)]
     as "one press counts one: opcode.0x361 {7402, 0, 1}, and row 166903 adds nothing"
+  // Spell4 39619 has a cooldown of 6 s, so the second press comes after it.
   let #(state, again) =
     pressed_goal(
       state:,
-      ms: 5000,
+      ms: 7000,
       spell4_id: served_spell,
       unit_id: 40,
       client_cast_id: 8,
     )
-  assert again == [] as "the same unit counts once"
+  let assert [#(0x07FC, refusal)] = again
+    as "the same unit counts once: a refusal and nothing else"
+  let assert Ok(refused) = spell_cast_refused.decode(refusal)
+  assert refused.result == cast_result.PrereqTargetCast
+    as "the spell's own Prerequisite 16870 refuses a unit that carries it"
   assert given_up(state:, quest_id: served_quest) == [served_button(0)]
     as "opcode.0x176 remove: a quest given up takes its button away"
   // The press that reaches the count takes the button away.
@@ -1284,9 +1289,17 @@ pub fn the_button_of_a_named_goal_comes_counts_and_goes_test() -> Nil {
   assert cleansed
     == [progress_at(quest: corruption_quest, index: 1, progress: 1)]
     as "opcode.0x361 {7782, 1, 1}: the unit's checklist index 0 sets bit 0"
+  // The log as it is stored then: objective 14590 done (bit 0), 13987 at 1 of 8.
   let #(_, relogged) =
     with_tools(tools: [corruption_goal], tables:, quests: [
-      quest_support.accepted(quest_id: corruption_quest, progress: [1, 1]),
+      quest_support.active(
+        quest_id: corruption_quest,
+        state: 1,
+        placeholder: 0,
+        tracked: False,
+        done_mask: 1,
+        progress: [1, 1],
+      ),
     ])
   assert quest_frames(frames: connection_support.written(taken: relogged))
     |> list.filter(fn(pair) { pair.0 == 0x0176 })

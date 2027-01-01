@@ -53,6 +53,9 @@ const tool_ids = [
   13_777, 13_904,
 ]
 
+/// The objectives migration 0200 adds, in id order.
+const button_ids = [8753, 13_480, 13_544, 13_987, 14_488]
+
 /// What a row of the table does to the load.
 type Outcome {
   Accepted
@@ -385,7 +388,8 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
   let ids =
     objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
-  assert ids == tool_ids as "the table holds the 14 rows of migration 0067"
+  assert ids == list.sort(list.append(tool_ids, button_ids), int.compare)
+    as "the table holds the 14 rows of migration 0067 and the 5 of migration 0200"
   let elsewhere =
     list.flat_map(
       [
@@ -398,7 +402,7 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
     )
   assert selected(ids:, tables: client_tables.shared(), elsewhere:)
     == Ok(set.from_list(ids))
-    as "each row is a visible, required, marked script that no creature links, no spell effect or item names and no other table holds, with one aimed spell its pane can be pressed at, over the client's own rows"
+    as "each row is a visible, required, marked goal that no item names and no other table holds, with one aimed spell its group can be pressed at, over the client's own rows"
 }
 
 pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
@@ -406,12 +410,13 @@ pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
   let #(database, rows) = migrated()
   assert objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
+    |> list.filter(list.contains(tool_ids, _))
     == tool_ids
     as "migration 0067 seeds the 14 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5881, 5924, 6616, 7411 and 5489"
   assert content_support.count(
       database:,
       sql: "select count(*) from tool_objective where source = 'server_choice' and source_row is null",
     )
-    == 14
-    as "each row is the server's choice"
+    == 19
+    as "each row, of migration 0067 and of migration 0200, is the server's choice"
 }

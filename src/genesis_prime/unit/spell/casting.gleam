@@ -2154,7 +2154,7 @@ fn cast_event(
         target: Some(objective_event.CastTarget(
           unit: counted.0,
           ref:,
-          checklist_index: -1,
+          checklist_index: counted.1,
         )),
       )
     }

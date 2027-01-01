@@ -11,6 +11,8 @@
 ////   (`target_group.listed_creatures`), and the expected linked creatures from each
 ////   creature's own columns (`objective_link.links`), not from the list under test.
 //// - A departures choice objective counts only its own terminal (`departures`).
+//// - A type 5 objective no creature links lists the creatures of its reward pane, through
+////   the groups it names: the units a press of a tool goal counts.
 //// - A group names creatures only when it is of type 1 and holds a non-zero word (it is
 ////   tested by its own row, `group_expectation`); every other group, and a cast with no
 ////   reward pane, is a unit the server cannot list.
@@ -148,7 +150,20 @@ fn expected(
           }
         creature, _ -> ExpectListed([creature])
       }
-    objective_kind.Scripted | objective_kind.CollectVirtualItem(_) ->
+    objective_kind.Scripted ->
+      case
+        result_or_empty(dict.get(linked, #(quest_id, index))),
+        objective.reward_pane
+      {
+        [], 0 -> ExpectListed([])
+        [], pane ->
+          case target_group.listed_creatures(tables:, group: pane) {
+            [] -> ExpectUnlisted
+            creatures -> ExpectListed(list.unique(creatures))
+          }
+        creatures, _ -> ExpectListed(creatures)
+      }
+    objective_kind.CollectVirtualItem(_) ->
       ExpectListed(result_or_empty(dict.get(linked, #(quest_id, index))))
     objective_kind.UseGroup(target_group_id:) ->
       case group_expectation(tables:, group: target_group_id.value) {
@@ -279,15 +294,34 @@ pub fn every_creature_an_objective_lists_is_counted_by_its_use_test() -> Nil {
         Listed(creatures), ExpectListed(wanted_creatures) -> {
           assert creatures == list.unique(creatures)
             as { name <> " lists each creature once" }
+          // A type 5 goal no creature links lists its pane: a press or a click at a
+          // unit of it counts only for a goal a script table holds, so its group test
+          // is what stands for the use here.
+          let of_the_pane =
+            objective.kind == objective_kind.Scripted
+            && dict.get(linked, #(quest_id, index)) == Error(Nil)
           list.each(creatures, fn(creature) {
-            assert rule.counts(
-              tables:,
-              event: event_for(tables:, objective:, creature_id: creature.value),
-              quest_id:,
-              index:,
-              objective:,
-              scripts: rule.no_rows(),
-            )
+            assert case of_the_pane {
+              True ->
+                target_group.contains(
+                  tables:,
+                  group: objective.reward_pane,
+                  unit: unit_of(tables:, creature_id: creature.value),
+                )
+              False ->
+                rule.counts(
+                  tables:,
+                  event: event_for(
+                    tables:,
+                    objective:,
+                    creature_id: creature.value,
+                  ),
+                  quest_id:,
+                  index:,
+                  objective:,
+                  scripts: rule.no_rows(),
+                )
+            }
               as {
                 name
                 <> " counts a use of Creature2 "

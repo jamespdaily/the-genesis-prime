@@ -18,6 +18,10 @@ Spell4	36713	the other spell that advances 12742	tool_link_test
 Spell4	46283	a third spell that names quest 6916	tool_link_test
 Spell4	66449	a spell cast at the caster that advances 14232	tool_objective_test
 Spell4	27392	a spell no plan takes that advances 7009	tool_objective_test
+WorldLocation2	30702	a marker of 14232	tool_objective_test
+WorldLocation2	30703	the other marker of 14232	tool_objective_test
+WorldLocation2	44828	the marker of 13987	tool_objective_test
+WorldLocation2	13735	the marker of 7009	tool_objective_test
 Creature2	35889	a unit of the pane of 13544	objective_tool_script_test
 Creature2	35893	a second unit of the pane of 13544	objective_tool_script_test
 Creature2	39082	the Surface Corruption of 13987	objective_tool_script_test
@@ -185,12 +189,16 @@ ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
 12720	0	1	58280	53107	49825	58372	0	58708	58259
 [WorldLocation2]
 ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+13735	0x42a00000	0x00000000	0x455f0194	0xc480ba20	0xc57179ba	0x00000000	0x34400001	0x00000000	0x3f800000	51	254	1048573
 19462	0x3f800000	0x00000000	0x44f0b2c4	0xc47ae77e	0x44035d64	0x00000000	0x3f731e20	0x00000000	0xbea05f3d	51	1315	-1
 19463	0x3f800003	0x00000000	0x4507075f	0xc47cfbb9	0x439c7ffd	0x00000000	0x3f7687f7	0x00000000	0xbe89f660	51	1335	-1
 25336	0x3f800000	0x00000000	0xc5386b68	0xc43f6613	0xc5308cee	0x00000000	0xbf345b65	0x00000000	0x3f35ade4	22	81	-1
 28265	0x3f800000	0x00000000	0x451a075a	0xc455deba	0x453aa938	0x00000000	0x3f7fd54f	0x00000000	0xbd13d235	1061	1938	-1
 29630	0x425fe959	0x00000000	0x4503096c	0xc4394dba	0xc590e0f6	0x00000000	0x00000000	0x00000000	0x3f800000	22	2079	-1
 30183	0x41200000	0x00000000	0x44db45d0	0xc4684a20	0xc4e72c20	0x00000000	0x00000000	0x00000000	0x3f800000	1421	2110	-1
+30702	0x431e2561	0x00000000	0x45449ba6	0xc46e2fc8	0x4408293b	0x00000000	0x00000000	0x00000000	0x3f800000	1061	2082	-1
+30703	0x431ee822	0x00000000	0x4543e558	0xc46cfa6f	0x43963c44	0x00000000	0x00000000	0x00000000	0x3f800000	1061	4223	-1
+44828	0x43160000	0x00000000	0x44f04c00	0xc43e6280	0xc584a880	0x00000000	0x00000000	0x00000000	0x3f800000	22	2074	-1
 [WorldZone]
 ID	localizedTextIdName	parentZoneId	allowAccess	color	soundZoneKitId	worldLocation2IdExit	flags	zonePvpRulesEnum	rewardRotationContentId
 2110	357910	2039	true	4793389	0	0	4	0	0

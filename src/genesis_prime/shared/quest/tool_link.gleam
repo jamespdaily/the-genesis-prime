@@ -1,25 +1,30 @@
-//// The spell a "use a tool" objective (a type 5 objective, `QuestObjective.type.5`) is linked
-//// to. The client has no rule for it: it sends nothing for a type 5 objective and shows only the
-//// server's count (`QuestObjective.type.5`, `0x140551840`), so the link is a server choice that
-//// Jim approved on 2026-12-06, read from two columns of the client's rows:
+//// The spell a tool goal is linked to, the button a press of which counts it: a "use a tool"
+//// objective (type 5, `QuestObjective.type.5`) or a type 14 checklist of units the client
+//// never offers. The client has no rule for the link: the server gives the button (`0x176`),
+//// so the link is a server choice that Jim approved on 2026-12-06, read from the client's
+//// rows:
 ////
 //// ```
-//// Spell4.description  "... Q5041 ..." ─▶ the spells that name the quest ─┐
-//// Spell4.spell4BaseIdBaseSpell ─▶ Spell4Base.targetGroupIdCastGroup ─────┴▶ link_of
-//// QuestObjective.targetGroupIdRewardPane (the pane) ───────────────────────┘
+//// Spell4Effects effectType 42 (quest, slot) ─▶ the spells that advance the goal ─┐
+//// Spell4.description  "... Q5041 ..." ─▶ the spells that name the quest ─────────┼▶ link_of
+//// Spell4Base.targetGroupIdCastGroup, the group the goal counts ──────────────────┘
 //// ```
 ////
+//// - **The group a goal counts** (`counted_group`) is a checklist's own TargetGroup, else the
+////   objective's reward pane (`QuestObjective.targetGroupIdRewardPane`).
+//// - **`ByAdvance`, first**: the one spell with a row that advances the goal on the caster
+////   (`objective_action.advancing_spells`). Two such spells are no link.
 //// - **A spell names a quest** when its description holds a token of a Q and digits that no
 ////   letter or digit touches ("Q5041", not "SQ5041" or "Q50412"). The spells of the cast
 ////   objectives (`QuestObjective.type.11.data`) are left out: they are those objectives' own.
-//// - **Rule B**, `ByCastGroup`: of the spells that name the quest, the one whose cast group
-////   (`Spell4Base.targetGroupIdCastGroup`) is the objective's reward pane, the pane not 0. The
-////   client counts a unit of the pane for an objective of any type (`0x140550c50`), and the cast
-////   group is the units a spell can be aimed at.
-//// - **Rule A**, `ByOnlyName`: when no spell's cast group is the pane, the one spell that names
-////   the quest.
-//// - No link: none names the quest, several name it and none has the pane as its cast group, or
-////   two have the pane as their cast group.
+//// - **`ByCastGroup`**: of the spells that name the quest, the one whose cast group
+////   (`Spell4Base.targetGroupIdCastGroup`) is the goal's group, the group not 0. The client
+////   counts a unit of the reward pane for an objective of any type (`0x140550c50`), and the
+////   cast group is the units a spell can be aimed at.
+//// - **`ByOnlyName`**: when no spell's cast group is the group, the one spell that names the
+////   quest.
+//// - No link: none names the quest, several name it and none has the group as its cast group,
+////   two have it as their cast group, or two spells advance the goal.
 
 import genesis_prime/data/ascii
 import genesis_prime/data/kind/objective_kind
@@ -28,6 +33,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
@@ -39,11 +45,11 @@ import gleam/string
 
 /// How a spell came to be the link.
 pub type Rule {
-  /// It is the one spell with a row that advances the objective.
+  /// It is the one spell with a row that advances the goal.
   ByAdvance
-  /// Its cast group is the objective's reward pane.
+  /// Its cast group is the group the goal counts.
   ByCastGroup
-  /// It is the one spell that names the quest, and its cast group is not the pane.
+  /// It is the one spell that names the quest, and its cast group is not that group.
   ByOnlyName
 }
 
@@ -56,9 +62,9 @@ pub type Link {
 pub type Why {
   /// No spell's description names the quest.
   NoSpellNames
-  /// Several spells name the quest, and none has the reward pane as its cast group.
+  /// Several spells name the quest, and none has the goal's group as its cast group.
   SeveralNameNoneMatches
-  /// More than one spell has the reward pane as its cast group.
+  /// More than one spell has the goal's group as its cast group.
   SeveralMatch
   /// More than one spell advances the goal.
   SeveralAdvance
@@ -79,26 +85,41 @@ pub fn derivation() -> table_store.Derivation {
 
 /// The TargetGroup whose units a tool goal counts, 0 for none.
 pub fn counted_group(objective objective: quest_row.Objective) -> Int {
-  objective.reward_pane
+  case objective_kind.used_checklist_group(objective.kind) {
+    Ok(group) -> group.value
+    Error(Nil) -> objective.reward_pane
+  }
 }
 
 /// The link of the objective at `index` of the quest, or why it has none.
 pub fn link_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
-  index _index: Int,
+  index index: Int,
   objective objective: quest_row.Objective,
 ) -> Result(Link, Why) {
-  let reward_pane = objective.reward_pane
+  case objective_action.advancing_spells(tables:, quest_id:, index:) {
+    [spell4_id] -> Ok(Link(spell4_id:, rule: ByAdvance))
+    [_, _, ..] -> Error(SeveralAdvance)
+    [] -> by_name(tables:, quest_id:, group: counted_group(objective:))
+  }
+}
+
+/// The link by the spells that name the quest, for a goal that counts this group.
+fn by_name(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  group group: Int,
+) -> Result(Link, Why) {
   let named = naming(tables:, quest_id:)
-  let on_the_pane = case reward_pane {
+  let on_the_group = case group {
     0 -> []
-    pane ->
+    _ ->
       list.filter(named, fn(spell4_id) {
-        cast_group_of(tables:, spell4_id:) == Ok(pane)
+        cast_group_of(tables:, spell4_id:) == Ok(group)
       })
   }
-  case on_the_pane, named {
+  case on_the_group, named {
     [spell4_id], _ -> Ok(Link(spell4_id:, rule: ByCastGroup))
     [_, _, ..], _ -> Error(SeveralMatch)
     [], [] -> Error(NoSpellNames)

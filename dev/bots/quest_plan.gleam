@@ -2051,7 +2051,12 @@ pub fn slot_action(
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective_kind.ChecklistUse(..) | objective_kind.ServerGroupChecklist(..) ->
-      checklist_action(tables:, quest_id:, slot:, objective:, stored:)
+      case set.contains(sources.scripts.rows.tools, objective.objective_id) {
+        True ->
+          tool_press(tables:, quest_id:, slot:, row: objective, unhandled:)
+        False ->
+          checklist_action(tables:, quest_id:, slot:, objective:, stored:)
+      }
     objective_kind.UseCreature(creature2_id:) ->
       case
         projector.projector_for(
@@ -2316,7 +2321,7 @@ fn scripted_action(
         [] -> unhandled
       }
     objective.ToolScript ->
-      tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
+      tool_press(tables:, quest_id:, slot:, row:, unhandled:)
     objective.NamedAction ->
       effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
     objective.Optional | objective.NotScripted -> unhandled
@@ -2373,16 +2378,20 @@ fn advances(
 }
 
 /// The press of a tool slot: the button of the spell the slot is linked to
-/// (`tool_link.link_of`) at a unit of its reward pane (`button_press`). A slot with no link is
-/// the stop of an unhandled objective.
+/// (`tool_link.link_of`) at a unit of the group it counts (`tool_link.counted_group`,
+/// `button_press`). A slot with no link is the stop of an unhandled objective.
 fn tool_press(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
   slot slot: Int,
   row row: quest_row.Objective,
-  creatures creatures: List(Int),
   unhandled unhandled: Action,
 ) -> Action {
+  let creatures =
+    target_group.listed_creatures(
+      tables:,
+      group: tool_link.counted_group(objective: row),
+    )
   tool_link.link_of(tables:, quest_id:, index: slot, objective: row)
   |> result.map(fn(link) {
     button_press(
