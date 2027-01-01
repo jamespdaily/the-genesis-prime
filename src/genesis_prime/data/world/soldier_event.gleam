@@ -5,7 +5,8 @@
 //// wave, who attacks in each wave, whom they go for and which units are defended.
 ////
 //// ```
-//// rows ─▶ select ─▶ events ─▶ indexed ─▶ the load's key ─▶ of_event, is_starter
+//// rows ─▶ select ─▶ events ─▶ indexed ─▶ the load's key ─▶ of_event, is_starter,
+////                                                          started_by_talk
 //// ```
 
 import genesis_prime/data/content/refusal.{type Refusal}
@@ -387,4 +388,29 @@ pub fn is_starter(
   creature_id creature_id: Creature2Id,
 ) -> Bool {
   set.contains(read(tables).starters, creature_id.value)
+}
+
+/// The events a talk with the creature starts: those it is the starter of, where its
+/// Creature2 row names no activate spell, so that no use of it could start them. That a
+/// talk starts such an event is a guess of this server.
+pub fn started_by_talk(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> List(PathSoldierEventId) {
+  use <- bool.guard(when: !is_starter(tables:, creature_id:), return: [])
+  let assert Ok(row) = creature2.get(tables:, id: creature_id)
+    as "the load takes a starter only with its Creature2 row"
+  use <- bool.guard(
+    when: list.any(
+      [
+        row.spell4_id_activate00, row.spell4_id_activate01,
+        row.spell4_id_activate02, row.spell4_id_activate03,
+      ],
+      fn(spell4_id) { spell4_id != 0 },
+    ),
+    return: [],
+  )
+  dict.values(read(tables).by_id)
+  |> list.filter(fn(event) { event.starter == creature_id })
+  |> list.map(fn(event) { event.id })
 }
