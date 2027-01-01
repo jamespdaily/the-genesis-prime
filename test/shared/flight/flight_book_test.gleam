@@ -26,7 +26,7 @@ fn client_book() -> FlightBook {
   flight_book.build(
     tables:,
     splines: spline2.all(tables),
-    nodes: creature_route_book.node_rows(tables:, of: fn(_) { True }),
+    nodes: creature_route_book.node_rows(tables:, of: _),
   )
 }
 
@@ -110,7 +110,8 @@ fn matched(
   splines splines: List(Spline2),
   places places: List(Point),
 ) -> Bool {
-  let book = flight_book.build(tables:, splines:, nodes: nodes_at(places))
+  let book =
+    flight_book.build(tables:, splines:, nodes: fn(_) { nodes_at(places) })
   case flight_book.path(book:, route_id: 7) {
     Ok(_) -> True
     Error(Nil) -> {

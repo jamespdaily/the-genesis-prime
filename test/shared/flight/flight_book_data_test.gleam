@@ -24,7 +24,7 @@ pub fn every_route_of_the_client_has_its_path_or_is_named_test() -> Nil {
     flight_book.build(
       tables:,
       splines: spline2.all(tables),
-      nodes: creature_route_book.node_rows(tables:, of: fn(_) { True }),
+      nodes: creature_route_book.node_rows(tables:, of: _),
     )
   assert dict.size(book.paths) == 227 as "227 routes have a path"
   assert list.length(

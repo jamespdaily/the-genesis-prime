@@ -279,7 +279,8 @@ pub opaque type Watch {
 }
 
 /// The routes of the splines `named` hold, from these rows of the Spline2 and Spline2Node tables.
-/// The nodes are kept in row order, as `creature_route_book.ordered_nodes` takes them.
+/// The nodes are kept in the order given, the file's (`creature_route_book.node_rows`), as
+/// `creature_route_book.ordered_nodes` takes them.
 pub fn routes_from(
   splines splines: List(Spline2),
   nodes nodes: List(Spline2Node),

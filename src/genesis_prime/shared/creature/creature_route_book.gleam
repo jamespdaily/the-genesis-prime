@@ -38,7 +38,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
-import gleam/set
 
 /// How far a spawn may stand from the travelled node of its route that it starts at: the data's own rounding is
 /// below 0.01 and every routed spawn of the world database is within 1 unit, so a spawn farther is not on its route.
@@ -324,7 +323,7 @@ fn unsigned(number: Int) -> Int {
 }
 
 /// The book of these spawn routes over these tables' rows, or every route that is refused. `places` holds the place
-/// each spawn stands at; only the nodes of the splines the routes name are read.
+/// each spawn stands at, and `nodes` the rows of the splines the routes name (`node_rows`).
 pub fn build(
   routes routes: List(SpawnRoute),
   places places: Dict(Int, creature_route.Vector),
@@ -332,14 +331,7 @@ pub fn build(
   nodes nodes: List(Spline2Node),
 ) -> Result(RouteBook, List(Refusal)) {
   let by_spline = dict.from_list(list.map(splines, fn(row) { #(row.id, row) }))
-  let named =
-    set.from_list(list.map(routes, fn(spawn_route) { spawn_route.spline_id }))
-  let nodes_of =
-    list.filter(nodes, fn(row) {
-      dict.has_key(by_spline, row.spline_id)
-      && set.contains(named, row.spline_id)
-    })
-    |> nodes_by_spline
+  let nodes_of = nodes_by_spline(rows: nodes)
   let #(book, refused) =
     list.fold(routes, #(dict.new(), []), fn(so_far, spawn_route) {
       let #(book, refused) = so_far

@@ -78,20 +78,24 @@ type Candidate {
   )
 }
 
-/// The book of the client's TaxiRoute rows over these splines and their node rows, which are in the
-/// order of their file (`creature_route_book.node_rows`). Of two splines equally near, the one
-/// listed first is the path.
+/// The book of the client's TaxiRoute rows over these splines. `nodes` gives the node rows of the
+/// splines it is asked for, in the order of their file (`creature_route_book.node_rows`): only the
+/// splines of the flights' worlds are asked for, about half the table's rows. Of two splines
+/// equally near, the one listed first is the path.
 pub fn build(
   tables tables: Tables,
   splines splines: List(Spline2),
-  nodes nodes: List(Spline2Node),
+  nodes nodes: fn(fn(Int) -> Bool) -> List(Spline2Node),
 ) -> FlightBook {
   let flights = list.filter_map(taxi_route.all(tables), flight_of(tables, _))
   let worlds = set.from_list(list.map(flights, fn(flight) { flight.world_id }))
-  let nodes_of = creature_route_book.nodes_by_spline(rows: nodes)
-  let candidates =
+  let flown =
     list.filter(splines, fn(spline) { set.contains(worlds, spline.world_id) })
-    |> list.reverse
+  let named = set.from_list(list.map(flown, fn(spline) { spline.id }))
+  let nodes_of =
+    creature_route_book.nodes_by_spline(rows: nodes(set.contains(named, _)))
+  let candidates =
+    list.reverse(flown)
     |> list.fold(dict.new(), fn(held, spline) {
       case candidate_of(spline:, nodes_of:) {
         Ok(candidate) ->

@@ -20,7 +20,7 @@ pub fn put(key key: Key, tables tables: Tables) -> FlightBook {
     flight_book.build(
       tables:,
       splines: spline2.all(tables),
-      nodes: creature_route_book.node_rows(tables:, of: fn(_) { True }),
+      nodes: creature_route_book.node_rows(tables:, of: _),
     )
   flight_book.put(key:, book:)
   book
