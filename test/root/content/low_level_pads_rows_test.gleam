@@ -282,8 +282,9 @@ pub fn the_stored_standing_creatures_are_these_test() -> Nil {
     #(32_994, 51, 1),
     #(33_183, 51, 1),
   ]
+  let shards = [#(58_900, 22, 5)]
   assert listed
-    == list.sort(list.append(low_level, quest_people), fn(a, b) {
+    == list.sort(list.flatten([low_level, shards, quest_people]), fn(a, b) {
       int.compare(a.0, b.0)
     })
     as "the creature, its world and how many units start only as standing"

@@ -126,6 +126,7 @@ import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/store/store
 import genesis_prime/shared/creature/creature_kind
@@ -972,6 +973,9 @@ pub type Action {
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
   Slay(quest_id: Int, slot: Int, creatures: List(Int))
+  /// The walk through a unit of the creature of a touch goal
+  /// (genesis_prime/data/world/touch_goal).
+  PassThrough(quest_id: Int, slot: Int, creature: Int)
   /// Break the charge of one turret and destroy it; `kind` is its loaded record.
   DestroyTurret(
     quest_id: Int,
@@ -1217,6 +1221,7 @@ fn is_departure(action action: Action) -> Bool {
     | VisitZone(..)
     | Project(..)
     | Slay(..)
+    | PassThrough(..)
     | DestroyTurret(..)
     | Hold(..)
     | TurnIn(..)
@@ -1434,6 +1439,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
+    | PassThrough(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
     | Depart(quest_id:, slot:, ..)
     | Hold(quest_id:, slot:, ..)
@@ -1991,6 +1997,7 @@ fn unplayable(
           | VisitZone(..)
           | Project(..)
           | Slay(..)
+          | PassThrough(..)
           | DestroyTurret(..)
           | Hold(..)
           | Depart(..)
@@ -2230,7 +2237,8 @@ fn holdout(
   |> result.unwrap(or: unhandled)
 }
 
-/// The action of a type 32 slot: the use of the creature that links it; for a slot no
+/// The action of a type 32 slot: the move through its creature for a touch goal
+/// (`ScriptRows.touches`), else the use of the creature that links it; for a slot no
 /// creature links, the kill of a creature of its reward pane when the server counts that
 /// (`ScriptRows.virtual_panes`), else the stop that names why it does not.
 fn virtual_item(
@@ -2241,9 +2249,15 @@ fn virtual_item(
   unhandled unhandled: Action,
 ) -> Action {
   let tables = sources.tables
-  case objective_link.is_linked(tables:, quest_id:, index: slot) {
-    True -> linked_use(tables:, quest_id:, slot:, unhandled:)
-    False -> {
+  let touched =
+    touch_goal.creatures_of(
+      goals: sources.scripts.rows.touches,
+      objective_id: objective.objective_id,
+    )
+  case touched, objective_link.is_linked(tables:, quest_id:, index: slot) {
+    [creature, ..], _ -> PassThrough(quest_id:, slot:, creature: creature.value)
+    [], True -> linked_use(tables:, quest_id:, slot:, unhandled:)
+    [], False -> {
       let no_way =
         Stop(NoVirtualWay(
           quest_id:,
@@ -3446,6 +3460,7 @@ fn brought(
     | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
+    | PassThrough(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
     | Hold(quest_id:, slot:, ..) -> progressed(quest_id, slot)
     Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)

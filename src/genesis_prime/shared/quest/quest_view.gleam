@@ -231,13 +231,17 @@ pub fn objective_open(
   index index: Int,
 ) -> Bool {
   let quest = as_logged(view:, quest:)
-  let in_the_active_list = case dict.get(view.entries, quest.id) {
+  is_active(view:, quest_id: quest.id)
+  && !objective_done(view:, quest:, index:)
+  && reachable(view:, quest:, index:)
+}
+
+/// Whether the quest is in the client's active list, accepted or achieved.
+pub fn is_active(view view: QuestView, quest_id quest_id: Int) -> Bool {
+  case dict.get(view.entries, quest_id) {
     Ok(Active(..)) -> True
     Ok(Completed(..)) | Ok(Known(..)) | Error(Nil) -> False
   }
-  in_the_active_list
-  && !objective_done(view:, quest:, index:)
-  && reachable(view:, quest:, index:)
 }
 
 /// Whether the objective at `index` is reachable in the log (`0x140553790`).

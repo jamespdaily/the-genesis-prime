@@ -444,6 +444,13 @@ fn ends_of(
   ])
 }
 
+/// Whether a move of the player's can step onto anything: not while they are dead, and not
+/// once they are leaving the map.
+pub fn may_step(entered entered: unit_state.State) -> Bool {
+  player_life.state(life: entered.life) != player_life.Dead
+  && entered.departing == None
+}
+
 /// Where the player's move from `from` to `to` takes them: by the shown unit that throws and
 /// that the move boarded, or by the shown cave pad or Jumpshroom, or the teleporter pad, that
 /// it stepped onto.
@@ -453,11 +460,7 @@ pub fn walked(
   from from: movement.State,
   to to: movement.State,
 ) -> Option(Carry) {
-  use <- bool.guard(
-    player_life.state(life: entered.life) == player_life.Dead
-      || entered.departing != None,
-    None,
-  )
+  use <- bool.guard(!may_step(entered:), None)
   boarded(entered:, pads:, from:, to:)
   |> result.lazy_or(fn() {
     let from = movement.place(state: from)
@@ -562,7 +565,7 @@ fn teleporter_landing(
 }
 
 /// The space round a pad in which a player stands on it.
-type Reach {
+pub type Reach {
   /// Within `radius` of the pad on the ground and `half_height` above or below it.
   Cylinder(radius: Float)
   /// Within `radius` of the point `height` above the unit.
@@ -571,7 +574,7 @@ type Reach {
 
 /// Whether the move went from off the pad to on it. A move through a sphere counts wherever
 /// it ends: a rider or a thrown player crosses a cap between two of the client's moves.
-fn stepped_onto(
+pub fn stepped_onto(
   pad pad: Place,
   reach reach: Reach,
   from from: Place,
@@ -618,6 +621,10 @@ fn nearest(to to: Place, start start: Place, end end: Place) -> Place {
 /// What the server does not know of the teleporter pads, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   [
+    gap.Entry(
+      area: "Teleporter pads",
+      missing: "The pad of the Strange Glade into the Luminai complex (WorldLocation2 32354) carries every player, though the client shows it lit only from the last goal of quest 7760 (Prerequisite 28898).",
+    ),
     gap.Entry(
       area: "Teleporter pads",
       missing: "Where these teleporter pads of World 1061 lead is not known, so they move nobody: WorldLocation2 33443 on Phagelab Level 3, 33361 and 33367 on Core Floor 3, and the teleporters of the map with no marker (three on Level 1, one on Level 2, one on Core Floor 2 and one in the Bio-Mech Facility).",

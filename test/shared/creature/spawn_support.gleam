@@ -36,6 +36,7 @@ import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
@@ -1364,6 +1365,7 @@ fn put_worlds(
   })
   content_projector_landing.put(key:, landings: projector_support.none())
   content_cave_entrance.put(key:, pads: pad_support.none())
+  content_standing_creature.put_touch_goals(key:, goals: [])
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())

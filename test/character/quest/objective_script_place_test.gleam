@@ -960,6 +960,7 @@ fn script_rows() -> objective.ScriptRows {
     virtual_panes: set.new(),
     uncountable_hidden: set.new(),
     stored_places: dict.new(),
+    touches: [],
   )
 }
 

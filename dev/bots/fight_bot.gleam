@@ -349,6 +349,24 @@ fn state_told(frames frames: List(Frame), unit unit: Int) -> Bool {
   }
 }
 
+/// How the caller waits for a press to land: `ms` of its clock pass and it reads, from the
+/// bytes it held beyond the last frame. It gives its state, the frames and the bytes beyond.
+pub type Landing(state) =
+  fn(state, Int, BitArray) -> #(state, List(Frame), BitArray)
+
+/// The landing of a caller with no state of its own: the clock moves, then one read.
+pub fn one_read(
+  game game: game_client.Game,
+  reading reading: quest_bot.Reading,
+  advance advance: fn(Int) -> Nil,
+) -> Landing(state) {
+  fn(state, ms, have) {
+    advance(ms)
+    let #(frames, have) = reading(game, have)
+    #(state, frames, have)
+  }
+}
+
 /// `press_once` for a press the server may hold: one that comes with the queue window of a
 /// recharge or a cast left, or less, is answered at its end (`0x1403b14c0`,
 /// `cast_state.queue_window_ms`). On the caller's own clock that end comes only when it
@@ -358,20 +376,24 @@ pub fn press_through_a_hold(
   bag_index bag_index: Int,
   cast_ms cast_ms: Int,
   reading reading: quest_bot.Reading,
-  advance advance: fn(Int) -> Nil,
+  state state: state,
+  landing landing: Landing(state),
+  heard heard: fn(state, List(Frame), BitArray) -> state,
   game game: game_client.Game,
   have have: BitArray,
   cast_id cast_id: Int,
   silence silence: Silence,
   answered answered: fn(List(Frame)) -> Bool,
   waiting_for waiting_for: String,
-) -> #(List(Frame), BitArray) {
-  let #(frames, have) =
+) -> #(state, List(Frame), BitArray) {
+  let #(state, frames, have) =
     press_once(
       bag_index:,
       cast_ms:,
       reading:,
-      advance:,
+      state:,
+      landing:,
+      heard:,
       game:,
       have:,
       cast_id:,
@@ -381,29 +403,32 @@ pub fn press_through_a_hold(
     )
   case answered(frames), silence {
     False, silence.Final -> {
-      advance(cast_state.queue_window_ms)
-      let #(late, have) = reading(game, have)
-      #(list.append(frames, late), have)
+      let #(state, late, have) =
+        landing(state, cast_state.queue_window_ms, have)
+      #(state, list.append(frames, late), have)
     }
-    _, _ -> #(frames, have)
+    _, _ -> #(state, frames, have)
   }
 }
 
 /// One press of the ability in the bag slot at whatever the unit faces: every frame read for
 /// it, after `cast_ms` on the clock, and the bytes beyond. Where `answered` does not hold of
 /// them yet, the reads go on as long as the silence waits; the frames are given either way.
+/// `heard` is handed the frames of each read `landing` did not make.
 pub fn press_once(
   bag_index bag_index: Int,
   cast_ms cast_ms: Int,
   reading reading: quest_bot.Reading,
-  advance advance: fn(Int) -> Nil,
+  state state: state,
+  landing landing: Landing(state),
+  heard heard: fn(state, List(Frame), BitArray) -> state,
   game game: game_client.Game,
   have have: BitArray,
   cast_id cast_id: Int,
   silence silence: Silence,
   answered answered: fn(List(Frame)) -> Bool,
   waiting_for waiting_for: String,
-) -> #(List(Frame), BitArray) {
+) -> #(state, List(Frame), BitArray) {
   game_client.press_ability(
     game:,
     client_cast_id: cast_id,
@@ -411,12 +436,12 @@ pub fn press_once(
     target: 0,
   )
   let #(taken, have) = game_client.read_until_pong(game:, have:, number: 1)
-  advance(cast_ms)
+  let state = heard(state, taken, have)
   // Every strike of the press has landed once the clock has run its time, and the settled
   // read gives every frame the server wrote for it, however its processes order them.
-  let #(went, have) = reading(game, have)
+  let #(state, went, have) = landing(state, cast_ms, have)
   let pressed = list.append(taken, went)
-  use <- bool.guard(when: answered(pressed), return: #(pressed, have))
+  use <- bool.guard(when: answered(pressed), return: #(state, pressed, have))
   case
     waited_for_frames(
       reading:,
@@ -427,8 +452,12 @@ pub fn press_once(
       waiting_for:,
     )
   {
-    Ok(#(more, have)) -> #(list.append(pressed, more), have)
-    Error(Nil) -> #(pressed, have)
+    Ok(#(more, have)) -> #(
+      heard(state, more, have),
+      list.append(pressed, more),
+      have,
+    )
+    Error(Nil) -> #(state, pressed, have)
   }
 }
 
@@ -479,12 +508,14 @@ pub fn presses_at_most(
     )
     || died_in(frames:, unit: caster)
   }
-  let #(pressed, have) =
+  let #(_, pressed, have) =
     press_once(
       bag_index: ability.bag_index,
       cast_ms: ability.cast_ms,
       reading:,
-      advance:,
+      state: Nil,
+      landing: one_read(game:, reading:, advance:),
+      heard: fn(state, _, _) { state },
       game:,
       have:,
       cast_id:,

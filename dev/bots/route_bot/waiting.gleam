@@ -192,6 +192,7 @@ fn exhausted(
     | quest_plan.VisitZone(..)
     | quest_plan.Project(..)
     | quest_plan.Slay(..)
+    | quest_plan.PassThrough(..)
     | quest_plan.DestroyTurret(..)
     | quest_plan.Depart(..)
     | quest_plan.TurnIn(..)

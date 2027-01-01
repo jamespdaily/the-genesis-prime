@@ -207,6 +207,16 @@ pub fn spawn_of(shown shown: Shown) -> Result(SpawnId, Nil) {
   }
 }
 
+/// The Creature2 id of a shown creature or object, or `Error(Nil)` for another player's unit
+/// or a bot.
+pub fn creature_of(shown shown: Shown) -> Result(Creature2Id, Nil) {
+  case shown {
+    ShownPlayer(..) | ShownPet(..) -> Error(Nil)
+    ShownObject(creature_id:, ..) | ShownCreature(creature_id:, ..) ->
+      Ok(creature_id)
+  }
+}
+
 /// Whether the unit is a shown creature or object the TargetGroup row `group` holds
 /// (`0x1403b4a20`). A unit that is not shown, or another player, is in no group.
 pub fn in_group(
