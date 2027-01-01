@@ -398,3 +398,36 @@ pub fn each_wait_for_a_respawn_is_listed_with_its_creatures_and_length_test() ->
     )
   assert string.contains(text, "60000 ms for Creature2 17215") as text
 }
+
+pub fn a_hand_in_refused_for_full_bags_is_the_bots_fault_in_the_report_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 0x106 code 27 is Item_InventoryFull (opcode.0x106): the bot left its bags full. Any other
+  // code names no fault.
+  let rows = [
+    #(
+      27,
+      Bot,
+      "stuck at 3480: turn in: refused with code 27: the bags are full",
+    ),
+    #(23, NotSettled, "stuck at 3480: turn in: refused with code 23"),
+  ]
+  list.each(rows, fn(row) {
+    let #(code, tag, words) = row
+    let stop = tutorial_bot.ServerRefused(step: "3480: turn in", code:)
+    let assert Some(kind) = tutorial_bot.sets_quest_aside(stop:)
+      as "a refused step sets its quest aside"
+    let aside = [
+      Aside(
+        quest_id: 3480,
+        slot: None,
+        kind:,
+        reason: tutorial_bot.describe(stop:),
+      ),
+    ]
+    let assert [set] = report.set_aside(tables: fixture_tables.shared(), aside:)
+      as "one quest is set aside"
+    assert set.tag == tag as set.words
+    assert set.words == words
+    assert report.tag(report.BotStopped(stop:)) == Some(tag) as words
+  })
+}

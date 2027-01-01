@@ -538,6 +538,7 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     tutorial_bot.NoUnitStands(..)
     | tutorial_bot.UnitsStayedFighting(..)
     | tutorial_bot.StuckAfterTheLanding(..)
+    | tutorial_bot.ServerRefused(..)
     | tutorial_bot.RideRefused(..)
     | tutorial_bot.ChargeNotBroken(..) -> NotSettled
     tutorial_bot.Unplayable(reason:) ->

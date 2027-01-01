@@ -208,6 +208,9 @@ pub type Stop {
   UnitsStayedFighting(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
+  /// The server refused the step's accept or hand-in with a generic error (0x106) of this
+  /// code.
+  ServerRefused(step: String, code: Int)
   /// The bot's unit died this many times on this quest (the limit is a guess that a bot
   /// dying three times at one place will not get through); `killer` is as in
   /// `PressRefusedDead`.
@@ -387,6 +390,7 @@ pub fn describe(stop stop: Stop) -> String {
       <> " ms"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+    ServerRefused(step:, ..) -> "stuck at " <> step
     RepeatedDeath(quest_id:, deaths:, killer:) ->
       "the bot's unit died "
       <> int.to_string(deaths)
@@ -451,7 +455,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     MissingSpawn(..) -> Some(aside_kind.NoSpawnRow)
     NoUnitStands(..) -> Some(aside_kind.NoUnitStands)
     UnitsStayedFighting(..) -> Some(aside_kind.UnitsFighting)
-    StuckAfterTheLanding(..) -> Some(aside_kind.StuckAfterTheLanding)
+    StuckAfterTheLanding(..) | ServerRefused(..) ->
+      Some(aside_kind.StuckAfterTheLanding)
     Unplayable(reason:) -> quest_plan.set_aside_kind(reason:)
     QuestGranted(..)
     | NoFightingAbility(..)
