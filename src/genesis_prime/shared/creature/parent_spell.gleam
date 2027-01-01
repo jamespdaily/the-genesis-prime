@@ -57,7 +57,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature specials",
-      missing: "other children that a retail page lists are cast alone, with no warning: the server casts through the parent only for the pairs that were checked, and how many children are left is not measured",
+      missing: "other children that a creature's list names are cast alone, with no warning: the server casts through the parent only for the pairs that were checked, and how many children are left is not measured",
     ),
     gap.Entry(
       area: "Creature specials",
