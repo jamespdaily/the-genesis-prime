@@ -37,8 +37,8 @@ mkdir "${@: -1}"
 """
 
 
-def fetch(work: Path, hangs: int, key: str = "a planted key") -> tuple[subprocess.CompletedProcess, list[str]]:
-    """The run of a fetch into work/data with 1 s for each try, and the line of each call of git."""
+def fetch(work: Path, hangs: int, key: str = "a planted key", seconds: int = 1) -> tuple[subprocess.CompletedProcess, list[str]]:
+    """The run of a fetch into work/data with SECONDS for each try, and the line of each call of git."""
     calls, tools = work / "calls", work / "bin"
     tools.mkdir()
     calls.touch()
@@ -48,14 +48,15 @@ def fetch(work: Path, hangs: int, key: str = "a planted key") -> tuple[subproces
         ["bash", str(SCRIPT), "fetch", "owner/data", str(work / "data")],
         capture_output=True, text=True, timeout=30,
         env={**os.environ, "PATH": "%s:%s" % (tools, os.environ["PATH"]), "CALLS": str(calls), "HANGS": str(hangs),
-             "CLIENT_DATA_KEY": key, "GENESIS_CLIENT_DATA_FETCH_SECONDS": "1"})
+             "CLIENT_DATA_KEY": key, "GENESIS_CLIENT_DATA_FETCH_SECONDS": str(seconds)})
     return done, calls.read_text().splitlines()
 
 
 class Fetch(unittest.TestCase):
     def test_a_fetch_that_hangs_is_stopped_and_tried_again(self):
         with tempfile.TemporaryDirectory() as work:
-            done, calls = fetch(Path(work), hangs=1)
+            # The second try must end inside its time: on a busy computer the planted git took over 1 s.
+            done, calls = fetch(Path(work), hangs=1, seconds=5)
             self.assertEqual(done.returncode, 0, done.stderr)
             self.assertEqual(len(calls), 2)
             self.assertIn("try 1 of 3", done.stderr)
