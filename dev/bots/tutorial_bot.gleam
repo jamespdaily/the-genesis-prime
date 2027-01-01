@@ -4148,7 +4148,7 @@ fn windowed(
   cast_id cast_id: Int,
   spell4_base_id spell4_base_id: Int,
   cast_ms cast_ms: Int,
-) {
+) -> #(Bot, List(QuestObjectiveProgress)) {
   let answer = fn(bot: Bot, result: InteractionResult) {
     let #(answered, have) =
       quest_bot.answer_window(
