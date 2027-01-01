@@ -7,7 +7,7 @@
 //// creature stands, so the caller gives the rule the Creature2 ids that have a stored spawn
 //// row, and the creature sets, whose creatures are a set pane's.
 
-import genesis_prime/character/quest/virtual_pane.{type Slot, type Stop}
+import genesis_prime/character/quest/virtual_pane.{type Class, type Slot}
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/creature/creature_set.{type Sets}
 import gleam/int
@@ -20,14 +20,9 @@ fn counted(slots slots: List(Slot)) -> List(Slot) {
   list.filter(slots, fn(slot) { slot.class == virtual_pane.Counted })
 }
 
-/// How many of the slots the server finishes with their quest.
-fn done_with_the_quest(slots slots: List(Slot)) -> Int {
-  list.count(slots, fn(slot) { slot.class == virtual_pane.DoneWithTheQuest })
-}
-
-/// How many of the slots are stopped for this reason.
-fn stopped(slots slots: List(Slot), stop stop: Stop) -> Int {
-  list.count(slots, fn(slot) { slot.class == virtual_pane.Stopped(stop) })
+/// How many of the slots are of this class.
+fn count_of(slots slots: List(Slot), class class: Class) -> Int {
+  list.count(slots, fn(slot) { slot.class == class })
 }
 
 /// The slots `virtual_pane.counted` gave, as the coverage output prints them: how many are
@@ -44,13 +39,13 @@ pub fn render(slots slots: List(Slot)) -> String {
         <> " of them in "
         <> int.to_string(quests_of(slots: counted))
         <> " quests, by a kill of a creature of the reward pane, finishes "
-        <> int.to_string(done_with_the_quest(slots:))
+        <> int.to_string(count_of(slots:, class: virtual_pane.DoneWithTheQuest))
         <> " with their quest and stops the others:",
       ..list.map(virtual_pane.every_stop, fn(stop) {
         "- "
         <> virtual_pane.label(stop:)
         <> ": "
-        <> int.to_string(stopped(slots:, stop:))
+        <> int.to_string(count_of(slots:, class: virtual_pane.Stopped(stop)))
         <> " slots"
       })
     ],

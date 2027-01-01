@@ -4664,19 +4664,10 @@ pub fn the_bot_waits_for_a_hidden_goal_nothing_can_count_test() -> Nil {
   // 7911 slot 1 (14311, type 10), 6479 slot 1 (16571, type 14) and 7148 slot 2 (13426, type
   // 32) name nothing to count, so the server finishes each with its quest and no action of
   // the bot's does.
-  let sources = quest_plan_support.sources()
-  let rows =
-    objective.ScriptRows(
-      ..sources.scripts.rows,
-      uncountable_hidden: objective.uncountable_hidden(
-        tables: sources.tables,
-        standing: set.new(),
-      ),
-    )
   let sources =
-    quest_plan.Sources(
-      ..sources,
-      scripts: quest_plan.Scripts(..sources.scripts, rows:),
+    quest_plan_support.finishing_hidden(
+      sources: quest_plan_support.sources(),
+      standing: set.new(),
     )
   list.each([#(7911, 1), #(6479, 1), #(7148, 2)], fn(goal) {
     let #(quest, slot) = goal
