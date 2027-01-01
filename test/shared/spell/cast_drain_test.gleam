@@ -22,6 +22,7 @@ import genesis_prime/data/message/spell_damage_description.{
 import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick
+import genesis_prime/data/message/spell_hit_entry.{SpellHitEntry}
 import genesis_prime/data/message/transference_heal.{
   type TransferenceHeal, TransferenceHeal,
 }
@@ -598,6 +599,54 @@ pub fn the_go_lists_a_drain_row_without_a_damage_description_test() -> Nil {
 }
 
 // ---- when it lands ----
+
+pub fn a_life_drain_shows_and_pays_back_its_extra_hit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A blow of 60 with an extra hit (`opcode.0x7f4.hit_entry`, kind 2): the entry's amount
+  // is what the health took, its overkill apart, and each hit has its own transference
+  // line (0x247 type 15) and its own heal.
+  list.each(
+    [
+      #("the foe lives", 18, 0, 0),
+      #("the extra hit kills the foe, with 20 over", 10, 20, 1),
+    ],
+    fn(case_) {
+      let #(name, amount, overkill, killed) = case_
+      let main = health_dealt(60)
+      let damage =
+        SpellDamageDescription(..main, killed:, hits: [
+          SpellHitEntry(
+            raw_damage: amount + overkill,
+            amount:,
+            overheal: 0,
+            absorption: 0,
+            shield: 0,
+            glance: 0,
+            overkill:,
+            kind: 2,
+          ),
+        ])
+      let #(_, effects) =
+        cast_at(
+          spell: drainer(drains: [whole(dart_row)]),
+          caster: hurt(),
+          struck: [
+            struck(unit_id: foe, descriptions: [
+              blow(effect_id: dart_row, delay_ms: 0, damage:),
+            ]),
+          ],
+        )
+      assert told(effects:)
+        == [
+          #(foe, 60, [health_healed(60)]),
+          #(foe, amount, [health_healed(amount)]),
+        ]
+        as name
+      assert list.map(heals(effects:), fn(heal) { heal.2 }) == [60, amount]
+        as name
+    },
+  )
+}
 
 pub fn a_drain_shows_and_heals_after_its_rows_delay_test() -> Nil {
   use <- owned_test.run(60_000)

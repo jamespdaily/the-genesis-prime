@@ -369,6 +369,13 @@ pub fn resources_spent(
   })
 }
 
+/// How the damage of a round came to its units: by a go of the spell, or by a tick of one
+/// of its periodic rows.
+pub type Application {
+  Direct
+  Periodic
+}
+
 /// The events a strike round's units give the holder, in the round's order: for each
 /// description of the damage that landed on a creature, a hit, a melee hit when the spell is
 /// of school 1, a critical when the description's combat result is a critical (and a finisher
@@ -383,6 +390,7 @@ pub fn resources_spent(
 pub fn hit_events(
   spell spell: Spell,
   struck struck: List(Struck),
+  application _application: Application,
 ) -> List(proc_event.Event) {
   let on = fn(unit_id, trigger) {
     event_of_spell(spell:, other_unit: Some(unit_id), trigger:)

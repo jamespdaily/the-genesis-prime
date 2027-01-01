@@ -1195,6 +1195,11 @@ fn heal_slots_of(
   )
 }
 
+/// The seed bytes of the multi-hit rolls of the selection's strikes.
+pub fn multi_roll_bytes_needed(selection _selection: Selection) -> Int {
+  0
+}
+
 /// The critical roll of the heal row `effect_id` of the vital `vital` told to the player
 /// `unit_id` at a go: the fraction of 2^32 the word at the row's and the player's slot gives
 /// (`HealSlots`), none for a row that takes no roll (`takes_critical_roll`). The connection
@@ -2320,11 +2325,13 @@ fn offence_of(
         property: unit_properties.strikethrough_rating,
       ),
     ),
+    multi_chance: 0.0,
+    multi_size: 0.0,
   )
 }
 
 /// The rolls of a strike that is only a stack: none triggers, as a roll of 1.0 never does.
-const no_rolls = hit.Rolls(crit: 1.0, deflect: 1.0, glance: 1.0)
+const no_rolls = hit.Rolls(crit: 1.0, deflect: 1.0, glance: 1.0, multi: 1.0)
 
 fn rolls_at(
   entropy entropy: BitArray,

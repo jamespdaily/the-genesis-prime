@@ -2227,9 +2227,11 @@ fn hit_triggers_of(
   school school: Int,
   descriptions descriptions: List(hit.Description),
 ) -> List(spell_plan.Trigger) {
-  cast_proc.hit_events(spell: hitter(school:), struck: [
-    creature_hit(unit_id: 31, descriptions:),
-  ])
+  cast_proc.hit_events(
+    spell: hitter(school:),
+    struck: [creature_hit(unit_id: 31, descriptions:)],
+    application: cast_proc.Direct,
+  )
   |> list.map(fn(event) { event.trigger })
 }
 

@@ -137,6 +137,8 @@ pub type Offence {
     crit_chance: Float,
     crit_severity: Float,
     strikethrough: Float,
+    multi_chance: Float,
+    multi_size: Float,
   )
 }
 
@@ -197,7 +199,7 @@ pub const unprotected =
 /// deflect roll and the glance roll, drawn from the caster's seed so a recording
 /// replays them.
 pub type Rolls {
-  Rolls(crit: Float, deflect: Float, glance: Float)
+  Rolls(crit: Float, deflect: Float, glance: Float, multi: Float)
 }
 
 /// An absorb pool on the struck unit (`Spell4Effects.effectType.29`): the cast effect that
@@ -321,6 +323,7 @@ pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
         crit: random.fraction(crit),
         deflect: random.fraction(deflect),
         glance: random.fraction(glance),
+        multi: 1.0,
       ))
     _ -> Error(Nil)
   }
@@ -592,6 +595,20 @@ fn described(
     damage_type: damage_type.from_value(blow.damage_type),
     hits: [],
   )
+}
+
+/// Each hit of a description as a damage of its own.
+pub fn damages(
+  damage damage: SpellDamageDescription,
+) -> List(SpellDamageDescription) {
+  [damage]
+}
+
+/// The health damage, overkill included, of every hit of a description.
+pub fn health_damage_with_overkill(
+  damage damage: SpellDamageDescription,
+) -> Int {
+  damage.health_damage_with_overkill
 }
 
 /// Whether the client is told this description as a critical hit.

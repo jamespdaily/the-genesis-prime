@@ -52,6 +52,8 @@ pub type Formulas {
     glance_chance: Formula,
     glance_amount: Formula,
     mitigation: Formula,
+    multi_hit_chance: Formula,
+    multi_hit_amount: Formula,
   )
 }
 
@@ -195,7 +197,9 @@ pub fn build(
   use deflect_chance <- result.try(formula(1235))
   use crit_deflect <- result.try(formula(1236))
   use glance_chance <- result.try(formula(1245))
-  use glance_amount <- result.map(formula(1271))
+  use glance_amount <- result.try(formula(1271))
+  use multi_hit_chance <- result.try(formula(1240))
+  use multi_hit_amount <- result.map(formula(1270))
   Formulas(
     crit_chance:,
     crit_severity:,
@@ -205,6 +209,8 @@ pub fn build(
     glance_chance:,
     glance_amount:,
     mitigation:,
+    multi_hit_chance:,
+    multi_hit_amount:,
   )
 }
 
@@ -249,6 +255,20 @@ pub fn critical_of(
       ),
     ),
   )
+}
+
+/// A unit's chance of a multi-hit and the size of the extra hit, as fractions of 1.
+pub type MultiHit {
+  MultiHit(chance: Float, size: Float)
+}
+
+/// The multi-hit chance and size of a unit of `level` that holds `properties`.
+pub fn multi_hit_of(
+  formulas _formulas: Formulas,
+  level _level: Int,
+  properties _properties: Properties,
+) -> MultiHit {
+  MultiHit(chance: 0.0, size: 0.0)
 }
 
 /// The formulas the tables' load built.

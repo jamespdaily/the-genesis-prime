@@ -2982,6 +2982,8 @@ fn offence_of(
       base: value(unit_properties.base_avoid_reduce_chance.value),
       rating: 0.0,
     ),
+    multi_chance: 0.0,
+    multi_size: 0.0,
   )
 }
 
