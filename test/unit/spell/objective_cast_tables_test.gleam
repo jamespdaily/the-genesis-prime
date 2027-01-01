@@ -191,6 +191,7 @@ fn unjudgeable_rows(tables tables: Tables) -> List(Int) {
       factions: prerequisite.Factions(current: 0, base: 0),
       dead: False,
       cc_states: [],
+      health: None,
       checker: prerequisite_support.empty_checker(),
       goals: goals.none(),
     )

@@ -9,7 +9,9 @@
 ////   (`Spell4ValidTargets.targetBitmask`, `Spell4Effects.targetFlags`).
 //// - Dominion 166 and Exile 167 are the two player factions (`start_place`).
 
+import character/world_entry_support
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/unit_property
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
 import genesis_prime/data/table/spell4_base
@@ -29,20 +31,27 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction.{Dominion, Exile}
 import genesis_prime/shared/unit/unit_facts
+import genesis_prime/shared/unit/unit_news
+import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/held_state
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
 import genesis_prime/unit/sight/shown.{ShownCreature, ShownPlayer}
+import genesis_prime/unit/sight/viewers
+import genesis_prime/unit/spell/casting
+import genesis_prime/unit/state as unit_state
 import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option
 import gleam/set
+import root/unit_take_support
 import shared/creature/spawn_support
 import shared/quest/prerequisite_support
 import support/character_tables
 import support/facts_support
 import support/fixture_tables
+import support/game_connection_support
 import support/place_support
 import support/player_state_support
 import support/shown_creature_support
@@ -1753,4 +1762,88 @@ pub fn an_opponent_of_ones_group_is_no_ally_test() -> Nil {
   let over =
     shown.with_player_dueling(picture: duelling, unit_id: 1, dueling: False)
   assert allies(over) == [1] as "after the duel"
+}
+
+/// The viewer's unit after the owner of `unit_id` sent it `news`.
+fn taken(
+  entered entered: unit_state.State,
+  unit_id unit_id: Int,
+  news news: unit_news.News,
+) -> unit_state.State {
+  viewers.viewer_takes(
+    entered:,
+    unit_settings: unit_take_support.the_unit_settings(),
+    now: world_entry_support.now(),
+    news: unit_news.PeerNews(unit_id:, news:),
+  ).0
+}
+
+/// What the cast rule is given of the health of the creatures the viewer's client shows.
+fn healths(
+  entered entered: unit_state.State,
+) -> dict.Dict(Int, prerequisite.Vital) {
+  casting.caster_of(
+    tables: unit_take_support.the_unit_settings().tables,
+    entered:,
+  ).creatures_health
+}
+
+fn health_and_maximum(
+  current current: Float,
+  maximum maximum: Float,
+) -> dict.Dict(Int, prerequisite.Vital) {
+  dict.from_list([#(21, prerequisite.Vital(current:, maximum:))])
+}
+
+pub fn a_shown_creature_keeps_its_last_told_health_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The 0x262 of a creature carries its health (stat 0) and its Base Health (property 7);
+  // a Health news (0x937) gives the health a hit left and a PropertiesChanged news (0x93a)
+  // a new Base Health.
+  let appearing =
+    game_connection_support.beast_news(
+      unit_id: 21,
+      yaw: 0.0,
+      casts: [],
+      as_spawn: fn(beast) { creature_spawn.Spawn(..beast, max_health: 200) },
+    )
+  let ready =
+    unit_state.State(
+      ..unit_take_support.entered(),
+      readiness: readiness.ClientReady,
+    )
+  let shown = taken(entered: ready, unit_id: 21, news: appearing.news)
+  assert healths(shown) == health_and_maximum(current: 52.0, maximum: 200.0)
+    as "the creation gives the health and the maximum"
+  let hit =
+    taken(
+      entered: shown,
+      unit_id: 21,
+      news: unit_news.Health(health: 40, dead: False),
+    )
+  assert healths(hit) == health_and_maximum(current: 40.0, maximum: 200.0)
+    as "a hit gives the health it left"
+  // 300.0 as the bits of a 32-bit float.
+  let base = 0x43960000
+  let raised =
+    taken(
+      entered: hit,
+      unit_id: 21,
+      news: unit_news.PropertiesChanged(properties: [
+        unit_property.UnitProperty(property_id: 7, base:, value: base),
+      ]),
+    )
+  assert healths(raised) == health_and_maximum(current: 40.0, maximum: 300.0)
+    as "a new Base Health is the new maximum"
+  let dead =
+    taken(
+      entered: raised,
+      unit_id: 21,
+      news: unit_news.Health(health: 0, dead: True),
+    )
+  assert healths(dead) == health_and_maximum(current: 0.0, maximum: 300.0)
+    as "a killing hit leaves no health"
+  assert healths(taken(entered: dead, unit_id: 21, news: unit_news.Removed))
+    == dict.new()
+    as "a creature that is no longer shown has no health"
 }

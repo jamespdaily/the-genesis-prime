@@ -120,6 +120,10 @@ pub type Caster {
     /// reads of a creature a press or a strike reaches. A unit the picture holds no
     /// creature for has no entry.
     creatures_dead: Dict(Int, Bool),
+    /// The health and maximum health of each creature the caster's picture holds, by unit id
+    /// (genesis_prime/unit/sight/shown `health_vitals`): what a TargetCast reads of the
+    /// creature a press names. A creature whose maximum no news told has no entry.
+    creatures_health: Dict(Int, prerequisite.Vital),
     /// The crowd-control state numbers each creature the caster's picture holds is in, by unit
     /// id (genesis_prime/unit/sight/shown `held_creatures_of`): what a gate of type 56 or 77
     /// reads of a creature a press or a strike reaches. A unit the picture holds no creature

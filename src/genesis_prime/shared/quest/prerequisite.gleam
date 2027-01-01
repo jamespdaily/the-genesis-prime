@@ -922,6 +922,7 @@ pub fn of_target(
   factions factions: Factions,
   dead dead: Bool,
   cc_states cc_states: List(Int),
+  health _health: Option(Vital),
   checker checker: Checker,
   goals goals: goals.Goals,
 ) -> Subject {
