@@ -664,3 +664,67 @@ pub fn a_yes_counts_no_place_goal_that_has_a_marker_test() -> Nil {
   ])
   assert !counted(marked) as "the position decides a goal with a marker"
 }
+
+/// The doors of the rooms of Drusera's receivers, each pressed beside a landing of its own
+/// room.
+const room_doors = [
+  Console(
+    creature: 62_142,
+    spell4_base_id: 48_358,
+    beside: 46_290,
+    landing: 46_297,
+    faction: exile,
+  ),
+  Console(
+    creature: 62_159,
+    spell4_base_id: 48_359,
+    beside: 46_297,
+    landing: 46_290,
+    faction: exile,
+  ),
+  Console(
+    creature: 62_188,
+    spell4_base_id: 48_374,
+    beside: 45_976,
+    landing: 45_956,
+    faction: dominion,
+  ),
+  Console(
+    creature: 62_186,
+    spell4_base_id: 48_378,
+    beside: 45_956,
+    landing: 46_291,
+    faction: dominion,
+  ),
+  Console(
+    creature: 62_187,
+    spell4_base_id: 48_379,
+    beside: 46_291,
+    landing: 46_040,
+    faction: dominion,
+  ),
+  Console(
+    creature: 62_189,
+    spell4_base_id: 48_377,
+    beside: 46_040,
+    landing: 45_976,
+    faction: dominion,
+  ),
+]
+
+pub fn a_yes_at_each_room_door_starts_the_move_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = settings()
+  list.each(room_doors, fn(door) {
+    lands(console: door, unit_settings: settings)
+    let #(stayed, outs) =
+      answered(
+        console: door,
+        answer: interaction_result.CancelledBeforeStart,
+        unit_settings: settings,
+      )
+    assert stayed.departing == None as "a No leaves the player where it stands"
+    assert !move_started(outs)
+    assert uses_told(outs) == 0 as "and the door is not used"
+  })
+}
