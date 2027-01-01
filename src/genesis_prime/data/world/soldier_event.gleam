@@ -398,19 +398,17 @@ pub fn started_by_talk(
   creature_id creature_id: Creature2Id,
 ) -> List(PathSoldierEventId) {
   use <- bool.guard(when: !is_starter(tables:, creature_id:), return: [])
-  let assert Ok(row) = creature2.get(tables:, id: creature_id)
-    as "the load takes a starter only with its Creature2 row"
-  use <- bool.guard(
-    when: list.any(
-      [
-        row.spell4_id_activate00, row.spell4_id_activate01,
-        row.spell4_id_activate02, row.spell4_id_activate03,
-      ],
-      fn(spell4_id) { spell4_id != 0 },
-    ),
-    return: [],
-  )
-  dict.values(read(tables).by_id)
-  |> list.filter(fn(event) { event.starter == creature_id })
-  |> list.map(fn(event) { event.id })
+  case creature2.get(tables:, id: creature_id) {
+    Ok(row)
+      if row.spell4_id_activate00 == 0
+      && row.spell4_id_activate01 == 0
+      && row.spell4_id_activate02 == 0
+      && row.spell4_id_activate03 == 0
+    ->
+      dict.values(read(tables).by_id)
+      |> list.filter(fn(event) { event.starter == creature_id })
+      |> list.map(fn(event) { event.id })
+    // A starter has its row: the load refuses an event without one.
+    Ok(_) | Error(Nil) -> []
+  }
 }

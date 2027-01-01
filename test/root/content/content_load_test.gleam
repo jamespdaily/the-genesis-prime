@@ -180,16 +180,16 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     as "objective 21286 (quest 10518) counts 5 of Creature2 73464, which stands 5 times"
   assert dict.size(content_spawn.world(key:, world_id: 870).by_id) == 0
     as "a World row with no spawn that starts has an empty term"
-  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 64
-    as "in World 22 one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
+  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 65
+    as "in World 22 one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, the Defend starter of migration 0201, and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
   assert list.sort(
       dict.keys(content_terrain.world(key:, world_id: 3460).areas),
       int.compare,
     )
     == [64 * 128 + 63, 64 * 128 + 64]
     as "migration 0008's 27 stored spawns stand at x -9.0 to 84.8 and z 252.1 to 328.7: area row 64, columns 63 and 64 (area_file.cell), the two squares the ground holds"
-  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 29
-    as "World 22 holds 29 ground squares: those of the circles the talk, use and choice stands name in it, of the 16 cave pads migration 0124 stores in it, of the checklist units of the fixture's rows, of the stands of migration 0191 and the units the server places beside them, and of the marker of goal 8268 (WorldLocation2 17867) in World 870, whose asset World 22 shares"
+  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 30
+    as "World 22 holds 30 ground squares: those of the circles the talk, use and choice stands name in it, of the 16 cave pads migration 0124 stores in it, of the checklist units of the fixture's rows, of the stands of migration 0191 and the units the server places beside them, of the starter of migration 0201, and of the marker of goal 8268 (WorldLocation2 17867) in World 870, whose asset World 22 shares"
 }
 
 pub fn the_boss_starts_with_its_chosen_faction_test() -> Nil {
