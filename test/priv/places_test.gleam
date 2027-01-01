@@ -78,46 +78,46 @@ import tools/coverage/place_gaps
 import tools/owned_test
 import unitest
 
+/// The files share one database, so a place costs the test one run of the script.
 pub fn every_place_file_applies_twice_and_leaves_nothing_behind_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let names = database_support.place_names()
   assert names != [] as "there is a place"
+  let database = database_support.new_database(on: shared)
+  let without = content_rows(shared, database)
+  let apply = fn(arguments) {
+    let assert Ok(printed) =
+      database_support.migrate(with: shared.settings, database:, arguments:)
+      as { string.join(arguments, " ") <> " applied" }
+    string.split(printed, "\n")
+    |> list.filter(string.starts_with(_, "applying "))
+  }
   list.each(names, fn(name) {
-    let database = database_support.new_database(on: shared)
-    let without = content_rows(shared, database)
-    let apply = fn() {
-      let assert Ok(printed) =
-        database_support.migrate(with: shared.settings, database:, arguments: [
-          "--place", name,
-        ])
-        as { name <> " applied" }
-      assert string.contains(printed, "applying place/" <> name) as printed
-      content_rows(shared, database)
-    }
-    let applied = apply()
-    assert applied != without as { name <> " holds rows" }
-    // As a migration leaves the record, so the file goes in over its own rows.
-    content_support.change(
-      database:,
-      sql: "update migration.schema_migration set sha256 = repeat('0', 64) where name = 'place/"
-        <> name
-        <> "'",
-    )
-    assert apply() == applied as { name <> " goes in again to the same rows" }
-    let assert Ok(_) =
-      database_support.apply_in_copy(
-        shared:,
-        database:,
-        migrations: [],
-        places: Some([]),
-        arguments: [],
-      )
-      as { name <> " removed" }
-    assert content_rows(shared, database) == without
-      as { name <> " removed leaves every content table as it was" }
+    assert apply(["--place", name]) == ["applying place/" <> name]
   })
+  assert places_of(database) == names as "each file made its place"
+  let applied = content_rows(shared, database)
+  // As a migration leaves the records, so each file goes in over its own rows.
+  content_support.change(
+    database:,
+    sql: "update migration.schema_migration set sha256 = repeat('0', 64) where name like 'place/%'",
+  )
+  assert apply([]) == list.map(names, string.append("applying place/", _))
+  assert content_rows(shared, database) == applied
+    as "every file goes in again to the same rows"
+  let assert Ok(_) =
+    database_support.apply_in_copy(
+      shared:,
+      database:,
+      migrations: [],
+      places: Some([]),
+      arguments: [],
+    )
+    as "every place removed"
+  assert content_rows(shared, database) == without
+    as "the places removed leave every content table as it was"
 }
 
 /// Each content table with a digest of its rows, the numbers the database gives left out,

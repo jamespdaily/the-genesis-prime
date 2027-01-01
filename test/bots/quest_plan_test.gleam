@@ -2510,6 +2510,27 @@ pub fn a_cannon_is_pressed_with_the_spell_of_a_player_under_no_effect_test() -> 
     == PressOneOf(5604, 0, [Way(creature: 24_298, cast_ms: 3000)])
 }
 
+pub fn only_a_press_its_row_forbids_in_a_fight_needs_a_calm_player_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The cannon's Spell4 30697 has the caster conditions 7 (mask 227, value 0): bit 1 tests the
+  // fight. The mine 24251 (42303) and the tank 24255 (35719) have 1 (mask 225), which does
+  // not, and Creature2 73464 has no activate spell.
+  let tables = fixture_tables.shared()
+  use #(creature, needs) <- list.each([
+    #(24_298, True),
+    #(24_251, False),
+    #(24_255, False),
+    #(73_464, False),
+  ])
+  assert quest_plan.activation_needs_calm_caster(
+      tables:,
+      creature:,
+      subject: under_no_cast(),
+    )
+    == needs
+    as int.to_string(creature)
+}
+
 pub fn a_kill_goal_of_a_friendly_creature_with_a_press_is_that_press_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 5583 slot 0 (QuestObjective 8231, type 8, TargetGroup 3737: Creature2 24255 and
