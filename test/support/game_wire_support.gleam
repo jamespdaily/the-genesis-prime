@@ -24,6 +24,7 @@ import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/character_list
 import genesis_prime/data/message/character_list_entry
 import genesis_prime/data/message/create_character_result
+import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/housing_residences
 import genesis_prime/data/message/housing_result
 import genesis_prime/data/message/play_character.{PlayCharacter}
@@ -2083,6 +2084,38 @@ pub fn read_settled(
   driven_time.wait_until_quiet(time)
   let #(second, have) = game_client.read_until_pong(game:, have:, number: 2)
   #(list.append(first, second), have)
+}
+
+/// The frames of the change of world the client has asked for, whose join is one millisecond
+/// on: one 0x00AD, to the world `world_id`.
+pub fn changed_to(
+  world_id world_id: Int,
+  time time: driven_time.Time,
+  game game: game_client.Game,
+  have have: BitArray,
+) -> #(List(Frame), BitArray) {
+  let #(leaving, have) = read_settled(time:, game:, have:)
+  driven_time.advance(time:, ms: 1)
+  let #(after, have) = read_settled(time:, game:, have:)
+  let frames = list.append(leaving, after)
+  let assert [change] = of_id(frames, enter_world.message_id)
+    as "opcode.0xad: the player changes world once"
+  let assert Ok(change) = enter_world.decode(change.body)
+  assert change.world_id == world_id as "into the world asked for"
+  #(frames, have)
+}
+
+/// Whether the player the frames create stands at the place.
+pub fn player_stands_at(
+  frames frames: List(Frame),
+  place place: Place,
+) -> Bool {
+  let own = game_client.unit_create_player_in(frames:)
+  is_near(left: game_client.placed_by_tail(tail: own.tail), right: #(
+    start_place.x(place),
+    start_place.y(place),
+    start_place.z(place),
+  ))
 }
 
 /// The player's frames once the driven clock has moved past one friends' round, 5 seconds.

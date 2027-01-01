@@ -3,11 +3,13 @@
 //// the Jumpshrooms. A type of data, so a connection can hold it.
 
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Spell4EffectsId, type Spell4Id, type UnitProperty2Id,
+  type Creature2Id, type Faction2Id, type Spell4EffectsId, type Spell4Id,
+  type UnitProperty2Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/dict.{type Dict}
+import gleam/option.{type Option}
 
 /// Where each pad puts a player who steps on it, a hidden cave's pad by its spawn and a
 /// teleporter pad of the client's map by its place, and what each creature that throws a
@@ -48,7 +50,8 @@ pub type ThrowChange {
   )
 }
 
-/// A teleporter pad of the client's map and the place it leads to, in one world.
+/// A teleporter pad of the client's map, the place it leads to, and the one player faction
+/// it carries (its Faction2 id), or none for both.
 pub type PlacePad {
-  PlacePad(pad: Place, landing: Place)
+  PlacePad(pad: Place, landing: Place, side: Option(Faction2Id))
 }

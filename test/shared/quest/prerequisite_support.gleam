@@ -1,14 +1,17 @@
 //// Prerequisite rows for tests that check a prerequisite
 //// (`genesis_prime/shared/quest/prerequisite`), built as the client's table holds them.
 
+import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/message/achievement_entry.{AchievementEntry}
 import genesis_prime/data/message/public_event_objective_status.{
   type PublicEventObjectiveStatus,
 }
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/dye_color_ramp
 import genesis_prime/data/table/id.{
-  type PrerequisiteId, type Spell4BaseId, EldanAugmentationId, Item2Id,
-  PrerequisiteId, PublicEventId, PublicEventObjectiveId, Spell4BaseId, Spell4Id,
+  type PrerequisiteId, type Spell4BaseId, Creature2Id, EldanAugmentationId,
+  Item2Id, PrerequisiteId, PublicEventId, PublicEventObjectiveId, Spell4BaseId,
+  Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/positional_requirement
@@ -29,13 +32,15 @@ import genesis_prime/shared/quest/prerequisite.{
 }
 import genesis_prime/shared/quest/quest_row.{type Quest, type QuestRowError}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/lasting
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
+import support/character_tables
 import support/fixture_tables
 import support/item_builder
 import support/quest_support
@@ -1093,4 +1098,24 @@ pub fn told_of(
   objectives objectives: List(ObjectiveNews),
 ) -> Subject {
   Subject(..subject, goals: goals_held(event_id: infestation, objectives:))
+}
+
+/// Whether the player who holds this log is shown the fixture's creature, by its visibility
+/// prerequisite alone.
+pub fn creature_shown(creature_id creature_id: Int, log log: QuestLog) -> Bool {
+  let tables = character_tables.shared()
+  let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
+    as "the fixture holds the creature"
+  let assert Ok(gate) =
+    prerequisite.load(
+      id: PrerequisiteId(creature.prerequisite_id_visibility),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "the fixture holds the visibility prerequisite"
+  let subject =
+    prerequisite.Subject(
+      ..holding(held: [], second_unit: None),
+      quests: Some(quest_log.view(log:)),
+    )
+  visibility.hidden([gate], subject) == set.new()
 }

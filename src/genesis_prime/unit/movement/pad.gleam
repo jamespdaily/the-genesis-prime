@@ -33,6 +33,9 @@
 //// - **A teleporter pad's circle is smaller**, 2 m: the units of quest goals stand in a ring
 ////   round the same marker, 2.56 m out at WorldLocation2 33429, and a player who goes to one
 ////   of them must not be carried off.
+//// - **A teleporter pad may carry one side alone**: a row with a Faction2 id moves only the
+////   players of that faction, so a marker both sides share leads each one home. A row with
+////   none moves every player, and a marker has either such a row or rows of one side.
 //// - **What pairs a teleporter pad with its landing** differs by pad, and each stored row's
 ////   source says which: a QuestDirection entry names the pad and
 ////   `WorldZone.worldLocation2IdExit` the landing, or the pair or its way back is bezgelor's,
@@ -46,6 +49,8 @@
 //// | A row's event or arrival marker has no row in the client's tables | The load stops, naming the row | `select` |
 //// | A row's pads, event and arrival marker are not of one world | The load stops, naming the row | `select` |
 //// | A teleporter row's marker has no row | The load stops, naming the row | `select_teleporters` |
+//// | A teleporter row's faction is no player's | The load stops, naming the row | `select_teleporters` |
+//// | A marker has a row for both sides and a row for one side | The load stops, naming the row for both | `select_teleporters` |
 //// | The player is dead or already leaving the map | Nobody is moved | `walked` |
 //// | The unit stepped on is no pad | Nobody is moved | `walked` |
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
@@ -58,8 +63,8 @@ import genesis_prime/data/content/refusal
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, Creature2Id, PublicEventId, Spell4EffectsId, Spell4Id,
-  WorldLocation2Id,
+  type Creature2Id, type Faction2Id, Creature2Id, Faction2Id, PublicEventId,
+  Spell4EffectsId, Spell4Id, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event
@@ -75,6 +80,7 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/player_faction
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/movement/movement
@@ -86,8 +92,9 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set.{type Set}
 
 /// The table's name in the log and in a refusal.
 pub const table = "cave_entrance"
@@ -127,9 +134,14 @@ pub type Row {
 }
 
 /// One row of the teleporter_pad table: the pad's marker and the marker it leads to
-/// (WorldLocation2 ids).
+/// (WorldLocation2 ids), and the Faction2 id of the one player faction it carries, or none
+/// for both.
 pub type TeleporterRow {
-  TeleporterRow(from_world_location2_id: Int, to_world_location2_id: Int)
+  TeleporterRow(
+    from_world_location2_id: Int,
+    to_world_location2_id: Int,
+    faction_id: Option(Int),
+  )
 }
 
 /// One row of the step_on_spell table: the creature a player steps on, its spell and the
@@ -296,7 +308,11 @@ pub fn select_teleporters(
   rows rows: List(TeleporterRow),
   tables tables: table_store.Tables,
 ) -> Result(List(PlacePad), List(refusal.Refusal)) {
-  all_or_refused(rows:, of: fn(row) { teleporter_of(row:, tables:) })
+  let one_sided =
+    list.filter(rows, fn(row) { row.faction_id != None })
+    |> list.map(fn(row) { row.from_world_location2_id })
+    |> set.from_list
+  all_or_refused(rows:, of: fn(row) { teleporter_of(row:, tables:, one_sided:) })
 }
 
 /// What every row makes, or the refusals of the rows that make nothing, each in row order.
@@ -346,10 +362,12 @@ fn both(
   }
 }
 
-/// The row's pad and landing, or the refusal of the rule the row breaks.
+/// The row's pad and landing, or the refusal of the rule the row breaks. `one_sided` holds
+/// the markers that a row of one side names.
 fn teleporter_of(
   row row: TeleporterRow,
   tables tables: table_store.Tables,
+  one_sided one_sided: Set(Int),
 ) -> Result(PlacePad, refusal.Refusal) {
   let refused = fn(rule) {
     refusal.Refusal(
@@ -366,9 +384,24 @@ fn teleporter_of(
       <> " has no place the server can use",
     ))
   }
+  use side <- result.try(case row.faction_id {
+    None -> {
+      use <- bool.guard(
+        set.contains(one_sided, row.from_world_location2_id),
+        Error(refused("its marker also has a row of one side")),
+      )
+      Ok(None)
+    }
+    Some(faction_id) ->
+      player_faction.faction_of(faction_id:)
+      |> result.map(fn(_) { Some(Faction2Id(faction_id)) })
+      |> result.replace_error(refused(
+        "Faction2 " <> int.to_string(faction_id) <> " is no player's faction",
+      ))
+  })
   use pad <- result.try(marker(row.from_world_location2_id))
   use landing <- result.try(marker(row.to_world_location2_id))
-  Ok(PlacePad(pad:, landing:))
+  Ok(PlacePad(pad:, landing:, side:))
 }
 
 /// The pads the rows make, or every row the load refuses.
@@ -467,7 +500,13 @@ pub fn walked(
     let to = movement.place(state: to)
     use <- bool.guard(from == to, Error(Nil))
     use <- result.lazy_or(shown_step(entered:, pads:, from:, to:))
-    teleporter_landing(pads:, from:, to:) |> result.map(carried(_, to:))
+    teleporter_landing(
+      pads:,
+      side: Faction2Id(entered.unit.tail.faction_id),
+      from:,
+      to:,
+    )
+    |> result.map(carried(_, to:))
   })
   |> option.from_result
 }
@@ -541,9 +580,11 @@ fn shown_step(
   })
 }
 
-/// The landing of the teleporter pad the move stepped onto, a pad of the player's world.
+/// The landing of the teleporter pad the move stepped onto, a pad of the player's world that
+/// carries the player's side.
 fn teleporter_landing(
   pads pads: Pads,
+  side side: Faction2Id,
   from from: Place,
   to to: Place,
 ) -> Result(Place, Nil) {
@@ -557,7 +598,8 @@ fn teleporter_landing(
         from:,
         to:,
       )
-    case same_world && stepped_on {
+    let carries = teleporter.side == None || teleporter.side == Some(side)
+    case carries && same_world && stepped_on {
       True -> Ok(teleporter.landing)
       False -> Error(Nil)
     }

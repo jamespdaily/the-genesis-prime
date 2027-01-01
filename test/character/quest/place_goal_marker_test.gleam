@@ -18,7 +18,6 @@ import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
 import genesis_prime/root/content/objective_set
-import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
@@ -110,15 +109,6 @@ fn counted_at(
   })
 }
 
-fn reported_at(location: Int) -> List(Int) {
-  top_zone.chain_or_zone(
-    tables: fixture_tables.shared(),
-    world_zone_id: start_place.world_zone_id(quest_plan_support.place_of(
-      location,
-    )),
-  )
-}
-
 // A guard: the zone walk counts these without a new rule.
 pub fn a_landing_counts_the_zone_goal_of_its_pad_test() -> Nil {
   use <- owned_test.run(30_000)
@@ -142,7 +132,7 @@ pub fn a_landing_counts_the_zone_goal_of_its_pad_test() -> Nil {
         quest_id:,
         done:,
         location: landing,
-        zones: reported_at(landing),
+        zones: quest_plan_support.zones_reported_at(landing),
       ),
       index_of(quest_id:, objective_id: goal),
     )
@@ -188,7 +178,7 @@ pub fn the_goal_on_a_pad_and_the_zone_goal_after_it_count_at_the_landing_test() 
         quest_id:,
         done:,
         location: landing,
-        zones: reported_at(landing),
+        zones: quest_plan_support.zones_reported_at(landing),
       )
       == [
         index_of(quest_id:, objective_id: on_pad),
