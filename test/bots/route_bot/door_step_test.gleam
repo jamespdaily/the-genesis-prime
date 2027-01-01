@@ -9,14 +9,15 @@
 
 import bots/game_client
 import bots/quest_plan
+import bots/route_bot
 import bots/route_bot/bot_state
 import bots/route_bot/doors
 import bots/socket_read
 import bots/tutorial_bot
 import bots/tutorial_bot_test.{
   type PeerRun, type Watching, Watching, combat, confirmed_press, echoes_of,
-  exile_unit, moved_to, moves_in, quests_only, ready_entry, route_run_moved,
-  sent_of, unwatched, yeses_in, zones_loaded,
+  exile_unit, moved_to, moves_in, quests_only, ready_entry, route_run_at,
+  route_run_moved, sent_of, unwatched, yeses_in, zones_loaded,
 }
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_side_interaction_result
@@ -60,6 +61,7 @@ fn planted(
         #(1061, set.from_list(quest_plan_support.ground_stands)),
         #(lab, set.from_list(quest_plan_support.lab_stands)),
       ]),
+      legs: route_bot.door_legs(),
     ),
   )
 }
@@ -257,6 +259,7 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
         stands: dict.from_list([
           #(1061, set.from_list(quest_plan_support.ground_stands)),
         ]),
+        legs: route_bot.door_legs(),
       ),
     )
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
@@ -354,8 +357,11 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
             ]
           }
           new, _ -> {
-            let _ = pressed(new)
-            confirm(sent)
+            // The second press carries the second client cast id, which the watch's own
+            // count does not: its answer only arms the move.
+            let client_cast_id = pressed(new)
+            let _ = confirm(sent)
+            [confirmed_press(client_cast_id:, spell4_id: 64_956)]
           }
         }
       },
@@ -381,7 +387,9 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
     }
   }
   let #(run, stood) =
-    route_run_moved(
+    route_run_at(
+      // Quest2 7384 asks level 42.
+      level: 45,
       peer:,
       entry: beside(creature: 36_236, more: []),
       sources: ground(),

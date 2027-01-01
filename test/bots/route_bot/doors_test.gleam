@@ -82,6 +82,7 @@ fn exit_class(creature: Int) -> doors.Class {
     creature:,
     landing: landing_of(creature),
     pads: quest_plan_support.stored_pads(),
+    legs: route_bot.door_legs(),
   )
 }
 
@@ -172,13 +173,19 @@ pub fn each_stored_exit_and_pad_has_a_class_test() -> Nil {
   let exits = quest_plan_support.stored_exits()
   let pads = quest_plan_support.stored_pads()
   assert list.length(exits) == 29
-  assert list.length(pads) == 89
+  assert list.length(pads) == 87
   assert list.all(exits, fn(exit) {
-    doors.class_of_exit(creature: exit.0, landing: exit.1, pads:)
+    doors.class_of_exit(
+      creature: exit.0,
+      landing: exit.1,
+      pads:,
+      legs: route_bot.door_legs(),
+    )
     != doors.Unclassed
   })
   assert list.all(pads, fn(pad: cave_pads.PlacePad) {
-    doors.class_of_pad(pad:, pads:) != doors.Unclassed
+    doors.class_of_pad(pad:, pads:, legs: route_bot.door_legs())
+    != doors.Unclassed
   })
   // The bot asks for the door into a world, so no world has two.
   let worlds =

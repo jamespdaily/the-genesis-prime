@@ -568,6 +568,7 @@ fn unit_heard(frame: Frame) -> List(Heard) {
       unit_id:,
       unit_type: static_object.Mailbox,
       tail:,
+      ..,
     )) -> [rule.MailboxShown(unit_id, game_client.placed_by_tail(tail:))]
     _ -> []
   }

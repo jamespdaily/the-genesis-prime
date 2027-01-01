@@ -19,7 +19,9 @@ import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
 import bots/route_bot/doors
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/character_creation as creation_table
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, CharacterCreationId, ClassId, PathSoldierEventId,
 }
@@ -35,9 +37,11 @@ import genesis_prime/root/server
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/player/top_zone
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -101,8 +105,18 @@ pub fn sources(
 
 /// The exits the content load holds, each its creature and where it lands, as the load's
 /// tables name them.
-pub fn exits(tables _tables: table_store.Tables) -> List(#(Int, Place)) {
-  []
+pub fn exits(tables tables: table_store.Tables) -> List(#(Int, Place)) {
+  // A character with no quest is at no step an exit waits for (`zone_exit.landing`).
+  let no_quests = quest_log.view(log: quest_log.empty())
+  use row <- list.filter_map(creature2.all(tables))
+  let creature = creature2.id(row)
+  use <- bool.guard(
+    when: !zone_exit.is_exit(tables:, creature_id: creature),
+    return: Error(Nil),
+  )
+  zone_exit.landing(tables:, quests: no_quests, creature_id: creature)
+  |> result.map(fn(place) { #(creature.value, place) })
+  |> result.replace_error(Nil)
 }
 
 /// The Soldier holdouts the server's content load holds under `key`, each an event of a

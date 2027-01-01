@@ -2072,6 +2072,7 @@ pub type Created {
   MountCreated(unit: UnitCreateMount)
   ObjectCreated(
     unit_id: Int,
+    creature_id: Int,
     unit_type: static_object.UnitType,
     tail: UnitCreateTail,
   )
@@ -2095,9 +2096,13 @@ pub fn life_created_in(frame frame: Frame) -> Result(#(Int, Bool), Nil) {
     DestructibleCreated(unit:) -> life(unit.unit_id, unit.tail)
     PetCreated(unit:) -> life(unit.unit_id, unit.tail)
     MountCreated(unit:) -> life(unit.unit_id, unit.tail)
-    ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:)
-    | ObjectCreated(unit_id:, unit_type: static_object.SimpleCollidable, tail:) ->
-      life(unit_id, tail)
+    ObjectCreated(unit_id:, unit_type: static_object.Turret, tail:, ..)
+    | ObjectCreated(
+        unit_id:,
+        unit_type: static_object.SimpleCollidable,
+        tail:,
+        ..,
+      ) -> life(unit_id, tail)
     ObjectCreated(..)
     | PlayerCreated(..)
     | GhostCreated(..)
@@ -2149,27 +2154,42 @@ pub fn created_unit(body body: BitArray) -> Result(Created, Nil) {
 fn object_created(body body: BitArray) -> Result(Created, Nil) {
   unit_create_door.decode(body)
   |> result.map(fn(unit) {
-    ObjectCreated(unit.unit_id, static_object.Door, unit.tail)
+    ObjectCreated(unit.unit_id, unit.creature_id, static_object.Door, unit.tail)
   })
   |> result.replace_error(Nil)
   |> result.lazy_or(fn() {
     unit_create_mailbox.decode(body)
     |> result.map(fn(unit) {
-      ObjectCreated(unit.unit_id, static_object.Mailbox, unit.tail)
+      ObjectCreated(
+        unit.unit_id,
+        unit.creature_id,
+        static_object.Mailbox,
+        unit.tail,
+      )
     })
     |> result.replace_error(Nil)
   })
   |> result.lazy_or(fn() {
     unit_create_bind_point.decode(body)
     |> result.map(fn(unit) {
-      ObjectCreated(unit.unit_id, static_object.BindPoint, unit.tail)
+      ObjectCreated(
+        unit.unit_id,
+        unit.creature_id,
+        static_object.BindPoint,
+        unit.tail,
+      )
     })
     |> result.replace_error(Nil)
   })
   |> result.lazy_or(fn() {
     unit_create_portal.decode(body)
     |> result.map(fn(unit) {
-      ObjectCreated(unit.unit_id, static_object.InstancePortal, unit.tail)
+      ObjectCreated(
+        unit.unit_id,
+        unit.creature_id,
+        static_object.InstancePortal,
+        unit.tail,
+      )
     })
     |> result.replace_error(Nil)
   })
@@ -2199,7 +2219,7 @@ fn checklist_object_created(body body: BitArray) -> Result(Created, Nil) {
     | static_object.Platform
     | static_object.Turret
     | static_object.SimpleCollidable ->
-      Ok(ObjectCreated(unit.unit_id, unit_type, unit.tail))
+      Ok(ObjectCreated(unit.unit_id, unit.creature_id, unit_type, unit.tail))
   }
 }
 

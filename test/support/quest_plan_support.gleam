@@ -5,6 +5,7 @@ import bots/quest_plan.{
   type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
   Scripts, Sources, UseUnit,
 }
+import bots/route_bot
 import bots/route_bot/doors
 import bots/row_data
 import genesis_prime/character/quest/arrival_objective
@@ -526,6 +527,7 @@ pub fn lab_doors() -> doors.Doors {
       #(1061, set.from_list(ground_stands)),
       #(1833, set.from_list(lab_stands)),
     ]),
+    legs: route_bot.door_legs(),
   )
 }
 

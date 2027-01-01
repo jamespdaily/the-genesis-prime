@@ -7836,7 +7836,7 @@ pub fn route_run_moved(
 }
 
 /// `route_run_moved` for a character made ready at this level.
-fn route_run_at(
+pub fn route_run_at(
   level level: Int,
   peer peer: tutorial_bot_support.Peer,
   entry entry: List(Frame),

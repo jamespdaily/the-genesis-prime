@@ -48,14 +48,15 @@
 import bots/bot_frames
 import bots/fight_plan
 import bots/game_client.{type Game}
-import bots/quest_bot
 import bots/quest_plan
 import bots/route_bot/bot_state.{
   type Bot, type Env, type Going, type Halt, type HuntEnd, type Onward,
-  type Point, type Route, type Standing, AskCredits, AtExit, Blocked, Bot,
-  CouldNotFight, DiedTooOften, EndRoute, Going, HuntOne, Hunting, Kept, LeaveBy,
-  NoPreyStands, OnStep, PlayQuest, RideTo, Standing, Stopped, Units, WalkTo,
+  type Point, type Route, type Standing, AskCredits, Blocked, Bot, CouldNotFight,
+  DiedTooOften, EndRoute, Going, HuntOne, Hunting, Kept, LeaveBy, NoPreyStands,
+  OnStep, PlayQuest, RideTo, Standing, Stopped, Units, WalkTo,
 }
+import bots/route_bot/door_step
+import bots/route_bot/doors
 import bots/route_bot/dying
 import bots/route_bot/entering
 import bots/route_bot/fights
@@ -77,7 +78,6 @@ import genesis_prime/data/gap
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/innate_index_set
-import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_added
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_state
@@ -167,6 +167,26 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Route bot",
       missing: "only a hostile unit whose aggro ring holds the place a counted one is struck from is drawn out first: units that stand farther and still join its fight are fought together, and three at once have killed the bot",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "no ship and no console is used, and where two doors lead to one place only the first is taken",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "no dungeon and no adventure is entered, since their entrance opens a dialog (0x0163, 0x0164) the bot does not answer",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "no quest is accepted by call, so the bot goes out of a world behind a door to take one that a player can take inside",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "the units used are forgotten at a door, so a ground quest set aside half done may press one again",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a world behind a door is crossed in one move, so a pad is reached without the pads and walls before it",
     ),
   ]
 }
@@ -399,7 +419,8 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
 
 /// The turn the route gives for the plan's next action, carried out.
 fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
-  case quest_plan.next(sources: bot.env.sources, log: bot.log) {
+  let sources = quest_plan.Sources(..bot.env.sources, here: bot.now_world)
+  case quest_plan.next(sources:, log: bot.log) {
     quest_plan.Pass(..) as pass ->
       roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
     action -> {
@@ -407,22 +428,38 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         quest_plan.Finished | quest_plan.Stop(..) -> False
         _ -> True
       }
-      case going.route.turn(standing(bot:, going:, has_quest:)) {
-        PlayQuest if has_quest ->
-          step(
-            bot,
-            stops.name_of(action:),
-            carry_out_or_set_aside(_, action:),
-            roam,
-          )
-        PlayQuest | EndRoute -> Ok(played(bot))
-        HuntOne(creatures:) -> step(bot, "the hunt", hunt(_, creatures:), roam)
-        RideTo(node_id:, onward:) ->
+      let turn = going.route.turn(standing(bot:, going:, has_quest:))
+      // A hunt, a ride, a walk and an exit are in the leg's world.
+      let way_back =
+        doors.back(doors: sources.doors, from: option.unwrap(bot.now_world, -1))
+      case turn, way_back {
+        HuntOne(..), Some(door)
+        | RideTo(..), Some(door)
+        | WalkTo(..), Some(door)
+        | LeaveBy(..), Some(door)
+        -> step(bot, "the way back", door_step.back(_, door:), roam)
+        PlayQuest, _ if has_quest ->
+          case quest_plan.door_for(sources:, log: bot.log, action:) {
+            Some(door) ->
+              step(bot, "the door", door_step.through(_, door:, action:), roam)
+            None ->
+              step(
+                bot,
+                stops.name_of(action:),
+                carry_out_or_set_aside(_, action:),
+                roam,
+              )
+          }
+        PlayQuest, _ | EndRoute, _ -> Ok(played(bot))
+        HuntOne(creatures:), None ->
+          step(bot, "the hunt", hunt(_, creatures:), roam)
+        RideTo(node_id:, onward:), None ->
           step(bot, "the ride", ride(_, node_id:, onward:, tries: 2), roam)
-        WalkTo(place:, onward:) ->
+        WalkTo(place:, onward:), None ->
           step(bot, "the move to the next zone", walk(_, place:, onward:), roam)
-        LeaveBy(creature:) -> step(bot, "the exit", leave(_, creature:), roam)
-        AskCredits(total:) -> {
+        LeaveBy(creature:), None ->
+          step(bot, "the exit", door_step.leave(_, creature:), roam)
+        AskCredits(total:), _ -> {
           game_client.say(
             game: bot.game,
             text: "!currency 1 " <> int.to_string(total),
@@ -750,76 +787,6 @@ fn walk(
     onward:,
     refusals:,
   ))
-}
-
-/// Leaves by the exit, with the units used for the goals before it free again. A death there
-/// is answered as a hunt's is, and the third leaves the exit tried for this zone, as does
-/// every other way of not moving: no unit stands, no answer, a refused press, a cast that
-/// opens no question, a yes that moves nobody (`zone_exit.StepsUndone`).
-fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  let bot =
-    Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
-  let began = list.length(bot.chunks)
-  let #(bot, halt) = case yes_to_exit(bot, creature:) {
-    Ok(bot) -> #(bot, Blocked(bot:, reason: "the bot's unit died at the exit"))
-    Error(halt) -> #(bot_state.halted_bot(halt), halt)
-  }
-  use <- bool.guard(when: entering.moved_on(bot:), return: Ok(bot))
-  case bot_state.is_dead(bot:) {
-    False -> Ok(exit_tried(bot))
-    True ->
-      dying.answered_up_to_the_limit(
-        bot:,
-        died: AtExit,
-        halt: hearing.heard_by_halt(halt:, began:),
-        at_the_limit: exit_tried,
-      )
-  }
-}
-
-/// Presses the exit, says yes (0x805 with result 1) and looks for the move (0xAD). Where the
-/// silence is `Open` the move is looked for until the wait runs out.
-fn yes_to_exit(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  use #(bot, cast_id, _) <- result.try(
-    presses.pressed(bot, creatures: [creature]),
-  )
-  use spell4_base_id <- result.map(
-    quest_plan.cast_interaction_base(
-      sources: bot.env.sources,
-      log: bot.log,
-      creature:,
-    )
-    |> result.replace_error(Blocked(
-      bot:,
-      reason: "the exit's cast opens no question",
-    )),
-  )
-  let #(answered, have) =
-    quest_bot.answer_window(
-      game: bot.game,
-      have: bot.have,
-      read: bot.env.reading,
-      cast_id:,
-      spell4_base_id:,
-      result: interaction_result.Succeeded,
-    )
-  let bot =
-    hearing.timers_fired(hearing.took(bot:, frames: answered.frames, have:))
-  case
-    waiting.waited_out_since(
-      bot:,
-      since: silence.clock(silence: bot.env.silence),
-      found: entering.moved_on,
-    )
-  {
-    Ok(bot) -> bot
-    Error(unfound) -> unfound.state
-  }
-}
-
-fn exit_tried(bot: Bot) -> Bot {
-  use going <- entering.going_on(bot)
-  Going(..going, exit_tried: True)
 }
 
 /// A rapid transport to the node and on in the next zone. The bot waits out a fight, makes the
