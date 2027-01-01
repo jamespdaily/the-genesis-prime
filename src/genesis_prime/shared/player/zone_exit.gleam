@@ -74,6 +74,12 @@ import gleam/string
 /// The table's name in the log, in a refusal and of its term.
 pub const table = "zone_exit"
 
+/// The `ClientSideInteraction.interactionType` of the yes-or-no question.
+const yes_or_no = 4
+
+/// No `ClientSideInteraction`: the spell asks the player nothing. No row of the table has it.
+const no_interaction = 0
+
 /// One row of the zone_exit table as the load reads it.
 pub type Row {
   Row(creature_id: Int, world_location2_id: Int, objective_id: Option(Int))
@@ -171,34 +177,34 @@ fn exit_of_row(
   }
 }
 
-/// The `ClientSideInteraction.interactionType` of the yes-or-no question.
-const yes_or_no = 4
-
-/// Whether one of the creature's activate spells asks yes or no, or asks nothing (its base
-/// names no interaction): the yes, or the press, is then all the player does to leave.
+/// Whether one of the creature's activate spells asks yes or no, or asks nothing: the yes,
+/// or the press, is then all the player does to leave.
 fn presses_to_leave(tables tables: table_store.Tables, id id: Int) -> Bool {
   case creature2.get(tables:, id: Creature2Id(id)) {
     Error(Nil) -> False
     Ok(row) ->
       list.any(activate.creature_of(row:).columns, fn(column) {
-        leaves_on_press(tables:, spell4_id: column.spell4_id) == Ok(True)
+        let asked = interaction_type(tables:, spell4_id: column.spell4_id)
+        asked == Ok(yes_or_no) || asked == Ok(no_interaction)
       })
   }
 }
 
-fn leaves_on_press(
+/// The `interactionType` of the interaction the spell's base names, `no_interaction` for a
+/// base that names none.
+fn interaction_type(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
-) -> Result(Bool, Nil) {
+) -> Result(Int, Nil) {
   use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
   use base <- result.try(spell4_base.get(
     tables:,
     id: spell4.spell4_base_id_base_spell(spell),
   ))
-  let asked = spell4_base.client_side_interaction_id(base)
-  use <- bool.guard(asked.value == 0, Ok(True))
-  use interaction <- result.map(client_side_interaction.get(tables:, id: asked))
-  interaction.interaction_type == yes_or_no
+  let named = spell4_base.client_side_interaction_id(base)
+  use <- bool.guard(named.value == 0, Ok(no_interaction))
+  use interaction <- result.map(client_side_interaction.get(tables:, id: named))
+  interaction.interaction_type
 }
 
 /// Where the quests that list an objective a row names list their objectives
