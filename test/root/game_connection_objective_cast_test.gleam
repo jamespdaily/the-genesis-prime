@@ -29,18 +29,28 @@
 ////   objective's id. Spell 40471 holds a node with life after its go, so its 0x7fe comes at
 ////   the node's end, after those frames; a spell that finishes at its go writes the 0x7fe
 ////   before the count (`cast_shortcut_test`).
+//// - With Great Power: quest 8357's objective 15041 (type 22, no marker) counts within 100 m
+////   of WorldLocation2 33909 (migration 0207, a guess) and opens 15042 (type 36, count 75,
+////   pane 5455 of Creature2 42070), whose button is Spell4 66920. The world database stands
+////   the one Creature2 42070 at (-570.7, -966.7, -4366.9) in World 1061; its display is
+////   Creature2DisplayInfo 27186 (Creature2DisplayGroupEntry 28087). WorldLocation2 34961, which
+////   the text of 15041 links, is some 530 m from it.
 
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/objective_units
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{ObjectsUnseen}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -52,12 +62,17 @@ import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import gleam/dict
 import gleam/list
+import gleam/option.{Some}
 import gleam/set
+import support/content_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/message_support
+import support/place_support
 import support/planted_table.{Integer}
+import support/quest_plan_support
 import support/quest_support
 import support/vendor_support
 import tools/owned_test
@@ -1363,4 +1378,96 @@ pub fn a_unit_gone_before_the_go_counts_nothing_test() -> Nil {
       <> how
       <> " before the go"
     }
+}
+
+pub fn the_button_of_goal_15042_casts_at_the_destroyer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let destroyer_place =
+    place_support.at(
+      world_id: 1061,
+      world_zone_id: 2313,
+      x: -570.7,
+      y: -966.7,
+      z: -4366.9,
+    )
+  let reused =
+    objective_units.reused(
+      tables:,
+      spawn_counts: dict.from_list([#(42_070, 1)]),
+      placed_counts: dict.new(),
+      touches: [],
+    )
+  let settings =
+    connection_state.Settings(
+      ..connection_support.settings(),
+      script_rows: objective.ScriptRows(
+        ..objective.no_rows(),
+        stored_places: content_support.stored_goal_places(tables:),
+      ),
+      reused_unit_objectives: reused,
+    )
+  // In the circle the goal's text links, where nothing counts it.
+  let #(state, _) =
+    connection_support.entered_as_with_quests_in(
+      settings:,
+      character: Character(
+        ..connection_support.world_character(),
+        level: 50,
+        place: Some(quest_plan_support.place_of(34_961)),
+      ),
+      quests: [quest_support.accepted(quest_id: 8357, progress: [0, 0])],
+    )
+  let #(state, moved) =
+    connection_support.read(
+      state,
+      connection_support.moves_message([
+        movement_command.Position(UnitPositionCommand(
+          x: float32.to_bits(value: -560.7),
+          y: float32.to_bits(value: -966.7),
+          z: float32.to_bits(value: -4366.9),
+          blends: 0,
+        )),
+      ]),
+    )
+  assert quest_frames(frames: connection_support.written(taken: moved))
+    == [
+      message_support.quest_progress_frame(quest: 8357, index: 0, progress: 1),
+      button_of(spell4_id: 66_920, objective_id: 15_042, add: 1),
+    ]
+    as "beside the destroyer goal 15041 counts, and the button of goal 15042 comes"
+  let state =
+    shown(state:, events: [
+      connection_support.creature_appears(
+        unit_id: 40,
+        creature_id: 42_070,
+        display_info_id: 27_186,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+        place: destroyer_place,
+        hostile_to: Hostile(exile: True, dominion: True),
+      ),
+    ])
+  // Two presses at the one destroyer, each run to its end.
+  let cast = fn(state, ms, client_cast_id) {
+    pressed_and_kept(
+      state:,
+      ms:,
+      press: press_at(spell4_id: 66_920, unit_id: 40, client_cast_id:),
+      until_ms: ms + 20_000,
+      keeping: [0x07FC, 0x0361],
+    )
+  }
+  let #(state, first) = cast(state, 0, 7)
+  assert first
+    == [
+      message_support.quest_progress_frame(quest: 8357, index: 1, progress: 1),
+    ]
+    as "the press is not refused and counts one of the 75"
+  let #(_, second) = cast(state, 30_000, 8)
+  assert second
+    == [
+      message_support.quest_progress_frame(quest: 8357, index: 1, progress: 2),
+    ]
+    as "the same destroyer counts again"
 }

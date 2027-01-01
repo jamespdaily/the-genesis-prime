@@ -3,6 +3,8 @@
 
 import data/world/terrain_support
 import genesis_prime
+import genesis_prime/character/quest/place_goal_marker
+import genesis_prime/character/quest/place_objective.{type StoredPlace}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
@@ -14,10 +16,12 @@ import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/root/content/content
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/boss_ability
 import genesis_prime/shared/creature/spawn.{type Row}
+import gleam/dict.{type Dict}
 import gleam/erlang/process
 import gleam/function
 import gleam/int
@@ -83,6 +87,20 @@ pub fn stored_spawns(database database: String) -> List(Row) {
     )
     as "the stored spawn rows read back"
   rows
+}
+
+/// The places stored for quest goals as the load takes them from a migrated database of the
+/// caller's own, checked over `tables`.
+pub fn stored_goal_places(
+  tables tables: table_store.Tables,
+) -> Dict(Int, List(StoredPlace)) {
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(rows) = content_place_goal_marker.rows(connect(database:))
+    as "the stored places read"
+  let assert Ok(stored) =
+    place_goal_marker.select(rows:, tables:, exit_goals: set.new())
+    as "the load takes every stored place"
+  stored
 }
 
 /// A unit for each of the world's stored spawns the server starts, by its Creature2 row and
