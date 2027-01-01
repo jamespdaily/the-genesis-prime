@@ -150,6 +150,31 @@ fn history(quests quests: List(Int)) -> quest_plan.Log {
   )
 }
 
+/// "Gates of Fire" with its tank used: goal 2 counts three of the Flank Points its
+/// QuestDirection names (352: WorldLocation2 30706, 30707, 30708 first; 406: 32641), one
+/// visit each.
+pub fn the_bot_walks_to_three_flank_points_test() -> Nil {
+  // deadline: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  let cases = [
+    #(7664, 0, 30_706),
+    #(7664, 0b1, 30_707),
+    #(7664, 0b11, 30_708),
+    #(8054, 0, 32_641),
+  ]
+  list.each(cases, fn(row) {
+    let #(quest, counted, location_id) = row
+    assert plan(
+        frames: quest_plan_support.holding(quest:, credits: [
+          #(0, 1),
+          #(1, counted),
+        ]),
+      )
+      == Visit(quest, 1, quest_plan_support.place_of(location_id:))
+      as { "the visit of WorldLocation2 " <> int.to_string(location_id) }
+  })
+}
+
 /// The slots of the eighteen quests the tutorials of both factions hold, in the order the
 /// server grants them (migration 0031).
 const tutorial_quests = [

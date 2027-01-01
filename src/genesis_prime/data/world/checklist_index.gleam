@@ -26,7 +26,9 @@
 import genesis_prime/data/kind/objective_kind.{
   type Kind, UnitOfSoldier, UnitsOfGroup,
 }
-import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  type TargetGroupId, Creature2Id, QuestObjectiveId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_mission
 import genesis_prime/data/table/path_soldier_activate
@@ -72,19 +74,23 @@ pub type Checklist {
 }
 
 /// The checklists, the quests' first and the events' last, each with the candidates that are
-/// its targets. The quests' are their objectives of types 14, 18, 27 and 28, and type 10
-/// with data: for types 10, 14 and 18 the members of the objective's TargetGroup, for types
-/// 27 and 28 the unit of its PathSoldierActivate row. The path missions' are those that
+/// its targets. The quests' are their objectives of types 14, 18, 27 and 28, type 10 with
+/// data, and those of `counted`: for types 10, 14 and 18 the members of the objective's
+/// TargetGroup, for types 27 and 28 the unit of its PathSoldierActivate row. `counted` is the
+/// group of each place-counted objective (`place_count.counted_groups`, which `data/` cannot
+/// ask), read for an objective whose kind names no unit: a type 10 one with data 0, whose
+/// units are its reward pane's. The path missions' are those that
 /// count by checklist (`path_mission_target`), each with the units its target names. The
 /// events' are the used goals of type 4 of the dungeons' records, each with the units its
 /// row's TargetGroup holds in its event's world.
 pub fn checklists(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
+  counted counted: Dict(Int, TargetGroupId),
 ) -> List(Checklist) {
   let units = units_of(candidates)
   list.flatten([
-    quest_checklists(tables:, units:),
+    quest_checklists(tables:, units:, counted:),
     path_checklists(tables:, units:),
     event_checklists(tables:, candidates:),
   ])
@@ -152,6 +158,7 @@ pub fn objective_ids(quest quest: Quest2) -> List(Int) {
 fn quest_checklists(
   tables tables: table_store.Tables,
   units units: List(#(Unit, List(SpawnId))),
+  counted counted: Dict(Int, TargetGroupId),
 ) -> List(Checklist) {
   quest2.all(tables)
   |> list.flat_map(fn(quest) {
@@ -161,10 +168,13 @@ fn quest_checklists(
         tables:,
         id: QuestObjectiveId(objective_id),
       ))
-      use is_target <- result.try(target_test(
-        tables:,
-        kind: objective_kind.of_row(row),
-      ))
+      use is_target <- result.try(
+        target_test(tables:, kind: objective_kind.of_row(row))
+        |> result.lazy_or(fn() {
+          dict.get(counted, objective_id)
+          |> result.map(group_test(tables:, group: _))
+        }),
+      )
       Ok(Checklist(
         counter: QuestCounter(quest_id: quest.id, objective_id:),
         count: row.count,
@@ -207,21 +217,15 @@ fn targets_of(
 /// How to tell a unit that the checklist objective of this kind counts: a unit of its
 /// TargetGroup for types 14 and 18 and for type 10 with data, the unit of its
 /// PathSoldierActivate row for types 27 and 28. No test for an objective that is no
-/// checklist (`objective_kind.is_checklist`) or whose progress only the server sets (type 13
-/// and type 10 with data 0).
+/// checklist (`objective_kind.is_checklist`) or whose kind names no unit (type 13 and type 10
+/// with data 0).
 fn target_test(
   tables tables: table_store.Tables,
   kind kind: Kind,
 ) -> Result(fn(Unit) -> Bool, Nil) {
   case objective_kind.checklist_target(kind) {
-    Ok(UnitsOfGroup(target_group_id:)) -> {
-      let tree =
-        target_group.load(
-          group: target_group_id.value,
-          rows: target_group.rows_of(tables:),
-        )
-      Ok(target_group.holds(tree, _))
-    }
+    Ok(UnitsOfGroup(target_group_id:)) ->
+      Ok(group_test(tables:, group: target_group_id))
     Ok(UnitOfSoldier(path_soldier_activate_id:)) -> {
       use <- bool.guard(
         when: !objective_kind.is_checklist(tables:, kind:),
@@ -235,6 +239,16 @@ fn target_test(
     }
     Error(Nil) -> Error(Nil)
   }
+}
+
+/// How to tell a unit the TargetGroup holds.
+fn group_test(
+  tables tables: table_store.Tables,
+  group group: TargetGroupId,
+) -> fn(Unit) -> Bool {
+  let tree =
+    target_group.load(group: group.value, rows: target_group.rows_of(tables:))
+  target_group.holds(tree, _)
 }
 
 /// The index of each target spawn of the checklists, by the rule above. A spawn that is
@@ -356,12 +370,14 @@ fn held_by(
   })
 }
 
-/// The index of each candidate: its checklist index when it is a target, else 0.
+/// The index of each candidate: its checklist index when it is a target, else 0. `counted` is
+/// `checklists`'.
 pub fn assign(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
+  counted counted: Dict(Int, TargetGroupId),
 ) -> Dict(SpawnId, Int) {
-  let targets = indexes(checklists: checklists(tables:, candidates:))
+  let targets = indexes(checklists: checklists(tables:, candidates:, counted:))
   list.fold(candidates, targets, fn(found, candidate) {
     case dict.has_key(found, candidate.spawn) {
       True -> found
