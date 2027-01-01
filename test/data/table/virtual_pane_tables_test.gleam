@@ -28,7 +28,6 @@
 //// Skipped where `GENESIS_NO_CLIENT=1`.
 
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/virtual_pane.{
   type Class, type Slot, Counted, DoneWithTheQuest, NamedByCast, NoPane,
   NoPaneCreatureStands, PaneListsNoCreature, Stopped,
@@ -41,6 +40,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/int

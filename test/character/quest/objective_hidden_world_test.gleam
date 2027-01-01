@@ -11,9 +11,9 @@
 ////   through Prerequisite 37306).
 
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_log
 import genesis_prime/root/content/objective_set
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import gleam/list
 import gleam/set

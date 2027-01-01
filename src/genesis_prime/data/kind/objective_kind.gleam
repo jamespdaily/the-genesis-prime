@@ -249,6 +249,16 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
   }
 }
 
+/// The TargetGroup of a type 14 checklist, the one checklist of units a press of a tool
+/// button counts (`QuestObjective.type.14`; the tracker draws its button as for any goal,
+/// `QuestObjective.type.5.button`).
+pub fn used_each_group(kind: Kind) -> Result(TargetGroupId, Nil) {
+  case kind {
+    ChecklistUse(target_group_id:) -> Ok(target_group_id)
+    _ -> Error(Nil)
+  }
+}
+
 /// The TargetGroup of a checklist whose bit a kill of a unit of the group also sets: type
 /// 10 with data, where the client names no event, so the server counts a use or a kill (a
 /// guess). The use-each checklist of type 14 and the talk checklist of type 18 count the

@@ -53,6 +53,9 @@ const tool_ids = [
   13_777, 13_904,
 ]
 
+/// The objectives migration 0200 adds, in id order.
+const button_ids = [8753, 13_480, 13_544, 13_987, 14_488]
+
 /// What a row of the table does to the load.
 type Outcome {
   Accepted
@@ -99,9 +102,9 @@ fn selected(
   )
 }
 
-pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> Nil {
-  use <- owned_test.run(60_000)
-  list.each(cases(), fn(row) {
+/// What the load makes of each case, over the fixture with its edits.
+fn checked(cases cases: List(Case)) -> Nil {
+  list.each(cases, fn(row) {
     use tables <- fixture_tables.changes(edits: row.edits)
     let result =
       selected(ids: [row.objective], tables:, elsewhere: row.elsewhere)
@@ -125,6 +128,11 @@ pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> N
       }
     }
   })
+}
+
+pub fn the_tool_load_check_refuses_each_row_a_press_could_not_finish_test() -> Nil {
+  use <- owned_test.run(60_000)
+  checked(cases: cases())
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   // Quest 5360's objective 7848 (pane 7608) is linked to spell 29581, whose cast group and
@@ -213,15 +221,6 @@ fn cases() -> List(Case) {
     ),
     Case(
       ..base,
-      why: "Spell4Effects 89873 names objective 4849, given the pane of 7367",
-      edits: [
-        #("QuestObjective", 4849, [#("targetGroupIdRewardPane", Integer(2049))]),
-      ],
-      objective: 4849,
-      outcome: Refused("a spell effect or an item names it"),
-    ),
-    Case(
-      ..base,
       why: "an arrival, kill, click or held row of the same objective would finish it a second way",
       elsewhere: [7367],
       outcome: Refused("another script table holds it"),
@@ -305,6 +304,98 @@ fn cases() -> List(Case) {
   ]
 }
 
+pub fn the_load_refuses_a_button_the_player_cannot_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  checked(cases: [
+    Case(
+      why: "7668 slot 4: Spell4 66449, which advances it, is cast on the caster",
+      edits: [],
+      objective: 14_232,
+      elsewhere: [],
+      outcome: Refused(
+        "spell 66449 is not one a press can aim at a unit: it is aimed at the caster",
+      ),
+    ),
+    Case(
+      why: "4951: Spell4 27392, which names the quest, has no plan",
+      edits: [],
+      objective: 7009,
+      elsewhere: [],
+      outcome: Refused(
+        "spell 27392 is not one a press can aim at a unit: its plan is not built",
+      ),
+    ),
+    Case(
+      why: "7782's checklist: Creature2 39082 given an activate spell is one the client offers a use of",
+      edits: [
+        #("Creature2", 39_082, [#("spell4IdActivate00", Integer(41_170))]),
+      ],
+      objective: 13_987,
+      elsewhere: [],
+      outcome: Refused("the client offers a use of"),
+    ),
+    Case(
+      why: "Item2 12448 names objective 6589, given the pane of 7367",
+      edits: [
+        #("QuestObjective", 6589, [#("targetGroupIdRewardPane", Integer(2049))]),
+      ],
+      objective: 6589,
+      elsewhere: [],
+      outcome: Refused("an item names it"),
+    ),
+  ])
+}
+
+pub fn the_load_takes_a_checklist_and_a_goal_a_spell_advances_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let base =
+    Case(
+      why: "13544: Spell4 39619, whose row 166903 advances it, is aimed at a unit of its pane",
+      edits: [],
+      objective: 13_544,
+      elsewhere: [],
+      outcome: Accepted,
+    )
+  checked(cases: [
+    base,
+    Case(
+      ..base,
+      why: "13987: a checklist of Surface Corruptions, which the client never offers, and Spell4 41170, whose cast group is its group",
+      objective: 13_987,
+    ),
+    Case(
+      ..base,
+      why: "a spell effect that reaches the area alone names 13544, so no press counts by it",
+      edits: [#("Spell4Effects", 166_903, [#("targetFlags", Integer(4))])],
+      outcome: Refused("a spell effect names it"),
+    ),
+    Case(
+      ..base,
+      why: "a spell effect that reaches the primary target alone names 13544: a press is at a creature, so no quest advances by it",
+      edits: [#("Spell4Effects", 166_903, [#("targetFlags", Integer(2))])],
+      outcome: Refused("a spell effect names it"),
+    ),
+    Case(
+      ..base,
+      why: "13987 given a QuestDirection is counted by a visit too",
+      edits: [
+        #("QuestObjective", 13_987, [#("questDirectionId", Integer(1))]),
+      ],
+      objective: 13_987,
+      outcome: Refused("would count it a second way"),
+    ),
+    Case(
+      ..base,
+      why: "41170's cast group is another group than the checklist's",
+      edits: [
+        #("Spell4Base", 25_373, [#("targetGroupIdCastGroup", Integer(2049))]),
+      ],
+      objective: 13_987,
+      outcome: Refused("is not the group the goal counts"),
+    ),
+  ])
+}
+
 pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -312,7 +403,8 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
   let ids =
     objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
-  assert ids == tool_ids as "the table holds the 14 rows of migration 0067"
+  assert ids == list.sort(list.append(tool_ids, button_ids), int.compare)
+    as "the table holds the 14 rows of migration 0067 and the 5 of migration 0200"
   let elsewhere =
     list.flat_map(
       [
@@ -325,7 +417,7 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
     )
   assert selected(ids:, tables: client_tables.shared(), elsewhere:)
     == Ok(set.from_list(ids))
-    as "each row is a visible, required, marked script that no creature links, no spell effect or item names and no other table holds, with one aimed spell its pane can be pressed at, over the client's own rows"
+    as "each row is a visible, required, marked goal that no item names and no other table holds, with one aimed spell its group can be pressed at, over the client's own rows"
 }
 
 pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
@@ -333,12 +425,13 @@ pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
   let #(database, rows) = migrated()
   assert objective_set.ids(rows:, table: tool_objective.table)
     |> list.sort(int.compare)
+    |> list.filter(list.contains(tool_ids, _))
     == tool_ids
     as "migration 0067 seeds the 14 rows of quests 5041, 5056, 5367, 5395, 6332, 5257, 5881, 5924, 6616, 7411 and 5489"
   assert content_support.count(
       database:,
       sql: "select count(*) from tool_objective where source = 'server_choice' and source_row is null",
     )
-    == 14
-    as "each row is the server's choice"
+    == 19
+    as "each row, of migration 0067 and of migration 0200, is the server's choice"
 }

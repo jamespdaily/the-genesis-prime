@@ -124,7 +124,7 @@ fn wanted(
               })
             False -> []
           }
-          Some(#(Use, list.append(counted(), pane)))
+          Some(#(Use, list.append(linked(), pane)))
         }
       }
     objective_kind.CollectItem(_) -> Some(#(Use, linked()))

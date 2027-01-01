@@ -46,24 +46,28 @@ pub fn is_place_counted(
   objective objective: QuestObjective,
 ) -> Bool {
   use <- bool.guard(objective.quest_direction_id == 0, False)
-  let kind = objective_kind.of_row(objective)
-  case objective_kind.used_checklist_group(kind) {
-    // A type 10 objective with a group is a use-each checklist too, but only the server's
-    // guess counts it (a use or a kill), and no place does.
-    Ok(target_group_id)
-      if kind == objective_kind.ChecklistUse(target_group_id:)
-    ->
-      case target_group.creatures_of(tables:, group: target_group_id.value) {
-        [] -> False
-        creatures ->
-          list.all(creatures, fn(creature_id) {
-            case creature2.get(tables:, id: creature_id) {
-              Ok(row) -> never_offered(row:)
-              Error(Nil) -> False
-            }
-          })
-      }
-    Ok(_) | Error(Nil) -> False
+  // A type 10 objective with a group is a use-each checklist too, but only the server's
+  // guess counts it (a use or a kill), and no place does.
+  case objective_kind.used_each_group(objective_kind.of_row(objective)) {
+    Ok(group) -> never_offers(tables:, group: group.value)
+    Error(Nil) -> False
+  }
+}
+
+/// Whether the TargetGroup lists creatures by id and the client offers a use of none of them.
+pub fn never_offers(
+  tables tables: table_store.Tables,
+  group group: Int,
+) -> Bool {
+  case target_group.creatures_of(tables:, group:) {
+    [] -> False
+    creatures ->
+      list.all(creatures, fn(creature_id) {
+        case creature2.get(tables:, id: creature_id) {
+          Ok(row) -> never_offered(row:)
+          Error(Nil) -> False
+        }
+      })
   }
 }
 

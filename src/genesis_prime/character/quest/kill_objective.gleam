@@ -27,7 +27,6 @@
 //// The failure points are those of `objective_row`.
 
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/objective_row
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
@@ -35,6 +34,7 @@ import genesis_prime/data/kind/creation_type
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/shared/quest/objective_action
 import gleam/list
 import gleam/set.{type Set}
 
