@@ -2077,6 +2077,8 @@ pub fn an_unlinked_type_32_slot_in_the_counted_set_plans_a_kill_and_the_others_s
         #("QuestObjective", 16_574, [
           #("targetGroupIdRewardPane", Integer(4985)),
         ]),
+        // Visible (the client's flags are 264, hidden), so it is a slot with no pane.
+        #("QuestObjective", 18_168, [#("flags", Integer(256))]),
       ],
       counted: [],
       frames: quest_plan_support.holding_at(quest: 9161, slot: 1, progress: 0),

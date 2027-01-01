@@ -2040,6 +2040,11 @@ pub fn slot_action(
       slot:,
       type_number: type_number_of(tables:, objective_id: objective.objective_id),
     ))
+  // A goal nothing can count is the server's to finish, whatever its kind.
+  use <- bool.guard(
+    when: stands_in(sources:, quest_id:, slot:, row: objective),
+    return: AwaitUpdate(StandIn(quest_id:, slot:)),
+  )
   case objective.kind {
     objective_kind.ReachPlace ->
       first_marker(tables:, objective_id: objective.objective_id)

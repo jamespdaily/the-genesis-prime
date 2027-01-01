@@ -107,7 +107,17 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
-  let scripts = sources.scripts
+  // The goals nothing can count, as the load derives them where every creature stands.
+  let rows =
+    objective.ScriptRows(
+      ..sources.scripts.rows,
+      uncountable_hidden: objective.uncountable_hidden(
+        tables:,
+        standing: quest_plan_support.everyone_spawned(tables:),
+      ),
+    )
+  let scripts = quest_plan.Scripts(..sources.scripts, rows:)
+  let sources = quest_plan.Sources(..sources, scripts:)
   let planned =
     list.map(required_slots(tables:), fn(slot) {
       #(
