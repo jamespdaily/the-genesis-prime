@@ -1,6 +1,7 @@
-//// What the bot kills before a press. The server refuses the activate cast of a player in a
-//// fight (0x7fc, result 59, Caster_CannotBeInCombat), and enemies stand beside some units the
-//// bot presses, so the bot goes to the unit and ends the fight there first.
+//// What the bot kills before a press that a fight refuses. Some activate spells ask for a
+//// caster out of combat (`quest_plan.activation_needs_calm_caster`; 0x7fc, result 59,
+//// Caster_CannotBeInCombat), and enemies stand beside some of their units, so the bot goes to
+//// the unit and ends the fight there first.
 ////
 //// ```
 //// beside the unit ─▶ own unit in a fight? ─ no ─▶ press

@@ -2468,11 +2468,38 @@ pub fn needs_calm_target(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
+  needs_calm(tables:, spell4_id:, of: fn(spell) {
+    spell.spell4_conditions_id_target
+  })
+}
+
+/// Whether the press of the creature's activate spell is refused while the player is in a
+/// fight: its caster conditions ask for a caster out of combat (`0x1403afb10`, cast result 59).
+pub fn activation_needs_calm_caster(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  subject subject: prerequisite.Subject,
+) -> Bool {
+  case activation_of(tables:, creature:, subject:) {
+    Ok(#(_, spell4_id)) ->
+      needs_calm(tables:, spell4_id:, of: fn(spell) {
+        spell.spell4_conditions_id_caster
+      })
+    Error(_) -> False
+  }
+}
+
+/// Whether a condition row of the spell asks for a unit out of combat.
+fn needs_calm(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  of row_of: fn(spell4.Spell4) -> Int,
+) -> Bool {
   {
     use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
     use conditions <- result.map(spell4_conditions.get(
       tables:,
-      id: Spell4ConditionsId(spell.spell4_conditions_id_target),
+      id: Spell4ConditionsId(row_of(spell)),
     ))
     spell_plan.target_combat_of(
       mask: conditions.condition_mask,
