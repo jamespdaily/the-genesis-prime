@@ -60,6 +60,7 @@ import support/database_support
 import support/exo_lab_support
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 import unitest
@@ -607,14 +608,6 @@ fn after_kill(
 /// The place of the kill goal among the five goals of quests 7668 and 8058.
 const big_mama_index = 4
 
-/// The kill rows the migrations hold, as the server's rules read them.
-fn migrated_kills() -> objective.ScriptRows {
-  objective.ScriptRows(
-    ..objective.no_rows(),
-    kills: content_support.objective_ids(table: kill_objective.table),
-  )
-}
-
 /// The count of the quest's kill goal in the log.
 fn big_mama_count(
   log log: quest_log.QuestLog,
@@ -631,7 +624,7 @@ fn big_mama_count(
 pub fn a_kill_counts_for_the_big_mama_goal_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let scripts = migrated_kills()
+  let scripts = quest_plan_support.scripts().rows
   // #(quest, a creature of the pane): 37962 is of group 12708, 62182 of the deeper 12719.
   list.each(
     [#(7668, 37_962), #(7668, 62_182), #(8058, 37_962), #(8058, 62_182)],
@@ -667,7 +660,7 @@ pub fn a_kill_counts_for_the_big_mama_goal_test() -> Nil {
 pub fn a_kill_before_the_gun_is_built_counts_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let scripts = migrated_kills()
+  let scripts = quest_plan_support.scripts().rows
   let counted = fn(quest_id, done) {
     quest_support.logged(tables:, quest_id:, done:)
     |> after_kill(tables:, scripts:, creature: 37_962)
@@ -693,7 +686,7 @@ pub fn a_kill_before_the_gun_is_built_counts_nothing_test() -> Nil {
 pub fn a_kill_outside_the_pane_counts_nothing_for_big_mama_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
-  let scripts = migrated_kills()
+  let scripts = quest_plan_support.scripts().rows
   // Creature2 26037, the scientist of quest 5895, is in no group of TargetGroup 12709.
   let outside = 26_037
   assert !list.contains(

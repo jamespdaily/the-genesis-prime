@@ -24,7 +24,6 @@
 //// a marker of the kill goal, WorldLocation2 30702 and 32627.
 
 import character/experience_support
-import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
@@ -39,7 +38,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
-import support/content_support
 import support/game_connection_support as connection_support
 import support/message_support
 import support/quest_plan_support
@@ -153,10 +151,7 @@ pub fn i_shall_call_her_is_played_to_its_hand_in_test() -> Nil {
   let settings =
     connection_state.Settings(
       ..connection_support.settings(),
-      script_rows: objective.ScriptRows(
-        ..objective.no_rows(),
-        kills: content_support.objective_ids(table: kill_objective.table),
-      ),
+      script_rows: quest_plan_support.scripts().rows,
     )
   list.each(
     [
