@@ -505,6 +505,7 @@ pub fn the_goals_a_zones_stands_open_count_test() -> Nil {
       tables: read.tables,
       standing: list.map(rows, fn(row) { row.creature_id }) |> set.from_list,
       sets: creature_set.none(),
+      touched: set.new(),
     )
     |> list.filter_map(fn(slot) {
       case

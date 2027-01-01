@@ -89,7 +89,12 @@ fn class_of(
   objective_id objective_id: Int,
 ) -> Result(Class, Nil) {
   let found =
-    virtual_pane.counted(tables:, standing: set.from_list(standing), sets:)
+    virtual_pane.counted(
+      tables:,
+      standing: set.from_list(standing),
+      sets:,
+      touched: set.new(),
+    )
     |> list.find(fn(slot) {
       slot.quest_id == quest_id && slot.objective_id == objective_id
     })
@@ -377,6 +382,7 @@ pub fn the_scrolls_of_quest_7380_count_beside_its_four_hidden_goals_test() -> Ni
       tables:,
       standing: set.from_list([scroll_seller]),
       sets: creature_set.none(),
+      touched: set.new(),
     )
   let rows =
     objective.ScriptRows(

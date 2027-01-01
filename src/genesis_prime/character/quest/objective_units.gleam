@@ -28,6 +28,7 @@
 ////   objective whose count is above 1 and whose supply is below it is reused; a supply of
 ////   none counts as below. A count of 1 is finished by any unit.
 
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -175,6 +176,7 @@ pub fn reused(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
+  touches _touches: List(TouchGoal),
 ) -> Set(Int) {
   list.fold(quest2.all(tables), set.new(), fn(reused, row) {
     let quest_id = quest2.id(row).value

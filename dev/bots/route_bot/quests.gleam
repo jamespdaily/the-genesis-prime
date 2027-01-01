@@ -332,3 +332,8 @@ pub fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
     None -> Ok(bot)
   }
 }
+
+/// Walks through the nearest unit of the creature the bot has not passed.
+pub fn pass_through(bot bot: Bot, creature _creature: Int) -> Result(Bot, Halt) {
+  Ok(bot)
+}

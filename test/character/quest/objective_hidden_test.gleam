@@ -1450,6 +1450,7 @@ fn rows_standing(
     uncountable_hidden: objective.uncountable_hidden(
       tables:,
       standing: set.from_list(standing),
+      touches: [],
     ),
   )
 }

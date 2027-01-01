@@ -160,6 +160,7 @@
 //// | a query fails | the start stops with the database's reason |
 //// | the spawn file's import record changes during the load | the start stops with both records |
 
+import genesis_prime/data/world/touch_goal
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
@@ -631,6 +632,7 @@ fn read(
   let place_refusals = result.unwrap_error(places, or: [])
   let standing = standing_creature.select(rows: standing_rows, tables:)
   let standing_refusals = result.unwrap_error(standing, or: [])
+  let touches = standing_creature.touch_goals(rows: standing_rows, tables:)
   let cave_pads =
     pad.with_step_ons(
       pads: pad.with_teleporters(
@@ -988,14 +990,17 @@ fn read(
           tables:,
           spawn_counts: content_spawn.counts(rows),
           placed_counts: content_spawn.counts(objective_spawn.rows_of(placed)),
+          touches:,
         ),
       )
+      content_standing_creature.put_touch_goals(key:, goals: touches)
       content_spawn.put_virtual_pane_objectives(
         key:,
         objectives: virtual_pane.objectives(slots: virtual_pane.counted(
           tables:,
           standing: content_spawn.standing(rows),
           sets: sets_for_spawns,
+          touched: touch_goal.objectives(goals: touches),
         )),
       )
       objective_set.put(
@@ -1004,6 +1009,7 @@ fn read(
         objectives: objective.uncountable_hidden(
           tables:,
           standing: content_spawn.standing(spawn_rows),
+          touches:,
         ),
       )
       let assert Ok(summons) = summons

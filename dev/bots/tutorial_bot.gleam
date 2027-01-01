@@ -1117,6 +1117,7 @@ fn carry_out(
       presses.project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) ->
       fights.slay(bot:, creatures:, kills: 1, slaying: fight_plan.ForQuest)
+    quest_plan.PassThrough(creature:, ..) -> quests.pass_through(bot:, creature:)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->
       case bot.env.silence {
         silence.Final -> turrets.destroy_a_turret(bot, turret: creature, kind:)

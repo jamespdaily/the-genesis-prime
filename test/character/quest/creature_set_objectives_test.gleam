@@ -133,6 +133,7 @@ fn counted_panes(
       tables:,
       standing:,
       sets:,
+      touched: set.new(),
     )),
   )
 }

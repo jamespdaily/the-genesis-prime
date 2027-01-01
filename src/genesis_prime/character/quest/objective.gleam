@@ -74,6 +74,7 @@
 ////   server once it is Achieved: `CompleteByServer` follows the 0x35c that makes it
 ////   Achieved, and `server_completions` lists the quests a log already holds Achieved.
 
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/place_objective
@@ -109,7 +110,7 @@ import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{
   type Event, type SpawnedUnit, Cast, CastTarget, Killed, SpawnedUnit, TalkedTo,
-  Used,
+  Touched, Used,
 }
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/prerequisite
@@ -347,6 +348,8 @@ pub fn counted_already(
       || quest_view.is_used(view:, quest:, index:, unit: spawn_id)
     Killed(checklist_index:, ..) ->
       quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+    Touched(unit:, ..) ->
+      quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
     Cast(target: None, ..) -> False
   }
 }
@@ -395,10 +398,11 @@ pub fn advance(
               | Killed(checklist_index:, ..)
               | Cast(target: Some(CastTarget(checklist_index:, ..)), ..) ->
                 checklist_index
-              Cast(target: None, ..) -> -1
+              Cast(target: None, ..) | Touched(..) -> -1
             },
             used_unit: case event {
               Used(unit:, ..)
+              | Touched(unit:, ..)
               | Cast(target: Some(CastTarget(ref: unit, ..)), ..) ->
                 Ok(unit.spawn_id)
               TalkedTo(..) | Killed(..) | Cast(target: None, ..) -> Error(Nil)
@@ -437,7 +441,12 @@ pub fn advance(
             ]),
           )
       }
-    Used(..), _ | TalkedTo(..), _ | Killed(..), _ | Cast(..), _ -> advanced
+    Used(..), _
+    | TalkedTo(..), _
+    | Killed(..), _
+    | Cast(..), _
+    | Touched(..), _
+    -> advanced
   }
 }
 
@@ -482,7 +491,11 @@ fn collect_uses_remembered(
         })
       #(Advanced(..advanced, log:), credited || linked != [])
     }
-    Used(by_item: True, ..) | TalkedTo(..) | Killed(..) | Cast(..) -> #(
+    Used(by_item: True, ..)
+    | TalkedTo(..)
+    | Killed(..)
+    | Cast(..)
+    | Touched(..) -> #(
       advanced,
       credited,
     )
@@ -672,6 +685,7 @@ pub fn counts(
       || by_checklist
       || killed_in_pane(tables:, objective:, target:, scripts:)
     }
+    Touched(..) -> False
   }
 }
 
@@ -1213,6 +1227,9 @@ pub type ScriptRows {
     /// The WorldLocation2 rows stored for a place objective, by its QuestObjective id, which
     /// count it beside its own markers (genesis_prime/character/quest/place_goal_marker).
     stored_places: Dict(Int, List(Int)),
+    /// The goals a player meets by moving through a creature
+    /// (genesis_prime/data/world/touch_goal).
+    touches: List(TouchGoal),
   )
 }
 
@@ -1225,6 +1242,7 @@ pub fn no_rows() -> ScriptRows {
     virtual_panes: set.new(),
     uncountable_hidden: set.new(),
     stored_places: dict.new(),
+    touches: [],
   )
 }
 
@@ -1240,6 +1258,7 @@ pub const uncountable_hidden_table = "uncountable_hidden_objective"
 pub fn uncountable_hidden(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
+  touches _touches: List(TouchGoal),
 ) -> Set(Int) {
   list.fold(quest_log.quests(tables:), set.new(), fn(found, quest) {
     list.index_fold(quest.objectives, found, fn(found, objective, index) {

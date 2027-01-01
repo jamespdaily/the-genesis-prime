@@ -972,6 +972,9 @@ pub type Action {
   Project(quest_id: Int, slot: Int, creature: Int, place: Place, cast_ms: Int)
   /// Kill one unit of these creatures.
   Slay(quest_id: Int, slot: Int, creatures: List(Int))
+  /// The walk through a unit of the creature of a touch goal
+  /// (genesis_prime/data/world/touch_goal).
+  PassThrough(quest_id: Int, slot: Int, creature: Int)
   /// Break the charge of one turret and destroy it; `kind` is its loaded record.
   DestroyTurret(
     quest_id: Int,
@@ -1217,6 +1220,7 @@ fn is_departure(action action: Action) -> Bool {
     | VisitZone(..)
     | Project(..)
     | Slay(..)
+    | PassThrough(..)
     | DestroyTurret(..)
     | Hold(..)
     | TurnIn(..)
@@ -1434,6 +1438,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
+    | PassThrough(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
     | Depart(quest_id:, slot:, ..)
     | Hold(quest_id:, slot:, ..)
@@ -1991,6 +1996,7 @@ fn unplayable(
           | VisitZone(..)
           | Project(..)
           | Slay(..)
+          | PassThrough(..)
           | DestroyTurret(..)
           | Hold(..)
           | Depart(..)
@@ -3446,6 +3452,7 @@ fn brought(
     | VisitZone(quest_id:, slot:, ..)
     | Project(quest_id:, slot:, ..)
     | Slay(quest_id:, slot:, ..)
+    | PassThrough(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
     | Hold(quest_id:, slot:, ..) -> progressed(quest_id, slot)
     Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)

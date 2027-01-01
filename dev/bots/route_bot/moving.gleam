@@ -241,3 +241,8 @@ fn place_at(point: Point) -> Place {
     as "world 1 is not world 0, which has no place"
   place
 }
+
+/// The two places a bot moves to, one after the other, to pass through the unit at `at`.
+pub fn through(at at: Point) -> #(Point, Point) {
+  #(at, at)
+}

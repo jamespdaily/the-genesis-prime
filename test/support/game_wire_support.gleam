@@ -56,6 +56,7 @@ import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -1089,6 +1090,7 @@ pub fn with_database_filled(
           loaded_spawns: content_spawn.loaded_spawns(key:),
           bind_places: content_spawn.bind_places(key:),
           cave_pads: content_cave_entrance.pads(key:),
+          touch_goals: content_standing_creature.touch_goals(key:),
         )
       }),
       world: server.World(..settings.world, spawns: key),
@@ -1388,6 +1390,7 @@ fn script_rows(key key: table_store.Key) -> objective.ScriptRows {
       table: objective.uncountable_hidden_table,
     ),
     stored_places: content_place_goal_marker.places(key:),
+    touches: content_standing_creature.touch_goals(key:),
   )
 }
 

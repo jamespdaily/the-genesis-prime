@@ -3,6 +3,7 @@
 //// the asks, the notice and every ending, the save of the player's place, and
 //// the tells of news to the players who see the player.
 
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
@@ -142,6 +143,9 @@ pub type Settings {
     /// Where each pad of a hidden cave and each teleporter pad leads, from the content load
     /// (genesis_prime/root/content/cave_entrance).
     cave_pads: cave_pads.Pads,
+    /// The goals a move through a creature counts, from the content load
+    /// (genesis_prime/root/content/standing_creature).
+    touch_goals: List(TouchGoal),
     /// The objectives whose unit counts again when it is used again, from the content
     /// load (genesis_prime/root/content/spawn `reused_unit_objectives`): the other objectives that
     /// count a use of a unit or a cast at one count each unit once

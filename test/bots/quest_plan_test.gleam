@@ -330,7 +330,8 @@ fn string_of(action action: Action) -> String {
     | UseToolAlone(..)
     | VisitZone(..)
     | Project(..)
-    | Slay(..) -> "a slot's action"
+    | Slay(..)
+    | quest_plan.PassThrough(..) -> "a slot's action"
     quest_plan.Hold(..)
     | DestroyTurret(..)
     | Depart(..)
@@ -874,6 +875,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
     | Talk(..)
     | UseUnit(..)
     | Slay(..)
+    | quest_plan.PassThrough(..)
     | DestroyTurret(..)
     | quest_plan.Hold(..)
     | Depart(..)

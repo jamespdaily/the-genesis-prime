@@ -61,15 +61,22 @@ pub fn render_difference(
   stored stored: Set(Int),
   started started: Set(Int),
   sets sets: Sets,
+  touched touched: Set(Int),
 ) -> String {
   let by_rows =
-    counted(slots: virtual_pane.counted(tables:, standing: stored, sets:))
+    counted(slots: virtual_pane.counted(
+      tables:,
+      standing: stored,
+      sets:,
+      touched:,
+    ))
   let by_starts =
     virtual_pane.objectives(
       slots: counted(slots: virtual_pane.counted(
         tables:,
         standing: started,
         sets:,
+        touched:,
       )),
     )
   let only_stored =

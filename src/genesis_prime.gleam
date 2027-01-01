@@ -60,6 +60,7 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/worker
 import genesis_prime/root/application
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/content
@@ -997,6 +998,7 @@ fn game_connection_settings(
     tutorial_chain: content_tutorial_quest.chain(key: spawns),
     projector_landings: content_projector_landing.landings(key: spawns),
     cave_pads: content_cave_entrance.pads(key: spawns),
+    touch_goals: content_standing_creature.touch_goals(key: spawns),
     reused_unit_objectives: content_spawn.reused_unit_objectives(key: spawns),
     loaded_spawns: content_spawn.loaded_spawns(key: spawns),
     bind_places: content_spawn.bind_places(key: spawns),
@@ -1018,6 +1020,7 @@ fn game_connection_settings(
         table: objective.uncountable_hidden_table,
       ),
       stored_places: content_place_goal_marker.places(key: spawns),
+      touches: content_standing_creature.touch_goals(key: spawns),
     ),
   )
 }

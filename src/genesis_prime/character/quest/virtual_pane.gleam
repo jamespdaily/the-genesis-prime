@@ -75,6 +75,9 @@ pub type Class {
   /// The server finishes it with its quest (`objective.uncountable_hidden`), so no kill
   /// counts it; it is no stop, and stops none of the quest's other slots.
   DoneWithTheQuest
+  /// A move through its creature counts it (`touch_goal`), so no kill counts it; it is no
+  /// stop, and stops none of the quest's other slots.
+  ByTouch
   Stopped(reason: Stop)
 }
 
@@ -91,6 +94,7 @@ pub fn counted(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
   sets sets: Sets,
+  touched _touched: Set(Int),
 ) -> List(Slot) {
   quest_log.quests(tables:)
   |> list.flat_map(slots_of(
@@ -151,7 +155,7 @@ fn slots_of(
   let every_slot_counts =
     list.all(own, fn(slot) {
       case slot.class {
-        Counted | DoneWithTheQuest -> True
+        Counted | DoneWithTheQuest | ByTouch -> True
         Stopped(..) -> False
       }
     })
@@ -161,7 +165,7 @@ fn slots_of(
       list.map(own, fn(slot) {
         case slot.class {
           Counted -> Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
-          DoneWithTheQuest | Stopped(..) -> slot
+          DoneWithTheQuest | ByTouch | Stopped(..) -> slot
         }
       })
   }
@@ -223,7 +227,7 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
     list.filter_map(slots, fn(slot) {
       case slot.class {
         Counted -> Ok(slot.objective_id)
-        DoneWithTheQuest | Stopped(..) -> Error(Nil)
+        DoneWithTheQuest | ByTouch | Stopped(..) -> Error(Nil)
       }
     }),
   )
@@ -248,7 +252,8 @@ pub fn stop_of(
   }
   case found {
     Ok(Slot(class: Stopped(reason), ..)) -> reason
-    Ok(Slot(class: DoneWithTheQuest, ..)) -> NoPane
+    Ok(Slot(class: DoneWithTheQuest, ..)) | Ok(Slot(class: ByTouch, ..)) ->
+      NoPane
     Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
   }
 }

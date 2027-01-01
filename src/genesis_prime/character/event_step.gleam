@@ -496,7 +496,8 @@ fn own_use(
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
-    | objective_event.Cast(..) -> Error(Nil)
+    | objective_event.Cast(..)
+    | objective_event.Touched(..) -> Error(Nil)
   }
 }
 

@@ -70,6 +70,7 @@ import genesis_prime/shared/item/item_charge
 import genesis_prime/shared/item/worn_gear
 import genesis_prime/shared/player/after_save
 import genesis_prime/shared/player/save_retry
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/unit/copy.{
   type Kind, type Revisions, BarsChanged, BarsKind, GearKind, ItemsKind,
   LevelChanged, LevelKind, PathChanged, PathKind, QuestsKind, Revisions,
@@ -99,6 +100,7 @@ import support/facts_support
 import support/game_connection_support
 import support/kill_credit_support
 import support/quest_support
+import support/touch_support
 import support/vendor_support
 import support/worn_item_support
 import tools/owned_test
@@ -3916,6 +3918,17 @@ pub fn the_leave_and_join_rows_test() -> Nil {
         from: unit,
         facts: facts_support.none(),
         event: character_message.Killed(credit:),
+      ),
+    ),
+    #(
+      "Event of a touch",
+      character_message.Event(
+        from: unit,
+        facts: facts_support.none(),
+        event: character_message.Counted(event: objective_event.Touched(
+          target: quest_support.unit_of(touch_support.shard),
+          unit: quest_support.unit_ref(70),
+        )),
       ),
     ),
     #(

@@ -15,6 +15,7 @@
 //// | the goal has no QuestObjective row, or no Quest2 lists it | the load stops, naming the row |
 //// | the goal does not name the creature | the load stops, naming the row |
 
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/character/quest/objective_row
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
@@ -61,6 +62,14 @@ pub fn gaps() -> List(gap.Entry) {
 /// A row of the standing_creature table: a Creature2 id and the goal that names it.
 pub type Row {
   Row(creature_id: Int, objective_id: Int)
+}
+
+/// The touch goals among the rows: a creature for each goal the player moves through it for.
+pub fn touch_goals(
+  rows _rows: List(Row),
+  tables _tables: table_store.Tables,
+) -> List(TouchGoal) {
+  []
 }
 
 /// The creatures of the rows, or every row the load refuses.

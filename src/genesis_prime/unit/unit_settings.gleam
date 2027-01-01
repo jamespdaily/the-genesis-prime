@@ -12,6 +12,7 @@ import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
@@ -42,6 +43,8 @@ pub type UnitSettings {
     projector_landings: projector.Landings,
     /// Where each pad of a hidden cave and each teleporter pad leads (genesis_prime/unit/movement/pad).
     cave_pads: cave_pads.Pads,
+    /// The goals a move through a creature counts (genesis_prime/unit/movement/touch).
+    touch_goals: List(TouchGoal),
     /// Where a player arrives on a plot of the Skyplot, and where Escape House puts them back:
     /// the property's own arrival place (genesis_prime/character/residence/skyplot_property).
     plot_arrival: Place,

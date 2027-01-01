@@ -318,6 +318,8 @@ pub fn name_of(action action: quest_plan.Action) -> String {
       quest(quest_id, "project by " <> creature(pressed) <> slot(at))
     quest_plan.Slay(quest_id:, slot: at, creatures:) ->
       quest(quest_id, "slay one of " <> creatures_named(creatures) <> slot(at))
+    quest_plan.PassThrough(quest_id:, slot: at, creature: passed) ->
+      quest(quest_id, "pass through " <> creature(passed) <> slot(at))
     quest_plan.DestroyTurret(quest_id:, slot: at, creature: turret, ..) ->
       quest(quest_id, "destroy turret " <> creature(turret) <> slot(at))
     quest_plan.Depart(quest_id:, slot: at, terminal:, ..) ->

@@ -2747,6 +2747,7 @@ pub fn unit_settings() -> UnitSettings {
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
     cave_pads: pad_support.none(),
+    touch_goals: [],
     plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),
