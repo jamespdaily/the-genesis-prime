@@ -62,8 +62,8 @@ fn builds() -> List(Build) {
     Build(family: "\"join_support_start\"", measure: Open),
     // The whole world database imported with no place's rows deleted, and the two selections
     // over its rows (the second's time holds its wait for the client tables).
-    Build(family: "\"low_level_pads_database\"", measure: Measured(12_533)),
-    Build(family: "\"low_level_pads_measured\"", measure: Measured(23_725)),
+    Build(family: "\"low_level_pads_database\"", measure: Measured(14_813)),
+    Build(family: "\"low_level_pads_measured\"", measure: Measured(28_294)),
     Build(family: "\"message_codec_test.committed\"", measure: Open),
     Build(family: "\"message_codec_test.generated\"", measure: Open),
     // `spell_tables.selected_proxies`: the server's Proxies of the seed row (35 ms), and

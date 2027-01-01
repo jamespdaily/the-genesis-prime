@@ -29,6 +29,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 
@@ -102,14 +103,15 @@ pub fn select(
 /// goal (type 11) whose reward pane lists it.
 fn naming(creature_id: Int) -> objective_row.Broken {
   fn(tables, _quest, _index, objective: quest_row.Objective) {
-    // `rules_broken` asks this only of a goal with a row.
-    let assert Ok(row) =
+    let casts =
       quest_objective.get(tables:, id: QuestObjectiveId(objective.objective_id))
+      |> result.map(objective_kind.is_type_11)
+      == Ok(True)
     let named =
       objective_kind.talked_creature(objective.kind)
       == Ok(Creature2Id(creature_id))
       || {
-        objective_kind.is_type_11(row)
+        casts
         && list.contains(
           target_group.listed_creatures(tables:, group: objective.reward_pane),
           creature_id,

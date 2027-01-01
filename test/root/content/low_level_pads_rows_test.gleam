@@ -189,7 +189,7 @@ fn needs() -> List(whole_data.Need) {
 
 pub fn the_creatures_started_because_a_goal_names_them_are_these_test() -> Nil {
   // deadline: the import and two selections over every stored row
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
   let listed =
@@ -221,17 +221,18 @@ pub fn the_creatures_started_because_a_goal_names_them_are_these_test() -> Nil {
 
 pub fn the_whole_world_loads_with_the_goals_creatures_and_refuses_nothing_test() -> Nil {
   // deadline: the import and the server's load over every stored row
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
-  // The load asserts inside that it refuses no row.
-  let _ = world_content_support.world_content_over(database: whole_database())
-  Nil
+  let database = whole_database()
+  // The load asserts inside that it refuses no row, and hands back the database it read.
+  let content = world_content_support.world_content_over(database:)
+  assert content.database == database
 }
 
 pub fn no_stored_unit_changes_its_checklist_index_by_the_goals_creatures_test() -> Nil {
   // deadline: the import and two selections over every stored row
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
   let measured = measured()
@@ -279,7 +280,7 @@ pub fn no_stored_unit_changes_its_checklist_index_by_the_goals_creatures_test() 
 
 pub fn celestions_quest_people_stand_at_their_places_test() -> Nil {
   // deadline: the import and two selections over every stored row
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
   let measured = measured()
@@ -322,7 +323,7 @@ pub fn celestions_quest_people_stand_at_their_places_test() -> Nil {
 
 pub fn the_memory_core_fragments_stand_on_the_floor_of_their_room_test() -> Nil {
   // deadline: the import and two selections over every stored row
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
   // The fragments are objects of the Simple type, which the selection sends beside its units.
@@ -359,7 +360,7 @@ pub fn the_memory_core_fragments_stand_on_the_floor_of_their_room_test() -> Nil 
 
 pub fn the_place_goals_with_a_marker_on_a_new_pad_are_these_test() -> Nil {
   // deadline: every quest goal of the client's tables against 32 pads
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.with_content_tables()
@@ -387,10 +388,11 @@ pub fn the_place_goals_with_a_marker_on_a_new_pad_are_these_test() -> Nil {
       place_objective.markers(tables:, objective:)
       |> list.any(fn(marker) {
         list.any(pads, fn(pad) {
-          let x = marker.position0 -. pad.position0
-          let y = marker.position1 -. pad.position1
-          let z = marker.position2 -. pad.position2
-          marker.world_id == pad.world_id && x *. x +. y *. y +. z *. z <=. 4.0
+          let across = marker.position0 -. pad.position0
+          let up = marker.position1 -. pad.position1
+          let along = marker.position2 -. pad.position2
+          marker.world_id == pad.world_id
+          && across *. across +. up *. up +. along *. along <=. 4.0
         })
       })
     })
