@@ -32,15 +32,10 @@ import genesis_prime/character/intent/character as intent_character
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/message/client_side_interaction_result.{
-  ClientSideInteractionResult,
-}
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
-import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward
-import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message as map_message
 import genesis_prime/map/objective_spawn
@@ -55,8 +50,6 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
-import genesis_prime/unit/input as unit_input
-import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
@@ -72,7 +65,6 @@ import gleam/int
 import gleam/list
 import gleam/set
 import gleam/string
-import root/unit_take_support
 import support/character_intent_support
 import support/character_rule_driver_support as driver
 import support/character_tables
@@ -82,13 +74,14 @@ import support/database_support
 import support/facts_support
 import support/fixture_tables
 import support/portal_support
+import support/quest_plan_support
 import support/quest_request_support
 import support/quest_support
 import support/quest_walker_support
+import support/route_notice_support
 import support/whole_data
 import support/zone_exit_support
 import tools/owned_test
-import unit/life/player_life_support
 import unitest
 
 const wellspring = 61_412
@@ -133,12 +126,16 @@ pub fn each_side_can_reach_its_receiver_and_come_back_test() -> Nil {
           let assert [exit] =
             list.filter(exits, fn(row) { row.creature_id == hop.door })
             as { "the door leads somewhere: " <> int.to_string(hop.door) }
-          let place = marker(tables: world.tables, id: exit.world_location2_id)
+          let place =
+            quest_plan_support.place_in(
+              tables: world.tables,
+              location_id: exit.world_location2_id,
+            )
           list.each(hop.room, fn(near) {
             let #(creature, metres) = near
             let stand = stand_of(rows: world.stored, creature:)
             assert stand.world_id == start_place.world_id(place)
-              && distance_squared(row: stand, place:) <=. metres *. metres
+              && near_on_the_ground(row: stand, place:, metres:)
               && float.absolute_value(stand.y -. start_place.y(place)) <=. 6.0
               as {
                 int.to_string(creature)
@@ -163,7 +160,7 @@ pub fn the_dominion_receiver_stands_at_the_clients_place_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let stand = stand_of(rows: place_stands(), creature: takigurian)
-  let place = marker(tables:, id: 45_954)
+  let place = quest_plan_support.place_in(tables:, location_id: 45_954)
   assert #(stand.world_id, stand.area_id) == #(22, 4367)
   assert at(
     stand,
@@ -172,7 +169,7 @@ pub fn the_dominion_receiver_stands_at_the_clients_place_test() -> Nil {
     start_place.z(place),
   )
     as "at the client's place"
-  assert close(stand.rotation_x, 3.1416) as "turned half a circle"
+  assert collect.close(stand.rotation_x, 3.1416) as "turned half a circle"
   assert #(stand.display_info_id, stand.outfit_info_id, stand.faction_id)
     == #(34_802, 9057, 170)
 }
@@ -216,7 +213,8 @@ pub fn the_three_enigma_doors_stand_on_their_props_test() -> Nil {
       let stand = stand_of(rows: stands, creature:)
       assert stand.world_id == 22
       assert at(stand, x, y, z) as "on its prop"
-      assert close(stand.rotation_x, rotation) as "turned as the prop's door"
+      assert collect.close(stand.rotation_x, rotation)
+        as "turned as the prop's door"
       assert #(stand.world_object_id, stand.display_info_id, stand.faction_id)
         == #(prop, display, 219)
     },
@@ -263,12 +261,8 @@ fn stand_of(rows rows: List(Row), creature creature: Int) -> Row {
   row
 }
 
-fn close(one: Float, other: Float) -> Bool {
-  float.loosely_equals(one, with: other, tolerating: 0.01)
-}
-
 fn at(row: Row, x: Float, y: Float, z: Float) -> Bool {
-  close(row.x, x) && close(row.y, y) && close(row.z, z)
+  collect.close(row.x, x) && collect.close(row.y, y) && collect.close(row.z, z)
 }
 
 /// Each quest, held Achieved, is turned in beside the receiver, and refused out of its reach.
@@ -365,19 +359,14 @@ fn beside(receiver receiver: Row, metres metres: Float) -> unit_facts.Facts {
         _ -> unit
       }
     })
-  shown.facts(
-    picture:,
-    addresses: dict.new(),
-    life: player_life_support.alive(),
-    control: facts_support.free(),
+  unit_facts.Facts(
+    ..facts_support.at(picture:, now_ms: 0),
     place: start_place.moved(
       place: there,
       x: start_place.x(there) +. metres,
       y: start_place.y(there),
       z: start_place.z(there),
     ),
-    own_unit_id: facts_support.own_unit_id,
-    now_ms: 0,
   )
 }
 
@@ -456,16 +445,24 @@ fn finished(
 
   // The marker, reached.
   let state =
-    arrived(state:, rules:, at: marker(tables:, id: opening.reach_marker))
+    arrived(
+      state:,
+      rules:,
+      at: quest_plan_support.place_in(
+        tables:,
+        location_id: opening.reach_marker,
+      ),
+    )
   assert progress(state:, quest_id:) == [1, 0, 0, 0] as "the marker counts"
 
   // The talk, at the stored stand by its marker.
   let assert [talker] =
     list.filter(units, fn(row) { row.creature_id == opening.talker })
     as "the one to talk to stands once"
-  let near = marker(tables:, id: opening.talk_marker)
+  let near =
+    quest_plan_support.place_in(tables:, location_id: opening.talk_marker)
   assert talker.world_id == start_place.world_id(near)
-    && distance_squared(row: talker, place: near) <. 900.0
+    && near_on_the_ground(row: talker, place: near, metres: 30.0)
     as "it stands by the goal's marker"
   let state =
     counted(
@@ -483,9 +480,10 @@ fn finished(
   let assert [portal] =
     list.filter(units, fn(row) { row.creature_id == opening.portal })
     as "the portal stands once"
-  let near = marker(tables:, id: opening.reach_marker)
+  let near =
+    quest_plan_support.place_in(tables:, location_id: opening.reach_marker)
   assert portal.world_id == start_place.world_id(near)
-    && distance_squared(row: portal, place: near) <. 900.0
+    && near_on_the_ground(row: portal, place: near, metres: 30.0)
     as "the portal stands by the goals' marker"
   let settings = UnitSettings(..world_entry_support.unit_settings(), tables:)
   let there =
@@ -621,18 +619,17 @@ fn handed_in(
     as "the quest is Completed"
 }
 
-fn marker(tables tables: table_store.Tables, id id: Int) -> Place {
-  let assert Ok(row) = world_location2.get(tables:, id: WorldLocation2Id(id))
-    as "the client holds the marker"
-  let assert Ok(place) = start_place.of_row(row:)
-    as "the marker is a place of a world"
-  place
-}
-
-fn distance_squared(row row: Row, place place: Place) -> Float {
-  let east = row.x -. start_place.x(place)
-  let south = row.z -. start_place.z(place)
-  east *. east +. south *. south
+/// Whether the stand is within `metres` of the place on x and z.
+fn near_on_the_ground(
+  row row: Row,
+  place place: Place,
+  metres metres: Float,
+) -> Bool {
+  route_notice_support.within(
+    place: #(row.x, 0.0, row.z),
+    target: #(start_place.x(place), 0.0, start_place.z(place)),
+    range: metres,
+  )
 }
 
 fn progress(state state: character.State, quest_id quest_id: Int) -> List(Int) {
@@ -736,19 +733,12 @@ fn pressed_portal(
   let assert [cast_id] = portal_support.confirmed(outs:)
     as "the press of the portal asks its question"
   let #(_, outs) =
-    unit_take_support.take_under(
-      state: asking,
-      monotonic_ms: 0,
+    portal_support.question_answered(
+      unit: asking,
+      cast_id:,
+      answer: interaction_result.Succeeded,
+      spell4_base_id: opening.portal_spell4_base_id,
       unit_settings: settings,
-      input: unit_input.Intended(
-        intent: intent_unit.Casting(
-          cast: intent_unit.Answered(answer: ClientSideInteractionResult(
-            cast_id:,
-            result: interaction_result.Succeeded,
-            spell4_base_id_plus_one: opening.portal_spell4_base_id + 1,
-          )),
-        ),
-      ),
     )
   let assert [event] = used(outs) as "the yes tells the use once"
   let #(state, outs) = count_of(state:, rules:, facts:, event:)
