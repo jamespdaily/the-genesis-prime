@@ -1196,6 +1196,16 @@ fn is_departure(action action: Action) -> Bool {
   }
 }
 
+/// The quests lost to deaths that the level brings back: none.
+pub fn returns(tables _tables: table_store.Tables, log _log: Log) -> List(Int) {
+  []
+}
+
+/// The log with the quest no longer set aside: as it was.
+pub fn returned(log log: Log, quest_id _quest_id: Int) -> Log {
+  log
+}
+
 /// The quests the bot set aside, in the order it set them aside.
 pub fn aside(log log: Log) -> List(Aside) {
   log.aside

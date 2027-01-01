@@ -431,3 +431,25 @@ pub fn a_hand_in_refused_for_full_bags_is_the_bots_fault_in_the_report_test() ->
     assert report.tag(report.BotStopped(stop:)) == Some(tag) as words
   })
 }
+
+pub fn a_quest_done_after_it_was_set_aside_is_not_listed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 0x35C state 3 completes a quest. 3486 stays set aside; 3487 was set aside, returned and
+  // completed.
+  let aside = [
+    Aside(3486, None, aside_kind.RepeatedDeath, "lost at level 3"),
+    Aside(3487, Some(2), aside_kind.RepeatedDeath, "lost at level 3"),
+  ]
+  let text =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([
+        heard(entry()),
+        report.Heard(frames: [], aside:),
+        heard([quest_plan_support.told(quest: 3487, state: 3)]),
+      ]),
+      ending: report.Overdue(1000),
+    )
+  assert string.contains(text, "quest 3486 [") as text
+  assert !string.contains(text, "quest 3487 [") as text
+}

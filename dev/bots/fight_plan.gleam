@@ -629,7 +629,7 @@ pub type Slotted {
     stuns: Bool,
     /// The nearest and the farthest distance at which a damage of its tree strikes a
     /// creature, none for an ability that strikes none.
-    reach_metres: Option(#(Float, Float)),
+    reach_metres: Option(List(#(Float, Float))),
     /// The most units one go of it strikes, 0 where none holds a count.
     strikes_most: Int,
     costs: List(spell_plan.Cost),
@@ -781,12 +781,8 @@ pub fn slotted(
     _ -> reaches
   }
   let reach_metres = case strike_ms, reaches {
-    Some(_), [first, ..rest] ->
-      Some(
-        list.fold(rest, #(first.0, first.1), fn(widest, reach) {
-          #(float.min(widest.0, reach.0), float.max(widest.1, reach.1))
-        }),
-      )
+    Some(_), [_, ..] ->
+      Some(list.map(reaches, fn(reach) { #(reach.0, reach.1) }))
     _, _ -> None
   }
   Slotted(
@@ -859,9 +855,14 @@ pub fn turn(bar bar: List(Slotted), seen seen: Seen) -> Option(Slotted) {
       }
       && list.all(held.costs, paid(_, seen.pools))
       && case held.reach_metres {
-        Some(#(nearest, farthest)) ->
+        Some([first, ..rest]) -> {
+          let #(nearest, farthest) =
+            list.fold(rest, first, fn(widest, reach) {
+              #(float.min(widest.0, reach.0), float.max(widest.1, reach.1))
+            })
           seen.metres >=. nearest -. 0.01 && seen.metres <=. farthest +. 0.01
-        None -> True
+        }
+        Some([]) | None -> True
       }
     })
   let low = seen.health * 2 < seen.most
@@ -917,6 +918,24 @@ pub fn action_set(
     |> dict.from_list
   list.repeat(Nil, 12)
   |> list.index_map(fn(_, slot) { result.unwrap(dict.get(held, slot), 0) })
+}
+
+/// The creatures of a slay known to stand nowhere: nothing is kept.
+pub fn emptied(
+  empty empty: Dict(Int, Int),
+  group _group: List(Int),
+  until_ms _until_ms: Int,
+) -> Dict(Int, Int) {
+  empty
+}
+
+/// The groups of a slay to look for: all of them.
+pub fn standing_groups(
+  groups groups: List(List(Int)),
+  empty _empty: Dict(Int, Int),
+  now_ms _now_ms: Int,
+) -> List(List(Int)) {
+  groups
 }
 
 /// The creatures of a slay in the order they are looked for, each group together. A hunt looks
