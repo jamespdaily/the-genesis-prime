@@ -1,0 +1,93 @@
+[roots]
+table	id	name	used_by
+Quest2	7911	a hidden type 10 goal	objective_hidden_test
+Quest2	6479	a hidden type 14 goal	objective_hidden_test
+Quest2	7148	a hidden type 32 goal	objective_hidden_test
+Quest2	7720	goals closed behind a hidden goal	objective_hidden_test
+Quest2	8848	a hidden goal of a saved quest	objective_hidden_test
+Quest2	6794	a hidden goal beside a held one	objective_hidden_test
+Quest2	7759	a hidden goal with a marker and a group	objective_hidden_test
+Quest2	7380	a counted slot beside four hidden ones	virtual_pane_test
+Creature2	35916	a creature of the reward pane of 7380	virtual_pane_test
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+35916	0	Flamedancer Zealot - Malgrave - 2 - D3 - RR [MA2-CBC]	323584	2	299	3	20	1	499	31044	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16388	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1298	45	46	0	0	0	2092	0	0	7	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	361	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+[Creature2DisplayGroupEntry]
+id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+37199	31044	32836	1
+[Creature2DisplayInfo]
+ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+32836	0	Art\\Creature\\Pell\\Pell_Base\\Pell_Base.m3	Art\\Creature\\Pell\\crt_pell_fire_color.tex	Art\\Creature\\Pell\\crt_pell_fire_normal.tex	Art\\Creature\\Pell\\Pell_Battle\\Pell_Fire_Battle_Color.tex	Art\\Creature\\Pell\\Pell_Battle\\pell_fire_battle_normal.tex			1	2	5	6	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x40133333	0x40800000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	86	87	88	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[Item2]
+ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+27045	9	42	0	3	0	0	15	7	298	0	101	0	0	0	38	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	408673	417774			0
+27058	4	48	0	3	0	0	15	7	298	0	103	0	0	0	38	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	408686	417787			0
+37973	10	42	0	4	0	0	1	3	18	4490	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527359	0		IconSprites:Icon_ItemArmor_Heavy_Armor_Shoulders_01	0
+37975	8	42	0	4	0	0	1	2	11	681	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527361	0		IconSprites:Icon_ItemArmor_Medium_Armor_Shoulders_03	0
+37976	10	42	0	4	0	0	1	1	4	303	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	527362	0		IconSprites:Icon_ItemArmor_Light_Armor_Shoulders_02	0
+77423	3	55	0	3	0	0	15	7	298	0	100	0	0	0	38	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694150	0			0
+77573	10	61	0	4	0	0	1	3	18	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694300	0			0
+77574	5	61	0	4	0	0	1	2	11	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694301	0			0
+77575	5	50	0	4	0	0	1	2	11	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694302	0			0
+77576	8	50	0	4	0	0	1	1	4	0	77	0	0	0	50	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	694303	0			0
+[Quest2]
+ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+6479	251537	251538	8	34	11	31	0	0	0	0	0	0	0	1412	251549	0	0	0	0	0	0	0	0	0	0	0	0	0	0	10011	16571	0	0	0	0	251540	251541	251542	251543	517481	251544	0	0	0	0	0	0	0	0	false	false	false	0	0	0	251545	251546	22218	0	0	0	0	0	0	0	0	0	251539	251547	251548	2	0	0	1	-1	251550	75	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	904	0	0x00000000	0x00000000	42	517482	0	1	0	0	0
+7148	310108	312632	4	42	0	39	0	7147	0	0	0	0	2	1890	312650	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13425	13207	13426	13202	0	0	312644	0	321659	312649	312645	321665	0	0	0	0	0	0	0	0	false	false	false	0	0	0	312723	312724	27161	0	0	0	0	0	0	0	0	0	312637	0	532120	3	0	0	1	-1	312651	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	909	922	0x00000000	0x00000000	46	412474	0	1	0	0	0
+7380	323232	329165	8	45	11	42	8	0	0	0	0	0	2	1928	329296	0	0	0	0	0	0	0	0	0	0	0	0	0	0	13678	13839	13840	13841	13842	0	329153	329154	396488	329156	329155	329157	0	0	0	0	0	0	0	0	false	false	false	0	0	0	329085	329086	28178	0	0	0	0	0	0	0	0	0	329166	0	535334	2	0	0	1	-1	329300	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	909	922	0x00000000	0x00000000	46	0	0	1	0	0	0
+7720	350647	357912	1028	30	0	27	0	0	0	0	0	0	0	1413	353034	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14074	14078	14170	14079	14182	0	352868	0	352880	352882	352872	408163	0	0	0	0	0	0	0	0	false	false	false	0	0	0	352884	352885	43090	0	0	0	0	0	0	0	0	0	357928	0	524426	3	0	0	1	-1	353033	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	904	0	0x00000000	0x00000000	42	406848	0	1	0	0	0
+7759	350758	356319	0	40	0	37	0	0	0	0	0	0	2	1406	356453	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14247	18016	18011	0	0	0	356321	0	356323	356324	356322	356325	0	0	0	0	0	0	0	0	false	false	false	0	0	0	367117	367118	44927	0	0	0	0	0	0	0	0	0	356320	0	564144	3	0	0	1	-1	356454	0	559066	0	0	0	0	559067	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	907	920	0x00000000	0x00000000	45	466197	0	1	0	0	0
+7911	351901	358693	8	38	0	35	0	0	0	0	0	0	2	1406	358526	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14310	14311	0	0	0	0	358707	412668	451324	358709	358708	358710	0	0	0	0	0	0	0	0	false	false	false	0	0	0	358711	358712	30881	0	0	0	0	0	0	0	0	0	358706	549569	549570	2	0	0	1	-1	358527	13	452396	452399	0	0	0	452397	452401	0	0	0	1045	0	0	0	1	0	0	0	-1	-1	-1	-1	0	907	920	0x00000000	0x00000000	45	412669	0	1	0	0	0
+8848	435257	435258	12	48	9	45	0	0	0	0	0	0	0	2121	435268	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15882	16136	16147	0	0	0	435260	0	435263	435264	435261	435265	0	0	0	0	0	0	0	0	false	false	false	0	0	0	435266	435267	0	32565	40800	0	19045	22133	0	582	0	0	435259	0	561668	3	0	0	1	-1	435269	90	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	913	0	0x00000000	0x00000000	48	435262	0	1	0	1	5
+[Quest2Reward]
+ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
+4113	7911	1	27058	1	1
+4114	7911	1	27045	1	1
+5580	8848	1	37973	1	1
+5582	8848	1	37975	1	1
+5583	8848	1	37976	1	1
+6385	7911	2	927	50	0
+6393	7148	2	927	50	0
+8223	7911	1	77423	1	1
+8445	8848	1	77573	1	1
+8446	8848	1	77574	1	1
+8447	8848	1	77575	1	1
+8448	8848	1	77576	1	1
+[QuestObjective]
+ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+10011	14	1152	3300	5	251551	22753	22754	22755	0	0	251552	0	0
+13202	2	4	34803	1	312627	27059	0	0	0	0	312628	0	0
+13207	5	7	0	1	312674	27059	0	0	0	0	312677	6413	0
+13425	5	14	0	1	312656	27059	0	0	0	0	312657	0	0
+13426	32	268	317	1	318037	0	0	0	0	0	318040	0	0
+13678	32	0	387	12	329168	28181	28182	0	0	0	329169	4447	0
+13839	32	9	387	3	342489	0	0	0	0	0	0	0	0
+13840	32	9	387	6	342490	0	0	0	0	0	0	0	0
+13841	32	9	387	8	342491	0	0	0	0	0	0	0	0
+13842	32	9	387	10	342492	0	0	0	0	0	0	0	0
+14074	14	0	4726	5	352560	30461	30462	0	0	0	352561	5153	0
+14078	22	3	4441	1	352578	30472	0	0	0	0	353098	0	0
+14079	5	3	38423	1	352579	30476	0	0	0	0	353099	8116	0
+14170	10	8	0	5	0	0	0	0	0	0	0	0	0
+14182	3	3	37899	1	354816	30668	0	0	0	0	354817	0	0
+14247	12	0	58866	1	356434	44923	0	0	0	0	356435	0	0
+14310	14	132	4876	4	358528	44911	44912	44913	0	0	358529	0	0
+14311	10	28	0	4	358530	0	0	0	0	0	0	0	0
+15882	14	4	7554	6	435270	38258	0	0	0	0	435271	7555	2201
+16136	14	44	7553	6	0	0	0	0	0	0	0	0	0
+16147	32	268	1058	6	0	0	0	0	0	0	0	0	0
+16571	14	8	0	5	0	0	0	0	0	0	0	0	0
+18011	14	8	8911	3	558963	44922	0	0	0	0	558964	0	0
+18016	32	7	1054	5	559335	44922	0	0	0	0	559336	0	0
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+5153	0	1	38413	0	0	0	0	0	0
+6413	0	1	34803	0	0	0	0	0	0
+7555	0	1	51319	51176	0	0	0	0	0
+8116	499933	1	38423	0	0	0	0	0	0
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+27161	0x3f800000	0x00000000	0x454f1cf0	0xc449f594	0x458cf359	0x00000000	0x3eece12e	0x00000000	0x3f62f42b	1061	1862	-1
+28178	0x40e8c66a	0x00000000	0x453f214a	0xc44ec59e	0x45539c3f	0x00000000	0x00000000	0x00000000	0x3f800000	1061	4221	-1
+43090	0x3f800000	0x00000000	0x44894d02	0xc46624d9	0xc49e0acb	0x00000000	0x00000000	0x00000000	0x3f800000	1421	2090	-1
+44927	0x3f800000	0x00000000	0x44be336f	0xc427d7ed	0xc5619a5c	0x00000000	0x00000000	0x00000000	0x3f800000	22	2076	-1

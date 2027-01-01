@@ -68,6 +68,9 @@ pub const every_stop = [
 /// What the rule does with a slot.
 pub type Class {
   Counted
+  /// The server finishes it with its quest (`objective.uncountable_hidden`), so no kill
+  /// counts it; it is no stop, and stops none of the quest's other slots.
+  DoneWithTheQuest
   Stopped(reason: Stop)
 }
 
@@ -129,14 +132,20 @@ fn slots_of(
         False -> Error(Nil)
       }
     })
-  let every_slot_counts = list.all(own, fn(slot) { slot.class == Counted })
+  let every_slot_counts =
+    list.all(own, fn(slot) {
+      case slot.class {
+        Counted | DoneWithTheQuest -> True
+        Stopped(..) -> False
+      }
+    })
   case every_slot_counts {
     True -> own
     False ->
       list.map(own, fn(slot) {
         case slot.class {
           Counted -> Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
-          Stopped(..) -> slot
+          DoneWithTheQuest | Stopped(..) -> slot
         }
       })
   }
@@ -198,7 +207,7 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
     list.filter_map(slots, fn(slot) {
       case slot.class {
         Counted -> Ok(slot.objective_id)
-        Stopped(..) -> Error(Nil)
+        DoneWithTheQuest | Stopped(..) -> Error(Nil)
       }
     }),
   )
@@ -223,7 +232,9 @@ pub fn stop_of(
   }
   case found {
     Ok(Slot(class: Stopped(reason), ..)) -> reason
-    Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
+    Ok(Slot(class: Counted, ..))
+    | Ok(Slot(class: DoneWithTheQuest, ..))
+    | Error(Nil) -> NoPaneCreatureStands
   }
 }
 

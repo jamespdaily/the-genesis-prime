@@ -40,6 +40,22 @@
 ////   Creature2 21444 and 23694, which the world database stands.
 //// - quest 4829 slot 0 (13809) and quest 5360 slots 1 to 4 (7876 to 7879): hidden and linked,
 ////   each with a marker.
+////
+//// Hidden goals that name nothing to count (the same set, a server guess): hidden, required,
+//// no marker, no reward pane and no creature link, of type 10 or 14 with data 0 or type 32.
+//// A type 10 or 14 goal is a checklist (`0x1405517a0`), so its progress is bits and it is done
+//// on the client once the bits set reach its count (`0x1406115a0`): the completion sends the
+//// mask of its count (count 4 is 15, count 5 is 31, count 9 is 511).
+//// - quest 7911: 14310 (type 14, count 4) and 14311 (type 10, count 4).
+//// - quest 6479: 10011 (type 14, count 5) and 16571 (type 14, count 5, data 0).
+//// - quest 7148: 13425 (type 5, flags 14), 13207 (type 5, flags 7), 13426 (type 32) and 13202
+////   (a kill).
+//// - quest 7720: 14074 (type 14, count 5), 14078 (type 22), 14170 (type 10, count 5), then
+////   14079 and 14182, which flags 3 keep closed behind the three before them.
+//// - quest 8848: 15882 and 16136 (type 14, count 6) and 16147 (type 32, count 6).
+//// - quest 6794: slot 0 a use, slot 1 11491 (held, `held_objective`), slot 4 11509 (type 10,
+////   count 9).
+//// - quest 7759 slot 2 (18011): hidden, with a marker and TargetGroup 8911 as its data.
 
 import character/world_entry_support
 import genesis_prime/character/quest/communicator
@@ -781,11 +797,21 @@ fn nature_log(
   done_mask done_mask: Int,
   progress progress: List(Int),
 ) -> quest_log.QuestLog {
+  active_log(tables:, quest_id: nature, done_mask:, progress:)
+}
+
+/// A log holding the quest Accepted with these done bits and stored progress.
+fn active_log(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  done_mask done_mask: Int,
+  progress progress: List(Int),
+) -> quest_log.QuestLog {
   let assert Ok(log) =
     quest_log.from_rows(
       rows: [
         quest_support.active(
-          quest_id: nature,
+          quest_id:,
           state: 1,
           placeholder: 0,
           tracked: False,
@@ -1661,4 +1687,249 @@ pub fn a_console_counts_once_test() -> Nil {
     as "the same console adds nothing and sends nothing"
   let other = quest_support.advanced(tables:, log: once.log, event: second)
   assert other.effects != [] as "another console counts"
+}
+
+/// The settle of the log with the hidden goals nothing can count, no creature standing, and
+/// these objectives held.
+fn settled_hidden(
+  log log: quest_log.QuestLog,
+  tables tables: table_store.Tables,
+  held held: List(Int),
+) -> Advanced {
+  settle_support.settled(
+    log:,
+    tables:,
+    items: [],
+    place: place_support.live_character_place(),
+    arrivals: set.new(),
+    rows: rows_standing(tables:, standing: []),
+    held: set.from_list(held),
+  )
+}
+
+/// A quest with one hidden goal that names nothing to count: its log with the other goal or
+/// goals done, its log with one of them still open, and what the server sends for the first.
+type HiddenGoal {
+  HiddenGoal(
+    why: String,
+    quest_id: Int,
+    done_mask: Int,
+    progress: List(Int),
+    open_mask: Int,
+    open_progress: List(Int),
+    slot: Int,
+    sent: Int,
+  )
+}
+
+/// One goal of each kind: a server checklist (7911), a checklist use with no group (6479) and
+/// a virtual item with no pane (7148).
+const hidden_goals = [
+  HiddenGoal(
+    why: "14311, type 10 with data 0: the mask of its count of 4",
+    quest_id: 7911,
+    done_mask: 1,
+    progress: [15, 0],
+    open_mask: 0,
+    open_progress: [7, 0],
+    slot: 1,
+    sent: 15,
+  ),
+  HiddenGoal(
+    why: "16571, type 14 with data 0: the mask of its count of 5",
+    quest_id: 6479,
+    done_mask: 1,
+    progress: [31, 0],
+    open_mask: 0,
+    open_progress: [15, 0],
+    slot: 1,
+    sent: 31,
+  ),
+  HiddenGoal(
+    why: "13426, type 32 with no pane: its count of 1",
+    quest_id: 7148,
+    done_mask: 11,
+    progress: [1, 1, 0, 1],
+    open_mask: 0,
+    open_progress: [0, 0, 0, 0],
+    slot: 2,
+    sent: 1,
+  ),
+]
+
+pub fn a_hidden_goal_nothing_can_count_is_done_with_the_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  list.each(hidden_goals, fn(goal) {
+    let log =
+      active_log(
+        tables:,
+        quest_id: goal.quest_id,
+        done_mask: goal.done_mask,
+        progress: goal.progress,
+      )
+    let done = settled_hidden(log:, tables:, held: [])
+    assert list.take(done.effects, 2)
+      == [
+        SendProgress(
+          quest_id: goal.quest_id,
+          objective_index: goal.slot,
+          progress: goal.sent,
+        ),
+        SendState(quest_id: goal.quest_id, state: 2),
+      ]
+      as goal.why
+  })
+}
+
+pub fn a_hidden_goal_nothing_can_count_waits_while_another_goal_is_open_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  list.each(hidden_goals, fn(goal) {
+    let waiting =
+      active_log(
+        tables:,
+        quest_id: goal.quest_id,
+        done_mask: goal.open_mask,
+        progress: goal.open_progress,
+      )
+    assert settled_hidden(log: waiting, tables:, held: [])
+      == Advanced(log: waiting, effects: [])
+      as { goal.why <> ": an open required goal keeps it at 0" }
+    assert script(
+        tables:,
+        quest_id: goal.quest_id,
+        index: goal.slot,
+        rows: rows_standing(tables:, standing: []),
+      )
+      == objective.StandInWithQuest
+      as { goal.why <> ": it is the quest's to finish, so it waits" }
+  })
+}
+
+pub fn a_hidden_goal_with_a_marker_a_group_or_a_pane_is_not_done_with_the_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each case: the edits, the quest and slot, what the server does with it, and why.
+  // 6479 slot 1 is 16571 and 7759 slot 2 is 18011.
+  let cases = [
+    #(
+      [],
+      6479,
+      1,
+      objective.StandInWithQuest,
+      "16571 as the client holds it names nothing",
+    ),
+    #([], 7759, 2, objective.NotScripted, "18011 has a marker and a group"),
+    #(
+      [#(16_571, "targetGroupIdRewardPane", 6413)],
+      6479,
+      1,
+      objective.NotScripted,
+      "a reward pane names the units that may count it",
+    ),
+    #(
+      [#(16_571, "flags", 0x28)],
+      6479,
+      1,
+      objective.NotScripted,
+      "the quest does not wait for an optional goal (0x1405fbc40)",
+    ),
+  ]
+  list.each(cases, fn(case_) {
+    let #(edits, quest_id, index, expected, why) = case_
+    use tables <- quest_support.with_objectives(edits:)
+    assert script(
+        tables:,
+        quest_id:,
+        index:,
+        rows: rows_standing(tables:, standing: []),
+      )
+      == expected
+      as why
+  })
+}
+
+pub fn the_goals_closed_behind_a_hidden_goal_open_once_it_is_done_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let assert Ok(quest) = quest_row.quest_of(tables:, id: 7720)
+    as "the fixture holds quest 7720"
+  let log =
+    active_log(tables:, quest_id: 7720, done_mask: 3, progress: [31, 1, 0, 0, 0])
+  list.each([3, 4], fn(index) {
+    assert !quest_view.objective_open(
+      view: quest_log.view(log: log),
+      quest:,
+      index:,
+    )
+      as "0x140553790: flags 3 keep 14079 and 14182 closed behind 14170"
+  })
+  let done = settled_hidden(log:, tables:, held: [])
+  assert list.take(done.effects, 1)
+    == [SendProgress(quest_id: 7720, objective_index: 2, progress: 31)]
+    as "opcode.0x361: 14170 at the mask of its count of 5"
+  assert quest_view.objective_open(
+    view: quest_log.view(log: done.log),
+    quest:,
+    index: 4,
+  )
+    as "14182 is open"
+  assert quest_view.reachable(
+    view: quest_log.view(log: done.log),
+    quest:,
+    index: 3,
+  )
+    as "14079 is reachable"
+}
+
+pub fn a_login_finishes_a_quest_saved_with_only_its_hidden_goal_open_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let saved =
+    active_log(tables:, quest_id: 8848, done_mask: 3, progress: [63, 63, 0])
+  let done = settled_hidden(log: saved, tables:, held: [])
+  assert list.take(done.effects, 2)
+    == [
+      SendProgress(quest_id: 8848, objective_index: 2, progress: 6),
+      SendState(quest_id: 8848, state: 2),
+    ]
+    as "the login's settle sends 16147 at its count and the quest Achieved"
+  assert quest_log.stored_state(log: done.log, quest_id: 8848) == 2
+}
+
+pub fn a_quest_with_a_held_goal_stays_accepted_beside_its_hidden_goal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  let log =
+    active_log(tables:, quest_id: 6794, done_mask: 1, progress: [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ])
+  let done = settled_hidden(log:, tables:, held: [11_491])
+  assert done.effects
+    == [SendProgress(quest_id: 6794, objective_index: 4, progress: 511)]
+    as "11509 is done beside the held 11491, at the mask of its count of 9"
+  assert quest_log.stored_state(log: done.log, quest_id: 6794) == 1
+    as "the held goal keeps the quest Accepted"
+}
+
+pub fn lucidos_last_nap_is_achieved_by_the_kill_alone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.shared()
+  // Only the kill of Lucido, 13202 (slot 3), is done.
+  let log =
+    active_log(tables:, quest_id: 7148, done_mask: 8, progress: [0, 0, 0, 1])
+  let done = settled_hidden(log:, tables:, held: [])
+  assert list.take(done.effects, 4)
+    == [
+      SendProgress(quest_id: 7148, objective_index: 0, progress: 1),
+      SendProgress(quest_id: 7148, objective_index: 2, progress: 1),
+      SendProgress(quest_id: 7148, objective_index: 1, progress: 1),
+      SendState(quest_id: 7148, state: 2),
+    ]
+    as "13425 and 13426 together, which opens 13207, all in one settle"
 }
