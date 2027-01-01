@@ -1,0 +1,1 @@
+-- Grimvault's Soldier holdout events (World 1061).

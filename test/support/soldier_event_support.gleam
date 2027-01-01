@@ -8,6 +8,7 @@
 //// ```
 
 import bots/fight_plan
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{
   Creature2Id, PathSoldierEventId, Spell4BaseId,
 }
@@ -17,7 +18,10 @@ import genesis_prime/data/world/soldier_event.{
   type Attacker, type Event, type Wave, Attacker, Event, Wave,
 }
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/map.{type State}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/soldier_event as content_soldier_event
@@ -28,18 +32,29 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/zone_exit
+import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/out
+import genesis_prime/unit/player/copies
 import genesis_prime/unit/spell/passed_in_value
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import gleam/set
+import map/map_support
 import support/dungeon_content
+import support/dungeon_scene_support as scene
+import support/map_spawn_support as spawns
 import support/owned_key
 import support/place_support
 import support/properties_support
+import support/quest_support
 import support/spell_tables
 
 /// An event with the times of its client row and the server's 5 s pause after a dead wave.
@@ -94,6 +109,80 @@ pub fn tables(
   zone_exit.put(key:, exits: zone_exit.none())
   content_soldier_event.put(key:, events: soldier_event.indexed(events:))
   table_store.with_content(tables: base, key:)
+}
+
+/// The quests of a log with the quest accepted and these goals done.
+pub fn logged(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  done done: List(Int),
+) -> QuestView {
+  quest_log.view(log: quest_support.logged(tables:, quest_id:, done:))
+}
+
+/// A living player whose copy of the quests is this.
+pub fn holding(quests: QuestView) -> unit_state.State {
+  let unit =
+    scene.unit_at(
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      dead: False,
+    )
+  unit_state.State(
+    ..unit,
+    copies: copies.Copies(
+      ..unit.copies,
+      quests: copy.Quests(view: quests, held_buttons: set.new()),
+    ),
+  )
+}
+
+/// The tell of a press of the event by `holding`'s player, at the starter's spawn 5.
+pub fn pressed(event_id: Int, quests: QuestView) -> out.Out {
+  unit_tell.to_the_map(told: map_message.SoldierPressed(
+    from: holding(quests).address,
+    event_id: PathSoldierEventId(event_id),
+    starter: SpawnId(5),
+  ))
+}
+
+/// A player of the faction in the map at `x`, its client ready.
+pub fn entered(
+  state state: State,
+  connection connection: Int,
+  x x: Float,
+  faction_id faction_id: Int,
+) -> State {
+  let #(state, _) =
+    spawns.join_of_faction(state:, at_ms: 6000, connection:, x:, faction_id:)
+  spawns.ready(state:, at_ms: 6000, connection:).0
+}
+
+/// The map's step when the connection's player presses the event's starter, spawn 1.
+pub fn press_starter(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  event_id event_id: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(
+        message: map_message.Tells(map_message.SoldierPressed(
+          from: map_support.unit(state:, connection:),
+          event_id: PathSoldierEventId(event_id),
+          starter: SpawnId(1),
+        )),
+      ),
+    ),
+  )
 }
 
 /// Each class's first ability, the one a bot kills with (`fight_plan_test`): the class and
