@@ -28,7 +28,8 @@ pub type Attackable {
 /// faction's level toward that player faction is Hostile, 0 to 2
 /// (FactionDispositionFromLevel, `world_data.creature_disposition`), worked out when
 /// the content loads beside `Attackable`. A Neutral creature fights only a player
-/// that strikes it.
+/// that strikes it, unless a Soldier event brings it as an attacker: then it goes for the
+/// event's participants, and this stays the faction's.
 pub type Hostile {
   Hostile(exile: Bool, dominion: Bool)
 }
@@ -279,7 +280,8 @@ pub type InterruptArmor {
 /// player cannot target (`Creature2.flags.bit0`) or that gives or receives a quest, with no
 /// attack row of its own, that no kill objective counts, or a prop, Jabbit or Splorg no retail
 /// page gives an attack (the kill-named ones too). It aggroes no one, and no approach or strike
-/// starts a fight with it; a player may still attack and kill it.
+/// starts a fight with it; a player may still attack and kill it. An attacker that a Soldier
+/// event brings fights in spite of uiFlags 0x4000 (`combatant.attacker_fights`).
 /// `area_pickable` is False for a lying body no kill objective counts: no player's area picks
 /// it. `attackable` and `hostile_to` stay the faction's, which a click and a quest offer read.
 pub type Combat {

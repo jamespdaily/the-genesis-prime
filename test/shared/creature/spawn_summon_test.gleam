@@ -25,6 +25,9 @@ import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/address/spawn_source.{Summoned}
+import genesis_prime/platform/step/step
+import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/server
 import genesis_prime/root/table_loader/server_table
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_combat
@@ -44,6 +47,7 @@ import support/client_tables
 import support/fixture_tables
 import support/literal_area
 import support/map_spawn_support
+import support/owned_key
 import support/planted_table.{Float, Integer}
 import support/whole_data
 import tools/owned_test
@@ -523,4 +527,38 @@ pub fn every_creature2_row_summons_the_same_after_the_drop_test() -> Nil {
     list.filter(rows, fn(row) { summon(checks, row) != summon(dropped, row) })
   assert list.map(differing, fn(row) { row.id }) == []
     as "a creature's summon, spawn or refusal, is the same over the checks that hold the content-only tables and over the checks that hold none"
+}
+
+pub fn the_creature_starts_from_the_spawn_the_map_checked_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let checks = spawn_support.summon_checks_with_the_skeledroids_hostile()
+  let key = owned_key.new_fixture_key()
+  content_spawn.put_summon_checks(key:, checks:)
+  // The Skeledroid Scrapper, Creature2 26326, uiFlags 0x4020.
+  let summoned =
+    Summoned(
+      id: SpawnId(-1),
+      creature_id: Creature2Id(26_326),
+      level: Some(13),
+      place: summoned_place(),
+    )
+  let assert Ok(checked) =
+    spawn.brought(checks:, summoned:, duty: spawn_source.Attacker)
+    as "the map's check takes the Scrapper"
+  assert checked.combat.fights as "the map's spawn fights"
+  assert server.spawn_of_start(
+      spawns: key,
+      wanted: step.CreatureStart(
+        map: map_spawn_support.ship,
+        incarnation: 1,
+        unit_id: 5,
+        life: 1,
+        spawn: spawn_source.OfEvent(summoned:, duty: spawn_source.Attacker),
+        clock_origin_ms: 0,
+        viewers: [],
+        ring: [],
+      ),
+    )
+    == Ok(checked)
+    as "the creature starts from the same spawn"
 }

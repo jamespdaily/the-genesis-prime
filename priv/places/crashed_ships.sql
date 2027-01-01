@@ -1,11 +1,19 @@
 -- The two crashed ships of Western Grimvault in World 1061: the Fist of Azrion (WorldZone 2081)
 -- and the Widowmaker (WorldZone 2309), 500 apart along x under the ground. Written by hand: the
--- exit console of each ship and the crew of its entry deck. The yes at a ship's consoles is a
--- row of `content.zone_exit`.
+-- exit console of each ship, its Luring Flare and the crew of its entry deck. The yes at a
+-- ship's consoles is a row of `content.zone_exit`.
 --
 -- The exit consoles (Creature2 38467 and 46792) are `bezgelor` rows of bezgelor 3211739ae's
 -- designed_scenery.json: x and z in the metre the retail record gives, height and facing from
 -- bezgelor. Their displays are the one entry of each creature's display group.
+--
+-- The Luring Flares (Creature2 38200, quest 7681, in the Fist; 40389, quest 8095, in the
+-- Widowmaker) start the ships' holdouts (`grimvault_events`). They are `bezgelor` rows within 1
+-- of the one place the retail record saw each flare, at the floor of the client's map there.
+-- Their display is the one entry of their display group, their faction Creature2.factionId.
+--
+-- The Starblight Pests, Skulkers and Triturators that retail players saw in the ships are the
+-- attackers of those holdouts, not crew.
 --
 -- The crew rows take x, z and the deck from bezgelor 3211739ae's crashed_ships.json, which
 -- holds one stand for the retail sightings of a kind within 25 of each other: source
@@ -17,7 +25,8 @@
 -- Creature2.factionId; its level the middle of the range its retail pages give, kept inside its
 -- Creature2 range.
 --
--- Guess of this server: a facing of 0, as no record gives where a unit of the crew faces.
+-- Guess of this server: a facing of 0, as no record gives where a flare or a unit of the crew
+-- faces.
 --
 -- Left out, as the retail record saw none of the name within 5 in either ship: bezgelor's
 -- Mutated Legionnaire (46468) at (1455.5, -4081.5) of the Fist; its Mutated Trooper (46467) at
@@ -28,12 +37,14 @@
 --
 -- Gap: the upper decks and the holds of Grimvault's two crashed ships cannot be reached, as no jump pad stands, so Kothacheyah, Project: Broon, Corrupted Ship Waste and Tekli stand at the ships' doors
 -- Gap: Grimvault's quest goals 17928, 17944 and 13983 cannot be done, as the way to their units is a console on a ship's upper deck
--- Gap: the Starblight Pests, Skulkers and Triturators that retail players saw in the crashed ships do not stand, nor do Corrupted Legionnaire, Corrupted Garr, Dagun, Cryonymph and Zeke the Anguished, for which no retail sighting there was found
+-- Gap: Corrupted Legionnaire, Corrupted Garr, Dagun, Cryonymph and Zeke the Anguished do not stand in Grimvault's crashed ships, as no sighting of them there was found
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
   ('bezgelor', 10, 38467, 1061, 2081, 1536.6, -1528.75, -4266.84, 1.5708, 0, -1.5708, 27415, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor', 10, 46792, 1061, 2309, 2036.57, -1528.5, -4266.77, 1.5708, 0, -1.5708, 27725, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 10, 38200, 1061, 2081, 1501.5, -1529.82, -4261.5, 0.0, 0, 0, 23309, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 10, 40389, 1061, 2309, 1996.5, -1530.11, -4263.5, 0.0, 0, 0, 23309, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor_guess', 0, 46444, 1061, 2081, 1302.5, -1529.67, -4262.5, 0.0, 0, 0, 28569, 0, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 46444, 1061, 2081, 1334.5, -1536.29, -4109.5, 0.0, 0, 0, 28569, 0, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 46444, 1061, 2081, 1458.5, -1535.83, -4088.5, 0.0, 0, 0, 28569, 0, 978, 978, 0, 0, null, null, false),
