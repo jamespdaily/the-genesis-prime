@@ -1,5 +1,10 @@
-//// The throw of a Jumpshroom a player steps on (genesis_prime/unit/movement/step_on), by the
-//// unit's own rule. Expected values come from these places.
+//// The throw of a Jumpshroom or a jump pad a player steps on
+//// (genesis_prime/unit/movement/step_on), by the unit's own rule. Expected values come from
+//// these places.
+//// - `Creature2` 38965: the jump pad of the crashed ships of Western Grimvault, and Spell4
+////   41115, the spell with its tag. `Spell4Effects` 92042 (gravity x 0.5) and 92043 (speed
+////   x 2) for 7 s, 92046 (slow fall x 0.02) for 3 s and 92045, the throw.
+//// - The pad's sphere, 4.6 m round the unit: bezgelor 3211739ae.
 //// - `Creature2` 70184, 37703, 37681 and 51462: the Jumpshrooms, of CreationTypeEnum 20.
 //// - `Spell4Effects` of the spells 79488, 40649 and 52236: a throw of kind 11 and the rows
 ////   of type 11 that set GravityMultiplier (130), MoveSpeedMultiplier (100) and
@@ -13,7 +18,11 @@
 //// - `WorldLocation2` 33429: a spot of World 1061 the tests stand a mushroom on.
 
 import bots/bot_frames
+import bots/game_client
 import genesis_prime/data/content/refusal.{RowId}
+import genesis_prime/data/message/movement_command
+import genesis_prime/data/message/movement_platform.{MovementPlatform}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/spell_finished.{type SpellFinished}
 import genesis_prime/data/message/spell_go.{type SpellGo}
 import genesis_prime/data/message/spell_started.{type SpellStarted}
@@ -27,6 +36,7 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/step_on
@@ -37,6 +47,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/pair
 import gleam/set
 import root/unit_take_support
 import shared/creature/spawn_support
@@ -51,6 +62,9 @@ import unit/movement/pad_support
 
 /// Creature2 70184, the Jumpshroom of Grimvault.
 const jumpshroom = 70_184
+
+/// Creature2 38965, the jump pad of the crashed ships.
+const jump_pad = 38_965
 
 /// The unit id of the mushroom a test's player is shown; the player's own is 1.
 const mushroom_unit = 90
@@ -84,6 +98,210 @@ fn player_beside(creature_id creature_id: Int) -> unit_state.State {
     spawn: mushroom_unit,
     creature_id:,
     place: mushroom_place(),
+  )
+}
+
+/// The place `x` m beside the pad, which stands where the mushroom does.
+fn pad_side(x x: Float) -> Place {
+  pad_support.off(place: mushroom_place(), x:, y: 0.0, z: 0.0)
+}
+
+/// A ready player 10 m beside a jump pad, shown it.
+fn player_beside_pad() -> unit_state.State {
+  let player = player_beside(jump_pad)
+  unit_state.State(
+    ..player,
+    movement: movement.placed(state: player.movement, place: pad_side(10.0)),
+  )
+}
+
+/// A player the jump pad threw at 0 ms, and what the throw did.
+fn padded() -> #(unit_state.State, List(Out)) {
+  walk(unit: player_beside_pad(), to: pad_side(0.0), at_ms: 0)
+}
+
+/// The player off the pad half a second before `at_ms` and back onto it then, and what the
+/// second step did.
+fn stepped_again(
+  unit unit: unit_state.State,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  let #(unit, _) = walk(unit:, to: pad_side(10.0), at_ms: at_ms - 500)
+  walk(unit:, to: pad_side(0.0), at_ms:)
+}
+
+/// The waits of the timers the outs start.
+fn waits(outs: List(Out)) -> List(Int) {
+  list.map(timers(outs), pair.second)
+}
+
+/// The timers the outs start, each with its wait.
+fn timers(outs: List(Out)) {
+  list.filter_map(outs, fn(one) {
+    case one {
+      out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The throw's timer fired at `at_ms`.
+fn fired(
+  unit unit: unit_state.State,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  take(
+    unit:,
+    input: unit_input.TimerFired(timer: unit_input.ThrowTimer),
+    at_ms:,
+  )
+}
+
+fn finished_casts(outs: List(Out)) -> List(Int) {
+  list.map(finishes(outs), fn(finished) { finished.cast_id })
+}
+
+pub fn a_step_onto_a_jump_pad_casts_its_spell_on_the_player_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = padded()
+  assert list.map(starts(outs), fn(start) {
+      #(start.spell4_id, start.caster_unit_id, start.primary_target_unit_id)
+    })
+    == [#(41_115, mushroom_unit, unit.unit_id)]
+}
+
+pub fn a_jump_pads_go_lists_its_throw_and_its_three_changes_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = padded()
+  let assert [go] = goes(outs)
+  let assert [target] = go.targets
+  assert target.unit_id == unit.unit_id
+  assert list.map(target.effects, fn(effect) { effect.spell4_effects_id })
+    == [92_042, 92_043, 92_045, 92_046]
+}
+
+pub fn slow_fall_ends_before_gravity_and_speed_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = padded()
+  assert near(values(unit), #(0.5, 2.0, 0.02))
+  assert waits(outs) == [3000]
+  let assert [start] = starts(outs)
+
+  let #(unit, at_three) = fired(unit:, at_ms: 3000)
+  assert told_properties(at_three) == [180]
+  assert finished_casts(at_three) == []
+  assert near(values(unit), #(0.5, 2.0, 1.0))
+  assert waits(at_three) == [4000]
+
+  let #(unit, at_seven) = fired(unit:, at_ms: 7000)
+  assert set.from_list(told_properties(at_seven)) == set.from_list([130, 100])
+  assert finished_casts(at_seven) == [start.cast_id]
+  assert near(values(unit), #(1.0, 1.0, 1.0))
+  assert waits(at_seven) == []
+}
+
+pub fn a_second_pad_gives_back_what_the_first_still_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(when the player steps on again, whether the first end has fired, what is given back)
+  [
+    #(2600, False, [130, 100, 180]),
+    #(4000, True, [130, 100]),
+  ]
+  |> list.each(fn(row) {
+    let #(at_ms, first_end, given_back) = row
+    let #(unit, outs) = padded()
+    let assert [first] = starts(outs)
+    let unit = case first_end {
+      True -> fired(unit:, at_ms: 3000).0
+      False -> unit
+    }
+    let #(unit, again) = stepped_again(unit:, at_ms:)
+    // What the step does before it starts the second cast is the end of the first.
+    let ending =
+      list.take_while(again, fn(one) {
+        !list.any(out.frames(outs: [one]), fn(frame) {
+          frame.message_id == spell_started.message_id
+        })
+      })
+    assert finished_casts(ending) == [first.cast_id] as int.to_string(at_ms)
+    assert set.from_list(told_properties(ending)) == set.from_list(given_back)
+      as int.to_string(at_ms)
+    assert list.length(told_properties(ending)) == list.length(given_back)
+      as int.to_string(at_ms)
+    assert near(values(unit), #(0.5, 2.0, 0.02)) as int.to_string(at_ms)
+    assert waits(again) == [3000] as int.to_string(at_ms)
+  })
+}
+
+pub fn a_player_who_dies_in_a_jump_gets_every_value_back_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(unit, outs) = padded()
+  let assert [start] = starts(outs)
+  let dead = unit_state.State(..unit, life: player_life_support.dead())
+  let #(dead, at_three) = fired(unit: dead, at_ms: 3000)
+  let #(dead, at_seven) = fired(unit: dead, at_ms: 7000)
+  assert near(values(dead), #(1.0, 1.0, 1.0))
+  assert finished_casts(list.append(at_three, at_seven)) == [start.cast_id]
+}
+
+pub fn who_is_on_a_jump_pad_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // #(case, the moves from 10 m beside the pad, the throws they make)
+  [
+    #("4.5 m from the pad", [pad_side(4.5)], 1),
+    #("4.7 m from the pad", [pad_side(4.7)], 0),
+    #("across the sphere to its other side", [pad_side(-10.0)], 1),
+    #("a stand on the pad", [pad_side(0.0), pad_side(0.5)], 1),
+  ]
+  |> list.each(fn(row) {
+    let #(name, moves, expected) = row
+    let #(_, throws, _) =
+      list.fold(moves, #(player_beside_pad(), 0, 0), fn(walked, to) {
+        let #(unit, throws, at_ms) = walked
+        let #(unit, outs) = walk(unit:, to:, at_ms:)
+        #(unit, throws + list.length(starts(outs)), at_ms + 3000)
+      })
+    assert throws == expected as name
+  })
+}
+
+pub fn a_player_who_boards_a_jump_pad_outside_its_sphere_is_thrown_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The pad is a platform: from 4.9 m beside it, outside the sphere, the client names it and
+  // sends the places in its frame (`opcode.0x637.kind_1`).
+  let #(unit, outs) =
+    walk(unit: player_beside_pad(), to: pad_side(4.9), at_ms: 0)
+  assert starts(outs) == []
+  let #(unit, outs) = board(unit:, unit_id: mushroom_unit, x: 4.55, at_ms: 125)
+  assert list.length(starts(outs)) == 1 as "the step aboard throws"
+  let #(_, outs) = board(unit:, unit_id: mushroom_unit, x: 4.0, at_ms: 4000)
+  assert starts(outs) == [] as "a step on the pad is no step onto it"
+  let other = player_beside(jumpshroom)
+  let #(_, outs) =
+    board(unit: other, unit_id: mushroom_unit + 1, x: 4.55, at_ms: 125)
+  assert starts(outs) == [] as "a platform that is no pad throws nobody"
+}
+
+/// The unit after the client's move onto the platform `unit_id`, `x` m from its middle.
+fn board(
+  unit unit: unit_state.State,
+  unit_id unit_id: Int,
+  x x: Float,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  take(
+    unit:,
+    at_ms:,
+    input: unit_input.Intended(
+      intent: intent_unit.Moving(
+        movement: intent_unit.PlayerMoved(
+          moves: PlayerMovement(client_clock: 2000 + at_ms, commands: [
+            movement_command.Platform(MovementPlatform(unit_id:)),
+            game_client.position_command(x:, y: 0.0, z: 0.0),
+          ]),
+        ),
+      ),
+    ),
   )
 }
 
@@ -155,14 +373,7 @@ fn told_properties(outs: List(Out)) -> List(Int) {
 
 /// The one timer the outs start and its wait.
 fn timer_started(outs: List(Out)) -> #(unit_input.Input, Int) {
-  let assert [#(timer, after_ms)] =
-    list.filter_map(outs, fn(one) {
-      case one {
-        out.StartTimer(timer:, after_ms:) -> Ok(#(timer, after_ms))
-        _ -> Error(Nil)
-      }
-    })
-    as "one timer starts"
+  let assert [#(timer, after_ms)] = timers(outs) as "one timer starts"
   assert timer == step_on.timer
   #(unit_input.TimerFired(timer: unit_input.ThrowTimer), after_ms)
 }
@@ -473,9 +684,7 @@ pub fn a_step_on_row_of_an_unknown_creature_or_spell_is_refused_test() -> Nil {
     #("a throw of no kind the client has", [
       #("Spell4Effects", 209_254, [#("dataBits00", Integer(99))]),
     ]),
-    #("changes that do not end together", [
-      #("Spell4Effects", 209_251, [#("durationTime", Integer(3000))]),
-    ]),
+    #("one change of no time", [#("Spell4Effects", 209_251, no_time)]),
     #("changes that last no time", [
       #("Spell4Effects", 209_251, no_time),
       #("Spell4Effects", 209_252, no_time),

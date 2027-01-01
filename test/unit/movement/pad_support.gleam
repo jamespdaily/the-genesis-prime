@@ -5,9 +5,12 @@ import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/world/cave_pads.{type Pads}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/root/content/cave_entrance
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/state as unit_state
 import gleam/list
+import gleam/option.{type Option}
 import support/character_tables
 import support/content_support
 import support/database_support
@@ -83,8 +86,9 @@ pub fn none() -> Pads {
   none
 }
 
-/// The four rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
-/// stores them: the Jumpshrooms' spells and bezgelor's spheres.
+/// The five rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
+/// and `0197_ship_pads.sql` store them: the Jumpshrooms' and the ships' jump pad's spells
+/// with bezgelor's spheres.
 pub fn step_on_rows() -> List(pad.StepOnRow) {
   [
     pad.StepOnRow(
@@ -98,6 +102,12 @@ pub fn step_on_rows() -> List(pad.StepOnRow) {
       spell4_id: 40_649,
       height: 2.9,
       radius: 2.3,
+    ),
+    pad.StepOnRow(
+      creature_id: 38_965,
+      spell4_id: 41_115,
+      height: 0.0,
+      radius: 4.6,
     ),
     pad.StepOnRow(
       creature_id: 51_462,
@@ -114,11 +124,11 @@ pub fn step_on_rows() -> List(pad.StepOnRow) {
   ]
 }
 
-/// The Jumpshrooms over the client's fixture tables, with no pad.
+/// The throws of the five rows over the client's fixture tables, with no pad.
 pub fn caps() -> Pads {
   let assert Ok(by_creature) =
     pad.select_step_ons(rows: step_on_rows(), tables: fixture_tables.shared())
-    as "the four rows select"
+    as "the five rows select"
   cave_pads.Pads(..none(), by_creature:)
 }
 
@@ -176,4 +186,15 @@ pub fn placements(outs: List(Out)) -> List(Int) {
       _ -> Error(Nil)
     }
   })
+}
+
+/// What `pad.walked` gives for the player's move between two places of the world.
+pub fn walked(
+  entered entered: unit_state.State,
+  pads pads: Pads,
+  from from: Place,
+  to to: Place,
+) -> Option(pad.Carry) {
+  let at = movement.placed(state: entered.movement, place: _)
+  pad.walked(entered:, pads:, from: at(from), to: at(to))
 }

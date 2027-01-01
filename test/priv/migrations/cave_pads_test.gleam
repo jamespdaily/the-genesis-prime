@@ -255,7 +255,7 @@ pub fn no_landing_is_within_reach_of_another_pad_test() -> Nil {
       list.filter(pads.by_place, fn(other) { other.pad != teleporter.landing })
     let from =
       pad_support.off(place: teleporter.landing, x: 1000.0, y: 0.0, z: 0.0)
-    assert pad.walked(
+    assert pad_support.walked(
         entered: player,
         pads: Pads(..pads, by_place: others),
         from:,

@@ -7,6 +7,7 @@ import bots/bot_measure.{
   type Measured, Entered, Landed, Measured, ObjectiveCredited, QuestTold,
 }
 import bots/quest_plan.{type Aside, Aside}
+import bots/route_bot/stops
 import bots/row_run.{type Hooks, Hooks}
 import bots/tutorial_bot
 import genesis_prime/data/message/enter_world.{EnterWorld}
@@ -92,7 +93,7 @@ pub fn two_aside() -> List(Aside) {
 /// A play that ended with these frames, stop and quests set aside.
 pub fn played(
   frames frames: List(Frame),
-  stopped stopped: Option(tutorial_bot.Stop),
+  stopped stopped: Option(stops.Stop),
   aside aside: List(Aside),
 ) -> tutorial_bot.Played {
   tutorial_bot.Played(

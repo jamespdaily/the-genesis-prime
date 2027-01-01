@@ -154,6 +154,27 @@ pub fn counting(sources sources: Sources, panes panes: List(Int)) -> Sources {
   )
 }
 
+/// The sources with the hidden goals nothing can count, as the load derives them
+/// (`objective.uncountable_hidden`) where the Creature2 ids of `standing` have a spawn.
+pub fn finishing_hidden(
+  sources sources: Sources,
+  standing standing: Set(Int),
+) -> Sources {
+  Sources(
+    ..sources,
+    scripts: Scripts(
+      ..sources.scripts,
+      rows: objective.ScriptRows(
+        ..sources.scripts.rows,
+        uncountable_hidden: objective.uncountable_hidden(
+          tables: sources.tables,
+          standing:,
+        ),
+      ),
+    ),
+  )
+}
+
 /// The Exile's Faction2 id, as the CharacterCreation rows hold it.
 pub const exile = 167
 

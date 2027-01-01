@@ -21,7 +21,8 @@ import bots/game_client
 import bots/quest_plan
 import bots/refusal_kind
 import bots/route_bot
-import bots/tutorial_bot
+import bots/route_bot/bot_state
+import bots/route_bot/stops
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/quest_state.{type QuestState}
@@ -61,7 +62,7 @@ pub type StandIn {
 /// What stopped the run.
 pub type Ending {
   RuleStopped(reason: route_bot.Reason)
-  BotStopped(stop: tutorial_bot.Stop)
+  BotStopped(stop: stops.Stop)
   Stuck(words: String)
   Overdue(limit_ms: Int)
   ServerFailed(words: String)
@@ -521,36 +522,36 @@ pub fn tag(ending ending: Ending) -> Option(Tag) {
 fn hunt_tag(why: route_bot.NoHunt) -> Tag {
   case why {
     route_bot.KillBound(..)
-    | route_bot.HuntOver(end: tutorial_bot.DiedTooOften)
-    | route_bot.HuntOver(end: tutorial_bot.CouldNotFight(..)) -> Bot
-    route_bot.NoPrey | route_bot.HuntOver(end: tutorial_bot.NoPreyStands) ->
+    | route_bot.HuntOver(end: bot_state.DiedTooOften)
+    | route_bot.HuntOver(end: bot_state.CouldNotFight(..)) -> Bot
+    route_bot.NoPrey | route_bot.HuntOver(end: bot_state.NoPreyStands) ->
       NotSettled
   }
 }
 
-fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
+fn stop_tag(stop: stops.Stop) -> Tag {
   case stop {
-    tutorial_bot.NoFightingAbility(..)
-    | tutorial_bot.PressRefused(..)
-    | tutorial_bot.PressRefusedDead(..)
-    | tutorial_bot.NoChoiceOffered(..)
-    | tutorial_bot.ChoiceRefused(..)
-    | tutorial_bot.RepeatedDeath(..)
-    | tutorial_bot.GroupCreature(..)
-    | tutorial_bot.BarRefused(..)
-    | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
-    tutorial_bot.MissingSpawn(..)
-    | tutorial_bot.QuestGranted(..)
-    | tutorial_bot.EventNotStarted(..) -> Server
-    tutorial_bot.NoUnitStands(..)
-    | tutorial_bot.UnitsStayedFighting(..)
-    | tutorial_bot.StuckAfterTheLanding(..)
-    | tutorial_bot.RideRefused(..)
-    | tutorial_bot.ChargeNotBroken(..)
-    | tutorial_bot.EventLost(..)
-    | tutorial_bot.EventWonUncounted(..) -> NotSettled
-    tutorial_bot.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
-    tutorial_bot.Unplayable(reason:) ->
+    stops.NoFightingAbility(..)
+    | stops.PressRefused(..)
+    | stops.PressRefusedDead(..)
+    | stops.NoChoiceOffered(..)
+    | stops.ChoiceRefused(..)
+    | stops.RepeatedDeath(..)
+    | stops.GroupCreature(..)
+    | stops.BarRefused(..)
+    | stops.TurretFlowNotOnARealClock(..) -> Bot
+    stops.MissingSpawn(..)
+    | stops.QuestGranted(..)
+    | stops.EventNotStarted(..) -> Server
+    stops.NoUnitStands(..)
+    | stops.UnitsStayedFighting(..)
+    | stops.StuckAfterTheLanding(..)
+    | stops.RideRefused(..)
+    | stops.ChargeNotBroken(..)
+    | stops.EventLost(..)
+    | stops.EventWonUncounted(..) -> NotSettled
+    stops.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
+    stops.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)
       |> option.map(kind_tag)
       |> option.unwrap(NotSettled)
@@ -863,7 +864,7 @@ fn tag_words(tag: Tag) -> String {
 fn ending_words(ending: Ending) -> String {
   case ending {
     RuleStopped(reason:) -> reason_words(reason)
-    BotStopped(stop:) -> tutorial_bot.describe(stop:)
+    BotStopped(stop:) -> stops.describe(stop:)
     Stuck(words:) -> "stuck at " <> words
     Overdue(limit_ms:) ->
       "the bot was still running after " <> int.to_string(limit_ms) <> " ms"
@@ -904,10 +905,9 @@ fn hunt_words(why: route_bot.NoHunt) -> String {
       <> " kills, with "
       <> int.to_string(kills)
       <> " made"
-    route_bot.HuntOver(end: tutorial_bot.NoPreyStands) -> "no prey stands"
-    route_bot.HuntOver(end: tutorial_bot.DiedTooOften) ->
-      "the bot died too often"
-    route_bot.HuntOver(end: tutorial_bot.CouldNotFight(words:)) ->
+    route_bot.HuntOver(end: bot_state.NoPreyStands) -> "no prey stands"
+    route_bot.HuntOver(end: bot_state.DiedTooOften) -> "the bot died too often"
+    route_bot.HuntOver(end: bot_state.CouldNotFight(words:)) ->
       "the bot could not fight: " <> words
   }
 }
