@@ -21,6 +21,13 @@
 ////   (166 to 171, level 0): a creature of faction 377, 219 or 200 is Friendly to both
 ////   player factions, one of faction 171 is Friendly to Exile and Hostile to Dominion. The
 ////   client lets a player attack a unit that is not Friendly (`0x1403ad540`).
+//// - "I Shall Call Her..." (the fixture's big_mama and quest_buttons topics): quests 7668 and
+////   8058 end in objectives 14232 and 14583 (type 5, count 10, flags 3, pane TargetGroup
+////   12709, a type 11 group over 12708, which lists Creature2 37962, and 12715, itself a
+////   type 11 group over 12719, which alone lists 62182). Spell4Effects 166924 and 166943
+////   advance them from Spell4 66449 on its caster, and no row of the gun's spells starts it.
+////   That a kill counts with or without the gun is bezgelor's rule, as the client holds
+////   none.
 
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
@@ -28,6 +35,7 @@ import genesis_prime/character/quest/held_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -40,6 +48,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import genesis_prime/shared/unit/faction_level
 import gleam/int
 import gleam/list
@@ -50,7 +59,7 @@ import support/content_support
 import support/database_support
 import support/exo_lab_support
 import support/fixture_tables
-import support/planted_table.{Integer}
+import support/planted_table.{type Cell, Integer}
 import support/quest_support
 import tools/owned_test
 import unitest
@@ -62,7 +71,7 @@ const blood_for_blood = 15_996
 /// The objectives the migrations and the place files list.
 const kill_ids = [
   8010, 8249, 8281, 8537, 8866, 8867, 9252, 9382, 9474, 9516, 9902, 9969, 10_055,
-  10_075, 10_114, 13_670, 13_899, 14_676, 14_681, 15_996,
+  10_075, 10_114, 13_670, 13_899, 14_232, 14_583, 14_676, 14_681, 15_996,
 ]
 
 /// What a row of the table does to the load.
@@ -214,6 +223,9 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
   let arrivals = content_support.objective_ids(table: arrival_objective.table)
   let levels = faction_level.build(tables:)
   let stored = content_support.stored_spawns(database:)
+  // The two goals of "I Shall Call Her..." have their markers in World 1061, where only the
+  // world database stands a creature of their pane (`world_data_counts_test` holds them).
+  let stood_by_the_world_database = [14_232, 14_583]
   // Worlds 22, 51 and 870 hold their stands from the world database's import, which this
   // database does not have (`world_data_counts_test` holds them).
   let is_a_target = fn(stand: spawn.Row, pane) {
@@ -278,7 +290,9 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
           // or its quest stays open for ever.
           let stands = case worlds {
             [] -> stands_somewhere(pane)
-            [_, ..] -> list.all(worlds, stands_in(_, pane))
+            [_, ..] ->
+              list.contains(stood_by_the_world_database, listed.objective_id)
+              || list.all(worlds, stands_in(_, pane))
           }
           case
             script == objective.KillScript && pane != [] && fights && stands
@@ -331,24 +345,7 @@ pub fn kevos_goal_waits_for_his_death_test() -> Nil {
       exo_lab_support.settled(log:, tables:, scripts:, location:).log
     }
     let killed = fn(log, creature) {
-      objective.advance(
-        log:,
-        tables:,
-        event: objective_event.Killed(
-          target: target_group.Unit(
-            creature_id: Creature2Id(creature),
-            faction_id: Faction2Id(1064),
-            unit_race_id: UnitRaceId(76),
-            set_id: 0,
-          ),
-          checklist_index: -1,
-          difficulty: Creature2DifficultyId(5),
-          hostile: True,
-        ),
-        reused: set.new(),
-        scripts:,
-        now_ms: 0,
-      ).log
+      after_kill(log:, tables:, scripts:, creature:)
     }
     let kevo_done = fn(log) {
       exo_lab_support.done(log:, tables:, quest_id:, index: 2)
@@ -437,8 +434,8 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
     Stay(8538, 5723, 0, NoPane),
     Stay(7515, 5101, 1, StaticPane),
   ]
-  assert set.size(rows) + list.length(stays) == 40
-    as "the sizing found 37 kill rows with a marker, Crimson Isle's boss (8249) is one more and Kevo's two goals with no marker are two more: each is in the table or left on the stand-in"
+  assert set.size(rows) + list.length(stays) == 42
+    as "the sizing found 37 kill rows with a marker, Crimson Isle's boss (8249) is one more, Kevo's two goals with no marker two more and the two goals of \"I Shall Call Her...\" two more: each is in the table or left on the stand-in"
   let wrong =
     list.filter_map(stays, fn(stay) {
       let assert Ok(quest) = quest_row.quest_of(tables:, id: stay.quest)
@@ -577,4 +574,232 @@ pub fn a_pane_with_one_fightable_creature_among_static_ones_is_a_kill_test() -> 
       as "no fightable creature in the pane is one refusal"
     assert string.contains(refusal.rule, "no creature of creation type 0")
   })
+}
+
+/// The log after the player's kill of a creature of this Creature2 row. The unit's faction,
+/// race and difficulty are Kevo's, which a pane of creature ids does not read.
+fn after_kill(
+  log log: quest_log.QuestLog,
+  tables tables: table_store.Tables,
+  scripts scripts: objective.ScriptRows,
+  creature creature: Int,
+) -> quest_log.QuestLog {
+  objective.advance(
+    log:,
+    tables:,
+    event: objective_event.Killed(
+      target: target_group.Unit(
+        creature_id: Creature2Id(creature),
+        faction_id: Faction2Id(1064),
+        unit_race_id: UnitRaceId(76),
+        set_id: 0,
+      ),
+      checklist_index: -1,
+      difficulty: Creature2DifficultyId(5),
+      hostile: True,
+    ),
+    reused: set.new(),
+    scripts:,
+    now_ms: 0,
+  ).log
+}
+
+/// The place of the kill goal among the five goals of quests 7668 and 8058.
+const big_mama_index = 4
+
+/// The kill rows the migrations hold, as the server's rules read them.
+fn migrated_kills() -> objective.ScriptRows {
+  objective.ScriptRows(
+    ..objective.no_rows(),
+    kills: content_support.objective_ids(table: kill_objective.table),
+  )
+}
+
+/// The count of the quest's kill goal in the log.
+fn big_mama_count(
+  log log: quest_log.QuestLog,
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> Int {
+  quest_view.objective_progress(
+    view: quest_log.view(log:),
+    quest: quest_view.quest_of(tables:, quest_id:),
+    index: big_mama_index,
+  )
+}
+
+pub fn a_kill_counts_for_the_big_mama_goal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let scripts = migrated_kills()
+  // #(quest, a creature of the pane): 37962 is of group 12708, 62182 of the deeper 12719.
+  list.each(
+    [#(7668, 37_962), #(7668, 62_182), #(8058, 37_962), #(8058, 62_182)],
+    fn(row) {
+      let #(quest_id, creature) = row
+      let name =
+        "Quest2 "
+        <> int.to_string(quest_id)
+        <> ", Creature2 "
+        <> int.to_string(creature)
+      let ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      let #(log, counts) =
+        list.fold(
+          ten,
+          #(quest_support.logged(tables:, quest_id:, done: [0, 1, 2, 3]), []),
+          fn(so_far, _) {
+            let log = after_kill(log: so_far.0, tables:, scripts:, creature:)
+            #(log, [big_mama_count(log:, tables:, quest_id:), ..so_far.1])
+          },
+        )
+      assert list.reverse(counts) == ten as { name <> ": each kill counts one" }
+      assert exo_lab_support.done(
+        log:,
+        tables:,
+        quest_id:,
+        index: big_mama_index,
+      )
+        as { name <> ": the tenth finishes the goal" }
+    },
+  )
+}
+
+pub fn a_kill_before_the_gun_is_built_counts_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let scripts = migrated_kills()
+  let counted = fn(quest_id, done) {
+    quest_support.logged(tables:, quest_id:, done:)
+    |> after_kill(tables:, scripts:, creature: 37_962)
+    |> big_mama_count(tables:, quest_id:)
+  }
+  list.each([7668, 8058], fn(quest_id) {
+    let name = "Quest2 " <> int.to_string(quest_id)
+    list.each([0, 1, 2, 3], fn(still_open) {
+      let done = list.filter([0, 1, 2, 3], fn(index) { index != still_open })
+      assert counted(quest_id, done) == 0
+        as {
+          name
+          <> ": with goal "
+          <> int.to_string(still_open)
+          <> " open the kill counts nothing (flags 3)"
+        }
+    })
+    assert counted(quest_id, [0, 1, 2, 3]) == 1
+      as { name <> ": with the four done the same kill counts" }
+  })
+}
+
+pub fn a_kill_outside_the_pane_counts_nothing_for_big_mama_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let scripts = migrated_kills()
+  // Creature2 26037, the scientist of quest 5895, is in no group of TargetGroup 12709.
+  let outside = 26_037
+  assert !list.contains(
+    target_group.listed_creatures(tables:, group: 12_709),
+    outside,
+  )
+    as "the pane does not list the creature"
+  list.each([7668, 8058], fn(quest_id) {
+    let name = "Quest2 " <> int.to_string(quest_id)
+    let log = quest_support.logged(tables:, quest_id:, done: [0, 1, 2, 3])
+    let counted = fn(creature) {
+      after_kill(log:, tables:, scripts:, creature:)
+      |> big_mama_count(tables:, quest_id:)
+    }
+    assert counted(outside) == 0
+      as { name <> ": the kill outside the pane counts nothing" }
+    assert counted(37_962) == 1 as { name <> ": a pane creature's kill counts" }
+  })
+}
+
+/// A row to check over the fixture with these cells edited (table, id, cells), and whether
+/// the load takes the objective as a kill.
+type Named {
+  Named(
+    why: String,
+    edits: List(#(String, Int, List(#(String, Cell)))),
+    objective: Int,
+    taken: Bool,
+  )
+}
+
+pub fn the_kill_table_takes_a_named_goal_only_for_the_big_mama_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 13938 (quest 7652, goal 1) has no reward pane: each of its rows gives it 12709, so the
+  // naming rule alone refuses it.
+  let with_a_pane = #("QuestObjective", 13_938, [
+    #("targetGroupIdRewardPane", Integer(12_709)),
+  ])
+  list.each(
+    [
+      Named("14232 is advanced by Spell4 66449 alone", [], 14_232, True),
+      Named("14583 is advanced by Spell4 66449 alone", [], 14_583, True),
+      Named(
+        "4849 is advanced by another spell, Spell4 24501 of Spell4Effects 89873",
+        [
+          #("QuestObjective", 4849, [
+            #("targetGroupIdRewardPane", Integer(6336)),
+          ]),
+        ],
+        4849,
+        False,
+      ),
+      Named(
+        "14232 is advanced by 66449 and, with row 89873 moved to it, by 24501",
+        [
+          #("Spell4Effects", 89_873, [
+            #("dataBits00", Integer(7668)),
+            #("dataBits01", Integer(4)),
+          ]),
+        ],
+        14_232,
+        False,
+      ),
+      Named(
+        "14232 is advanced by 66449 and an item, Item2 14762, names it",
+        [
+          #("Item2", 14_762, [
+            #("quest2IdActivationRequired", Integer(7668)),
+            #("questObjectiveActivationRequired", Integer(4)),
+          ]),
+        ],
+        14_232,
+        False,
+      ),
+      Named(
+        "13938's one row, 90480, has targetFlags 4, so no spell advances it on the caster",
+        [with_a_pane],
+        13_938,
+        False,
+      ),
+      Named(
+        "13938's row with targetFlags 2 is aimed at the primary target alone",
+        [
+          with_a_pane,
+          #("Spell4Effects", 90_480, [#("targetFlags", Integer(2))]),
+        ],
+        13_938,
+        False,
+      ),
+    ],
+    fn(row) {
+      use tables <- fixture_tables.changes(row.edits)
+      let selected = kill_objective.select(ids: [row.objective], tables:)
+      case row.taken {
+        True -> {
+          assert selected == Ok(set.from_list([row.objective])) as row.why
+        }
+        False -> {
+          let assert Error([refusal]) = selected as row.why
+          assert string.contains(
+            refusal.rule,
+            "a spell effect or an item names it",
+          )
+            as { row.why <> ": it said " <> refusal.rule }
+        }
+      }
+    },
+  )
 }

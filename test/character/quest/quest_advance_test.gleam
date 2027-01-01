@@ -18,8 +18,10 @@
 ////   1); quest 6805 objective 11577 (type 11, Spell4 35424, count 1, flags 16); quest 3741
 ////   objective 4813 (type 32, count 6); quest 1823 objective 1915 (type 14, count 3);
 ////   quest 1812 objective 1912 (type 5, count 1), a quest no Creature2 row receives.
-//// - A server choice, named in the module doc: a checklist takes no advance, and one count a
-////   cast.
+//// - A server choice, named in the module doc: a checklist takes no advance, a goal of the
+////   tool or the kill table takes none, and one count a cast.
+//// - Quest 7668's objective at index 4 is 14232 (type 5, count 10), which Spell4Effects
+////   166924 advances by 1.
 
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/objective.{
@@ -65,7 +67,7 @@ fn advanced_on(
       tables:,
       advances:,
       with:,
-      tools: set.new(),
+      scripts: objective.no_rows(),
       now_ms: 0,
     ),
   )
@@ -226,7 +228,7 @@ pub fn a_percent_kill_objective_stores_thousandths_of_its_count_for_each_amount_
             tables:,
             advances: advance,
             with: None,
-            tools: set.new(),
+            scripts: objective.no_rows(),
             now_ms: 0,
           )
         #(advanced.log, list.append(so_far.1, advanced.effects))
@@ -241,7 +243,7 @@ pub fn a_percent_kill_objective_stores_thousandths_of_its_count_for_each_amount_
       tables:,
       advances: advance,
       with: None,
-      tools: set.new(),
+      scripts: objective.no_rows(),
       now_ms: 0,
     )
   assert again.effects == [] && again.log == log
@@ -466,7 +468,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
         Advance(quest_id: 8262, objective_index: 2, amount: 2),
       ],
       with: None,
-      tools: set.new(),
+      scripts: objective.no_rows(),
       now_ms: 0,
     )
   let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(8262))
@@ -497,7 +499,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
         Advance(quest_id: 3769, objective_index: 0, amount: 1),
       ],
       with: None,
-      tools: set.new(),
+      scripts: objective.no_rows(),
       now_ms: 0,
     )
   assert list.filter_map(two.effects, fn(effect) {
@@ -529,7 +531,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
           tables:,
           advances: one(quest: quest_id, index:, amount:),
           with: None,
-          tools: set.new(),
+          scripts: objective.no_rows(),
           now_ms: 0,
         )
       let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
@@ -548,4 +550,30 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
     })
   assert list.contains(completed, True) && list.contains(completed, False)
     as "the quests the test finishes include one the server completes and one a creature receives"
+}
+
+pub fn a_kill_goal_takes_no_advance_from_a_spell_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- quest_support.with_objectives(edits: [])
+  let log = quest_support.logged(tables:, quest_id: 7668, done: [0, 1, 2, 3])
+  let advanced = fn(scripts) {
+    quest_advance.advance(
+      log:,
+      tables:,
+      advances: one(quest: 7668, index: 4, amount: 1),
+      with: None,
+      scripts:,
+      now_ms: 0,
+    )
+  }
+  assert advanced(
+      objective.ScriptRows(
+        ..objective.no_rows(),
+        kills: set.from_list([14_232]),
+      ),
+    )
+    == Advanced(log:, effects: [])
+    as "14232 is a kill row, so its kills count and the spell's row adds nothing"
+  assert progresses(effects: advanced(objective.no_rows()).effects) == [1]
+    as "the same advance counts for a goal in no table"
 }

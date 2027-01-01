@@ -342,7 +342,8 @@ const pane_creatures = [
 
 /// The kill table's QuestObjective ids the migrated database holds.
 const kill_table = [
-  8010, 8249, 8281, 8537, 8866, 8867, 9252, 14_676, 14_681, 15_996,
+  8010, 8249, 8281, 8537, 8866, 8867, 9252, 14_232, 14_583, 14_676, 14_681,
+  15_996,
 ]
 
 pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {

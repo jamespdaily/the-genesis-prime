@@ -37,7 +37,7 @@ import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
-import gleam/set.{type Set}
+import gleam/set
 
 /// The log and the messages after a cast advanced these objectives, `with` the event of the
 /// cast's own use or cast, when it made one (`objective_event.Event`), which counts for the
@@ -47,7 +47,7 @@ pub fn advance(
   tables tables: table_store.Tables,
   advances advances: List(Advance),
   with with: Option(objective_event.Event),
-  tools tools: Set(Int),
+  scripts scripts: objective.ScriptRows,
   now_ms now_ms: Int,
 ) -> Advanced {
   list.fold(
@@ -70,7 +70,7 @@ pub fn advance(
             quest:,
             advances: named,
             with:,
-            tools:,
+            scripts:,
             now_ms:,
           )
         }
@@ -87,7 +87,7 @@ fn quest_advanced(
   quest quest: quest_row.Quest,
   advances advances: List(Advance),
   with with: Option(objective_event.Event),
-  tools tools: Set(Int),
+  scripts scripts: objective.ScriptRows,
   now_ms now_ms: Int,
 ) -> Advanced {
   let counted =
@@ -100,7 +100,7 @@ fn quest_advanced(
         credited_a_new_unit: False,
       ),
       fn(pass, one) {
-        case takes_the_advance(tables:, quest:, one:, with:, tools:) {
+        case takes_the_advance(tables:, quest:, one:, with:, scripts:) {
           False -> pass
           True ->
             objective.progressed_by(
@@ -134,12 +134,12 @@ fn takes_the_advance(
   quest quest: quest_row.Quest,
   one one: Advance,
   with with: Option(objective_event.Event),
-  tools tools: Set(Int),
+  scripts scripts: objective.ScriptRows,
 ) -> Bool {
   case list.drop(quest.objectives, one.objective_index), one.objective_index {
     [objective, ..], index if index >= 0 ->
       !objective.checklist
-      && !set.contains(tools, objective.objective_id)
+      && !set.contains(scripts.tools, objective.objective_id)
       && case with {
         Some(event) ->
           !objective.counts(

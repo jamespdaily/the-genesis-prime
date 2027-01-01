@@ -13,16 +13,34 @@
 //// `TargetGroup 5256`): quest 5895 has objective 8866 (type 5, count 1, flags 0x14, reward pane
 //// 5256 = Creature2 26037, the scientist) and 8936 (type 2, Creature2 26042, flags 7, closed
 //// until 8866 is done). Creature2 26206 receives the quest.
+////
+//// "I Shall Call Her..." (the fixture's big_mama and quest_buttons topics): quests 7668 and
+//// 8058 each ask to use a handle, a barrel and a trigger once and twelve loads of ammunition
+//// (Creature2 38715, 38720, 38722, 38902 and 40241 to 40244, objects of activate Spell4 1817
+//// that link the quest's goals 0 to 3), then to kill ten of TargetGroup 12709 (goal 4, the
+//// kill table's 14232 and 14583). Quest2 flags 8 hands each in over the communicator. The
+//// units stand at a marker of the kill goal, WorldLocation2 30702 and 32627.
 
 import character/experience_support
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
+import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
+import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/quest_turn_in.{QuestTurnIn} as quest_turn_in_message
+import genesis_prime/platform/socket/exchange.{FromStore} as _
 import genesis_prime/platform/step/step.{type ConnectionStep}
+import genesis_prime/platform/store/store.{Character}
+import genesis_prime/shared/creature/creature_combat
 import genesis_prime/unit/exchange.{type Request}
+import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/set
+import support/content_support
 import support/game_connection_support as connection_support
 import support/message_support
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 
@@ -115,4 +133,174 @@ pub fn a_kill_of_the_scientist_sends_the_type_5_kill_objectives_progress_and_ach
   assert quest_frames(taken: finished)
     == [progress_frame(index: 1, progress: 1), state_frame(state: 2)]
     as "opcode.0x361 and opcode.0x35c: the second objective, a type 2 kill, is done and the quest is Achieved"
+}
+
+/// One side of "I Shall Call Her...": its quest, the marker of its kill goal, and the objects
+/// its first four goals ask to use, with how often each goal asks.
+type Side {
+  Side(quest: Int, marker: Int, objects: List(#(Int, Int)))
+}
+
+/// A connection and the steps it has taken since the entry.
+type Played {
+  Played(state: game_connection.State, steps: List(ConnectionStep(Request)))
+}
+
+pub fn i_shall_call_her_is_played_to_its_hand_in_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings =
+    connection_state.Settings(
+      ..connection_support.settings(),
+      script_rows: objective.ScriptRows(
+        ..objective.no_rows(),
+        kills: content_support.objective_ids(table: kill_objective.table),
+      ),
+    )
+  list.each(
+    [
+      Side(quest: 7668, marker: 30_702, objects: [
+        #(38_715, 1),
+        #(38_720, 1),
+        #(38_722, 1),
+        #(38_902, 12),
+      ]),
+      Side(quest: 8058, marker: 32_627, objects: [
+        #(40_241, 1),
+        #(40_242, 1),
+        #(40_243, 1),
+        #(40_244, 12),
+      ]),
+    ],
+    played_to_its_hand_in(_, settings),
+  )
+}
+
+fn played_to_its_hand_in(
+  side: Side,
+  settings: connection_state.Settings,
+) -> Nil {
+  let name = "Quest2 " <> int.to_string(side.quest)
+  let place = quest_plan_support.place_of(side.marker)
+  let #(state, _) =
+    connection_support.entered_under(
+      settings:,
+      character: Character(
+        ..connection_support.world_character(),
+        level: 46,
+        place: Some(place),
+      ),
+      quests: [
+        quest_support.accepted(quest_id: side.quest, progress: [0, 0, 0, 0, 0]),
+      ],
+    )
+
+  // The four goals before the kills, each at an object of its own.
+  let presses =
+    list.flat_map(side.objects, fn(goal) { list.repeat(goal.0, goal.1) })
+  let used =
+    list.index_fold(presses, Played(state:, steps: []), fn(played, creature, n) {
+      let unit_id = 100 + n
+      let #(state, _) =
+        connection_support.feed(
+          state: played.state,
+          event: connection_support.creature_appears(
+            unit_id:,
+            creature_id: creature,
+            display_info_id: 25_000,
+            outfit_info_id: 0,
+            hit_radius: 1.0,
+            place:,
+            hostile_to: creature_combat.Hostile(exile: False, dominion: False),
+          ),
+        )
+      let assert Ok(press) =
+        cast_activate.encode(CastActivate(
+          client_cast_id: n + 1,
+          target_unit_id: unit_id,
+        ))
+        as "the press fits the message"
+      let ms = 10_000 * { n + 1 }
+      let #(state, pressed) =
+        connection_support.at(
+          state:,
+          ms:,
+          event: step.OwnEvent(
+            step.Read(connection_support.world_message(
+              message_id: cast_activate.message_id,
+              body: press,
+            )),
+          ),
+        )
+      let #(state, cast) =
+        connection_support.casts_run(
+          state:,
+          pending: connection_support.cast_timers(steps: [pressed], ms:),
+          until_ms: ms + 5000,
+          steps: [],
+        )
+      Played(state:, steps: list.flatten([played.steps, [pressed], cast]))
+    })
+  let frame = fn(index, progress) {
+    message_support.quest_progress_frame(quest: side.quest, index:, progress:)
+  }
+  let twelve = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  assert list.flat_map(used.steps, quest_frames)
+    == [frame(0, 1), frame(1, 1), frame(2, 1), ..list.map(twelve, frame(3, _))]
+    as { name <> ": each use counts for its goal" }
+
+  // Ten kills, of a creature of group 12708 and of one only group 12719 holds, in turn.
+  let ten = list.take(twelve, 10)
+  let killed =
+    list.fold(ten, Played(state: used.state, steps: []), fn(played, n) {
+      let creature_id = case n % 2 {
+        0 -> 62_182
+        _ -> 37_962
+      }
+      let #(state, taken) =
+        experience_support.credited(
+          state: played.state,
+          creature_id:,
+          level: 46,
+        )
+      Played(state:, steps: list.append(played.steps, [taken]))
+    })
+  assert list.flat_map(killed.steps, quest_frames)
+    == list.append(list.map(ten, frame(4, _)), [
+      message_support.quest_state_frame(quest: side.quest, state: 2),
+    ])
+    as { name <> ": each kill counts one, and the tenth finishes the quest" }
+
+  let assert Ok(turn_in) =
+    quest_turn_in_message.encode(QuestTurnIn(
+      quest_id: side.quest,
+      reward_id: 0,
+      by_communicator: 1,
+    ))
+    as "the hand-in fits the message"
+  let #(state, asked) =
+    connection_support.read(
+      state: killed.state,
+      bytes: connection_support.world_message(
+        message_id: quest_turn_in_message.message_id,
+        body: turn_in,
+      ),
+    )
+  // The turn-in asks the store; the frames follow its answer.
+  let #(_, answered) =
+    connection_support.answer(
+      state:,
+      taken: asked,
+      outcome: step.Answer(
+        FromStore(
+          store.ForItems(
+            store.TurnedIn(credits: 0, made: [], account_currencies: []),
+          ),
+        ),
+      ),
+    )
+  assert list.contains(
+    list.flat_map([asked, answered], quest_frames),
+    message_support.quest_state_frame(quest: side.quest, state: 3),
+  )
+    as { name <> ": the quest is handed in over the communicator" }
 }
