@@ -663,9 +663,10 @@ pub type Threat {
 }
 
 /// One open cast of the creature: the number of its cast (`cast_state.cast_id`, the 0x7ff,
-/// 0x7f4 and 0x7fe of the round name it), the Spell4 it casts and, for a child, the Spell4 of
-/// the cast that started it (the attack of the round is found by these ids in the fighter each
-/// time, `round_attack`, so a property change between gos works the strike out again), what
+/// 0x7f4 and 0x7fe of the round name it), the Spell4 it casts and, for a child, the Spell4s of
+/// the casts above it, the first one first and its parent last (the attack of the round is
+/// found by these ids in the fighter each time, `round_attack`, so a property change between
+/// gos works the strike out again), what
 /// the cast fixed when it started, how far it has got, the gos it has reached whose 0x7f4 is
 /// not written yet, and the units the go of each phase selected, on which a later go of that
 /// phase and the children of the go fall. `hold_dropped`: the child that held the creature was
@@ -674,7 +675,7 @@ pub type Round {
   Round(
     cast_id: Int,
     spell4_id: Spell4Id,
-    parent: Option(Spell4Id),
+    ancestors: List(Spell4Id),
     start: Start,
     stage: Stage,
     go_rounds: List(GoRound),
@@ -684,9 +685,14 @@ pub type Round {
 }
 
 /// A child cast that is not due yet: the generation of the `CastEnds` timer it waits for, the
-/// Spell4 of the cast that started it, its own, and what it is cast on.
+/// Spell4s of the casts above it (`Round.ancestors`), its own, and what it is cast on.
 pub type Waiting {
-  Waiting(ends: Int, parent: Spell4Id, spell4_id: Spell4Id, on: ChildTarget)
+  Waiting(
+    ends: Int,
+    ancestors: List(Spell4Id),
+    spell4_id: Spell4Id,
+    on: ChildTarget,
+  )
 }
 
 /// What a child is cast on.
@@ -2036,7 +2042,7 @@ fn opened_news(
   round round: Round,
   place place: Place,
 ) -> List(News) {
-  let Round(cast_id:, spell4_id:, parent:, start:, ..) = round
+  let Round(cast_id:, spell4_id:, ancestors:, start:, ..) = round
   let started =
     unit_news.CastStarted(start: cast_frame.creature_started(
       cast_id:,
@@ -2045,7 +2051,7 @@ fn opened_news(
       target_unit_id: target_unit_of(fighter:, start:),
       place:,
       opening: start.opening,
-      parent:,
+      ancestors:,
     ))
   case start.target {
     Some(CastSpot(placed:, unit:)) -> [
@@ -2846,7 +2852,7 @@ fn strikes(
     Round(
       cast_id:,
       spell4_id:,
-      parent: None,
+      ancestors: [],
       start:,
       stage: Striking,
       go_rounds: [entry],
@@ -2862,15 +2868,17 @@ fn strikes(
     list.flatten([
       [
         ToViewers(
-          unit_news.CastStarted(start: cast_frame.creature_started(
-            cast_id:,
-            spell4_id: spell4_id.value,
-            caster_unit_id: fighter.unit_id,
-            target_unit_id: sighting.unit_id,
-            place: here,
-            opening: start.opening,
-            parent: None,
-          )),
+          unit_news.CastStarted(
+            start: cast_frame.creature_started(
+              cast_id:,
+              spell4_id: spell4_id.value,
+              caster_unit_id: fighter.unit_id,
+              target_unit_id: sighting.unit_id,
+              place: here,
+              opening: start.opening,
+              ancestors: [],
+            ),
+          ),
         ),
       ],
       list.map(struck, fn(found) {
@@ -3206,7 +3214,7 @@ fn charges(
       fighter:,
       attack:,
       cast_id:,
-      parent: None,
+      ancestors: [],
       aim: aim_of(state:, fighter:, target:, here:),
       target: Some(cast_target_of(unit: target, sighting:)),
       here:,
@@ -3248,7 +3256,7 @@ fn cast_opened(
   fighter fighter: Fighter,
   attack attack: Attack,
   cast_id cast_id: Int,
-  parent parent: Option(Spell4Id),
+  ancestors ancestors: List(Spell4Id),
   aim aim: area.Pose,
   target target: Option(CastTarget),
   here here: Place,
@@ -3271,7 +3279,7 @@ fn cast_opened(
     Round(
       cast_id:,
       spell4_id: attack.spell4_id,
-      parent:,
+      ancestors:,
       start: Start(aim:, target:, opening:),
       stage: Charging(ends:, go: 0, started_ms: now_ms),
       go_rounds: [],
@@ -3406,10 +3414,10 @@ fn cast_ends(
           open_child(
             state: State(..state, status: Fighting(..fighting, waiting:)),
             fighter:,
-            parent: due.parent,
-            attack: child_attack(
+            ancestors: due.ancestors,
+            attack: chain_attack(
               fighter:,
-              parent: due.parent,
+              ancestors: due.ancestors,
               spell4_id: due.spell4_id,
             ),
             on: due.on,
@@ -3577,7 +3585,7 @@ fn started(
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let parent = round.spell4_id
+  let ancestors = list.append(round.ancestors, [round.spell4_id])
   let casts =
     list.flat_map(children, fn(child) {
       case child.on {
@@ -3600,7 +3608,7 @@ fn started(
           open_child(
             state:,
             fighter:,
-            parent:,
+            ancestors:,
             attack: child.attack,
             on:,
             viewers:,
@@ -3609,7 +3617,7 @@ fn started(
         after_ms, Fighting(waiting:, ..) as fighting -> {
           let #(state, ends) = generation(state)
           let due =
-            Waiting(ends:, parent:, spell4_id: child.attack.spell4_id, on:)
+            Waiting(ends:, ancestors:, spell4_id: child.attack.spell4_id, on:)
           #(
             State(
               ..state,
@@ -3654,7 +3662,7 @@ fn at_parents_target(
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
-  parent parent: Spell4Id,
+  ancestors ancestors: List(Spell4Id),
   attack attack: Attack,
   on on: ChildTarget,
   viewers viewers: Set(UnitAddress),
@@ -3698,7 +3706,7 @@ fn open_child(
               fighter:,
               attack:,
               cast_id:,
-              parent: Some(parent),
+              ancestors:,
               aim: area.pose_of(place: here),
               target: cast_target,
               here:,
@@ -4287,22 +4295,34 @@ fn attack_named(
   }
 }
 
-/// The attack of an open round: a child's is the one the gos of its parent's attack start.
+/// The attack of an open round (`chain_attack`).
 fn round_attack(fighter fighter: Fighter, round round: Round) -> Attack {
-  case round.parent {
-    None -> attack_named(fighter:, spell4_id: round.spell4_id)
-    Some(parent) -> child_attack(fighter:, parent:, spell4_id: round.spell4_id)
+  chain_attack(fighter:, ancestors: round.ancestors, spell4_id: round.spell4_id)
+}
+
+/// The attack of the spell `spell4_id` cast below `ancestors`: with none, the fighter's own;
+/// else the child reached from the first one's attack through the children each one's gos
+/// start.
+fn chain_attack(
+  fighter fighter: Fighter,
+  ancestors ancestors: List(Spell4Id),
+  spell4_id spell4_id: Spell4Id,
+) -> Attack {
+  case ancestors {
+    [] -> attack_named(fighter:, spell4_id:)
+    [first, ..below] ->
+      list.fold(
+        list.append(below, [spell4_id]),
+        attack_named(fighter:, spell4_id: first),
+        child_attack,
+      )
   }
 }
 
 /// The child that casts `spell4_id` among those the attack `parent` starts.
-fn child_attack(
-  fighter fighter: Fighter,
-  parent parent: Spell4Id,
-  spell4_id spell4_id: Spell4Id,
-) -> Attack {
+fn child_attack(parent: Attack, spell4_id: Spell4Id) -> Attack {
   let assert Ok(child) =
-    creature_combat.gos_of(cast: attack_named(fighter:, spell4_id: parent).cast)
+    creature_combat.gos_of(cast: parent.cast)
     |> list.flat_map(fn(go) { go.starts })
     |> list.find(fn(child) { child.attack.spell4_id == spell4_id })
     as "a child round names a child its parent starts"
@@ -4521,9 +4541,9 @@ fn child_holds(state state: State, fighter fighter: Fighter) -> Bool {
         }
       })
       || list.any(waiting, fn(child) {
-        shows_a_cast(child_attack(
+        shows_a_cast(chain_attack(
           fighter:,
-          parent: child.parent,
+          ancestors: child.ancestors,
           spell4_id: child.spell4_id,
         ))
       })
@@ -5048,7 +5068,7 @@ fn charge_broken(
       // A field the creature cast itself, still before its first go: the one kind of round
       // beside its casts with no parent.
       let unstarted_field = fn(round: Round) {
-        round.parent == None
+        round.ancestors == []
         && case round.stage {
           Charging(go:, ..) -> go == 0
           Finishing(..) | Striking -> False
@@ -5058,16 +5078,20 @@ fn charge_broken(
         Some(round) -> charging(round)
         None -> False
       }
+      // Every cast below the attack's broken one, a child's child too.
       let parent_broken = fn(child: Round) {
-        main_broken
-        && child.parent == option.map(main, fn(round) { round.spell4_id })
-        && option.is_none(field_of(round_attack(fighter:, round: child)))
+        case main, main_broken {
+          Some(main), True ->
+            list.contains(child.ancestors, main.spell4_id)
+            && option.is_none(field_of(round_attack(fighter:, round: child)))
+          _, _ -> False
+        }
       }
       let #(fields_waiting, dropped) =
         list.partition(waiting, fn(child) {
-          child_attack(
+          chain_attack(
             fighter:,
-            parent: child.parent,
+            ancestors: child.ancestors,
             spell4_id: child.spell4_id,
           )
           |> field_of

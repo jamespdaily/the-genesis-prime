@@ -146,7 +146,7 @@ pub fn a_creature_with_boss_abilities_attacks_with_them_alone_test() -> Nil {
       first_ms:,
       health_above: 0,
       health_at_most: 100,
-      reading: creature_attack.BossKit(casts:),
+      reading: creature_attack.Kit(casts:),
     )
   }
   let boss = creature_kind.kind_of(kinds:, creature2_id: grond)
