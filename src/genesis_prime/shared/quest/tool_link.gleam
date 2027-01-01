@@ -54,7 +54,8 @@ pub type Rule {
   ByAdvance
   /// Its cast group is the group the goal counts.
   ByCastGroup
-  /// It is the one spell that names the quest, and its cast group is not that group.
+  /// It is the one spell that names the quest, of those the goal can take, and its cast group
+  /// is not that group.
   ByOnlyName
 }
 

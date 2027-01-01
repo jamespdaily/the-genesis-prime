@@ -277,6 +277,15 @@ fn shipped() -> List(#(Int, Int, Int, tool_link.Rule)) {
 /// The spell of the extractor robot (`shipped`), the one tool spell cast on the caster.
 const caster_spell = 31_895
 
+/// The spells that name a row's quest besides its link, each one a goal with no pane cannot
+/// take: Spell4 32369 ("Q5877 and Q5888", Spell4TargetMechanics 4, targetType 1) takes a unit.
+fn also_named(objective_id objective_id: Int) -> List(Int) {
+  case objective_id {
+    9219 -> [32_369]
+    _ -> []
+  }
+}
+
 pub fn the_link_of_each_shipped_tool_row_is_the_spell_measured_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -318,14 +327,15 @@ pub fn the_link_of_each_shipped_tool_row_is_the_spell_measured_test() -> Nil {
           as { name <> ": a row of the spell advances the goal" }
       }
       ByOnlyName -> {
-        assert tool_link.naming(tables:, quest_id:) == [spell4_id]
+        assert tool_link.naming(tables:, quest_id:)
+          == [spell4_id, ..also_named(objective_id:)]
           as {
             name
             <> ": the description of spell "
             <> int.to_string(spell4_id)
             <> " names quest "
             <> int.to_string(quest_id)
-            <> " and no other spell but a cast objective's does"
+            <> " and no other spell the goal can take, but a cast objective's, does"
           }
       }
     }
