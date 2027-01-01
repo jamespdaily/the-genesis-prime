@@ -623,6 +623,8 @@ pub type Fighter {
     max_health: Int,
     turn_held: Bool,
     fights: Bool,
+    /// It keeps who hit it though it starts no fight, as a plant does.
+    keeps_hits: Bool,
     patrols: Bool,
     ground: Option(Height),
   )
@@ -816,8 +818,8 @@ pub type Sighting {
 /// one it keeps when the unit it faces stands on its own ground point (`facing_of`), and
 /// `hits`, the players that hit the creature in this fight, in the order of each one's first
 /// blow (genesis_prime/shared/combat/kill_share). The first is the tagger, told to the viewers
-/// in 0x93e with its group: it is set by the first strike that leaves the creature fighting, or
-/// by the blow that kills it (`LastBlow`), told again when a later strike of the first hitter
+/// in 0x93e with its group: it is set by the first strike that leaves the creature fighting, by
+/// the first that lands on a plant (`Fighter.keeps_hits`), or by the blow that kills it (`LastBlow`), told again when a later strike of the first hitter
 /// names another group, cleared with the whole list by the leash and a despawn, and kept by a
 /// kill (the corpse keeps its tag, so a viewer that comes later is created with it). A later
 /// hitter the creature stops seeing leaves the list, and the first one is marked away until it
@@ -920,8 +922,7 @@ pub type Input {
   TimerFired(timer: Timer)
   /// creature_life: a player's strike or press is about to kill the creature. That player joins
   /// the hits whatever it is to the creature (no viewer of it, dead, or a creature that does not
-  /// fight), so a kill by a player has an owner. Told before `Killed`. A plant's life also
-  /// tells it for each strike that lands and does not kill, so its first hitter is on its kill.
+  /// fight), so a kill by a player has an owner. Told before `Killed`.
   LastBlow(hit: kill_share.Hit)
   /// creature_life: a strike or a press killed the creature.
   Killed
@@ -2297,8 +2298,9 @@ fn threatened_told(fighter fighter: Fighter) -> Told {
   }
 }
 
-/// A viewer's strike, and the hit it leaves when the creature fights after it, unless the
-/// player is dead as it tells the strike (it threatens the creature all the same).
+/// A viewer's strike, and the hit it leaves when the creature fights after it or keeps its
+/// hits without a fight (`Fighter.keeps_hits`), unless the player is dead as it tells the
+/// strike (it threatens the creature all the same).
 fn threatened_by(
   state state: State,
   fighter fighter: Fighter,
@@ -2310,20 +2312,20 @@ fn threatened_by(
 ) -> #(State, List(Effect)) {
   let #(state, effects) = struck_at(state:, fighter:, by:, threat:, now_ms:)
   use <- bool.guard(when: striker_dead, return: #(state, effects))
-  case state.status {
-    Fighting(..) -> {
-      let hit =
-        kill_share.Hit(
-          address: by,
-          unit_id: unit_of(state:, by:),
-          group_id:,
-          away: False,
-        )
-      let #(state, tagged) = joined(state:, hit:)
-      #(state, list.append(effects, tagged))
-    }
-    Resting | Returning(..) -> #(state, effects)
+  let keeps = case state.status {
+    Fighting(..) -> True
+    Resting | Returning(..) -> fighter.keeps_hits
   }
+  use <- bool.guard(when: !keeps, return: #(state, effects))
+  let hit =
+    kill_share.Hit(
+      address: by,
+      unit_id: unit_of(state:, by:),
+      group_id:,
+      away: False,
+    )
+  let #(state, tagged) = joined(state:, hit:)
+  #(state, list.append(effects, tagged))
 }
 
 /// The hits with this one: a player's first blow adds it after those before it, and a later one
@@ -5418,7 +5420,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creature fights",
-      missing: "a creature that does not fight (`Fighter.fights`) is tagged only by the blow that kills it and only that blow's player is a hitter; whether the client expects a tag on it before its death is not read",
+      missing: "a creature that does not fight (`Fighter.fights`), but for a plant (`Fighter.keeps_hits`), is tagged only by the blow that kills it and only that blow's player is a hitter; whether the client expects a tag on it before its death is not read",
     ),
     gap.Entry(
       area: "Creature fights",

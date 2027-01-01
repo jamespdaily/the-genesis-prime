@@ -16,7 +16,8 @@
 ////   Which event feeds a type 32 objective no creature links is the server's choice, marked as
 ////   a guess: a kill of a pane creature, as the type 4 objectives are fed
 ////   (genesis_prime/character/quest/collect_source), with a retail record (Jabbithole's text
-////   of quest 3486) behind it.
+////   of quest 3486) behind it. So one broken plant of the desert of Farside
+////   (`harvest_node.is_plant`) counts one fruit, and no source gives another number.
 //// - **A slot a player meets by moving through a creature is counted by that move**
 ////   (genesis_prime/data/world/touch_goal): no kill counts it and it stops no other slot.
 //// - **A hidden slot with no reward pane is done with the quest**

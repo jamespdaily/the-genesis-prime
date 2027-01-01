@@ -52,10 +52,13 @@ import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
+import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/unit/faction_level
+import gleam/dict
 import gleam/erlang/process
 import gleam/float
 import gleam/int
@@ -64,7 +67,9 @@ import gleam/option.{None, Some}
 import gleam/pair
 import gleam/set.{type Set}
 import gleam/string
+import shared/creature/spawn_support
 import simplifile
+import support/character_tables
 import support/client_tables
 import support/content_support
 import support/database_support.{type Shared}
@@ -224,6 +229,19 @@ pub fn the_desert_plants_stand_in_the_arid_sands_test() -> Nil {
     })
   assert list.all(plants, fn(row) { row.entity_type == 5 })
     as "each is a harvest node"
+  let selection =
+    spawn_support.selection_of(
+      tables: character_tables.content_tables(),
+      rows: plants,
+      kinds: spawn_support.kinds(),
+      sets: creature_set.none(),
+    )
+  let assert Ok(farside) = dict.get(selection.worlds, 1421) as "they start"
+  assert list.count(dict.values(farside.by_id), fn(spawn) {
+      spawn.unit_type == creature_unit_type.Plant
+    })
+    == 79
+    as "the load starts every one as a plant"
   list.each([#(38_681, 35), #(38_682, 44)], fn(plant) {
     let #(creature_id, places) = plant
     let stands = list.filter(plants, fn(row) { row.creature_id == creature_id })

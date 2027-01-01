@@ -353,6 +353,66 @@ pub fn a_struck_plant_dies_and_shares_its_kill_with_both_hitters_test() -> Nil {
     as "it lies for a node's 3 to 5 minutes, 180 000 ms and the draw"
 }
 
+pub fn a_plant_keeps_a_hit_only_of_a_living_player_it_shows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plant =
+    watched(spawn: spawn_support.loaded(creature_id: 38_681, level: 15))
+  let graze = strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 10)])
+  let assert strike_tell.PlayerStriker(..) as striker = graze.striker
+    as "a player's strike"
+  let of_the_dead =
+    Strike(..graze, striker: strike_tell.PlayerStriker(..striker, dead: True))
+  let #(after_the_dead, taken) =
+    told(state: plant, at_ms: 6000, message: undeflected(of_the_dead))
+  assert health_told(taken) != [] as "the setup: the dead player's strike lands"
+  assert !list.any(kinds_of(taken), string.starts_with(_, "tag of"))
+    as "and tags nothing"
+  assert hits_at_the_kill(after_the_dead) == [#(5, False)]
+    as "so the next hitter is the first"
+
+  let #(hit, _) = told(state: plant, at_ms: 6000, message: undeflected(graze))
+  let #(left, _) =
+    told(
+      state: hit,
+      at_ms: 6100,
+      message: creature.Unseen(
+        by: map_support.address(number: 2),
+        generation: generation.first(),
+      ),
+    )
+  let #(late, _) =
+    told(
+      state: left,
+      at_ms: 6200,
+      message: undeflected(
+        strike(cast_id: 2, blows: [blow(damage_type: 1, damage: 10)]),
+      ),
+    )
+  assert hits_at_the_kill(late) == [#(2, True), #(5, False)]
+    as "a strike told after the plant left the first hitter's sight leaves them away"
+}
+
+/// Who is on the kill when player 5 breaks the plant, in order, and whether each is away.
+fn hits_at_the_kill(state: State) -> List(#(Int, Bool)) {
+  let #(_, killed) =
+    told(
+      state:,
+      at_ms: 7000,
+      message: undeflected(
+        strike_of_five(cast_id: 9, blows: [
+          blow(damage_type: 1, damage: 1_000_000),
+        ]),
+      ),
+    )
+  let assert [creature.KillShared(hits:, ..)] =
+    creature_news_support.kills_shared(killed)
+    as "one kill is shared"
+  list.flat_map([2, 5], fn(number) {
+    list.filter(hits, fn(hit) { hit.address == map_support.address(number:) })
+    |> list.map(fn(hit) { #(number, hit.away) })
+  })
+}
+
 pub fn each_pickaxe_pulse_takes_the_rows_share_until_the_node_breaks_test() -> Nil {
   use <- owned_test.run(10_000)
   // 0.15 of 7700 is 1155, so six pulses leave 770 and the seventh breaks the node.

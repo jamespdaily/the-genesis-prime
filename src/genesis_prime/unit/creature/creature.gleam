@@ -2075,15 +2075,15 @@ fn hit_by(
     False, strike_tell.Immune(..) -> Some([])
     False, strike_tell.Deflected(..) | False, strike_tell.Refused(..) -> None
   }
-  let striker = case tell.striker, tell.from {
-    PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) -> [
-      kill_share.Hit(address: by, unit_id:, group_id:, away: False),
-    ]
-    PlayerStriker(..), _ | CreatureStriker(..), _ -> []
-  }
   let #(state, death) = case reaction.corpse_for_ms {
     Some(corpse_for_ms) -> {
       // The striker of the blow that kills is a hit before the kill is shared.
+      let striker = case tell.striker, tell.from {
+        PlayerStriker(unit_id:, group_id:, ..), step.Unit(by) -> [
+          kill_share.Hit(address: by, unit_id:, group_id:, away: False),
+        ]
+        PlayerStriker(..), _ | CreatureStriker(..), _ -> []
+      }
       died(
         state:,
         life: reaction.life,
@@ -2122,18 +2122,6 @@ fn hit_by(
             ),
           ))
         _, _, _ -> None
-      }
-      // A plant starts no fight, so no fight lists who hit it: each strike that lands on it
-      // joins its striker to the hits, so the first hitter, not the killer, owns it
-      // (`first_hit`). No leash frees it: it stays theirs until it breaks or they stop
-      // seeing it, a guess.
-      let input = case
-        state.settings.spawn.unit_type == Plant,
-        landed,
-        striker
-      {
-        True, Some(_), [hit] -> Some(creature_fight.LastBlow(hit:))
-        True, _, _ | False, _, _ -> input
       }
       let #(state, fought) = case input {
         Some(input) -> fought(state:, input:, now_ms:)
@@ -2779,6 +2767,9 @@ fn fighter_of(state state: State) -> Fighter {
     max_health: state.body.max_health,
     turn_held: turn_held(state:),
     fights: state.body.combat.fights,
+    // A plant starts no fight, and its first hitter, not its killer, owns it (`first_hit`). No
+    // leash frees it: it stays theirs until it breaks or they stop seeing it, a guess.
+    keeps_hits: state.settings.spawn.unit_type == Plant,
     patrols: option.is_some(state.settings.route),
     ground: option.map(state.settings.ground, fn(ground) {
       fn(x, z) { terrain.height_at(ground:, x:, z:) }
