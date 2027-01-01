@@ -2516,20 +2516,41 @@ pub fn a_kill_goal_of_a_friendly_creature_with_a_press_is_that_press_test() -> N
   // 24452, the tanks, faction 219, each with the activate spell 35719, activateSpellCastTime
   // 1000). Faction 219 is Friendly to both player factions (Faction2Relationship 726 and 944,
   // level 10), and the client refuses an attack on a Friendly unit. Quest 10518 slot 0 is the
-  // kill of Creature2 73464, which the Exile may attack.
-  let dominion = fn(tables) {
-    quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
+  // kill of Creature2 73464, which the Exile may attack. A unit of each creature stands in
+  // the landing world with its row's faction.
+  let standing = fn(sources, tables, creatures) {
+    quest_plan_support.with_units(
+      sources:,
+      units: list.map(creatures, fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
   }
   let tanks = fn(tables) {
-    quest_plan_support.plan_at(sources: dominion(tables), quest: 5583, slot: 0)
+    quest_plan_support.plan_at(
+      sources: standing(
+        quest_plan_support.dominion_zone_sources_over(
+          tables:,
+          spawned: set.new(),
+        ),
+        tables,
+        [24_255, 24_452],
+      ),
+      quest: 5583,
+      slot: 0,
+    )
   }
   assert tanks(fixture_tables.shared())
     == PressOneOf(5583, 0, [Way(24_255, 1000), Way(24_452, 1000)])
     as "a friendly creature with a press is pressed"
   assert quest_plan_support.plan_at(
-      sources: quest_plan_support.zone_sources_over(
-        tables: fixture_tables.shared(),
-        spawned: set.new(),
+      sources: standing(
+        quest_plan_support.zone_sources_over(
+          tables: fixture_tables.shared(),
+          spawned: set.new(),
+        ),
+        fixture_tables.shared(),
+        [73_464],
       ),
       quest: 10_518,
       slot: 0,
@@ -4311,14 +4332,15 @@ pub fn a_quest_handed_in_by_the_communicator_is_taken_with_no_receiver_standing_
   // gives it.
   let tables = fixture_tables.shared()
   // Slot 2 kills a member of TargetGroup 9166, which lists no creature: a unit of the
-  // creature set 60157, which its sub-group 9165 names, stands in the world.
+  // creature set 60157, which its sub-group 9165 names, stands in the world. It has its
+  // row's faction 696: a unit Friendly to the player is refused an attack (0x1403ad540).
   let sources =
     dominion_calls(spawned: [58_639])
     |> quest_plan_support.in_zone(zone: 583)
     |> quest_plan_support.with_units(units: [
       target_group.Unit(
         creature_id: Creature2Id(26_100),
-        faction_id: Faction2Id(170),
+        faction_id: Faction2Id(696),
         unit_race_id: UnitRaceId(0),
         set_id: 60_157,
       ),

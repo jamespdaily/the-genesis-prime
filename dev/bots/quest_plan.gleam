@@ -66,6 +66,10 @@
 ////   first, an offered one is taken and a completed one is waited for. For any other, the
 ////   quests before it (`preqQuest`) are searched, the nearest first and none twice, and the
 ////   first that is open or offered is played in its place; with none, the slot stops.
+//// - **Presses.** A scripted slot that a spell effect advances is the press of the creature
+////   of its pane whose spell holds that effect. A kill of creatures whose standing units are
+////   all Friendly to the bot is their press, since the client refuses an attack on them. A press is judged
+////   for a player who holds no effect (`first_column_of`).
 //// - **Visibility.** A giver whose `prerequisiteIdVisibility` fails for the bot's log does not
 ////   stand (`visibility.hidden`), and a quest the log holds completed is not offered again.
 //// - **The judgement** of an action reads the folded log only: the slot it was for gained
@@ -2244,9 +2248,9 @@ fn scripted_action(
   }
 }
 
-/// The press of the creatures of these whose activate spell advances the slot
-/// (`advances`); `unhandled` with none, as for a slot that an item or another unit's spell
-/// names.
+/// The press of the creatures of these the bot can press (`way_of`) whose activate spell
+/// advances the slot (`advances`); `unhandled` with none, as for a slot that an item or
+/// another unit's spell names.
 fn effect_press(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -2254,11 +2258,13 @@ fn effect_press(
   creatures creatures: List(Int),
   unhandled unhandled: Action,
 ) -> Action {
-  case
-    list.filter(creatures, advances(tables:, creature: _, quest_id:, slot:))
-  {
+  let ways =
+    creatures
+    |> list.filter(advances(tables:, creature: _, quest_id:, slot:))
+    |> list.filter_map(way_of(tables:, creature: _))
+  case ways {
     [] -> unhandled
-    casting -> press_or_stop(tables:, quest_id:, slot:, listed: casting)
+    [_, ..] -> PressOneOf(quest_id:, slot:, ways:)
   }
 }
 
@@ -3026,8 +3032,8 @@ fn project(
 }
 
 /// A kill of one unit of the creatures: a turret fight for the first that has a guard
-/// among the kinds, the press of creatures that are all Friendly to the bot (`is_friendly`),
-/// else a plain kill; the stop when no creature is named.
+/// among the kinds, the press of creatures whose standing units are all Friendly to the bot
+/// (`stand_friendly`), else a plain kill; the stop when no creature is named.
 fn kill(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -3049,7 +3055,7 @@ fn kill(
       DestroyTurret(quest_id:, slot:, creature:, kind:)
     Error(Nil), [] -> unhandled
     Error(Nil), [_, ..] ->
-      case list.all(creatures, is_friendly(sources:, creature: _)) {
+      case stand_friendly(sources:, creatures:) {
         True ->
           press_or_stop(
             tables: sources.tables,
@@ -3062,21 +3068,31 @@ fn kill(
   }
 }
 
-/// Whether the creature is Friendly to the bot's faction, so the client refuses an attack on
-/// it (`faction_level.friendly_to`). Without a zone family the plan holds no faction, and no
-/// creature counts as Friendly.
-fn is_friendly(sources sources: Sources, creature creature: Int) -> Bool {
-  case
-    sources.zone_family,
-    creature2.get(tables: sources.tables, id: Creature2Id(creature))
-  {
-    Some(family), Ok(row) ->
-      faction_level.friendly_to(
-        levels: faction_level.of(tables: sources.tables),
-        player: family.factions.current,
-        unit: row.faction_id,
-      )
-    _, _ -> False
+/// Whether units of the creatures stand in the landing world and each is Friendly to the
+/// bot's faction, so the client refuses an attack on it (`faction_level.friendly_to`). The
+/// faction is the one the unit's spawn gives it (`Family.units`), which may differ from its
+/// creature's row. Without a zone family, or with no such unit, the creatures are fought.
+fn stand_friendly(
+  sources sources: Sources,
+  creatures creatures: List(Int),
+) -> Bool {
+  case sources.zone_family {
+    None -> False
+    Some(family) -> {
+      let levels = faction_level.of(tables: sources.tables)
+      let standing =
+        list.filter(family.units, fn(unit) {
+          list.contains(creatures, unit.creature_id.value)
+        })
+      standing != []
+      && list.all(standing, fn(unit) {
+        faction_level.friendly_to(
+          levels:,
+          player: family.factions.current,
+          unit: unit.faction_id.value,
+        )
+      })
+    }
   }
 }
 

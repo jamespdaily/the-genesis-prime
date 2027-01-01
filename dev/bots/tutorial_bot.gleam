@@ -38,6 +38,8 @@
 //// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
 ////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
 ////   (`bag_keeping`);
+//// - past the landing, what fights the bot beside a unit it is to press is killed before
+////   the press (`press_clearing`);
 //// - the fight plan is made again at each level;
 //// - between actions the frames read so far are dropped, and what the bot goes on reading of
 ////   them is kept (`Kept`), so that a long run holds no more frames than one action reads.
