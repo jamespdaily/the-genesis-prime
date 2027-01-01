@@ -21,6 +21,11 @@
 ////   the six chambers of quest 9016 (bezgelor).
 //// - `WorldLocation2` 33436 and 33753: the Inner Core Chamber's pad, which QuestDirection
 ////   489 names, in World 1061, and The Core's exit marker (`WorldZone` 2306), in World 1982.
+//// - `WorldLocation2` 21761 and 21763: the door of Exo-Lab 71 on Everstar Grove's hillside,
+////   which `QuestDirection` 600 names, and the lab's exit marker (`WorldZone` 1477), in World
+////   990. `QuestObjective` 15806 and 13594 are type 17 goals of zone 1477.
+//// - The world database's spawn row 10688: Creature2 28454 on that hillside, at height
+////   -942.2574.
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/content/refusal.{RowId}
