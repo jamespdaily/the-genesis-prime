@@ -89,9 +89,26 @@ pub fn markers(
 /// The objectives of type 22 with no marker row: nothing tells where they are done.
 pub fn unmarked(tables tables: table_store.Tables) -> List(QuestObjective) {
   quest_objective.all(tables)
-  |> list.filter(fn(row) {
-    is_place(row:) && markers(tables:, objective: row) == []
-  })
+  |> list.filter(has_no_marker(tables:, row: _))
+}
+
+/// Whether the objective of this QuestObjective id is one of a place (type 22) with no marker
+/// row, as those of `unmarked` are.
+pub fn is_unmarked(
+  tables tables: table_store.Tables,
+  objective_id objective_id: Int,
+) -> Bool {
+  case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
+    Ok(row) -> has_no_marker(tables:, row:)
+    Error(Nil) -> False
+  }
+}
+
+fn has_no_marker(
+  tables tables: table_store.Tables,
+  row row: QuestObjective,
+) -> Bool {
+  is_place(row:) && markers(tables:, objective: row) == []
 }
 
 /// The objectives of type 22 with a marker and a count above 1 (the unmarked ones are in

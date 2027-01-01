@@ -22,8 +22,7 @@ pub type Pads {
 
 /// The throw of a creature a player steps on: its spell, the sphere the player steps into
 /// (its radius, and the height of its centre above the unit, in metres), the spell's
-/// Spell4Effects rows the go lists, what some of them change on the player, and how long the
-/// changes last.
+/// Spell4Effects rows the go lists, and what some of them change on the player.
 pub type StepOn {
   StepOn(
     spell4_id: Spell4Id,
@@ -31,13 +30,12 @@ pub type StepOn {
     radius: Float,
     effects: List(Spell4EffectsId),
     changes: List(ThrowChange),
-    lasts_ms: Int,
   )
 }
 
 /// What one UnitPropertyModifier row of a throw's spell changes on the player, as the load
 /// read it (`Spell4Effects.effectType.11.change`): x becomes x * multiplier + flat +
-/// per_level * level.
+/// per_level * level, for `lasts_ms`.
 pub type ThrowChange {
   ThrowChange(
     effect_id: Spell4EffectsId,
@@ -46,6 +44,7 @@ pub type ThrowChange {
     multiplier: Float,
     flat: Float,
     per_level: Float,
+    lasts_ms: Int,
   )
 }
 

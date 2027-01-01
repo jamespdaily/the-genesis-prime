@@ -1361,7 +1361,7 @@ fn log_place_objectives(
 ) -> Nil {
   log_objective_ids(
     place_objective.unmarked(tables:),
-    "type 22 objectives with no marker, which nothing completes",
+    "type 22 objectives with no marker, which no arrival completes",
   )
   log_objective_ids(
     place_objective.repeated(tables:),

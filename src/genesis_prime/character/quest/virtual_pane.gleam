@@ -17,6 +17,9 @@
 ////   a guess: a kill of a pane creature, as the type 4 objectives are fed
 ////   (genesis_prime/character/quest/collect_source), with a retail record (Jabbithole's text
 ////   of quest 3486) behind it.
+//// - **A hidden slot with no reward pane is done with the quest**
+////   (`objective.names_nothing_to_count`, a server guess): no kill counts it and it stops no
+////   other slot.
 //// - **A slot counts only where every such slot of its quest can be finished.** A quest with
 ////   one slot that counts and one that cannot be finished would count a slot and never
 ////   complete, so each such slot of a quest is Counted or none is.
@@ -31,6 +34,7 @@
 ////   (`Item2.questObjectiveActivationRequired.type_32`).
 
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
@@ -68,6 +72,9 @@ pub const every_stop = [
 /// What the rule does with a slot.
 pub type Class {
   Counted
+  /// The server finishes it with its quest (`objective.uncountable_hidden`), so no kill
+  /// counts it; it is no stop, and stops none of the quest's other slots.
+  DoneWithTheQuest
   Stopped(reason: Stop)
 }
 
@@ -94,8 +101,9 @@ pub fn counted(
   ))
 }
 
-/// The unlinked type 32 slots of one quest with their classes: each has its own stop, or is
-/// Counted; where one of them is stopped, the others that would count stop with the quest.
+/// The unlinked type 32 slots of one quest with their classes: each is done with the quest,
+/// has its own stop, or is Counted; where one of them is stopped, the others that would count
+/// stop with the quest.
 fn slots_of(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
@@ -103,40 +111,57 @@ fn slots_of(
   sets sets: Sets,
 ) -> List(Slot) {
   let own =
-    list.index_map(quest.objectives, fn(objective, index) {
-      #(index, objective)
-    })
+    list.index_map(quest.objectives, fn(goal, index) { #(index, goal) })
     |> list.filter_map(fn(slot) {
-      let #(index, objective) = slot
+      let #(index, goal) = slot
       case
-        objective_kind.is_virtual_item(objective.kind)
+        objective_kind.is_virtual_item(goal.kind)
         && !objective_link.is_linked(tables:, quest_id: quest.id, index:)
       {
         True ->
-          Ok(Slot(
-            quest_id: quest.id,
-            index:,
-            objective_id: objective.objective_id,
-            class: own_class(
-              tables:,
+          Ok(
+            Slot(
               quest_id: quest.id,
               index:,
-              pane: objective.reward_pane,
-              stands:,
-              sets:,
+              objective_id: goal.objective_id,
+              class: case
+                objective.names_nothing_to_count(
+                  tables:,
+                  quest_id: quest.id,
+                  index:,
+                  objective: goal,
+                )
+              {
+                True -> DoneWithTheQuest
+                False ->
+                  own_class(
+                    tables:,
+                    quest_id: quest.id,
+                    index:,
+                    pane: goal.reward_pane,
+                    stands:,
+                    sets:,
+                  )
+              },
             ),
-          ))
+          )
         False -> Error(Nil)
       }
     })
-  let every_slot_counts = list.all(own, fn(slot) { slot.class == Counted })
+  let every_slot_counts =
+    list.all(own, fn(slot) {
+      case slot.class {
+        Counted | DoneWithTheQuest -> True
+        Stopped(..) -> False
+      }
+    })
   case every_slot_counts {
     True -> own
     False ->
       list.map(own, fn(slot) {
         case slot.class {
           Counted -> Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
-          Stopped(..) -> slot
+          DoneWithTheQuest | Stopped(..) -> slot
         }
       })
   }
@@ -198,7 +223,7 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
     list.filter_map(slots, fn(slot) {
       case slot.class {
         Counted -> Ok(slot.objective_id)
-        Stopped(..) -> Error(Nil)
+        DoneWithTheQuest | Stopped(..) -> Error(Nil)
       }
     }),
   )
@@ -208,7 +233,7 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
 /// have a creature set: the stop a reader without the stored spawns and set rows (the bot's
 /// plan) can name. A slot the tables alone leave counted is reported as
 /// `NoPaneCreatureStands`, the one stop only the spawns decide, and so is a slot the rule does
-/// not list (a linked one, or one that is not type 32).
+/// not list (a linked one, or one that is not type 32). One done with its quest has no pane.
 pub fn stop_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -223,6 +248,7 @@ pub fn stop_of(
   }
   case found {
     Ok(Slot(class: Stopped(reason), ..)) -> reason
+    Ok(Slot(class: DoneWithTheQuest, ..)) -> NoPane
     Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
   }
 }
