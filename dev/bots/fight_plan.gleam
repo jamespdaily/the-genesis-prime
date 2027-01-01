@@ -39,6 +39,7 @@
 //// is `UnknownBase`, a failure of the run's rows and no limit of the script, unless the
 //// caller plans from `planned`, the bases they hold.
 
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
@@ -643,6 +644,9 @@ pub type Slotted {
     free_ms: Int,
     /// Its own recharge (`Spell4.spellCoolDown`).
     recharge_ms: Int,
+    /// The crowd-control states that keep the caster from it (`Spell4.casterCCConditions`),
+    /// one bit each.
+    cc_mask: Int,
   )
 }
 
@@ -663,6 +667,10 @@ pub type Seen {
     ready_ms: Dict(Int, Int),
     /// The distance to the creature.
     metres: Float,
+    /// The crowd-control states the caster holds.
+    held: List(CrowdControlState),
+    /// The Spell4Bases left alone for the rest of this fight.
+    barred: Set(Int),
   )
 }
 
@@ -801,6 +809,7 @@ pub fn slotted(
     lands_ms: option.unwrap(strike_ms, last_go_ms(spell:)),
     free_ms: free_ms(spell:),
     recharge_ms: recharge_ms(spell:),
+    cc_mask: spell.caster_cc_mask,
   )
 }
 
@@ -1068,4 +1077,92 @@ fn compare_weakness(
     None, Some(_) -> order.Gt
     None, None -> order.Eq
   }
+}
+
+/// Why the walker leaves a creature out of its fights.
+pub type LeftOut {
+  /// The client's `SetPlayerTarget` refuses it (`0x14055b0e0`), or it cannot be targeted.
+  NotTargetable
+  /// It is drawn as a lying body (`Creature2.uiFlags` 0x100).
+  LyingBody
+  /// Its health takes longer than `kill_ms_most` at the walker's damage a second.
+  OutOfReach
+}
+
+/// The damage a second the walker is taken to do before it has measured its own: a guess.
+pub const damage_a_second_guess = 300
+
+/// The longest the walker takes over one kill: a guess.
+pub const kill_ms_most = 300_000
+
+/// Whether the walker may fight the creature.
+pub fn may_be_fought(
+  creature _creature: creature2.Creature2,
+  health _health: Option(Int),
+  damage_a_second _damage_a_second: Int,
+) -> Result(Nil, LeftOut) {
+  Ok(Nil)
+}
+
+/// The creatures of a slay the walker may fight, or why it may fight none.
+pub fn fightable(
+  tables _tables: table_store.Tables,
+  creatures creatures: List(Int),
+) -> Result(List(Int), List(#(Int, LeftOut))) {
+  Ok(creatures)
+}
+
+/// A unit that fights the walker: what its casts have cost the walker a second, and the
+/// health it has left.
+pub type Attacker {
+  Attacker(unit_id: Int, damage_a_second: Int, health: Int)
+}
+
+/// The attacker to strike.
+pub fn next_struck(attackers _attackers: List(Attacker)) -> Option(Int) {
+  None
+}
+
+/// The unit to draw out before the walker fights the counted one.
+pub fn drawn_first(
+  counted _counted: #(Int, #(Float, Float, Float)),
+  others _others: List(#(Int, #(Float, Float, Float))),
+  stand _stand: #(Float, Float, Float),
+  ring_metres _ring_metres: Float,
+) -> Option(#(Int, #(Float, Float, Float))) {
+  None
+}
+
+/// How a fight goes on one unit: its health when the walker first struck it and at its
+/// lowest, how long that lowest has stood, and how long the walker has struck it.
+pub type Progress {
+  Progress(first: Int, lowest: Int, still_ms: Int, struck_ms: Int)
+}
+
+/// What one turn of a fight spent: the unit's health after it and its time, or a press the
+/// server refused, which is no turn.
+pub type Turned {
+  Struck(health: Int, ms: Int)
+  Refused
+}
+
+/// Why a fight on a unit is given up.
+pub type Unended {
+  /// Its lowest health did not fall for `still_ms_most`.
+  HealthStood
+  /// At the rate its health falls, its death takes longer than `kill_ms_most`.
+  TooSlow
+}
+
+/// The start of a fight on a unit of this health.
+pub fn progress_from(health health: Int) -> Progress {
+  Progress(first: health, lowest: health, still_ms: 0, struck_ms: 0)
+}
+
+/// The fight after the turn, or why it ends.
+pub fn progressed(
+  held held: Progress,
+  turned _turned: Turned,
+) -> Result(Progress, Unended) {
+  Ok(held)
 }

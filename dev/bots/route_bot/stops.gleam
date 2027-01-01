@@ -28,6 +28,8 @@ pub type Stop {
     results: List(Int),
     killer: Option(Killer),
   )
+  /// Every creature a slay could kill is one the bot leaves out of its fights.
+  NoCreatureToFight(left: List(#(Int, fight_plan.LeftOut)))
   /// The creature has no row among the loaded spawns.
   MissingSpawn(creature_id: Int)
   /// The press of the interrupter was answered, a go of its cast or of a Proxy child it
@@ -109,6 +111,7 @@ pub fn describe(stop stop: Stop) -> String {
       describe(stop: PressRefused(client_cast_id:, results:))
       <> ", the bot's unit was dead and the bot sent no choice for it, "
       <> struck_by(killer:)
+    NoCreatureToFight(..) -> ""
     MissingSpawn(creature_id:) ->
       "no spawn row of Creature2 " <> int.to_string(creature_id)
     ChargeNotBroken(client_cast_id:, struck:) ->
@@ -236,6 +239,7 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | ChargeNotBroken(..)
     | TurretFlowNotOnARealClock(..)
     | RideRefused(..)
+    | NoCreatureToFight(..)
     | BarRefused(..) -> None
     GroupCreature(..) -> Some(aside_kind.GroupCreature)
     EventLost(..) -> Some(aside_kind.EventLost)

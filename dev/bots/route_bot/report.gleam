@@ -17,6 +17,7 @@ import bots/aside_kind
 import bots/bag_keeping
 import bots/bot_frames
 import bots/bot_worker
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/refusal_kind
@@ -90,6 +91,10 @@ pub type Unused {
 pub type Note {
   Heard(frames: List(Frame), aside: List(quest_plan.Aside))
   Stood(stand_in: StandIn)
+  /// The bot's unit died doing this, at this level, struck by units of these creatures.
+  Fell(died: bot_state.Died, level: Int, strikers: List(Int))
+  /// The bot left the creature out of its fights.
+  LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -182,6 +187,7 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     Heard(frames:, aside:) ->
       list.fold(frames, with_aside(gathered, aside), heard_frame)
     Stood(stand_in:) -> stood(gathered, stand_in)
+    Fell(..) | LeftAlone(..) -> gathered
     Waited(creature_ids:, ms:) ->
       Gathered(..gathered, waits: [#(creature_ids, ms), ..gathered.waits])
     StartZone(zone:, left:) ->
@@ -484,6 +490,7 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
+    | aside_kind.NothingToFight
     | aside_kind.RepeatedDeath
     | aside_kind.BagsFull -> Bot
     aside_kind.NoUnitStands
@@ -538,6 +545,7 @@ fn stop_tag(stop: stops.Stop) -> Tag {
     | stops.ChoiceRefused(..)
     | stops.RepeatedDeath(..)
     | stops.GroupCreature(..)
+    | stops.NoCreatureToFight(..)
     | stops.BarRefused(..)
     | stops.TurretFlowNotOnARealClock(..) -> Bot
     stops.MissingSpawn(..)

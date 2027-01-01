@@ -340,6 +340,8 @@ pub fn fight_by_turns(
       now_ms: bot.env.now(),
       ready_ms: bot.ready_ms,
       metres: creature_route.distance(from, unit),
+      held: [],
+      barred: set.new(),
     )
   use bot <- result.try(case fight_plan.turn(bar:, seen:) {
     None -> {

@@ -1,6 +1,7 @@
 //// The route bot's rule and legs: which row of the rule each state meets, that a route with
 //// no progress always moves on or stops, and each leg against the client's own rows.
 
+import bots/fight_plan
 import bots/route_bot.{
   type Facts, type Leg, type Limits, Dominion, Exile, Exit, Facts, FareShort,
   Hunt, HuntOver, KillBound, Leave, Leg, LegDone, LevelShort, Limits,
@@ -228,6 +229,7 @@ fn prey_of(spawns: List(creature_spawn.Spawn)) -> List(Int) {
     tables: fixture_tables.shared(),
     faction_id: faction_level.exile_faction,
     level: 5,
+    damage_a_second: fight_plan.damage_a_second_guess,
   )
 }
 

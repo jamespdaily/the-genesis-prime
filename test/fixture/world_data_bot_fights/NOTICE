@@ -1,9 +1,9 @@
-test/fixture/world_data_bot_fights/spawn.tsv holds the header and two rows of spawn.tsv of the
+test/fixture/world_data_bot_fights/spawn.tsv holds the header and four rows of spawn.tsv of the
 wildstar-knowledge world-data (https://github.com/jamespdaily/wildstar-knowledge, path
-world-data/spawn.tsv), ids 18214 (Creature2 12526, World 426) and 60927 (Creature2 24145, World
-22), copied as they are, in the file's order, under that repository's licence, the GNU Affero
-General Public License, version 3 (the same as this project's). The route bot's fights are
-played against them.
+world-data/spawn.tsv), ids 18214 (Creature2 12526, World 426), 51120 (Creature2 52841, World
+1061), 51152 (Creature2 52863, World 1061) and 60927 (Creature2 24145, World 22), copied as
+they are, in the file's order, under that repository's licence, the GNU Affero General Public
+License, version 3 (the same as this project's). The route bot's fights are played against them.
 
 test/fixture/world_data_bot_fights/spawn_spline.tsv holds the header of spawn_spline.tsv of the
 same wildstar-knowledge world-data (path world-data/spawn_spline.tsv) and no row: neither spawn

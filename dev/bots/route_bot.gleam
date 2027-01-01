@@ -368,6 +368,7 @@ pub fn prey(
   tables tables: table_store.Tables,
   faction_id faction_id: Int,
   level level: Int,
+  damage_a_second _damage_a_second: Int,
 ) -> List(Int) {
   let levels = faction_level.build(tables:)
   dict.values(spawns.by_id)

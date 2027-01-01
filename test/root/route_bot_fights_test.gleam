@@ -1,12 +1,14 @@
-//// The route bot's fights on a whole server: the client's tables, the real ground and two
+//// The route bot's fights on a whole server: the client's tables, the real ground and four
 //// spawn rows of the world database (the folder's NOTICE).
 
 import bots/fight_plan
+import bots/game_client
 import bots/route_bot/bot_state
 import bots/route_bot/hearing
 import data/world/terrain_support
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/spell/spell_plan
+import gleam/bool
 import gleam/dict
 import gleam/erlang/process
 import gleam/list
@@ -29,7 +31,7 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
   use <- unitest.guard(terrain_support.real_folder_present())
   let world = quest_walk_support.start_whole(folder:)
   // Each row: what it is, and the fight. 12526 is quest 3487's third kill (quest of level 5);
-  // 24145 is the weakest of quest 3509's kills.
+  // 24145 is the weakest of quest 3509's kills; 52863 stands 11.5 m from a 52841 (Grimvault).
   let rows = [
     #(
       "an Exile Medic of level 6 and a Ruinator of level 6",
@@ -37,6 +39,7 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
         number: 1,
         name: "Fight Exile",
         creation_id: 477,
+        outfit: route_bot_support.NoviceSet,
         level: 6,
         world_id: 426,
         world_zone_id: 602,
@@ -50,11 +53,26 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
         number: 2,
         name: "Fight Dominion",
         creation_id: 489,
+        outfit: route_bot_support.NoviceSet,
         level: 10,
         world_id: 22,
         world_zone_id: 588,
         position: #(-4565.11, -937.5377, -1049.614),
         creature: 24_145,
+      ),
+    ),
+    #(
+      "an Exile Medic of level 46 at a Devastator, which hunts the Pummeler beside it",
+      route_bot_support.Fight(
+        number: 3,
+        name: "Fight Grimvault",
+        creation_id: 477,
+        outfit: route_bot_support.LevelGear,
+        level: 46,
+        world_id: 1061,
+        world_zone_id: 2752,
+        position: #(235.9, -966.5, -3506.0),
+        creature: 52_863,
       ),
     ),
   ]
@@ -78,6 +96,11 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
       )
       >= 1
       as { name <> ": the creature is dead" }
+    assert list.filter(strikers(fought), fn(unit) {
+        !dict.has_key(units.deaths, unit)
+      })
+      == []
+      as { name <> ": every unit that struck the bot is dead" }
   })
 }
 
@@ -138,6 +161,7 @@ pub fn a_press_held_for_the_end_of_a_recharge_gets_its_answer_test() -> Nil {
       number: 1,
       name: "Held Press",
       creation_id: 520,
+      outfit: route_bot_support.NoviceSet,
       level: 6,
       world_id: 426,
       world_zone_id: 602,
@@ -169,6 +193,33 @@ pub fn a_press_held_for_the_end_of_a_recharge_gets_its_answer_test() -> Nil {
     500,
   )
     as "a press was held, and the bot waited the queue window out"
+}
+
+/// The units whose casts did damage on the bot.
+fn strikers(fought: route_bot_support.Fought) -> List(Int) {
+  let events = game_client.fight_in(frames: fought.frames)
+  let casters =
+    list.fold(events, dict.new(), fn(casters, event) {
+      case event {
+        game_client.Started(cast_id:, caster_unit_id:, ..) ->
+          dict.insert(casters, cast_id, caster_unit_id)
+        _ -> casters
+      }
+    })
+  list.filter_map(events, fn(event) {
+    case event {
+      game_client.Went(cast_id:, targets:) -> {
+        use <- bool.guard(
+          when: list.flatten(list.key_filter(targets, fought.own)) == [],
+          return: Error(Nil),
+        )
+        dict.get(casters, cast_id)
+      }
+      _ -> Error(Nil)
+    }
+  })
+  |> list.unique
+  |> list.filter(fn(unit) { unit != fought.own })
 }
 
 /// What the run's frames tell of the units.
