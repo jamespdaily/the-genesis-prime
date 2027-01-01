@@ -197,6 +197,29 @@ fn cases() -> List(Case) {
       link: Error(SeveralMatch),
     ),
     Case(
+      why: "a goal with no pane takes a spell cast on the caster: 31895 and 32369 (\"Q5877 and Q5888\", Spell4TargetMechanics 4, targetType 1) name quest 5888, and 31895 is cast on the caster",
+      edits: [],
+      quest: 5888,
+      pane: 0,
+      link: Ok(Link(spell4_id: 31_895, rule: ByOnlyName)),
+    ),
+    Case(
+      why: "32369 made a spell cast on the caster too (target mechanic 1): two such spells name quest 5888",
+      edits: [
+        #("Spell4Base", 18_596, [#("spell4TargetMechanicId", Integer(1))]),
+      ],
+      quest: 5888,
+      pane: 0,
+      link: Error(SeveralNameNoneMatches),
+    ),
+    Case(
+      why: "a goal with a pane keeps both spells: neither has the pane 4196 as its cast group",
+      edits: [],
+      quest: 5888,
+      pane: 4196,
+      link: Error(SeveralNameNoneMatches),
+    ),
+    Case(
       why: "no spell of the tables names quest 6591",
       edits: [],
       quest: 6591,
