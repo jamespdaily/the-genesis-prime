@@ -5,7 +5,9 @@
 //// - A type 22 objective's marker is the WorldLocation2 rows its
 ////   worldLocationsIdIndicator00 to 03 name, any one of them (`QuestObjective.type.22`).
 ////   The client sends nothing for it and the server tells the objective's progress
-////   (`opcode.0x361`), so the position decides here.
+////   (`opcode.0x361`), so the position decides here. The place_goal_marker table adds
+////   places to a goal (genesis_prime/character/quest/place_goal_marker), and
+////   `places_of` is the one answer to where a goal counts by position.
 //// - A place-counted type 14 objective (`place_count`) counts the unit that stands in a
 ////   place the player reached (`QuestObjective.21294.places`).
 ////
@@ -86,23 +88,28 @@ pub fn markers(
   quest_row.marker_ids(objective:) |> place_count.locations(tables:)
 }
 
-/// The places where the objective counts by the player's position.
+/// The places where the objective counts by the player's position: its markers, then the
+/// places `stored` holds for it (the place_goal_marker rows, by goal).
 pub fn places_of(
   tables tables: table_store.Tables,
-  stored _stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(Int)),
   objective objective: QuestObjective,
 ) -> List(WorldLocation2) {
-  markers(tables:, objective:)
+  let added = dict.get(stored, objective.id) |> result.unwrap([])
+  list.append(
+    markers(tables:, objective:),
+    place_count.locations(ids: added, tables:),
+  )
 }
 
-/// The objectives of type 22 with no marker row: nothing tells where they are done.
+/// The objectives of type 22 with no place (`places_of`): nothing tells where they are done.
 pub fn unmarked(
   tables tables: table_store.Tables,
-  stored _stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(Int)),
 ) -> List(QuestObjective) {
   quest_objective.all(tables)
   |> list.filter(fn(row) {
-    is_place(row:) && markers(tables:, objective: row) == []
+    is_place(row:) && places_of(tables:, stored:, objective: row) == []
   })
 }
 
@@ -115,19 +122,19 @@ pub fn repeated(tables tables: table_store.Tables) -> List(QuestObjective) {
   })
 }
 
-/// Whether the position is at a marker of the objective of this QuestObjective id, whatever
-/// its type: the objective's markers are the WorldLocation2 rows `marker_ids` names, and any
-/// one reached counts. The caller names the objectives a position decides (the type 22
-/// ones and the place scripts of `objective.script_of`).
+/// Whether the position is at a place of the objective of this QuestObjective id
+/// (`places_of`), whatever its type: any one reached counts. The caller names the
+/// objectives a position decides (the type 22 ones and the place scripts of
+/// `objective.script_of`).
 pub fn at_marker(
   tables tables: table_store.Tables,
-  stored _stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(Int)),
   objective_id objective_id: Int,
   place place: Place,
 ) -> Bool {
   case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
     Ok(row) ->
-      list.any(markers(tables:, objective: row), fn(location) {
+      list.any(places_of(tables:, stored:, objective: row), fn(location) {
         reached(location:, place:)
       })
     Error(Nil) -> False

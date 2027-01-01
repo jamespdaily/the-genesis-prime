@@ -10,7 +10,7 @@ import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
-import genesis_prime/shared/creature/standing_creature.{Row}
+import genesis_prime/character/quest/standing_creature.{Row}
 import gleam/dict
 import gleam/int
 import gleam/list

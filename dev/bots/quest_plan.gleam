@@ -2042,7 +2042,11 @@ pub fn slot_action(
     ))
   case objective.kind {
     objective_kind.ReachPlace ->
-      first_marker(tables:, objective_id: objective.objective_id)
+      first_place(
+        tables:,
+        stored_places: sources.scripts.rows.stored_places,
+        objective_id: objective.objective_id,
+      )
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective_kind.ChecklistUse(..) | objective_kind.ServerGroupChecklist(..) ->
@@ -2847,11 +2851,21 @@ fn first_marker(
   tables tables: table_store.Tables,
   objective_id objective_id: Int,
 ) -> Result(Place, Nil) {
+  first_place(tables:, stored_places: dict.new(), objective_id:)
+}
+
+/// The first of the objective's places (`place_objective.places_of`) that the server can place
+/// a unit at: a marker, and for a goal with none a stored place.
+fn first_place(
+  tables tables: table_store.Tables,
+  stored_places stored_places: Dict(Int, List(Int)),
+  objective_id objective_id: Int,
+) -> Result(Place, Nil) {
   use row <- result.try(quest_objective.get(
     tables:,
     id: QuestObjectiveId(objective_id),
   ))
-  place_objective.markers(tables:, objective: row)
+  place_objective.places_of(tables:, stored: stored_places, objective: row)
   |> list.find_map(fn(location) { start_place.of_row(row: location) })
 }
 

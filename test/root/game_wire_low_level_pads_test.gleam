@@ -27,9 +27,10 @@ pub fn the_pad_of_exo_lab_a37_counts_its_goal_at_the_clients_zone_report_test() 
   use <- owned_test.run(60_000)
   let time = driven_time.new()
   let started =
-    game_wire_support.start_with_world_data(
+    game_wire_support.start_with_world_data_on(
       folder: content_support.fixture_folder,
       time:,
+      adjusted: game_wire_support.with_script_rows,
     )
   let pool = pog.named_connection(started.settings.pool.pool_name)
   let #(game, character) =

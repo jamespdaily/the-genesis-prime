@@ -3,6 +3,7 @@
 //// for the objective at every place a quest lists it. `held_objective`, `arrival_objective`,
 //// `kill_objective` and `click_objective` give the rule; the last two share the check of an
 //// objective's marker and of its reward pane (`marker_broken`, `pane_broken`).
+//// `place_goal_marker` and `standing_creature` ask `rules_broken` row by row.
 ////
 //// ```
 //// content.load: ids ─▶ select(table, ids, tables, broken) ─▶ Set(objective id) | refusals
@@ -65,7 +66,11 @@ pub fn select(
   }
 }
 
-fn rules_broken(
+/// What is wrong with one row's objective: its id names no QuestObjective row, `listed`
+/// (`quest_log.listed_objectives`) holds no quest that lists it, or `broken` at a place a
+/// quest lists it. None when it holds. `select` and a table whose rows carry more than the
+/// objective ask it.
+pub fn rules_broken(
   objective_id objective_id: Int,
   tables tables: table_store.Tables,
   listed listed: Dict(Int, List(#(quest_row.Quest, Int, quest_row.Objective))),

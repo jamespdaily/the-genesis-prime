@@ -13,6 +13,8 @@
 import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/standing_creature
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
@@ -32,8 +34,6 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
-import genesis_prime/shared/creature/standing_creature
-import genesis_prime/shared/quest/place_count
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -325,8 +325,10 @@ pub fn the_memory_core_fragments_stand_on_the_floor_of_their_room_test() -> Nil 
   use <- owned_test.run(120_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: needs())
+  // The fragments are objects of the Simple type, which the selection sends beside its units.
   let fragments =
-    dict.values(started(measured().standing))
+    dict.values(measured().standing.worlds)
+    |> list.flat_map(fn(world) { dict.values(world.objects) })
     |> list.filter(fn(one) { one.creature_id.value == 33_847 })
   assert list.map(fragments, fn(one) {
       #(
@@ -382,7 +384,7 @@ pub fn the_place_goals_with_a_marker_on_a_new_pad_are_these_test() -> Nil {
     quest_objective.all(tables)
     |> list.filter(fn(objective) { objective.type_ == 22 })
     |> list.filter(fn(objective) {
-      place_count.places(tables:, objective:)
+      place_objective.markers(tables:, objective:)
       |> list.any(fn(marker) {
         list.any(pads, fn(pad) {
           let x = marker.position0 -. pad.position0

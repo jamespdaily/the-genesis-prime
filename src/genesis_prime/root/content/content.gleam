@@ -165,7 +165,9 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
+import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/standing_creature
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/vendor/vendor
@@ -206,12 +208,14 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
@@ -499,6 +503,14 @@ fn read(
     content_zone_exit.rows(db)
     |> result.map_error(query_failed(zone_exit.table)),
   )
+  use place_rows <- result.try(
+    content_place_goal_marker.rows(db)
+    |> result.map_error(query_failed(place_goal_marker.table)),
+  )
+  use standing_rows <- result.try(
+    content_standing_creature.rows(db)
+    |> result.map_error(query_failed(standing_creature.table)),
+  )
   use #(soldier_rows, attacker_rows) <- result.try(
     content_soldier_event.rows(db:)
     |> result.map_error(query_failed(soldier_event.content_table)),
@@ -607,6 +619,17 @@ fn read(
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let exits = zone_exit.select(rows: exit_rows, tables:)
   let exit_refusals = result.unwrap_error(exits, or: [])
+  let places =
+    place_goal_marker.select(
+      rows: place_rows,
+      tables:,
+      exit_goals: exit_rows
+        |> list.filter_map(fn(row) { option.to_result(row.objective_id, Nil) })
+        |> set.from_list,
+    )
+  let place_refusals = result.unwrap_error(places, or: [])
+  let standing = standing_creature.select(rows: standing_rows, tables:)
+  let standing_refusals = result.unwrap_error(standing, or: [])
   let cave_pads =
     pad.with_step_ons(
       pads: pad.with_teleporters(
@@ -823,6 +846,8 @@ fn read(
       objective_set.refusals(checked: objectives),
       projector_refusals,
       exit_refusals,
+      place_refusals,
+      standing_refusals,
       soldier_refusals,
       cave_refusals,
       vendor_refusals,
@@ -846,6 +871,7 @@ fn read(
         kinds:,
         factions: factions_for_spawns,
         sets: sets_for_spawns,
+        standing_creatures: result.unwrap(standing, or: set.new()),
         vendor_creatures:,
         routes:,
         grounds: result.unwrap(grounds, or: dict.new()),
@@ -893,7 +919,11 @@ fn read(
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
       )
       log_levels_out_of_range(judged.out_of_range_levels)
-      log_place_objectives(tables:, standings: judged.standings)
+      log_place_objectives(
+        tables:,
+        stored: result.unwrap(places, or: dict.new()),
+        standings: judged.standings,
+      )
       content_spawn.put_visibility(key:, visibility: judged.visibility)
       case routes {
         Ok(book) -> content_spawn_route.put(key:, book:)
@@ -1004,6 +1034,10 @@ fn read(
       }
       case exits {
         Ok(exits) -> zone_exit.put(key:, exits:)
+        Error(..) -> Nil
+      }
+      case places {
+        Ok(places) -> content_place_goal_marker.put(key:, places:)
         Error(..) -> Nil
       }
       case cave_pads {
@@ -1152,6 +1186,7 @@ fn judge_spawns(
   kinds kinds: creature_kind.Kinds,
   factions factions: creature_faction.Factions,
   sets sets: creature_set.Sets,
+  standing_creatures standing_creatures: set.Set(Int),
   vendor_creatures vendor_creatures: set.Set(id.Creature2Id),
   routes routes: Result(creature_route_book.RouteBook, List(Refusal)),
   grounds grounds: dict.Dict(Int, Ground),
@@ -1167,7 +1202,7 @@ fn judge_spawns(
       kinds:,
       factions:,
       sets:,
-      standing_creatures: set.new(),
+      standing_creatures:,
       vendor_creatures:,
       bound_of: case routes {
         Ok(book) -> content_spawn_route.bound_of(book:)
@@ -1305,11 +1340,12 @@ fn unmade_attackers(
 /// a place where no spawn of their group stands, where reaching the place counts nothing.
 fn log_place_objectives(
   tables tables: store.Tables,
+  stored stored: dict.Dict(Int, List(Int)),
   standings standings: List(unit_standing.Standing),
 ) -> Nil {
   log_objective_ids(
-    place_objective.unmarked(tables:, stored: dict.new()),
-    "type 22 objectives with no marker, which nothing completes",
+    place_objective.unmarked(tables:, stored:),
+    "type 22 objectives with no place, which nothing completes",
   )
   log_objective_ids(
     place_objective.repeated(tables:),
