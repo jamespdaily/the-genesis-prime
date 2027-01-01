@@ -101,7 +101,7 @@ pub fn target_subject_of(
     factions: prerequisite.Factions(current: faction_id, base: faction_id),
     dead:,
     cc_states:,
-    health: None,
+    health: option.from_result(dict.get(caster.creatures_health, unit_id)),
     checker: caster.checker,
     goals: caster.goals,
   )

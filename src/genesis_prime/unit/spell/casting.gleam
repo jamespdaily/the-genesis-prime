@@ -1411,7 +1411,7 @@ pub fn caster_of(
       picture: entered.shown,
     ),
     creatures_dead: shown.dead_creatures_of(picture: entered.shown),
-    creatures_health: dict.new(),
+    creatures_health: shown.health_vitals(entered.creature_health),
     creatures_held: shown.held_creatures_of(picture: entered.shown),
     hit_radius: hit_radius.of_playing(
       tables:,

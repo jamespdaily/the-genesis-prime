@@ -7,6 +7,8 @@
 //// its CreatureMoved news   ─▶ path changed          its CreatureFaces news ─▶ face changed
 //// its Health and Died news ─▶ alive changed (a player's: and its health)        its 0x355 ─▶ the unit is no longer shown
 //// its CombatState news     ─▶ in combat changed
+//// a creature's 0x262, Health and PropertiesChanged news ─▶ its health and maximum, beside the
+////                                                          picture (`Healths`), gone at its 0x355
 //// candidates(picture, faction, caster, now) ─▶ the alive foes at place_at(path, now), as geometry's
 ////                                              candidates (genesis_prime/shared/combat/area)
 //// ally_candidates(picture, caster, group)   ─▶ the alive Friendly players with a place and the health
@@ -177,6 +179,81 @@ pub type HeldUnitState {
 /// The units the client shows, by unit id.
 pub type Picture =
   Dict(Int, Shown)
+
+/// A shown creature's health as its owner's news last told it, and its maximum health, the
+/// Base Health (property 7) its 0x262 or a later `PropertiesChanged` news gave: none until one
+/// names it.
+pub type CreatureHealth {
+  CreatureHealth(health: Int, maximum: Option(Int))
+}
+
+/// The health of the shown creatures, by unit id.
+pub type Healths =
+  Dict(Int, CreatureHealth)
+
+/// The healths with the creature `unit_id` as its 0x262 news created it.
+pub fn health_appeared(
+  healths healths: Healths,
+  unit_id unit_id: Int,
+  health health: Int,
+  properties properties: List(UnitProperty),
+) -> Healths {
+  let maximum = option.from_result(player_state.base_health_of(properties:))
+  dict.insert(healths, unit_id, CreatureHealth(health:, maximum:))
+}
+
+/// The healths with the creature's health set by its owner's `Health` news; a unit with no
+/// entry is not a shown creature and gets none.
+pub fn health_told(
+  healths healths: Healths,
+  unit_id unit_id: Int,
+  health health: Int,
+) -> Healths {
+  case dict.get(healths, unit_id) {
+    Ok(held) -> dict.insert(healths, unit_id, CreatureHealth(..held, health:))
+    Error(Nil) -> healths
+  }
+}
+
+/// The healths with the creature's maximum set by the properties of its owner's
+/// `PropertiesChanged` news; one that names no Base Health, or a unit with no entry, changes
+/// none.
+pub fn maximum_told(
+  healths healths: Healths,
+  unit_id unit_id: Int,
+  properties properties: List(UnitProperty),
+) -> Healths {
+  case dict.get(healths, unit_id), player_state.base_health_of(properties:) {
+    Ok(held), Ok(maximum) ->
+      dict.insert(
+        healths,
+        unit_id,
+        CreatureHealth(..held, maximum: Some(maximum)),
+      )
+    _, _ -> healths
+  }
+}
+
+/// The health of each creature whose maximum is known, as a condition reads a vital. One whose
+/// maximum is not known is left out, so its health is not read rather than taken as full.
+pub fn health_vitals(
+  healths healths: Healths,
+) -> Dict(Int, prerequisite.Vital) {
+  dict.fold(healths, dict.new(), fn(vitals, unit_id, held) {
+    case held.maximum {
+      Some(maximum) ->
+        dict.insert(
+          vitals,
+          unit_id,
+          prerequisite.Vital(
+            current: int.to_float(held.health),
+            maximum: int.to_float(maximum),
+          ),
+        )
+      None -> vitals
+    }
+  })
+}
 
 /// The unit as the client's group test reads it and its checklist index, for a shown
 /// creature or object, or `Error(Nil)` for a unit that is not one (another player). The

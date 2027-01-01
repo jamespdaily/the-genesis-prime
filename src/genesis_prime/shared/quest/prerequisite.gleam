@@ -905,9 +905,10 @@ pub fn of_struck(
 /// The subject of a creature a player's press named as the target of its spell, for the
 /// spell's TargetCast: the creature first, with what the player's own casts hold on it
 /// (`under`), whether the caster's picture shows it in combat, and the pose its place and
-/// facing give, and the caster second, with its quest log. The connection holds the dead flag
-/// and the factions of the creature (`dead` and `factions`, from the caster's picture) but no
-/// life or vital of it, so the subject holds neither: a condition that reads one is `NotRead`.
+/// facing give, and the caster second, with its quest log. The dead flag, the factions and
+/// the health of the creature (`dead`, `factions` and `health`) are the caster's picture's. A
+/// creature whose maximum health no news told has no `health`, and the connection holds no
+/// other vital of it, so a condition that reads one of those is `NotRead`.
 /// Another player's casts on the creature are not in `under`. `creature_id` is the Creature2
 /// row of the pressed creature, which type 38 reads, and `checker` and `goals` are what the caster
 /// holds of its own: the client asks its one event manager, whatever unit is checked (`0x1404a0590`).
@@ -922,7 +923,7 @@ pub fn of_target(
   factions factions: Factions,
   dead dead: Bool,
   cc_states cc_states: List(Int),
-  health _health: Option(Vital),
+  health health: Option(Vital),
   checker checker: Checker,
   goals goals: goals.Goals,
 ) -> Subject {
@@ -930,7 +931,10 @@ pub fn of_target(
     under:,
     second_unit: Some(caster_unit),
     in_combat:,
-    vitals: dict.new(),
+    vitals: case health {
+      Some(held) -> dict.from_list([#(health_vital, held)])
+      None -> dict.new()
+    },
     difficulty: None,
     stealthed: None,
     dead: Some(dead),

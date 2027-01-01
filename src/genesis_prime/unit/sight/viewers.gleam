@@ -1101,9 +1101,16 @@ pub fn viewer_takes(
         return: #(entered, []),
       )
       let unit = creature_casts_kept(unit:, casts: entered.client_casts)
+      let creature_health =
+        shown.health_appeared(
+          healths: entered.creature_health,
+          unit_id:,
+          health: creature_unit.health_of(unit:),
+          properties: unit.tail.properties,
+        )
       #(
         unit_state.with_shown_unit_changed(
-          entered:,
+          entered: unit_state.State(..entered, creature_health:),
           unit_id:,
           change: dict.insert(
             _,
@@ -1474,9 +1481,15 @@ pub fn viewer_takes(
     }
     unit_news.PropertiesChanged(properties:) -> {
       use <- bool.guard(when: !shown, return: #(entered, []))
+      let creature_health =
+        shown.maximum_told(
+          healths: entered.creature_health,
+          unit_id:,
+          properties:,
+        )
       let entered =
         unit_state.with_shown_unit_changed(
-          entered:,
+          entered: unit_state.State(..entered, creature_health:),
           unit_id:,
           change: fn(picture) {
             shown.with_base_health(picture:, unit_id:, properties:)
@@ -2089,6 +2102,11 @@ fn creature_news(
           unit_id:,
           dead:,
         ),
+        creature_health: shown.health_told(
+          healths: entered.creature_health,
+          unit_id:,
+          health:,
+        ),
       )
     }
     unit_news.Died ->
@@ -2696,6 +2714,7 @@ fn unit_forgotten(
       unit_id:,
       change: dict.delete(_, unit_id),
     ),
+    creature_health: dict.delete(entered.creature_health, unit_id),
     buildings: set.delete(entered.buildings, unit_id),
     rides_shown: dict.delete(entered.rides_shown, unit_id),
     platforms: dict.delete(entered.platforms, unit_id),

@@ -2191,7 +2191,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "a Flank Point of the quests 7664 and 8054 is secured on foot, from 4 m past its hit radius and at any height, all three guesses: retail is only known to count it in the quest's tank",
+      missing: "a Flank Point of the quests 7664 and 8054 is secured on foot or mounted, from 4 m past its hit radius and at any height, all three guesses: retail is only known to count it in the quest's tank",
     ),
     gap.Entry(
       area: "Quest objectives",
