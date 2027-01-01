@@ -729,8 +729,8 @@ pub fn damages(
 pub fn health_damage_with_overkill(
   damage damage: SpellDamageDescription,
 ) -> Int {
-  list.fold(damages(damage:), 0, fn(sum, one) {
-    sum + one.health_damage_with_overkill
+  list.fold(damage.hits, damage.health_damage_with_overkill, fn(sum, entry) {
+    sum + entry.amount + entry.overkill
   })
 }
 

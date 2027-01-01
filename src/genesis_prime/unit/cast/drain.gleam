@@ -8,7 +8,8 @@
 ////
 //// The client states none of these, so each is a guess: absorbed damage and overkill never
 //// count, the share is rounded down, the heal takes no critical roll, a heal entry is listed
-//// only for a vital that rose, and a dead caster is not healed.
+//// only for a vital that rose, a dead caster is not healed, and a blow with an extra hit gives
+//// two heals, so the events of a heal (`genesis_prime/unit/cast/proc`) come twice.
 
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,

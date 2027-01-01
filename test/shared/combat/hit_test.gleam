@@ -38,7 +38,6 @@ import support/strike_record_support
 import tools/owned_test
 import unit/life/player_life_support
 
-/// A target with `health` and `shield`, whose maxima are what it holds.
 const beast =
   Defence(
     deflect_chance: 0.016,

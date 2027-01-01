@@ -33,7 +33,9 @@
 ////   damage description that landed on a creature: `LandsHit`, `LandsMeleeHit` when the spell is of
 ////   school 1, `LandsCritical` for a critical, `LandsMultiHit` for an extra hit of a go's blow
 ////   (`Application`: a tick's raises none, a guess, since the spells that wait for one say
-////   "direct Multi-Hit", LocalizedText 488143 and 497604), `Kills` for a kill (a guess:
+////   "direct Multi-Hit", LocalizedText 488143 and 497604, though Atomize's own, 362654, does not
+////   say "direct"; a bot's blow raises none either, as no event of a bot reaches its owner's
+////   procs), `Kills` for a kill (a guess:
 ////   `Spell4Effects.effectType.14.client_evaluation`) and the event of the description's damage type,
 ////   `LandsPhysicalDamage`, `LandsTechDamage` or `LandsMagicDamage` (a heal, a fall and the other
 ////   types raise none; a guess for a tick counting as a hit,
@@ -402,10 +404,10 @@ pub fn hit_events(
       Hit(unit_id:, unit: HitCreature(..), descriptions:, controls:, ..) ->
         list.append(
           list.flat_map(descriptions, fn(description) {
-            list.map(
-              hit_triggers(spell:, description:, application:),
-              on(unit_id, _),
-            )
+            list.map(hit_triggers(spell:, description:, application:), on(
+              unit_id,
+              _,
+            ))
           }),
           taunts_landed(unit_id:, controls:, on:),
         )

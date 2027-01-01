@@ -1116,7 +1116,7 @@ fn caster_candidate_of(
 /// unit, whether or not the row reaches the unit (the number of units the aim names is
 /// known only after the gates, so the bytes are a bound that does not depend on them), then
 /// `heal_roll_bytes_needed` for the critical rolls of the heal rows told to players, then
-/// `multi_roll_bytes_needed` for the multi-hit words, last, so the offsets of the blows,
+/// `multi_roll_bytes_in` for the multi-hit words, last, so the offsets of the blows,
 /// gates, throws and heals do not move. A
 /// gate the creature checks (`Selection.gates`) takes no roll but still tells its unit a
 /// strike, so a phase of such gates alone takes the 12 bytes and the word.
@@ -1142,8 +1142,7 @@ pub fn entropy_needed(
   case blows, ticking, controls, gates, heals {
     [], [], [], [], [] -> 0
     _, _, _, _, _ ->
-      first_multi_byte(selection:, caster:)
-      + multi_roll_bytes_needed(selection:)
+      first_multi_byte(selection:, caster:) + multi_roll_bytes_in(selection:)
   }
 }
 
@@ -1155,19 +1154,10 @@ fn first_multi_byte(selection selection: Selection, caster caster: Int) -> Int {
 }
 
 /// The seed bytes of the multi-hit rolls of a go: one 4-byte word for each rolled unit, each
-/// creature in `Selection.units` order and then the duel opponent; none for a selection that
-/// takes no seed.
-pub fn multi_roll_bytes_needed(selection selection: Selection) -> Int {
-  case
-    selection.blows,
-    selection.ticking,
-    selection.controls,
-    selection.gates,
-    selection.heals
-  {
-    [], [], [], [], [] -> 0
-    _, _, _, _, _ -> rolled_units(selection:) * prerequisite.roll_bytes
-  }
+/// creature in `Selection.units` order and then the duel opponent. A selection that takes no
+/// seed (`entropy_needed`) has none.
+pub fn multi_roll_bytes_in(selection selection: Selection) -> Int {
+  rolled_units(selection:) * prerequisite.roll_bytes
 }
 
 /// The seed bytes of the critical rolls of the heal rows a go tells players: one 4-byte word
@@ -1455,7 +1445,7 @@ pub fn begin(
   let #(player_places, player_tells) =
     players_told(selection:, attacker:, formulas:, entropy:, reach:)
   let #(foe_places, foe_tells) =
-    foe_told(selection:, attacker:, formulas:, entropy:, reach:)
+    foe_told(selection:, attacker:, formulas:, entropy:, reach:, multi_from:)
   opened(
     strike:,
     asked: ForGo(asked: selection.asked),
@@ -1561,6 +1551,7 @@ fn foe_told(
   formulas formulas: Formulas,
   entropy entropy: BitArray,
   reach reach: Reach,
+  multi_from multi_from: Int,
 ) -> #(List(Place), List(Effect)) {
   case selection.foe {
     None -> #([], [])
@@ -1581,10 +1572,7 @@ fn foe_told(
         [] -> #([], [])
         _ -> {
           let index = list.length(selection.units)
-          let multi_at =
-            first_multi_byte(selection:, caster: attacker.unit_id)
-            + index
-            * prerequisite.roll_bytes
+          let multi_at = multi_from + index * prerequisite.roll_bytes
           case rolls_at(entropy:, index:, multi_at:) {
             Ok(rolls) -> #([Waiting(unit_id:, awaits: AwaitedPlayer)], [
               TellFoeStrike(

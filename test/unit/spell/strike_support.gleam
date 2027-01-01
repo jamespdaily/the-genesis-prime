@@ -130,7 +130,10 @@ pub fn with_heal_words(
 ) -> BitArray {
   let total = strike.entropy_needed(selection:, caster: caster_unit_id)
   let heals = strike.heal_roll_bytes_needed(selection:, caster: caster_unit_id)
-  let multis = strike.multi_roll_bytes_needed(selection:)
+  let multis = case total {
+    0 -> 0
+    _ -> strike.multi_roll_bytes_in(selection:)
+  }
   let padding = { total - heals - multis } * 8 - bit_array.bit_size(seed)
   list.fold(
     list.repeat(Nil, { heals + multis } / 4),

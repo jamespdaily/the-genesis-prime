@@ -16,12 +16,14 @@ import genesis_prime/shared/combat/hit.{Rolls}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/spell/spell_area.{DamageEffect}
 import genesis_prime/unit/cast/state.{GoAsked} as cast_state
+import genesis_prime/unit/sight/player_address
 import genesis_prime/unit/spell/strike.{type Attacker, Attacker}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option
 import gleam/set
+import map/map_support
 import shared/combat/rating_support
 import support/place_support
 import support/properties_support
@@ -207,6 +209,51 @@ pub fn the_multi_hit_word_moves_no_older_roll_test() -> Nil {
       })
       as "each unit's three older rolls where they were, its multi-hit word after all of them"
   })
+  // Two creatures and a duel opponent, who is rolled after them.
+  let selection =
+    strike.Selection(
+      ..strike_support.selection(
+        asked: GoAsked(
+          cast_id: 5,
+          phase: 0,
+          spell4_id: Spell4Id(58_591),
+          primary_target: 7,
+          spent: option.None,
+          started_at: strike_support.start_pose(),
+          fired: False,
+        ),
+        units: [10, 11],
+        damaging: True,
+      ),
+      foe: option.Some(player_address.PlayerAddress(
+        address: map_support.address(number: 40),
+        unit_id: 40,
+      )),
+    )
+  let #(_, effects) =
+    strike.begin(
+      strike: strike.new(),
+      selection:,
+      attacker: strike_support.attacker(),
+      formulas: rating_support.formulas(),
+      entropy: words(count: 12),
+      gate: strike_support.passes_all(),
+      now: Now(monotonic_ms: 1000, filetime: 0),
+    )
+  assert list.filter_map(effects, fn(effect) {
+      case effect {
+        strike.TellFoeStrike(
+          tell: strike_tell.Strike(
+            striker: strike_tell.PlayerStriker(rolls:, ..),
+            ..,
+          ),
+          ..,
+        ) -> Ok(rolls)
+        _ -> Error(Nil)
+      }
+    })
+    == [rolls(crit: 7, deflect: 8, glance: 9, multi: 12)]
+    as "the opponent's three rolls and its word come after the creatures'"
   let one = rolls(crit: 1, deflect: 2, glance: 3, multi: 4)
   assert strike.tick_entropy_needed(asked: tick()) == 16
   assert list.map(

@@ -2955,7 +2955,9 @@ fn blow_damage(
 }
 
 /// The creature's offence: `blows`, and its critical hit chance, severity and
-/// strikethrough from the base properties 102, 127 and 104 with no rating.
+/// strikethrough from the base properties 102, 127 and 104 with no rating. It lands no
+/// multi-hit: the row of the creature's base values, CreatureLevel 101, has 0 in
+/// `unitPropertyValue54` (the chance, 154) and `unitPropertyValue12` (the size, 112).
 fn offence_of(
   formulas formulas: Formulas,
   level level: Int,

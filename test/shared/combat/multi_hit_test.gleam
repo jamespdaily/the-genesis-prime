@@ -25,7 +25,6 @@ import shared/creature/spawn_support
 import support/strike_record_support
 import tools/owned_test
 
-/// A target with `health` and `shield`, whose maxima are what it holds.
 /// A Magic blow of `damage`.
 fn blow(damage damage: hit.Amount) -> hit.Blow {
   Blow(
