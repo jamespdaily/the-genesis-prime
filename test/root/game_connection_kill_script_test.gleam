@@ -18,8 +18,10 @@
 //// 8058 each ask to use a handle, a barrel and a trigger once and twelve loads of ammunition
 //// (Creature2 38715, 38720, 38722, 38902 and 40241 to 40244, objects of activate Spell4 1817
 //// that link the quest's goals 0 to 3), then to kill ten of TargetGroup 12709 (goal 4, the
-//// kill table's 14232 and 14583). Quest2 flags 8 hands each in over the communicator. The
-//// units stand at a marker of the kill goal, WorldLocation2 30702 and 32627.
+//// kill table's 14232 and 14583). Quest2 flags 8 hands each in over the communicator, which
+//// the client allows when a creature that receives the quest (7668: Creature2 38705 of
+//// faction 170; 8058: 40166 of faction 171) is not Hostile to the player. The units stand at
+//// a marker of the kill goal, WorldLocation2 30702 and 32627.
 
 import character/experience_support
 import genesis_prime/character/quest/kill_objective
@@ -135,10 +137,10 @@ pub fn a_kill_of_the_scientist_sends_the_type_5_kill_objectives_progress_and_ach
     as "opcode.0x361 and opcode.0x35c: the second objective, a type 2 kill, is done and the quest is Achieved"
 }
 
-/// One side of "I Shall Call Her...": its quest, the marker of its kill goal, and the objects
-/// its first four goals ask to use, with how often each goal asks.
+/// One side of "I Shall Call Her...": its quest, the player's Faction2 id, the marker of its
+/// kill goal, and the objects its first four goals ask to use, with how often each goal asks.
 type Side {
-  Side(quest: Int, marker: Int, objects: List(#(Int, Int)))
+  Side(quest: Int, faction: Int, marker: Int, objects: List(#(Int, Int)))
 }
 
 /// A connection and the steps it has taken since the entry.
@@ -158,13 +160,13 @@ pub fn i_shall_call_her_is_played_to_its_hand_in_test() -> Nil {
     )
   list.each(
     [
-      Side(quest: 7668, marker: 30_702, objects: [
+      Side(quest: 7668, faction: 166, marker: 30_702, objects: [
         #(38_715, 1),
         #(38_720, 1),
         #(38_722, 1),
         #(38_902, 12),
       ]),
-      Side(quest: 8058, marker: 32_627, objects: [
+      Side(quest: 8058, faction: 167, marker: 32_627, objects: [
         #(40_241, 1),
         #(40_242, 1),
         #(40_243, 1),
@@ -186,6 +188,7 @@ fn played_to_its_hand_in(
       settings:,
       character: Character(
         ..connection_support.world_character(),
+        faction_id: side.faction,
         level: 46,
         place: Some(place),
       ),

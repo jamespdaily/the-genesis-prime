@@ -234,7 +234,7 @@ pub fn named_data_checks() -> List(NamedCheck) {
     ),
     NamedCheck(
       path: "test/shared/creature/creature_attack_guess_tables_test.gleam",
-      test_name: "the_kill_table_does_not_change_the_other_ten_test",
+      test_name: "the_kill_table_does_not_change_the_other_forty_test",
       reason: "reads every creature row of the tables the guess goes to (Creature2, Spell4 and the kill table: under 2 s measured)",
     ),
     NamedCheck(
