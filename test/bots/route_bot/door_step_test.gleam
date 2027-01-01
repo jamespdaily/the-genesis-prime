@@ -14,11 +14,7 @@ import bots/route_bot/bot_state
 import bots/route_bot/doors
 import bots/socket_read
 import bots/tutorial_bot
-import bots/tutorial_bot_test.{
-  type PeerRun, type Watching, Watching, combat, confirmed_press, echoes_of,
-  exile_unit, moved_to, moves_in, quests_only, ready_entry, route_run_at,
-  route_run_moved, sent_of, unwatched, yeses_in, zones_loaded,
-}
+import bots/tutorial_bot_test.{type PeerRun, type Watching, Watching}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/quest_accept
@@ -31,6 +27,7 @@ import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import support/already_there
 import support/game_wire_support
 import support/message_support
 import support/quest_plan_support
@@ -90,14 +87,14 @@ fn until_in(world: Int) -> fn(bot_state.Standing) -> bot_state.Turn {
   fn(standing: bot_state.Standing) {
     case standing.world == world {
       True -> bot_state.EndRoute
-      False -> quests_only(standing)
+      False -> tutorial_bot_test.quests_only(standing)
     }
   }
 }
 
 /// The entry of a Medic who holds 7375 beside a unit 0x2400 of the creature.
 fn beside(creature creature: Int, more more: List(Frame)) -> List(Frame) {
-  ready_entry(
+  tutorial_bot_test.ready_entry(
     list.flatten([
       tutorial_bot_support.standing_beside_the_player(
         unit_id: 0x2400,
@@ -119,7 +116,11 @@ fn counter() -> fn(Int) -> Int {
   let subject = process.new_subject()
   process.send(subject, 0)
   fn(more) {
-    let assert Ok(held) = process.receive(subject, 0)
+    let assert Ok(held) =
+      already_there.look(
+        subject,
+        because: "this process left the count here and reads it back",
+      )
       as "this process left the count here"
     process.send(subject, held + more)
     held + more
@@ -142,37 +143,45 @@ pub fn a_door_that_asks_is_answered_with_yes_test() -> Nil {
     )
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let #(run, _) =
-    route_run_moved(
+    tutorial_bot_test.route_run_moved(
       peer:,
       entry: beside(creature: 46_791, more: []),
       sources:,
       turn: until_in(lab),
       moved: same_leg(sources:),
-      watching: unwatched(),
+      watching: tutorial_bot_test.unwatched(),
       answer: fn(sent) {
-        case presses(sent:), yeses_in(sent) {
+        case presses(sent:), tutorial_bot_test.yeses_in(sent) {
           0, 1 -> {
             tutorial_bot_support.write_frames(
               peer:,
-              frames: moved_to(world_id: lab),
+              frames: tutorial_bot_test.moved_to(world_id: lab),
             )
             []
           }
           0, _ -> []
-          _, _ -> [confirmed_press(client_cast_id: 1, spell4_id: 51_364)]
+          _, _ -> [
+            tutorial_bot_test.confirmed_press(
+              client_cast_id: 1,
+              spell4_id: 51_364,
+            ),
+          ]
         }
       },
     )
   assert_played(run)
   assert presses(sent: run.sent) == 1
   let assert [answered] =
-    sent_of(run:, id: client_side_interaction_result.message_id)
+    tutorial_bot_test.sent_of(
+      run:,
+      id: client_side_interaction_result.message_id,
+    )
     as "one 0x805"
   let assert Ok(answered) = client_side_interaction_result.decode(answered.body)
     as "0x805 decodes"
   assert answered.cast_id == 70 as "the server's cast"
-  assert yeses_in(run.sent) == 1
-  assert zones_loaded(run) == [648, 4240]
+  assert tutorial_bot_test.yeses_in(run.sent) == 1
+  assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
 }
 
 /// A peer that confirms each press of the door and moves the bot into the lab once the
@@ -182,12 +191,12 @@ fn moved_after_the_cast(
 ) -> #(Watching, fn(List(Frame)) -> List(Frame)) {
   let pressed = counter()
   #(
-    Watching(..unwatched(), passing: fn(ms) {
+    Watching(..tutorial_bot_test.unwatched(), passing: fn(ms) {
       case ms == 2000 && pressed(0) > 0 {
         True ->
           tutorial_bot_support.write_frames(
             peer:,
-            frames: moved_to(world_id: lab),
+            frames: tutorial_bot_test.moved_to(world_id: lab),
           )
         False -> Nil
       }
@@ -196,7 +205,10 @@ fn moved_after_the_cast(
       case presses(sent:) {
         0 -> []
         new -> [
-          confirmed_press(client_cast_id: pressed(new), spell4_id: 64_956),
+          tutorial_bot_test.confirmed_press(
+            client_cast_id: pressed(new),
+            spell4_id: 64_956,
+          ),
         ]
       }
     },
@@ -209,7 +221,7 @@ pub fn a_door_that_asks_nothing_gets_its_cast_time_and_no_answer_test() -> Nil {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let #(watching, answer) = moved_after_the_cast(peer:)
   let #(run, _) =
-    route_run_moved(
+    tutorial_bot_test.route_run_moved(
       peer:,
       entry: beside(creature: 36_236, more: []),
       sources: ground(),
@@ -221,8 +233,12 @@ pub fn a_door_that_asks_nothing_gets_its_cast_time_and_no_answer_test() -> Nil {
   assert_played(run)
   assert presses(sent: run.sent) == 1
   assert list.contains(run.advances, 2000) as "the cast time passes"
-  assert sent_of(run:, id: client_side_interaction_result.message_id) == []
-  assert zones_loaded(run) == [648, 4240]
+  assert tutorial_bot_test.sent_of(
+      run:,
+      id: client_side_interaction_result.message_id,
+    )
+    == []
+  assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
 }
 
 pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
@@ -267,28 +283,33 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
   let moved_back = counter()
   let spot = #(start_place.x(pad), start_place.y(pad), start_place.z(pad))
   let #(run, stood) =
-    route_run_moved(
+    tutorial_bot_test.route_run_moved(
       peer:,
-      entry: ready_entry([quest_plan_support.told(quest: 7378, state: 2)]),
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.told(quest: 7378, state: 2),
+      ]),
       sources:,
       turn: until_in(1061),
       moved: same_leg(sources:),
-      watching: unwatched(),
+      watching: tutorial_bot_test.unwatched(),
       answer: fn(sent) {
         let stepped =
-          list.any(moves_in(sent:), fn(place) { metres(place, spot) <. 0.5 })
+          list.any(tutorial_bot_test.moves_in(sent:), fn(place) {
+            metres(place, spot) <. 0.5
+          })
         case reads(1), stepped && moved_back(0) == 0 {
-          1, _ -> moved_to(world_id: lab)
+          1, _ -> tutorial_bot_test.moved_to(world_id: lab)
           _, True -> {
-            let _ = moved_back(1)
-            moved_to(world_id: 1061)
+            let _count = moved_back(1)
+            tutorial_bot_test.moved_to(world_id: 1061)
           }
           _, False -> []
         }
       },
     )
   assert_played(run)
-  let assert [first, ..] = moves_in(sent: run.sent) as "the bot moves"
+  let assert [first, ..] = tutorial_bot_test.moves_in(sent: run.sent)
+    as "the bot moves"
   case on_it {
     True -> {
       assert metres(first, spot) >. 2.0 as "off the pad first"
@@ -297,7 +318,7 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
       assert metres(first, spot) <. 0.5 as "straight onto the pad"
     }
   }
-  assert list.any(moves_in(sent: run.sent), fn(place) {
+  assert list.any(tutorial_bot_test.moves_in(sent: run.sent), fn(place) {
     metres(place, spot) <. 0.5
   })
   assert list.any(stood, fn(standing) { standing.world == 1061 })
@@ -314,21 +335,23 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
   use <- owned_test.run(60_000)
   // The bot's unit is in a fight (0x89a) until its first rest step, and the server refuses
   // the first press (0x7fc).
-  let own = exile_unit()
+  let own = tutorial_bot_test.exile_unit()
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let #(watching, confirm) = moved_after_the_cast(peer:)
   let pressed = counter()
   let #(run, _) =
-    route_run_moved(
+    tutorial_bot_test.route_run_moved(
       peer:,
-      entry: beside(creature: 36_236, more: [combat(own, 1)]),
+      entry: beside(creature: 36_236, more: [tutorial_bot_test.combat(own, 1)]),
       sources: ground(),
       turn: until_in(lab),
       moved: same_leg(sources: ground()),
       watching: Watching(..watching, passing: fn(ms) {
         case ms == 1000 && pressed(0) == 0 {
           True ->
-            tutorial_bot_support.write_frames(peer:, frames: [combat(own, 0)])
+            tutorial_bot_support.write_frames(peer:, frames: [
+              tutorial_bot_test.combat(own, 0),
+            ])
           False -> watching.passing(ms)
         }
       }),
@@ -336,7 +359,7 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
         case presses(sent:), pressed(0) {
           0, _ -> []
           new, 0 -> {
-            let _ = pressed(new)
+            let _count = pressed(new)
             [
               message_support.encoded_frame(
                 0x07FC,
@@ -352,8 +375,13 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
             // The second press carries the second client cast id, which the watch's own
             // count does not: its answer only arms the move.
             let client_cast_id = pressed(new)
-            let _ = confirm(sent)
-            [confirmed_press(client_cast_id:, spell4_id: 64_956)]
+            let _count = confirm(sent)
+            [
+              tutorial_bot_test.confirmed_press(
+                client_cast_id:,
+                spell4_id: 64_956,
+              ),
+            ]
           }
         }
       },
@@ -361,7 +389,7 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
   assert_played(run)
   assert list.first(run.advances) == Ok(1000) as "a rest step in the fight"
   assert presses(sent: run.sent) == 2 as "the broken cast is tried once more"
-  assert zones_loaded(run) == [648, 4240]
+  assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
 }
 
 pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> Nil {
@@ -374,12 +402,12 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
   let accepted = counter()
   let turn = fn(standing) {
     case accepted(0) {
-      0 -> quests_only(standing)
+      0 -> tutorial_bot_test.quests_only(standing)
       _ -> bot_state.EndRoute
     }
   }
   let #(run, stood) =
-    route_run_at(
+    tutorial_bot_test.route_run_at(
       // Quest2 7384 asks level 42.
       level: 45,
       peer:,
@@ -387,14 +415,14 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
       sources: ground(),
       turn:,
       moved: same_leg(sources: ground()),
-      watching: Watching(..unwatched(), passing: fn(ms) {
+      watching: Watching(..tutorial_bot_test.unwatched(), passing: fn(ms) {
         case ms == 2000 && pressed(0) == 1 {
           True -> {
-            let _ = pressed(1)
+            let _count = pressed(1)
             tutorial_bot_support.write_frames(
               peer:,
               frames: list.flatten([
-                moved_to(world_id: lab),
+                tutorial_bot_test.moved_to(world_id: lab),
                 tutorial_bot_support.standing_beside_the_player(
                   unit_id: 0x2500,
                   creature_id: 36_606,
@@ -420,12 +448,15 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
         {
           0, True, _ -> [quest_plan_support.told(quest: 7375, state: 3)]
           0, False, True -> {
-            let _ = accepted(1)
+            let _count = accepted(1)
             [quest_plan_support.told(quest: 7384, state: 1)]
           }
           0, False, False -> []
           new, _, _ -> [
-            confirmed_press(client_cast_id: pressed(new), spell4_id: 64_956),
+            tutorial_bot_test.confirmed_press(
+              client_cast_id: pressed(new),
+              spell4_id: 64_956,
+            ),
           ]
         }
       },
@@ -435,9 +466,15 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
     == list.map(stood, fn(_) { 0 })
     as "the leg stays"
   assert list.any(stood, fn(standing) { standing.world == lab })
-  assert zones_loaded(run) == [648, 4240] as "the landing's zone is loaded"
-  assert echoes_of(run:) == [5, 9] as "the new world's 0x636 is answered"
-  assert list.length(sent_of(run:, id: quest_accept.message_id)) == 1
+  assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
+    as "the landing's zone is loaded"
+  assert tutorial_bot_test.echoes_of(run:) == [5, 9]
+    as "the new world's 0x636 is answered"
+  assert list.length(tutorial_bot_test.sent_of(
+      run:,
+      id: quest_accept.message_id,
+    ))
+    == 1
     as "the quest of the creature that stands in the lab is taken"
 }
 
@@ -453,29 +490,32 @@ pub fn a_move_after_the_wait_ran_out_is_still_followed_test() -> Nil {
       True, _, _ -> bot_state.EndRoute
       False, True, _ -> bot_state.PlayQuest
       False, False, 0 -> {
-        let _ = asked(1)
+        let _count = asked(1)
         bot_state.AskCredits(total: 1)
       }
       False, False, _ -> bot_state.EndRoute
     }
   }
   let #(run, stood) =
-    route_run_moved(
+    tutorial_bot_test.route_run_moved(
       peer:,
       entry: beside(creature: 36_236, more: []),
       sources: ground(),
       turn:,
       moved: same_leg(sources: ground()),
-      watching: unwatched(),
+      watching: tutorial_bot_test.unwatched(),
       answer: fn(sent) {
         case presses(sent:), asked(0) {
           0, 1 -> {
-            let _ = asked(1)
-            moved_to(world_id: lab)
+            let _count = asked(1)
+            tutorial_bot_test.moved_to(world_id: lab)
           }
           0, _ -> []
           new, _ -> [
-            confirmed_press(client_cast_id: pressed(new), spell4_id: 64_956),
+            tutorial_bot_test.confirmed_press(
+              client_cast_id: pressed(new),
+              spell4_id: 64_956,
+            ),
           ]
         }
       },
@@ -484,5 +524,5 @@ pub fn a_move_after_the_wait_ran_out_is_still_followed_test() -> Nil {
   assert presses(sent: run.sent) == 2 as "the door is given up after two tries"
   assert list.any(stood, fn(standing) { standing.world == lab })
     as "the late move is followed"
-  assert zones_loaded(run) == [648, 4240]
+  assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
 }
