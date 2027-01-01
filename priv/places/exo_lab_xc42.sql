@@ -1,8 +1,9 @@
 -- Exo-Lab XC42 (World 1833), which the Unstable Ground of Flamedancer Enclave leads into: Kevo,
 -- the Augmented Human who gives "Defenders of the Cube" (Quest2 7384) and the constructs its
 -- goal counts. Written by hand. Each creature is one the retail records name in the lab
--- (Jabbithole's zone 327), at one of the places their sightings name, on the floor measured on
--- the client's ground; which sightings are used, how many and every facing are guesses.
+-- (Jabbithole's zone 327), at one of the places their sightings name, on the floor of the
+-- client's models there (scripts/data/dungeon_scan.py floors 1833; the lab has no ground);
+-- which sightings are used, how many and every facing are guesses.
 -- Faction is the client's row, display and outfit one entry of the creature's groups. The
 -- area is the room's WorldZone: 4240 the west room, 4238 the centre hall, 4237 the east
 -- room, 4239 the north room.
@@ -13,7 +14,7 @@
 -- Gap: "Learn the fate of the Elder Cube" of quests 7376 and 7377 is done as soon as Kevo is dead, as its scene is not played
 -- Gap: Artemis Zin and Dorian Walker do not stand in Exo-Lab XC42, so Zin is located by reaching the place: the client's rows of theirs for the lab are not known
 -- Gap: the Eldan Probe Constructs, the Eldan Information Construct and the supply drop of Exo-Lab XC42 do not stand, and no goal needs them
--- Gap: the floor of the Unstable Ground does not break: the press carries the player off
+-- Gap: the floor of the Unstable Ground does not break: the press carries the player off, where the client has a teleporter pod 8.7 m under it
 -- Gap: all players share one Exo-Lab XC42, where the client has an instance portal, so a second player may wait for Kevo to come back
 -- Gap: the number of constructs in Exo-Lab XC42, their places and every facing are guesses, nobody patrols, and Kevo and the constructs have only the guessed attack
 -- Gap: the east pod of Exo-Lab XC42 carries nobody

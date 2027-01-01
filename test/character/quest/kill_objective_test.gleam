@@ -216,21 +216,23 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
   let stored = content_support.stored_spawns(database:)
   // Worlds 22, 51 and 870 hold their stands from the world database's import, which this
   // database does not have (`world_data_counts_test` holds them).
+  let is_a_target = fn(stand: spawn.Row, pane) {
+    list.contains(pane, stand.creature_id)
+    && list.any(
+      [faction_level.exile_faction, faction_level.dominion_faction],
+      fn(player) {
+        faction_level.attackable_by(levels:, player:, unit: stand.faction_id)
+      },
+    )
+  }
   let stands_in = fn(world, pane) {
     list.contains([22, 51, 870], world)
     || list.any(stored, fn(stand) {
-      stand.world_id == world
-      && list.contains(pane, stand.creature_id)
-      && list.any(
-        [faction_level.exile_faction, faction_level.dominion_faction],
-        fn(player) {
-          faction_level.attackable_by(levels:, player:, unit: stand.faction_id)
-        },
-      )
+      stand.world_id == world && is_a_target(stand, pane)
     })
   }
   let stands_somewhere = fn(pane) {
-    list.any(stored, fn(stand) { stands_in(stand.world_id, pane) })
+    list.any(stored, fn(stand) { is_a_target(stand, pane) })
   }
   let wrong =
     list.filter_map(quest2.all(tables), fn(row) {

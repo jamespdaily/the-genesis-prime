@@ -608,8 +608,9 @@ pub fn the_gap_lines_of_a_place_reach_the_coverage_measure_test() -> Nil {
 
 // ---- Exo-Lab XC42 (World 1833) ----
 
-/// The lab's stands: the Creature2 row, and the place whose height is the floor measured
-/// on the client's ground. Which retail sightings are used is a guess.
+/// The lab's stands: the Creature2 row, and the place whose height is the floor of the
+/// client's models there (`scripts/data/dungeon_scan.py floors 1833`), typed in here: the
+/// test does not read the client's map again. Which retail sightings are used is a guess.
 const lab_stands = [
   #(36_265, 18.0, -0.08, -10.0),
   #(36_606, 119.0, -9.55, 190.0),
