@@ -1576,7 +1576,10 @@ pub fn every_sc_and_cost_token_matches_the_stack_count_after_cap_plus_one_casts_
   // Two more: a Proc row of kind 251 is read (a direct strike's multi-hit), so the Medic's
   // start passive (base 34305) now casts Spell4.54913, Atomize's, and the Engineer's (37934)
   // casts 58451, each with one stack as its token says.
-  assert oracle.compared_count(outcomes: stacks) == 32
+  // One more: a Proc row of kind 253 is read (a direct heal's multi-heal), so the Medic's
+  // start passive (base 34305) casts Spell4.59037, Dual Shock's window, with one stack as its
+  // token says.
+  assert oracle.compared_count(outcomes: stacks) == 33
   // The spells the drive reads nothing for: fifteen whose cast leaves no hold of their group on
   // the caster (some hold another spell's, such as 41869's, which holds 77116's casts of group
   // 1770; 41869 is asked under two bases), and Spell Surge 47273, whose press the plain caster

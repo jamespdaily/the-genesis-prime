@@ -4455,15 +4455,15 @@ fn end_live_cast(
 }
 
 /// A timer of the rule fired: a go, a finish, a child cast, the held press or a
-/// threshold's time. `heal_rolls` are the fractions of the critical rolls of the heal ticks
-/// on the caster that fall due with it (`cast_tick.heal_rolls_needed`), one for each in order;
-/// a tick with no roll left is a plain heal.
+/// threshold's time. `heal_rolls` are the critical and multi-heal rolls of the heal ticks
+/// on the caster that fall due with it (`cast_tick.heal_rolls_needed`), one draw for each in
+/// order; a tick with none left is a plain, single heal.
 pub fn timer_fired(
   cast cast: State,
   timer timer: TimerId,
   caster caster: Caster,
   now now: Now,
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
 ) -> #(State, List(Effect)) {
   use <- settled_then_released(
     cast:,
@@ -4548,7 +4548,7 @@ fn fire(
   timer timer: TimerId,
   caster caster: Caster,
   now now: Now,
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
 ) -> #(State, List(Effect)) {
   case dict.get(cast.timers, timer) {
     Error(Nil) -> #(cast, [])
@@ -4692,9 +4692,9 @@ fn fire(
 /// row, whichever part of the row's aim names the unit, the primary target included, and
 /// whatever the round's outcome for it: a unit that deflected still has its entry, and a unit
 /// that refused or never answered has none, so a gated row applies on it never. A row with no
-/// gate is unaffected. `heal_rolls` are the fractions of the critical rolls of the go's
-/// heals on the caster (`cast_heal.heal_rolls_needed`), one for each such row in the order of
-/// its rows; a heal with no roll left is a plain heal. `node_left_out` is, by unit id, why a struck
+/// gate is unaffected. `heal_rolls` are the critical and multi-heal rolls of the go's
+/// heals on the caster (`cast_heal.heal_rolls_needed`), one draw for each such row in the order
+/// of its rows; a heal with none left is a plain, single heal. `node_left_out` is, by unit id, why a struck
 /// creature's node is not made (genesis_prime/unit/spell/strike `Went`): the go lists the unit with
 /// its blows and the states it took and makes no node there (no view, no modifier), a unit left
 /// with no effect info is left out of the go whole (a node with none still makes a buff,
@@ -4726,7 +4726,7 @@ pub fn went(
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
   rolls rolls: List(Int),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   fired asked_fired: Bool,
 ) -> #(State, List(Effect)) {
   let lands = cast_proc.go_lands_spell(cast:, cast_id:)
@@ -4737,7 +4737,7 @@ pub fn went(
     |> result.lazy_or(fn() { asked_spell })
     |> result.map(fn(spell) {
       list.append(
-        cast_proc.hit_events(spell:, struck:, application: cast_proc.Direct),
+        cast_proc.hit_events(spell:, struck:, application: cast_state.Direct),
         case lands {
           True -> cast_proc.landed_events(spell:, struck:)
           False -> []
@@ -5058,7 +5058,7 @@ pub fn ticked(
       cast_proc.hit_events(
         spell: holder.spell,
         struck: [one],
-        application: cast_proc.Periodic,
+        application: cast_state.Periodic,
       )
     _, _ -> []
   }
@@ -7037,7 +7037,7 @@ fn go(
   indexes indexes: Dict(Int, Int),
   units units: Dict(Int, prerequisite.FirstUnit),
   rolls rolls: List(Int),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
 ) -> #(State, List(Effect)) {
   case dict.get(cast.casts, cast_id) {
@@ -8230,7 +8230,7 @@ fn products_made(
   caster caster: Caster,
   passed_in passed_in: Option(Float),
   struck struck: List(Struck),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   longer_of_delay_and_duration longer_of_delay_and_duration: Bool,
 ) -> #(List(Reached), List(Effect)) {
   let #(_, made) =
@@ -8242,7 +8242,7 @@ fn products_made(
             spell_plan.Heal(..), False
             | spell_plan.TickingHeal(..), True
             | spell_plan.TickingHeal(..), False
-            -> #(None, rolls)
+            -> #(hit.no_heal_draw, rolls)
           }
           let #(product, logs) =
             cast_heal.healed_on(
@@ -8310,7 +8310,7 @@ pub fn aimed_at(
   restricting restricting: List(Restricting),
   target_verdict target_verdict: TargetVerdict,
   rolls rolls: List(Int),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   now_ms now_ms: Int,
 ) -> Aimed {
   aimed_with_nodes_left_out(
@@ -8341,7 +8341,7 @@ fn aimed_with_nodes_left_out(
   restricting restricting: List(Restricting),
   target_verdict target_verdict: TargetVerdict,
   rolls rolls: List(Int),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   node_left_out node_left_out: Dict(Int, strike_tell.NodeLeftOut),
   now_ms now_ms: Int,
 ) -> Aimed {

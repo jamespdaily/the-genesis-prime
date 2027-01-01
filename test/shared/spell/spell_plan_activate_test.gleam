@@ -33,7 +33,7 @@ import genesis_prime/unit/cast/state as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{None}
 import gleam/set
 import gleam/string
 import support/client_tables
@@ -325,6 +325,7 @@ fn heals_started(
             vital: effect_kind.Health,
             amount:,
             critical: False,
+            multi: None,
           ),
         ),
       )
