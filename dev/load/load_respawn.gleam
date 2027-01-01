@@ -124,7 +124,8 @@ fn of_notice(notice: Notice) -> Told {
     | map_message.DoorStands(..)
     | map_message.ForCharacter(..)
     | map_message.PublicEvent(..)
-    | map_message.Duel(..) -> Unrelated
+    | map_message.Duel(..)
+    | map_message.SoldierEvent(..) -> Unrelated
   }
 }
 

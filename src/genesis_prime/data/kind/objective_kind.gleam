@@ -22,10 +22,11 @@
 
 import genesis_prime/data/table/id.{
   type Creature2DifficultyId, type Creature2Id, type Item2Id,
-  type PathSoldierActivateId, type Quest2Id, type Spell4Id, type TargetGroupId,
-  type TradeskillSchematic2Id, type VirtualItemId, type WorldZoneId,
-  Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
-  Spell4Id, TargetGroupId, TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
+  type PathSoldierActivateId, type PathSoldierEventId, type Quest2Id,
+  type Spell4Id, type TargetGroupId, type TradeskillSchematic2Id,
+  type VirtualItemId, type WorldZoneId, Creature2DifficultyId, Creature2Id,
+  Item2Id, PathSoldierActivateId, PathSoldierEventId, Quest2Id, Spell4Id,
+  TargetGroupId, TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
@@ -86,6 +87,9 @@ pub type Kind {
   /// Type 24: complete another quest (`QuestObjective.type.24`); the data is a Quest2
   /// id.
   FinishQuest(quest2_id: Quest2Id)
+  /// Type 25: win a Soldier event (`QuestObjective.type.25`); the data is a
+  /// PathSoldierEvent id.
+  SoldierEvent(path_soldier_event_id: PathSoldierEventId)
   /// Type 27 or 28: free each of a set of units, counted as checklist bits when the
   /// PathSoldierActivate row the data names has soldierActivateModeEnum 1 or 2
   /// (`QuestObjective.type.28`, `QuestObjective.type.27`, `0x1405517a0`); the data is a
@@ -152,6 +156,7 @@ pub fn kind_of(type_number type_number: Int, data data: Int) -> Kind {
     22 -> ReachPlace
     23 -> UseGroup(TargetGroupId(data))
     24 -> FinishQuest(Quest2Id(data))
+    25 -> SoldierEvent(PathSoldierEventId(data))
     27 | 28 -> ChecklistActivate(PathSoldierActivateId(data))
     31 -> Placeholder
     32 -> CollectVirtualItem(VirtualItemId(data))
@@ -172,6 +177,14 @@ pub fn of_row(row: QuestObjective) -> Kind {
 pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
   case kind {
     UseCreature(creature2_id:) -> Ok(creature2_id)
+    _ -> Error(Nil)
+  }
+}
+
+/// The Soldier event a win objective names: type 25 (`QuestObjective.type.25`).
+pub fn soldier_event(kind: Kind) -> Result(PathSoldierEventId, Nil) {
+  case kind {
+    SoldierEvent(path_soldier_event_id:) -> Ok(path_soldier_event_id)
     _ -> Error(Nil)
   }
 }
@@ -225,6 +238,7 @@ pub fn used_checklist_group(kind: Kind) -> Result(TargetGroupId, Nil) {
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
@@ -269,6 +283,7 @@ pub fn placed_target(kind: Kind) -> Result(PlacedTarget, Nil) {
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
@@ -347,6 +362,7 @@ pub fn output_schematic(
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | KillByDifficulty(_)
@@ -392,6 +408,7 @@ pub fn is_linked_use(kind: Kind) -> Bool {
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CraftItem(_)
     | ObtainSchematic(_)
@@ -423,6 +440,7 @@ pub fn kills_by_cluster(kind: Kind) -> Bool {
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
@@ -468,6 +486,7 @@ pub fn checklist_target(kind: Kind) -> Result(ChecklistTarget, Nil) {
     | ReachPlace
     | UseGroup(_)
     | FinishQuest(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
@@ -499,6 +518,7 @@ pub fn is_kill(kind: Kind) -> Bool {
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
@@ -531,6 +551,7 @@ pub fn is_virtual_item(kind: Kind) -> Bool {
     | UseGroup(_)
     | FinishQuest(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | CraftItem(_)
     | ObtainSchematic(_)
@@ -572,6 +593,7 @@ pub fn is_checklist(
     | ReachPlace
     | UseGroup(_)
     | FinishQuest(_)
+    | SoldierEvent(_)
     | Placeholder
     | CollectVirtualItem(_)
     | CraftItem(_)
@@ -610,6 +632,7 @@ pub fn is_counted(type_number type_number: Int) -> Bool {
     | CraftItem(_)
     | ObtainSchematic(_)
     | ChecklistActivate(_)
+    | SoldierEvent(_)
     | Placeholder
     | KillByDifficulty(_)
     | LearnTradeskills -> True

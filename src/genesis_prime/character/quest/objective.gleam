@@ -24,7 +24,8 @@
 ////   shows it.
 //// - A use that counts a unit new to an objective also releases it (`ReleaseUnit`); a
 ////   departures terminal (`departures.is_terminal`), the exit of a start zone
-////   (`zone_exit.is_exit`) and a creature that gives or receives a
+////   (`zone_exit.is_exit`), the starter of a Soldier event (`soldier_event.is_starter`),
+////   at which the event runs after the press, and a creature that gives or receives a
 ////   quest none of whose objectives counts it (`stays_for_another_quest`) stay.
 //// - A type 15 objective whose reward pane lists creatures (TargetGroup type 1) counts a
 ////   kill only once every one is dead, each recorded once (`group_member`,
@@ -89,6 +90,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -336,8 +338,9 @@ pub fn counted_already(
 /// cast a spell. `reused` is the objectives whose unit may count again
 /// (`objective_units.reused`). A use that counts a unit new to any objective of any quest
 /// ends the effects with one `ReleaseUnit`, after every quest's effects, unless the unit is
-/// a departures terminal, the exit of a start zone or a creature that gives or receives a quest that does not count
-/// it (`stays_for_another_quest`).
+/// a departures terminal, the exit of a start zone, the starter of a Soldier event or a
+/// creature that gives or receives a quest that does not count it
+/// (`stays_for_another_quest`).
 pub fn advance(
   log log: QuestLog,
   tables tables: table_store.Tables,
@@ -398,6 +401,7 @@ pub fn advance(
       case
         departures.is_terminal(creature_id: target.creature_id)
         || zone_exit.is_exit(tables:, creature_id: target.creature_id)
+        || soldier_event.is_starter(tables:, creature_id: target.creature_id)
         || stays_for_another_quest(
           tables:,
           event:,

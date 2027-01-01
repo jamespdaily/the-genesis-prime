@@ -17,8 +17,10 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/dungeon_rows.{type Selected, Selected}
 import genesis_prime/data/world/public_event
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/player/zone_exit
 import gleam/dict
@@ -39,10 +41,11 @@ pub fn records() -> Selected {
 }
 
 /// Puts the records' dungeons and events under the key, once, as the content load puts the
-/// rows', with no zone exit.
+/// rows', with no zone exit and no Soldier event.
 pub fn put(key key: store.Key) -> Nil {
   content_dungeon.put(key:, selected: records())
   zone_exit.put(key:, exits: zone_exit.none())
+  content_soldier_event.put(key:, events: soldier_event.indexed(events: []))
 }
 
 /// Puts a flight book under the key, once, in which no route has a path: a test that buys a flight
