@@ -156,14 +156,16 @@ pub fn load(
   load_asking(database:, ask: asking(), probe: content.pool_probe)
 }
 
-/// `load` of a database that also has place files in, whose names and texts `migrations`
-/// holds beside the repository's migrations.
+/// `load` under the caller's key of a database that also has place files in, whose names
+/// and texts `migrations` holds beside the repository's migrations.
 pub fn load_recorded(
   database database: String,
   migrations migrations: List(migration.Migration),
+  key key: table_store.Key,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    key:,
     migrations:,
     ask: asking(),
     probe: content.pool_probe,
@@ -183,6 +185,7 @@ pub fn load_asking(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    key: owned_key.new_fixture_key(),
     migrations: genesis_prime.load_migrations(),
     ask:,
     probe:,
@@ -200,6 +203,7 @@ pub fn load_terrain(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    key: owned_key.new_fixture_key(),
     migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
@@ -219,6 +223,7 @@ pub fn load_over(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    key: owned_key.new_fixture_key(),
     migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
@@ -246,6 +251,7 @@ pub fn load_named(
     })
   load_with(
     database:,
+    key: owned_key.new_fixture_key(),
     migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
@@ -263,6 +269,7 @@ pub fn load_language(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    key: owned_key.new_fixture_key(),
     migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
@@ -338,6 +345,7 @@ pub fn load_while_locked(
   let #(loaded, _key) =
     load_with(
       database:,
+      key: owned_key.new_fixture_key(),
       migrations: genesis_prime.load_migrations(),
       ask: asking(),
       probe: content.pool_probe,
@@ -358,6 +366,7 @@ type Language {
 
 fn load_with(
   database database: String,
+  key key: table_store.Key,
   migrations migrations: List(migration.Migration),
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
@@ -366,7 +375,6 @@ fn load_with(
   language_file language_file: Language,
   pool_settings pool_settings: fn(pog.Config) -> pog.Config,
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
-  let key = owned_key.new_fixture_key()
   let pool =
     database_support.config(
       database_support.settings(),

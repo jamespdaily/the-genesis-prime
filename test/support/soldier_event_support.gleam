@@ -4,14 +4,15 @@
 ////
 //// ```
 //// won_alone: first_ms ─▶ wave ─▶ each attacker killed in turn, the living ones striking
-////                    ─▶ pause_ms ─▶ next wave ─▶ .. ─▶ time < limit_ms, damage < health
+////                    ─▶ pause_ms ─▶ next wave ─▶ .. ─▶ time and damage taken
 //// ```
 
 import bots/fight_plan
-import genesis_prime/data/table/id.{Creature2Id, PathSoldierEventId, Spell4Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, PathSoldierEventId, Spell4BaseId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event
-import genesis_prime/data/table/spell4
 import genesis_prime/data/world/soldier_event.{
   type Attacker, type Event, type Wave, Attacker, Event, Wave,
 }
@@ -28,11 +29,13 @@ import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/spell/spell_area
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/unit/spell/passed_in_value
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{Some}
+import gleam/result
 import gleam/string
 import support/dungeon_content
 import support/owned_key
@@ -94,15 +97,15 @@ pub fn tables(
   table_store.with_content(tables: base, key:)
 }
 
-/// The six level-1 abilities `kill_count_test` measures: the name, the Spell4 whose damage
-/// rows strike and how many times one cast strikes.
+/// Each class's first ability, the one a bot kills with (`fight_plan_test`): the class and
+/// its Spell4Base.
 const abilities = [
-  #("Telekinetic Strike", 32_893, 1),
-  #("Zap", 41_438, 1),
-  #("Crush", 42_297, 1),
-  #("Kick", 58_591, 1),
-  #("Paralytic Surge", 42_352, 1),
-  #("Stagger", 38_781, 4),
+  #("Warrior", 18_309),
+  #("Engineer", 26_468),
+  #("ESPer", 19_102),
+  #("Medic", 38_201),
+  #("Stalker", 23_148),
+  #("Spellslinger", 27_638),
 ]
 
 /// One player's fight through an event with one ability: how long it took from the press to
@@ -118,16 +121,11 @@ pub type Fight {
   )
 }
 
-/// Whether the player lived and was in time.
-pub fn won(fight: Fight) -> Bool {
-  fight.took_ms < fight.limit_ms && fight.damage_taken < fight.health
-}
-
-/// The fight of a player of `level` with no gear through the event, once for each of the six
-/// abilities. The player kills one attacker at a time, pressing at the pace of
-/// `fight_plan.killer`, while every attacker of the wave that still lives strikes at its
-/// attack's pace. Health and shield do not come back, the shield takes no blow and nothing
-/// is dodged: each leaves the player weaker than the game does.
+/// The fight of a player of `level` with no gear through the event, once with each class's
+/// first ability. The player kills one attacker at a time, pressing at the pace of
+/// `fight_plan.killer`, each press striking once, while every attacker of the wave that
+/// still lives strikes at its attack's pace. Health and shield do not come back, the shield
+/// takes no blow and nothing is dodged: each leaves the player weaker than the game does.
 pub fn won_alone(
   tables tables: table_store.Tables,
   content content: table_store.Key,
@@ -153,27 +151,28 @@ pub fn won_alone(
     list.map(event.waves, fn(wave) {
       list.map(wave.attackers, fn(attacker) { foe(content:, attacker:) })
     })
-  use #(name, spell4_id, hits) <- list.map(abilities)
-  let spell4_id = Spell4Id(spell4_id)
-  let assert Ok(area) = spell_area.of_spell(areas:, spell4_id:)
-    as { name <> " has damage rows" }
-  let assert Ok(phase) = spell_area.phase(spell: area, phase: 0, spent: None)
-    as { name <> " has a first phase" }
-  let cast_damage =
-    hits
-    * int.sum(
-      list.map(phase.damage, fn(effect) {
-        float.round(damage.value(formula: effect.formula, attacker: player))
-      }),
+  let plans = spell_tables.fixture_plans()
+  use #(name, base) <- list.map(abilities)
+  let assert Ok(press) =
+    fight_plan.killer(
+      bag: [#(0, base)],
+      rows: fight_plan.Rows(plans:, areas:, aggro_range_metres: 10.0),
     )
-  let press_ms = press_ms(tables:, areas:, name:, spell4_id: spell4_id.value)
+    as { name <> "'s first ability is a press a bot makes" }
+  let assert Ok(spell) = spell_plan.in_plans(plans, Spell4BaseId(base))
+    as { name <> "'s first ability is planned" }
+  let assert Ok(cast_damage) =
+    spell_plan.tree(spell:, started: fn(_) { True })
+    |> list.find_map(fn(member) { first_strike(areas:, member:, player:) })
+    as { name <> "'s first ability strikes" }
   let #(took_ms, damage_taken) =
     list.index_fold(attackers, #(event.first_ms, 0), fn(so_far, wave, index) {
       let pause = case index {
         0 -> 0
         _ -> event.pause_ms
       }
-      let #(took_ms, taken) = fought(wave:, cast_damage:, press_ms:)
+      let #(took_ms, taken) =
+        fought(wave:, cast_damage:, press_ms: press.wait_ms)
       #(so_far.0 + pause + took_ms, so_far.1 + taken)
     })
   Fight(
@@ -244,24 +243,30 @@ fn fought(
   }
 }
 
-/// The time from one press of the ability to the next, as a bot presses it.
-fn press_ms(
-  tables tables: table_store.Tables,
+/// The damage of one strike of the spell: its first phase's damage rows, or of its first
+/// ticking rows where it has no other; none for a spell that strikes nothing itself.
+fn first_strike(
   areas areas: spell_area.Areas,
-  name name: String,
-  spell4_id spell4_id: Int,
-) -> Int {
-  let assert Ok(row) = spell4.get(tables:, id: Spell4Id(spell4_id))
-    as { name <> " has a Spell4 row" }
-  let assert Ok(press) =
-    fight_plan.killer(
-      bag: [#(0, row.spell4_base_id_base_spell)],
-      rows: fight_plan.Rows(
-        plans: spell_tables.fixture_plans(),
-        areas:,
-        aggro_range_metres: 10.0,
-      ),
-    )
-    as { name <> " is a press a bot makes" }
-  press.wait_ms
+  member member: spell_plan.Spell,
+  player player: damage.Attacker,
+) -> Result(Int, Nil) {
+  use area <- result.try(spell_area.of_spell(
+    areas:,
+    spell4_id: member.spell4_id,
+  ))
+  let rows = case area.damage {
+    [] -> list.map(area.ticking, fn(ticking) { ticking.damage })
+    damage -> damage
+  }
+  case rows {
+    [] -> Error(Nil)
+    [_, ..] ->
+      Ok(
+        int.sum(
+          list.map(rows, fn(effect) {
+            float.round(damage.value(formula: effect.formula, attacker: player))
+          }),
+        ),
+      )
+  }
 }
