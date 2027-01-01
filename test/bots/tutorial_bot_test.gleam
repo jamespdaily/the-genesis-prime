@@ -10512,6 +10512,7 @@ pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() ->
 /// 73463, unit 0x2001, Spell4 85452 of castMethod 0) where `beside` is what else stands and
 /// fights there. The peer answers a strike with `struck` and confirms the press with its credit.
 fn pressing_run(
+  tables tables: store.Tables,
   beside beside: List(Frame),
   struck struck: List(Frame),
 ) -> #(PeerRun, List(tutorial_bot.Standing)) {
@@ -10530,7 +10531,7 @@ fn pressing_run(
         beside,
       ]),
     ),
-    sources: wilds_sources([]),
+    sources: quest_plan_support.zone_sources_over(tables:, spawned: set.new()),
     turn: fn(_) {
       let turns = count(of: asked)
       process.send(asked, Nil)
@@ -10558,9 +10559,11 @@ fn pressing_run(
 
 pub fn the_bot_ends_the_fight_beside_a_unit_before_it_presses_test() -> Nil {
   use <- owned_test.run(60_000)
-  // The server refuses the activate cast of a player in a fight (0x7fc, result 59,
-  // Caster_CannotBeInCombat). The enemy is a beast of the Dominion's faction, which the
-  // Exile's bot is hostile to.
+  // The server refuses an activate cast whose caster conditions test bit 1 to a player in a
+  // fight (0x7fc, result 59, Caster_CannotBeInCombat). Spell4Conditions 7 (mask 227, value 0)
+  // tests it, as the cannons' Spell4 30697 does, and 1 (mask 225), the row of this unit's
+  // Spell4 85452, does not. The enemy is a beast of the Dominion's faction, which the Exile's
+  // bot is hostile to.
   let own = exile_unit()
   let enemy =
     list.flatten([
@@ -10581,15 +10584,19 @@ pub fn the_bot_ends_the_fight_beside_a_unit_before_it_presses_test() -> Nil {
     combat(unit_id: 0x2400, in_combat: 0),
     combat(unit_id: own, in_combat: 0),
   ]
-  // Each row: the name, what stands beside the unit, the answer to a strike, and the strikes
-  // and presses of the unit the client sent, in order.
+  // Each row: the name, the spell's caster conditions, what stands beside the unit, the answer
+  // to a strike, and the strikes and presses of the unit the client sent, in order.
   let rows = [
-    #("one enemy", enemy, killed, [0x009A, 0x0097]),
-    #("no enemy", [], [], [0x0097]),
-    #("an enemy that does not die", enemy, [], [0x009A]),
+    #("one enemy", 7, enemy, killed, [0x009A, 0x0097]),
+    #("no enemy", 7, [], [], [0x0097]),
+    #("an enemy that does not die", 7, enemy, [], [0x009A]),
+    #("a press a fight does not refuse", 1, enemy, killed, [0x0097]),
   ]
-  use #(name, beside, struck, sent) <- list.each(rows)
-  let #(run, _) = pressing_run(beside:, struck:)
+  use #(name, conditions, beside, struck, sent) <- list.each(rows)
+  use tables <- fixture_tables.changed(table: "Spell4", id: 85_452, with: [
+    #("spell4ConditionsIdCaster", Integer(conditions)),
+  ])
+  let #(run, _) = pressing_run(tables:, beside:, struck:)
   let assert Played(played) = run.ended
     as { name <> ": " <> string.inspect(run.ended) }
   assert list.filter_map(run.sent, fn(frame) {
