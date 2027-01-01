@@ -16,7 +16,8 @@
 //// - **Which creatures a kind counts** (`units_of`): type 12 the creature of its data
 ////   (`0x140550c50`), or, where the data is 0, the creatures that link it and those of its
 ////   reward pane, types 5 and 32 the creatures whose rows link the objective
-////   (`Creature2.objective_link`), type 23 the creatures of its TargetGroup (`0x140550c50`;
+////   (`Creature2.objective_link`), a type 5 no creature links those its reward pane lists,
+////   through the groups it names (a tool goal, counted by a press at one of them), type 23 the creatures of its TargetGroup (`0x140550c50`;
 ////   a departures choice objective only its own terminal, as `objective.counts` holds it),
 ////   and type 11 the creatures of its reward pane, which the client tests for any type
 ////   (`0x140550c50`). A group or pane that names no creature (a faction, a race, nested
@@ -28,7 +29,7 @@
 ////   none counts as below. A count of 1 is finished by any unit.
 
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/target_group
@@ -69,7 +70,12 @@ pub fn units_of(
         False -> Listed([creature2_id])
         True -> linked_and_pane(tables:, quest_id:, index:, objective:)
       }
-    objective_kind.Scripted | objective_kind.CollectVirtualItem(_) ->
+    objective_kind.Scripted ->
+      case objective_link.creatures_linked(tables:, quest_id:, index:) {
+        [] -> listed_in_pane(tables:, objective:)
+        linked -> Listed(linked)
+      }
+    objective_kind.CollectVirtualItem(_) ->
       Listed(objective_link.creatures_linked(tables:, quest_id:, index:))
     objective_kind.UseGroup(target_group_id:) ->
       case target_group.creatures_of(tables:, group: target_group_id.value) {
@@ -110,6 +116,21 @@ pub fn units_of(
     | objective_kind.Unconditional
     | objective_kind.LearnTradeskills
     | objective_kind.Unread(_) -> NoUnitEvent
+  }
+}
+
+/// The creatures the reward pane lists, through the groups it names, none without a pane.
+fn listed_in_pane(
+  tables tables: table_store.Tables,
+  objective objective: quest_row.Objective,
+) -> Units {
+  case
+    objective.reward_pane,
+    target_group.listed_creatures(tables:, group: objective.reward_pane)
+  {
+    0, _ -> Listed([])
+    _, [] -> Unlisted
+    _, creatures -> Listed(list.map(creatures, Creature2Id))
   }
 }
 

@@ -601,17 +601,29 @@ pub fn fresh(quest_id quest_id: Int) -> QuestLog {
   log_of(rows: [untouched(quest_id:)])
 }
 
-/// A cast of the spell at this unit of the first run, of this creature.
+/// A cast of the spell at this unit of the first run, of this creature, which no checklist
+/// counts (index -1).
 pub fn cast_at_unit(
   spell spell: Int,
   creature creature: Int,
   unit_id unit_id: Int,
+) -> objective_event.Event {
+  cast_at_bit(spell:, creature:, unit_id:, checklist_index: -1)
+}
+
+/// `cast_at_unit` at a unit of this checklist index.
+pub fn cast_at_bit(
+  spell spell: Int,
+  creature creature: Int,
+  unit_id unit_id: Int,
+  checklist_index checklist_index: Int,
 ) -> objective_event.Event {
   objective_event.Cast(
     spell4_id: id.Spell4Id(spell),
     target: Some(objective_event.CastTarget(
       unit: unit_of(creature:),
       ref: unit_ref(unit_id:),
+      checklist_index:,
     )),
   )
 }

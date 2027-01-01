@@ -376,6 +376,7 @@ fn one_cast_counts(
             set_id: 0,
           ),
           ref: quest_support.unit_ref(unit_id: 900),
+          checklist_index: -1,
         )),
       ),
     )

@@ -14,6 +14,9 @@
 ////   in the log, an objective that is done or closed behind another, an index past the quest's
 ////   objectives (`quest_log.progressed`, `0x1405510d0`, `0x140553790`), and a checklist, whose
 ////   stored value is a mask of units and has no unit to set a bit for (a server choice).
+//// - **A tool goal takes no advance** (a server choice): an objective of the tool table is
+////   counted by the press of its button alone (`objective.counts`), so the spell's own row
+////   adds nothing to it and a unit that died before the go counts nothing.
 //// - **One count per cast** (a server choice): an objective that the cast's own use or cast
 ////   counts (`objective.counts`) is skipped, so a creature's activate spell that also holds a
 ////   row for the objective its use counts does not count it twice. A use does not count a
@@ -34,6 +37,7 @@ import genesis_prime/shared/quest/quest_view
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set.{type Set}
 
 /// The log and the messages after a cast advanced these objectives, `with` the event of the
 /// cast's own use or cast, when it made one (`objective_event.Event`), which counts for the
@@ -43,6 +47,7 @@ pub fn advance(
   tables tables: table_store.Tables,
   advances advances: List(Advance),
   with with: Option(objective_event.Event),
+  tools tools: Set(Int),
   now_ms now_ms: Int,
 ) -> Advanced {
   list.fold(
@@ -65,6 +70,7 @@ pub fn advance(
             quest:,
             advances: named,
             with:,
+            tools:,
             now_ms:,
           )
         }
@@ -81,6 +87,7 @@ fn quest_advanced(
   quest quest: quest_row.Quest,
   advances advances: List(Advance),
   with with: Option(objective_event.Event),
+  tools tools: Set(Int),
   now_ms now_ms: Int,
 ) -> Advanced {
   let counted =
@@ -93,7 +100,7 @@ fn quest_advanced(
         credited_a_new_unit: False,
       ),
       fn(pass, one) {
-        case takes_the_advance(tables:, quest:, one:, with:) {
+        case takes_the_advance(tables:, quest:, one:, with:, tools:) {
           False -> pass
           True ->
             objective.progressed_by(
@@ -120,17 +127,19 @@ fn quest_advanced(
   )
 }
 
-/// Whether the advance goes on to the quest's objective: it exists, is no checklist and is not
-/// one the cast's own event counts.
+/// Whether the advance goes on to the quest's objective: it exists, is no checklist, no tool
+/// goal and not one the cast's own event counts.
 fn takes_the_advance(
   tables tables: table_store.Tables,
   quest quest: quest_row.Quest,
   one one: Advance,
   with with: Option(objective_event.Event),
+  tools tools: Set(Int),
 ) -> Bool {
   case list.drop(quest.objectives, one.objective_index), one.objective_index {
     [objective, ..], index if index >= 0 ->
       !objective.checklist
+      && !set.contains(tools, objective.objective_id)
       && case with {
         Some(event) ->
           !objective.counts(
@@ -139,7 +148,8 @@ fn takes_the_advance(
             quest_id: quest.id,
             index:,
             objective:,
-            // The cast's own event is a use or a cast, which no script table changes.
+            // A tool goal is left out above, and a click goal (the other table a use or a cast
+            // is asked of) is one no spell effect names (`click_objective`).
             scripts: objective.no_rows(),
           )
         None -> True

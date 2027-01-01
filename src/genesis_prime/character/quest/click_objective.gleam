@@ -35,7 +35,6 @@
 //// The failure points are those of `objective_row`.
 
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/objective_row
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
@@ -44,6 +43,7 @@ import genesis_prime/data/table/id.{Creature2Id, Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate

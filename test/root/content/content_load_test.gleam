@@ -188,8 +188,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     )
     == [64 * 128 + 63, 64 * 128 + 64]
     as "migration 0008's 27 stored spawns stand at x -9.0 to 84.8 and z 252.1 to 328.7: area row 64, columns 63 and 64 (area_file.cell), the two squares the ground holds"
-  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 30
-    as "World 22 holds 30 ground squares: those of the circles the talk, use and choice stands name in it, of the 16 cave pads migration 0124 stores in it, of the checklist units of the fixture's rows, of the stands of migration 0191 and the units the server places beside them, and of the marker of goal 8268 (WorldLocation2 17867) in World 870, whose asset World 22 shares, and of the fragments of migration 0199"
+  assert dict.size(content_terrain.world(key:, world_id: 22).areas) == 31
+    as "World 22 holds 31 ground squares: those of the circles the talk, use and choice stands name in it, of the 16 cave pads migration 0124 stores in it, of the checklist units of the fixture's rows, of the circle of checklist 13987 (WorldLocation2 44828), of the stands of migration 0191 and the units the server places beside them, and of the marker of goal 8268 (WorldLocation2 17867) in World 870, whose asset World 22 shares, and of the fragments of migration 0199"
 }
 
 pub fn the_boss_starts_with_its_chosen_faction_test() -> Nil {
@@ -390,8 +390,8 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
     ),
     ObjectiveTable(
       table: tool_objective.table,
-      size: 14,
-      members: [7367, 7224, 13_904],
+      size: 19,
+      members: [7367, 7224, 13_904, 8753, 14_488],
       not_a_member: 7515,
       carried: fn(settings) { settings.script_rows.tools },
       refused: 4_000_000,

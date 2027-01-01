@@ -46,7 +46,6 @@ import genesis_prime/character/quest/objective.{
   type Advanced, type Effect, Advanced, CompleteByServer, ReleaseUnit,
   SendProgress, SendState,
 }
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/tool_objective
@@ -59,6 +58,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/store/store
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/dict
@@ -1258,15 +1258,15 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
     == [
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
-      #(objective.NamedAction, 70),
+      #(objective.NamedAction, 66),
       #(objective.PlaceScript, 72),
       #(objective.KillScript, 10),
       #(objective.ClickScript, 6),
-      #(objective.ToolScript, 14),
+      #(objective.ToolScript, 18),
       #(objective.StandInOnAccept, 394),
       #(objective.StandInWithQuest, 606),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 70 a spell or an item names, 72 places, 10 kills, 6 clicks, 14 tools, 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 66 a spell or an item names, 72 places, 10 kills, 6 clicks, 18 tools (14 of migration 0067 and 4 that a spell advances), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146
