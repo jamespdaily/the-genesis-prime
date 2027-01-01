@@ -22,6 +22,8 @@ pub type CreatureUnitType {
   /// Type 5: a harvest node, which never moves and picks no fight
   /// (genesis_prime/shared/creature/harvest_node).
   Harvest
+  /// Type 5: a plant.
+  Plant
 }
 
 /// The creature unit type of a unit type's number: types 0, 2, 5 and 13 are the
@@ -43,7 +45,7 @@ pub fn of_entity_type(
 pub fn is_fighting(entity_type entity_type: Int) -> Bool {
   case of_entity_type(entity_type:) {
     Ok(NonPlayer) | Ok(Turret) -> True
-    Ok(Destructible) | Ok(Harvest) | Error(Nil) -> False
+    Ok(Destructible) | Ok(Harvest) | Ok(Plant) | Error(Nil) -> False
   }
 }
 
@@ -71,6 +73,7 @@ pub fn entity_type(unit_type unit_type: CreatureUnitType) -> Int {
     NonPlayer -> 0
     Destructible -> 2
     Harvest -> 5
+    Plant -> 0
     Turret -> 13
   }
 }
@@ -86,7 +89,7 @@ pub fn can_move(
   world_object_id world_object_id: Int,
 ) -> Bool {
   case unit_type {
-    NonPlayer -> world_object_id == 0
+    NonPlayer | Plant -> world_object_id == 0
     Destructible | Harvest | Turret -> False
   }
 }

@@ -198,25 +198,7 @@ fn warned(
 /// entry end every state on it with no 0x880.
 fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
   let told =
-    list.fold(frames, bot.foes, fn(foes, frame) {
-      case frame.message_id {
-        0x0262 ->
-          case game_client.created_unit(body: frame.body) {
-            Ok(game_client.CreatureCreated(unit:)) ->
-              unit_fields.stat(
-                tail: unit.tail,
-                stat_id: unit_fields.health_stat,
-              )
-              |> result.map(fn(health) {
-                let health = dict.insert(foes.health, unit.unit_id, health)
-                fight_plan.Foes(..foes, health:)
-              })
-              |> result.unwrap(foes)
-            _ -> foes
-          }
-        _ -> foes
-      }
-    })
+    fight_plan.Foes(..bot.foes, health: health_after(bot.foes.health, frames:))
   let told =
     list.fold(
       bot_frames.decoded(
@@ -258,6 +240,26 @@ fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
     own: bot.own,
     now_ms: bot.env.now(),
   )
+}
+
+/// The health of each unit after the frames created it (0x262).
+pub fn health_after(
+  healths: Dict(Int, Int),
+  frames frames: List(Frame),
+) -> Dict(Int, Int) {
+  list.fold(frames, healths, fn(healths, frame) {
+    case frame.message_id {
+      0x0262 ->
+        case game_client.created_unit(body: frame.body) {
+          Ok(game_client.CreatureCreated(unit:)) ->
+            unit_fields.stat(tail: unit.tail, stat_id: unit_fields.health_stat)
+            |> result.map(dict.insert(healths, unit.unit_id, _))
+            |> result.unwrap(healths)
+          _ -> healths
+        }
+      _ -> healths
+    }
+  })
 }
 
 /// The float stats of the own unit after the frames: its creation's (0x262) and each change

@@ -53,7 +53,7 @@ import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Plant, Turret,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -124,7 +124,7 @@ pub fn body(
   unit_type unit_type: CreatureUnitType,
 ) -> Result(BitArray, EncodeError) {
   case unit_type {
-    NonPlayer -> unit_create_creature.encode(unit)
+    NonPlayer | Plant -> unit_create_creature.encode(unit)
     Destructible ->
       unit_create_destructible.encode(UnitCreateDestructible(
         unit_id: unit.unit_id,

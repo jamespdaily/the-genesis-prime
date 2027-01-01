@@ -6,6 +6,7 @@
 
 import genesis_prime/data/world/event_medal.{Gold, Individual, NoMedal, Reward}
 import genesis_prime/data/world/public_event.{type Record, Area, Circle, Record}
+import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/map_id.{type MapId, MapId}
@@ -13,6 +14,7 @@ import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{OwnEvent, Started, Told}
 import genesis_prime/shared/combat/kill_credit.{type Credit, Full, QuestOnly}
 import genesis_prime/shared/combat/kill_share.{type Hit, Hit}
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/public_event/news.{Ended}
 import gleam/int
 import gleam/list
@@ -101,6 +103,79 @@ fn shared(
       fights:,
     )
   spawns.credits_sent(taken)
+}
+
+/// The Prickly Cactus (a plant) and the Hive Pod (a destructible).
+const plant_creature = 38_681
+
+const pod_creature = 23_514
+
+/// A map with a plant at spawn 1 and a destructible at spawn 2, both at x = 0.
+fn map_with_a_plant(players: List(#(Int, Float, Int))) -> State {
+  let place = spawn_support.battle_beast(number: 1, x: 0.0).place
+  let stands = fn(spawn: creature_spawn.Spawn, number) {
+    creature_spawn.Spawn(..spawn, id: SpawnId(number), place:)
+  }
+  let #(state, _) =
+    spawns.feed(
+      state: map_support.in_map(
+        map: MapId(world_id: 3460, instance: 0),
+        spawns: [
+          stands(
+            spawn_support.loaded(creature_id: plant_creature, level: 15),
+            1,
+          ),
+          stands(spawn_support.stored_hive_pod(), 2),
+        ],
+      ),
+      at_ms: 5000,
+      event: OwnEvent(Started),
+    )
+  with_players(state, players)
+}
+
+pub fn the_share_of_a_plant_is_quest_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Player 1 hit and is in group 7 with 2, near and idle, and 3, far off and idle. Player 4
+  // hit too, in no group, and 5 only watched.
+  let state =
+    map_with_a_plant([
+      #(1, 1.0, 7),
+      #(2, 2.0, 7),
+      #(3, 500.0, 7),
+      #(4, 3.0, 0),
+      #(5, 4.0, 0),
+    ])
+  let at = fn(connection) { map_support.unit(state:, connection:) }
+  let hits = [hit(at(1), 7), hit(at(4), 0)]
+  let shares = fn(spawn, creature_id) {
+    let #(unit_id, life) = spawns.creature_of(state:, spawn:)
+    let #(_, taken) =
+      spawns.share_kill(
+        state:,
+        at_ms: 7000,
+        life:,
+        credit: kill_credit.Credit(..credit(state, creature_id), unit_id:),
+        hits:,
+        fights: False,
+      )
+    spawns.credits_sent(taken)
+    |> list.map(fn(sent) { #(sent.0, { sent.1 }.share) })
+  }
+  assert shares(1, plant_creature)
+    == [
+      #(step.Unit(at(1)), QuestOnly),
+      #(step.Unit(at(2)), QuestOnly),
+      #(step.Unit(at(4)), QuestOnly),
+    ]
+    as "both who hit and the party member near get the quest credit alone; not the member far off, not the one who watched"
+  assert shares(2, pod_creature)
+    == [
+      #(step.Unit(at(1)), Full(2)),
+      #(step.Unit(at(2)), Full(2)),
+      #(step.Unit(at(4)), Full(1)),
+    ]
+    as "a destructible's kill still pays in full"
 }
 
 pub fn the_map_sends_each_player_owed_its_own_credit_once_test() -> Nil {

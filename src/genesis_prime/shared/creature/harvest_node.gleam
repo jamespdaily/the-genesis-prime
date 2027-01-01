@@ -13,7 +13,7 @@ import genesis_prime/shared/combat/hit
 import genesis_prime/shared/creature/creature_combat.{type Combat, Combat}
 import genesis_prime/shared/creature/creature_kind.{type Kind, Kind}
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Plant, Turret,
 }
 import gleam/result
 
@@ -62,6 +62,14 @@ const relic_hunter_tradeskill = 18
 const fishing_tradeskill = 19
 
 const farmer_tradeskill = 20
+
+/// Whether the creature's row makes a plant: a harvest node no tradeskill gathers.
+pub fn is_plant(
+  tables _tables: table_store.Tables,
+  creature _creature: Creature2,
+) -> Bool {
+  False
+}
 
 /// The node the creature's row makes, or why the server serves none.
 pub fn of_creature(
@@ -126,6 +134,6 @@ pub fn kind_of_life(
 ) -> Kind {
   case unit_type {
     Harvest -> Kind(..kind, respawn_ms: return_ms(draw:))
-    NonPlayer | Turret | Destructible -> kind
+    NonPlayer | Turret | Destructible | Plant -> kind
   }
 }

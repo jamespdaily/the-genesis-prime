@@ -11,6 +11,9 @@
 ////   the client holds no rule for what a node rolls) and holds no state and no node of a
 ////   cast (text 222406: a node is gathered, not fought).
 //// - The time away is drawn for each life (`harvest_node.kind_of_life`).
+//// - A plant (Creature2 38681, TradeskillHarvestingInfo 158) is struck as a destructible is:
+////   it strikes nobody and its kill is shared with everyone who hit it. No player gathers
+////   it.
 
 import genesis_prime/data/message/spell_hit_entry.{
   type SpellHitEntry, SpellHitEntry,
@@ -43,6 +46,7 @@ import genesis_prime/unit/creature/creature.{type State, Settings}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
@@ -274,6 +278,88 @@ fn broken() -> #(State, QuietServiceStep(creature.Outgoing)) {
       tell: strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 7700)]),
     ),
   )
+}
+
+/// The strike of a second player's connection 5, unit 2.
+fn strike_of_five(
+  cast_id cast_id: Int,
+  blows blows: List(hit.Blow),
+) -> strike_tell.Tell {
+  let first = strike(cast_id:, blows:)
+  let assert strike_tell.PlayerStriker(..) as striker = first.striker
+  Strike(
+    ..first,
+    from: step.Unit(map_support.address(number: 5)),
+    striker: strike_tell.PlayerStriker(..striker, unit_id: 2),
+  )
+}
+
+/// A strike whose rolls deflect nothing.
+fn undeflected(tell: strike_tell.Tell) -> creature.Message {
+  let assert strike_tell.PlayerStriker(..) as striker = tell.striker
+  creature.Strike(
+    tell: Strike(
+      ..tell,
+      striker: strike_tell.PlayerStriker(
+        ..striker,
+        rolls: strike_record_support.every_roll(0.99),
+      ),
+    ),
+  )
+}
+
+pub fn a_struck_plant_dies_and_shares_its_kill_with_both_hitters_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state =
+    watched(spawn: spawn_support.loaded(creature_id: 38_681, level: 15))
+  let #(state, first) =
+    feed_raw(
+      state:,
+      at_ms: 6000,
+      event: OwnEvent(
+        step.Told(
+          undeflected(
+            strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 10)]),
+          ),
+        ),
+      ),
+    )
+  assert timers_started(first) == [] as "a plant strikes nobody back"
+  let #(_, killed) =
+    feed_raw(
+      state:,
+      at_ms: 7000,
+      event: OwnEvent(
+        step.Told(
+          undeflected(
+            strike_of_five(cast_id: 2, blows: [
+              blow(damage_type: 1, damage: 1_000_000),
+            ]),
+          ),
+        ),
+      ),
+    )
+  let assert [creature.KillShared(credit:, hits:, fights: False, ..)] =
+    creature_news_support.kills_shared(killed)
+    as "one kill is shared, as that of a creature that does not fight"
+  assert credit.creature_id == Creature2Id(38_681)
+  assert list.map(hits, fn(hit) { hit.address })
+    == [map_support.address(number: 2), map_support.address(number: 5)]
+    as "both who hit it are on the kill"
+  assert !list.any(list.append(kinds_of(first), kinds_of(killed)), fn(sent) {
+    string.starts_with(sent, "gathered")
+  })
+    as "nobody is told of a gather"
+  assert timers_started(killed) == [#(corpse_timer, 185_000)]
+    as "it lies for a node's 3 to 5 minutes, 180 000 ms and the draw"
+}
+
+fn feed_raw(
+  state state: State,
+  at_ms at_ms: Int,
+  event event: step.Event(step.ServiceEvent(creature.Message, step.NoAnswer)),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  creature.step(state, support.input_at_ms(ms: at_ms, event:))
 }
 
 pub fn each_pickaxe_pulse_takes_the_rows_share_until_the_node_breaks_test() -> Nil {

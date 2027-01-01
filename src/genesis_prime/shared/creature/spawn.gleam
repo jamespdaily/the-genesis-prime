@@ -160,7 +160,7 @@ import genesis_prime/shared/creature/creature_spawn.{
   Recorded, Spawn,
 }
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Plant, Turret,
 }
 import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/harvest_node
@@ -333,7 +333,7 @@ pub fn values_of(
         combat: harvest_node.combat(values.combat),
         max_shield: 0,
       )
-    NonPlayer | Turret | Destructible -> values
+    NonPlayer | Turret | Destructible | Plant -> values
   }
 }
 
@@ -1169,7 +1169,7 @@ fn light_row(
                 health:,
                 health_source:,
               )
-            NonPlayer | Turret | Destructible ->
+            NonPlayer | Turret | Destructible | Plant ->
               left_out_for(
                 attackable:,
                 creature:,
@@ -1400,6 +1400,8 @@ pub fn creature_unit_type_of(
     | Destructible, False
     | Harvest, True
     | Harvest, False
+    | Plant, True
+    | Plant, False
     | Turret, True
     -> Ok(unit_type)
     Turret, False -> Error(Nil)
@@ -1532,7 +1534,7 @@ pub fn brought(
               fights: brought_fights(checks:, spawn:),
             ),
           )
-        Destructible | Harvest -> spawn
+        Destructible | Harvest | Plant -> spawn
       }
     }
     spawn_source.Defended(health_share:) ->
@@ -3294,7 +3296,7 @@ fn left_out_of(
         health: checked.spawn.health,
         health_source: checked.spawn.health_source,
       )
-    NonPlayer | Turret | Destructible ->
+    NonPlayer | Turret | Destructible | Plant ->
       left_out_for(
         attackable: checked.spawn.combat.attackable,
         creature: checked.creature,
@@ -3764,7 +3766,7 @@ fn vitals_of(
   use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
   use vitals <- result.try(case unit_type {
     Harvest -> node_vitals(catalog:, creature:, row:)
-    NonPlayer | Turret | Destructible ->
+    NonPlayer | Turret | Destructible | Plant ->
       creature_vitals(catalog:, creature:, row:)
   })
   Ok(#(Drawn(creature:, place:), vitals))
@@ -3847,7 +3849,7 @@ fn load_checks(
     // A creature's defence and armor, and areas pick it; that it picks no fight and
     // strikes nobody is a server choice (the client holds no rule for what it does).
     Destructible -> creature_combat.without_fight(combat)
-    NonPlayer | Turret -> combat
+    NonPlayer | Turret | Plant -> combat
   }
   Ok(#(
     Checked(

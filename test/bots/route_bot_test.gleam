@@ -8,6 +8,9 @@ import bots/route_bot.{
   MinuteBound, NoPrey, Quest, QuestBound, Reached, Stop, Travel,
 }
 import bots/route_bot/bot_state
+import bots/route_bot/hearing
+import genesis_prime/data/message/unit_create_creature
+import genesis_prime/data/message/unit_create_harvest
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   Creature2Id, PrerequisiteId, TaxiNodeId, WorldLocation2Id,
@@ -24,6 +27,8 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction
+import genesis_prime/shared/unit/unit_fields
+import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -33,7 +38,9 @@ import qcheck
 import shared/creature/spawn_support
 import support/client_tables
 import support/fixture_tables
+import support/message_support
 import support/place_support
+import support/tutorial_bot_support
 import support/zone_exit_support
 import tools/owned_test
 import unitest
@@ -77,6 +84,34 @@ fn start_facts() -> Facts {
   let assert [leg, ..] = route_bot.start_legs(side: Exile)
     as "the side has a start leg"
   Facts(..facts(), level: 4, leg:, onward: route_bot.onward(leg:))
+}
+
+/// A plant is a harvest node's 0x262 (`opcode.0x262.harvest`), with a creature's tail: the
+/// bot hunts it by its Creature2 id, health and faction, as it hunts a creature.
+pub fn the_route_bot_learns_a_harvest_unit_test() -> Nil {
+  use <- owned_test.run(5000)
+  let assert Ok(beast) =
+    unit_create_creature.decode(
+      tutorial_bot_support.created_beast(unit_id: 9).body,
+    )
+    as "the created Beast's 0x262 decodes"
+  let node =
+    message_support.encoded_frame(
+      unit_create_harvest.message_id,
+      unit_create_harvest.encode(unit_create_harvest.UnitCreateHarvest(
+        unit_id: 9,
+        creature_id: 38_681,
+        tail: beast.tail,
+      )),
+    )
+  let units = hearing.hear(units: bot_state.no_units(), frames: [node])
+  assert dict.get(units.creatures, 9) == Ok(38_681)
+  assert dict.get(units.factions, 9) == Ok(beast.tail.faction_id)
+  let assert Ok(health) =
+    unit_fields.stat(tail: beast.tail, stat_id: unit_fields.health_stat)
+    as "the create holds a health"
+  assert hearing.health_after(dict.new(), frames: [node])
+    == dict.from_list([#(9, health)])
 }
 
 pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil {
