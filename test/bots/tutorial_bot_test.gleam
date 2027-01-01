@@ -5790,17 +5790,7 @@ const place_x = 3000.0
 
 /// The x of each position the message moves to, none for a message that is no 0x637.
 fn moved_xs(frame: Frame) -> List(Float) {
-  case player_movement.decode(frame.body) {
-    Ok(report) if frame.message_id == 0x0637 ->
-      list.filter_map(report.commands, fn(command) {
-        case command {
-          movement_command.Position(UnitPositionCommand(x: bits, ..)) ->
-            float32.bits(bits) |> result.try(float32.value)
-          _ -> Error(Nil)
-        }
-      })
-    _ -> []
-  }
+  list.map(moved_places(frame), fn(at) { at.0 })
 }
 
 /// Whether the messages include a move (0x637) to a position at `x`.
