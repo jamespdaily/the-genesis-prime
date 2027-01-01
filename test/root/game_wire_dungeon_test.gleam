@@ -316,7 +316,7 @@ fn await_no_player_in_the_copy(
 }
 
 /// Saves the character in its own copy of the dungeon and leaves that copy in use: a player
-/// of no client, connection and character 999, enters the copy's map and leaves it, so the map
+/// of no client, character 999, enters the copy's map and leaves it, so the map
 /// counts its ten minutes from now, and the character's save is then dated a millisecond on,
 /// after the map's start, so its next login enters its saved place.
 fn saved_in_its_copy_in_use(
@@ -334,10 +334,9 @@ fn saved_in_its_copy_in_use(
       )
     })
     as "the copy's map runs"
-  let _stand_in =
-    stand_in.connect(
+  let #(number, _stand_in) =
+    stand_in.connect_beside_clients(
       registry: started.settings.registry,
-      number: 999,
       deliveries: process.new_subject(),
       kept: fn(_) { Error(Nil) },
     )
@@ -349,7 +348,7 @@ fn saved_in_its_copy_in_use(
   let assert map_message.Joined(address:, ..) =
     ask(
       map_message.Join(
-        joiner: ConnectionId(999),
+        joiner: ConnectionId(number),
         character: character_support.character(number: 999),
         place: place_support.live_character_place(),
         alive: True,
