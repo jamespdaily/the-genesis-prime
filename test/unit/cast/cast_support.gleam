@@ -666,6 +666,7 @@ pub fn caster() -> Caster {
     vitals: damage.Vitals(health: 0, max_health: 0, shield: 0, max_shield: 0),
     heal_scaling: heal_split.unscaled,
     critical: rating.Critical(chance: 0.0, severity: 1.5),
+    multi_hit: rating.MultiHit(chance: 0.0, size: 0.0),
     schematics: set.new(),
     collected: [],
     quests: quest_support.view_of(rows: []),
@@ -1909,7 +1910,13 @@ pub fn fired_raw_rolling(
   at ms: Int,
   heal_rolls heal_rolls: List(Float),
 ) -> #(State, List(Effect)) {
-  cast.timer_fired(cast: state, timer:, caster:, now: at(ms:), heal_rolls:)
+  cast.timer_fired(
+    cast: state,
+    timer:,
+    caster:,
+    now: at(ms:),
+    heal_rolls: crit_draws(heal_rolls),
+  )
   |> then_procs(caster:, at: ms)
 }
 
@@ -2002,8 +2009,17 @@ pub fn go_answer(
   )
 }
 
-/// What the cast rule does with the go.
+/// What the cast rule does with the go, each of its heal rolls a critical roll alone.
 pub fn answer_go(go: GoAnswer) -> #(State, List(Effect)) {
+  answer_go_drawing(go, heal_rolls: crit_draws(go.heal_rolls))
+}
+
+/// The same with these draws of the caster's own heals in place of the go's `heal_rolls`, for
+/// a test of the multi-heal roll.
+pub fn answer_go_drawing(
+  go: GoAnswer,
+  heal_rolls heal_rolls: List(hit.HealDraw),
+) -> #(State, List(Effect)) {
   cast.went(
     cast: go.cast,
     caster: go.caster,
@@ -2016,7 +2032,7 @@ pub fn answer_go(go: GoAnswer) -> #(State, List(Effect)) {
     indexes: go.indexes,
     units: go.units,
     rolls: go.rolls,
-    heal_rolls: go.heal_rolls,
+    heal_rolls:,
     gates_passed: go.gates_passed,
     node_left_out: go.node_left_out,
     stack_lodged: go.stack_lodged,
@@ -4084,4 +4100,9 @@ pub fn pet_asked(
       until_ms: ms + 3000,
     )
   #(state, list.append(asked, list.flat_map(steps, fn(step) { step.1 })))
+}
+
+/// The heal draws of these critical rolls, which draw no multi-heal.
+pub fn crit_draws(rolls rolls: List(Float)) -> List(hit.HealDraw) {
+  list.map(rolls, fn(roll) { hit.HealDraw(critical: Some(roll), multi: None) })
 }

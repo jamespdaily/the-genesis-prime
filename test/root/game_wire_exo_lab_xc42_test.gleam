@@ -15,7 +15,6 @@
 
 import bots/game_client
 import bots/quest_bot
-import genesis_prime
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_door
@@ -23,15 +22,10 @@ import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
 import gleam/list
-import support/content_support
-import support/database_support
 import support/driven_time
 import support/game_wire_support.{read_settled}
 import support/login_support
-import support/played_quest_support.{
-  type Play, Play, handed_in, killed, moved, progress_of, read_on, reading,
-  told_state,
-}
+import support/played_wire_support.{type Play}
 import support/quest_plan_support
 import tools/owned_test
 import unitest
@@ -92,7 +86,7 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
     quest_bot.activate(
       game: play.game,
       have: play.have,
-      read: reading(play.time),
+      read: played_wire_support.reading(play.time),
       client_cast_id: 1,
       unit_id: ground.unit_id,
     )
@@ -128,44 +122,61 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
   )
   game_client.report_zone(game: play.game, old: 1948, new: 4240)
   let play =
-    read_on(
-      Play(..play, have:, seen: arrived, player: own.unit_id, cast_id: 10),
+    played_wire_support.read_on(
+      played_wire_support.Play(
+        ..play,
+        have:,
+        seen: arrived,
+        player: own.unit_id,
+        cast_id: 10,
+      ),
     )
-  assert told_state(play.seen, side.find, 2)
+  assert played_wire_support.told_state(play.seen, side.find, 2)
     as "the goal to find the hiding place counts on arrival"
 
   // The first hand-in, and the next quest over the communicator.
-  let play = handed_in(play, side.find)
+  let play = played_wire_support.handed_in(play, side.find)
   // The client rings the call itself and mentions the quest before the player takes it.
   let #(_, have) =
     quest_bot.mention(
       game: play.game,
       have: play.have,
-      read: reading(play.time),
+      read: played_wire_support.reading(play.time),
       quest_id: side.race,
     )
   let #(accepted, have) =
     quest_bot.accept(
       game: play.game,
       have:,
-      read: reading(play.time),
+      read: played_wire_support.reading(play.time),
       quest_id: side.race,
     )
-  let play = Play(..play, have:, seen: list.append(play.seen, accepted.frames))
-  assert told_state(accepted.frames, side.race, 1) as "the next quest is taken"
+  let play =
+    played_wire_support.Play(
+      ..play,
+      have:,
+      seen: list.append(play.seen, accepted.frames),
+    )
+  assert played_wire_support.told_state(accepted.frames, side.race, 1)
+    as "the next quest is taken"
 
   // The centre hall, then the north room, 12 m from Kevo.
-  let #(play, in_hall) = moved(play, #(62.17, -7.76, 120.25), 2000)
-  assert progress_of(in_hall, side.race) == [0] as "Zin is located in the hall"
-  let #(play, in_north) = moved(play, #(18.0, -0.08, 2.0), 3000)
-  assert progress_of(in_north, side.race) == [1]
+  let #(play, in_hall) =
+    played_wire_support.moved(play, #(62.17, -7.76, 120.25), 2000)
+  assert played_wire_support.progress_of(in_hall, side.race) == [0]
+    as "Zin is located in the hall"
+  let #(play, in_north) =
+    played_wire_support.moved(play, #(18.0, -0.08, 2.0), 3000)
+  assert played_wire_support.progress_of(in_north, side.race) == [1]
     as "Zin is caught up with in the north room"
 
-  let #(play, fought) = killed(play, kevo, #(18.0, -0.08, -10.0), 4000)
-  assert list.contains(progress_of(fought, side.race), 2)
+  let #(play, fought) =
+    played_wire_support.killed(play, kevo, #(18.0, -0.08, -10.0), 4000)
+  assert list.contains(played_wire_support.progress_of(fought, side.race), 2)
     as "Kevo's death counts"
-  assert told_state(fought, side.race, 2) as "the quest is Achieved"
-  let play = handed_in(play, side.race)
+  assert played_wire_support.told_state(fought, side.race, 2)
+    as "the quest is Achieved"
+  let play = played_wire_support.handed_in(play, side.race)
   game_client.close(play.game)
   login_support.stop(started)
 }
@@ -196,7 +207,7 @@ pub fn defenders_of_the_cube_is_taken_in_the_lab_and_handed_in_test() -> Nil {
     quest_bot.talk(
       game: play.game,
       have: play.have,
-      read: reading(play.time),
+      read: played_wire_support.reading(play.time),
       unit_id: human.unit_id,
     )
   assert dialog.dialogs != [] as "the Augmented Human opens a dialog"
@@ -204,11 +215,12 @@ pub fn defenders_of_the_cube_is_taken_in_the_lab_and_handed_in_test() -> Nil {
     quest_bot.accept(
       game: play.game,
       have:,
-      read: reading(play.time),
+      read: played_wire_support.reading(play.time),
       quest_id: 7384,
     )
-  assert told_state(accepted.frames, 7384, 1) as "the quest is taken in the lab"
-  let play = Play(..play, have:)
+  assert played_wire_support.told_state(accepted.frames, 7384, 1)
+    as "the quest is taken in the lab"
+  let play = played_wire_support.Play(..play, have:)
 
   // The eight constructs of the centre hall.
   let #(play, frames) =
@@ -226,20 +238,23 @@ pub fn defenders_of_the_cube_is_taken_in_the_lab_and_handed_in_test() -> Nil {
       let #(play, frames) = done
       let #(creature, at) = stand
       let clock = 1000 * { index + 2 }
-      let #(play, _) = moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
-      let #(play, fought) = killed(play, creature, at, clock + 500)
+      let #(play, _) =
+        played_wire_support.moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
+      let #(play, fought) =
+        played_wire_support.killed(play, creature, at, clock + 500)
       #(play, list.append(frames, fought))
     })
-  assert list.length(progress_of(frames, 7384)) == 8
+  assert list.length(played_wire_support.progress_of(frames, 7384)) == 8
     as "each of the eight kills counts"
-  assert told_state(frames, 7384, 2) as "the quest is Achieved"
-  let play = handed_in(play, 7384)
+  assert played_wire_support.told_state(frames, 7384, 2)
+    as "the quest is Achieved"
+  let play = played_wire_support.handed_in(play, 7384)
   game_client.close(play.game)
   login_support.stop(started)
 }
 
-/// A level 45 player of the faction who holds the quests, entered at the place, on a server
-/// that holds the lab's place file and the floor's stand.
+/// A level 45 player of the faction who holds the quests with nothing done, entered at the
+/// place, on a server that holds the lab's place file and the floor's stand.
 fn entered(
   tables tables: table_store.Tables,
   name name: String,
@@ -249,33 +264,21 @@ fn entered(
   world_zone_id world_zone_id: Int,
   position position: #(Float, Float, Float),
 ) -> #(Play, login_support.Started) {
-  let place = "place/exo_lab_xc42"
-  played_quest_support.entered(
+  played_wire_support.entered(
     tables:,
-    name:,
-    faction:,
-    held:,
-    world_id:,
-    world_zone_id:,
-    position:,
-    recorded: list.append(
-      genesis_prime.load_migrations(),
-      list.filter(genesis_prime.load_places(), fn(one) { one.name == place }),
+    setup: played_wire_support.Setup(
+      name:,
+      faction:,
+      level: 45,
+      held:,
+      completed: [],
+      world_id:,
+      world_zone_id:,
+      position:,
+      places: ["exo_lab_xc42"],
+      stands: [
+        "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 1966618, 0, null, null, false)",
+      ],
     ),
-    filled:,
-  )
-}
-
-fn filled(database: String) -> Nil {
-  let assert Ok(_) =
-    database_support.migrate(
-      with: database_support.settings(),
-      database:,
-      arguments: ["--place", "exo_lab_xc42"],
-    )
-    as "the lab's place file applies"
-  content_support.change(
-    database:,
-    sql: "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 1966618, 0, null, null, false)",
   )
 }

@@ -1,7 +1,6 @@
-//// A quest played on the whole server over a real socket: the player's entry with the quests
-//// it holds, its moves, its kills, its hand-in over the communicator and what the server told
-//// it of a quest. Every wait is for bytes the server writes, with a deadline a passing test
-//// never reaches.
+//// One player of a side on the whole server, over a real socket, a real database and the
+//// content load on the driven clock: entered at a place holding its quests, then moved,
+//// fought with, handed in from and read. Every wait is for bytes the server writes.
 
 import bots/bot_frames
 import bots/fight_bot
@@ -9,11 +8,11 @@ import bots/game_client
 import bots/quest_bot
 import bots/silence
 import data/world/terrain_support
+import genesis_prime
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/platform/migration
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/quest/quest_row
 import gleam/float
@@ -23,6 +22,8 @@ import gleam/list
 import pog
 import support/character_support
 import support/character_tables
+import support/content_support
+import support/database_support
 import support/driven_time
 import support/game_wire_support
 import support/login_support
@@ -36,36 +37,48 @@ pub type Play {
     /// Every frame read since the player last entered a world.
     seen: List(Frame),
     player: Int,
+    character: Int,
     cast_id: Int,
   )
 }
 
-/// What `quest_bot` reads with, on the driven clock.
-pub fn reading(time: driven_time.Time) -> quest_bot.Reading {
-  fn(game, have) { game_wire_support.read_settled(time:, game:, have:) }
+/// Who plays and what the server holds for it: a character of the Faction2 and level, which
+/// holds `held` with nothing done and has completed `completed`, saved at the place. The
+/// server holds the place files `places`, and `stands` are statements on its content tables.
+pub type Setup {
+  Setup(
+    name: String,
+    faction: Int,
+    level: Int,
+    held: List(Int),
+    completed: List(Int),
+    world_id: Int,
+    world_zone_id: Int,
+    position: #(Float, Float, Float),
+    places: List(String),
+    stands: List(String),
+  )
 }
 
-/// A level 45 player of the faction who holds the quests with nothing done, entered at the
-/// place, on a server over `tables` whose database has recorded `recorded` and holds what
-/// `filled` writes to it.
+/// The player entered, and the server it plays on.
 pub fn entered(
   tables tables: table_store.Tables,
-  name name: String,
-  faction faction: Int,
-  held held: List(Int),
-  world_id world_id: Int,
-  world_zone_id world_zone_id: Int,
-  position position: #(Float, Float, Float),
-  recorded recorded: List(migration.Migration),
-  filled filled: fn(String) -> Nil,
+  setup setup: Setup,
 ) -> #(Play, login_support.Started) {
   let time = driven_time.new()
+  let recorded =
+    list.append(
+      genesis_prime.load_migrations(),
+      list.filter(genesis_prime.load_places(), fn(one) {
+        list.any(setup.places, fn(place) { one.name == "place/" <> place })
+      }),
+    )
   let started =
     login_support.start_holding(
       time:,
       recorded:,
       change: game_wire_support.with_database_filled(
-        fill: fn(_db, database) { filled(database) },
+        fill: fn(_db, database) { filled(database:, setup:) },
         recorded:,
         content: character_tables.content_over(tables:),
         terrain: terrain_support.flat_reader(),
@@ -82,26 +95,26 @@ pub fn entered(
     game_wire_support.new_player_at_level(
       started:,
       number: 1,
-      character_name: name,
+      character_name: setup.name,
       class_id: 4,
-      level: 45,
+      level: setup.level,
     )
   let assert Ok(_) =
     pog.query(
       "update character set faction_id = $2, race_id = 1 where character_id = $1",
     )
     |> pog.parameter(pog.int(character))
-    |> pog.parameter(pog.int(faction))
+    |> pog.parameter(pog.int(setup.faction))
     |> pog.execute(pool)
     as "the character is of the side asked"
   character_support.move_to(
     pool:,
     character_id: character,
-    world_id:,
-    world_zone_id:,
-    position:,
+    world_id: setup.world_id,
+    world_zone_id: setup.world_zone_id,
+    position: setup.position,
   )
-  list.each(held, fn(quest_id) {
+  list.each(setup.held, fn(quest_id) {
     let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
       as "the held quest has its rows"
     // One progress value for each objective, as the login asks.
@@ -118,13 +131,41 @@ pub fn entered(
       |> pog.execute(pool)
       as "the quest is held"
   })
+  list.each(setup.completed, fn(quest_id) {
+    let assert Ok(_) =
+      pog.query(
+        "insert into character_quest (character_id, quest_id, state, completed_at) values ($1, $2, 3, 'epoch')",
+      )
+      |> pog.parameter(pog.int(character))
+      |> pog.parameter(pog.int(quest_id))
+      |> pog.execute(pool)
+      as "the quest is completed"
+  })
   game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
   let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let seen = list.append(entry, settled)
   let player = game_client.unit_create_player_in(frames: seen).unit_id
-  #(Play(time:, game:, have:, seen:, player:, cast_id: 1), started)
+  #(Play(time:, game:, have:, seen:, player:, character:, cast_id: 1), started)
+}
+
+fn filled(database database: String, setup setup: Setup) -> Nil {
+  list.each(setup.places, fn(place) {
+    let assert Ok(_) =
+      database_support.migrate(
+        with: database_support.settings(),
+        database:,
+        arguments: ["--place", place],
+      )
+      as "the place file applies"
+  })
+  list.each(setup.stands, content_support.change(database:, sql: _))
+}
+
+/// What `quest_bot` reads with, on the driven clock.
+pub fn reading(time: driven_time.Time) -> quest_bot.Reading {
+  fn(game, have) { game_wire_support.read_settled(time:, game:, have:) }
 }
 
 /// The play after what the server has written by now.

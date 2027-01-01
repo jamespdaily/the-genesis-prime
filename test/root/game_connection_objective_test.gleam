@@ -71,6 +71,7 @@ import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
 }
+import genesis_prime/shared/quest/place_count
 import genesis_prime/unit/exchange.{type Request}
 import gleam/dict
 import gleam/int
@@ -565,6 +566,7 @@ fn placed_checklist_unit(
         rows: units,
         sets: creature_set.none(),
       ),
+      counted: place_count.counted_groups(tables:),
     )
   let assert Ok(index) = dict.get(given, first.id)
     as "a unit of a checklist has an index"

@@ -1,6 +1,9 @@
 //// The exits of the start zones and the capital ships (genesis_prime/shared/player/zone_exit):
 //// where each one lands the player, when it waits for its quest, and which rows the load
 //// refuses. Expected values come from these places.
+//// - Creature2 33528, the entrance of the Ruins of Kel Voreth, is a portal of InstancePortal
+////   26, type 0, and has no activate spell: the client offers no press on it.
+////   `InstancePortal.instancePortalTypeEnum`: 1 and 3 are the types the client marks.
 //// - The four exit objects (Creature2 27196, 32269, 39962, 46980) cast a yes-or-no activate
 ////   spell (ClientSideInteraction 266, 318, 544, 848, `ClientSideInteraction.interactionType`
 ////   4).
@@ -21,6 +24,12 @@
 ////   (quest 8800) asks for zone 240 and marks the landing, 37803, whose row is in zone
 ////   1099; World 51's area file names zone 240 two metres from it.
 //// - The rows themselves are the ones the migrated database holds.
+//// - The six doors of the rooms of Drusera's receivers (Creature2 62142 and 62159 under
+////   Thayd; 62186 to 62189 under Illium) each cast one activate spell (Spell4 71917, 71918,
+////   71933, 71936, 71937 and 71938; ClientSideInteraction 1091 to 1096) and take the side
+////   `Creature2.prerequisiteIdAnimState` 19 (the Exiles') or 18 (the Dominion's) names. Their
+////   landings are the WorldLocation2 rows bezgelor 3211739ae pairs with them: the client
+////   names none.
 
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal
@@ -39,6 +48,7 @@ import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
@@ -211,6 +221,27 @@ fn quest_log_view(
   quest_log.view(log: quest_support.logged(tables:, quest_id: 5594, done:))
 }
 
+/// Creature2 50431, a Mysterious Portal: no activate spell, InstancePortal 80.
+const drusera_portal = 50_431
+
+pub fn a_portal_with_no_activate_spell_is_an_exit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let row = Row(drusera_portal, 38_927, None)
+  assert zone_exit.select(rows: [row], tables: fixture_tables.shared())
+    |> is_taken
+    as "InstancePortal 80 is of type 1: the client marks the press"
+  // No portal of the fixture with no spell is of type 3, so 80 is made one.
+  fixture_tables.changed(
+    table: "InstancePortal",
+    id: 80,
+    with: [#("instancePortalTypeEnum", planted_table.Integer(3))],
+    body: fn(tables) {
+      assert zone_exit.select(rows: [row], tables:) |> is_taken
+        as "type 3 marks the press too"
+    },
+  )
+}
+
 pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
@@ -233,6 +264,11 @@ pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
     #(
       "Creature2 36265 has no activate spell",
       Row(..good, creature_id: 36_265, objective_id: None),
+      "no activate spell",
+    ),
+    #(
+      "Creature2 33528 has no activate spell and a portal of type 0",
+      Row(..good, creature_id: 33_528, objective_id: None),
       "no activate spell",
     ),
     #(
@@ -420,6 +456,99 @@ pub fn a_ship_of_the_other_side_takes_no_press_test() -> Nil {
       as "the ship is an exit"
     assert link(ship, own) == activate.OpenLink as "its own side may press it"
     assert link(ship, other) == activate.ClosedLink
+      as "the press of the other side is refused"
+  })
+}
+
+/// A door of the rooms of Drusera's receivers: its creature, its activate spell, the landing's
+/// WorldLocation2, World and WorldZone, and the side it is for.
+type Door {
+  Door(
+    creature: Int,
+    spell4_id: Int,
+    location_id: Int,
+    world_id: Int,
+    world_zone_id: Int,
+    faction: Int,
+  )
+}
+
+const room_doors = [
+  Door(62_142, 71_917, 46_297, 51, 4368, exile),
+  Door(62_159, 71_918, 46_290, 51, 4235, exile),
+  Door(62_188, 71_933, 45_956, 22, 3030, dominion),
+  Door(62_186, 71_937, 46_291, 22, 4367, dominion),
+  Door(62_187, 71_938, 46_040, 22, 4366, dominion),
+  Door(62_189, 71_936, 45_976, 22, 2193, dominion),
+]
+
+pub fn each_room_door_lands_at_its_row_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  list.each(room_doors, fn(door) {
+    let assert Ok(place) =
+      landing(tables:, quests: no_quests(), creature: door.creature)
+      as "the door is an exit"
+    assert place == quest_plan_support.place_of(location_id: door.location_id)
+      as "the door lands at its row"
+    assert #(start_place.world_id(place), start_place.world_zone_id(place))
+      == #(door.world_id, door.world_zone_id)
+  })
+}
+
+pub fn each_room_door_asks_yes_or_no_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let interactions =
+    list.map(room_doors, fn(door) {
+      let assert Ok(creature) =
+        creature2.get(tables:, id: Creature2Id(door.creature))
+        as "the fixture holds the door"
+      let spells =
+        list.map(activate.creature_of(row: creature).columns, fn(column) {
+          column.spell4_id
+        })
+        |> list.filter(fn(spell4_id) { spell4_id != 0 })
+      assert spells == [door.spell4_id] as "the door casts one activate spell"
+      assert interaction_type(tables:, spell4_id: door.spell4_id) == 4
+        as "the spell asks yes or no"
+      let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(door.spell4_id))
+        as "the fixture holds the spell"
+      let assert Ok(base) =
+        spell4_base.get(tables:, id: spell4.spell4_base_id_base_spell(spell))
+        as "the fixture holds the spell's base"
+      spell4_base.client_side_interaction_id(base).value
+    })
+  assert list.sort(interactions, int.compare)
+    == [1091, 1092, 1093, 1094, 1095, 1096]
+}
+
+pub fn a_room_door_of_the_other_side_takes_no_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  let activations = activate.activations(tables:)
+  list.each(room_doors, fn(door) {
+    let assert Ok(row) = creature2.get(tables:, id: Creature2Id(door.creature))
+      as "the fixture holds the door"
+    let link = fn(faction) {
+      objective_link.of(
+        tables:,
+        activations:,
+        subject: player_at(level: 15, faction:),
+        quests: no_quests(),
+        row:,
+        checklist_index: 0,
+      )
+    }
+    let other = case door.faction == exile {
+      True -> dominion
+      False -> exile
+    }
+    assert zone_exit.is_exit(tables:, creature_id: Creature2Id(door.creature))
+      as "the door is an exit"
+    assert link(door.faction) == activate.OpenLink
+      as "its own side may press it"
+    assert link(other) == activate.ClosedLink
       as "the press of the other side is refused"
   })
 }

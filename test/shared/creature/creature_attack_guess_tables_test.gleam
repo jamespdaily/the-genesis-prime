@@ -368,7 +368,7 @@ pub fn kill_named_reads_the_kill_table_pane_test() -> Nil {
   assert set.is_subset(without, with) as "nothing is taken out"
 }
 
-pub fn the_kill_table_does_not_change_the_other_forty_test() -> Nil {
+pub fn the_kill_table_does_not_change_the_other_pane_creatures_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())

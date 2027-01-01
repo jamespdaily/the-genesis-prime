@@ -8,6 +8,7 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective.{type Advanced}
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/quest/quest_view
 import gleam/set
 import shared/creature/spawn_support
@@ -36,12 +37,13 @@ pub fn scripts(
   )
 }
 
-/// The log after a settle of a player who stands at the WorldLocation2 row.
-pub fn settled(
+/// The log after a settle of a player who stands at the place, in the zones the client told.
+pub fn settled_at(
   log log: QuestLog,
   tables tables: table_store.Tables,
   scripts scripts: objective.ScriptRows,
-  location location: Int,
+  place place: Place,
+  zones zones: List(Int),
 ) -> Advanced {
   objective.settle(
     log:,
@@ -49,8 +51,8 @@ pub fn settled(
     items: [],
     materials: [],
     tradeskills: [],
-    zones: [],
-    place: quest_plan_support.place_of(location),
+    zones:,
+    place:,
     standing: fn() { [] },
     numbers: spawn_support.numbers,
     arrival_objectives: set.new(),
@@ -58,6 +60,22 @@ pub fn settled(
     held_objectives: set.new(),
     unix_ms: 1_745_526_400_000,
     now_ms: 0,
+  )
+}
+
+/// The log after a settle of a player who stands at the WorldLocation2 row.
+pub fn settled(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  scripts scripts: objective.ScriptRows,
+  location location: Int,
+) -> Advanced {
+  settled_at(
+    log:,
+    tables:,
+    scripts:,
+    place: quest_plan_support.place_of(location),
+    zones: [],
   )
 }
 

@@ -1318,7 +1318,8 @@ pub type Link {
 pub const use_limits = Limits(min: 0.0, max: 5.0, vertical: -1.0)
 
 /// Up to `max` between the bodies' edges, with no minimum and no height limit: the reach of
-/// a clicked dungeon entrance's open dialog (genesis_prime/data/world/dungeon).
+/// a clicked dungeon entrance's open dialog (genesis_prime/data/world/dungeon) and of a
+/// portal's press (genesis_prime/shared/player/zone_exit).
 pub fn reach_limits(max max: Float) -> Limits {
   Limits(min: 0.0, max:, vertical: -1.0)
 }

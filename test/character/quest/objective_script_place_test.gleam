@@ -61,8 +61,9 @@ import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
 import gleam/dict
+import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set.{type Set}
 import shared/creature/spawn_support
@@ -1279,14 +1280,14 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
       #(objective.NamedAction, 62),
-      #(objective.PlaceScript, 74),
+      #(objective.PlaceScript, 76),
       #(objective.KillScript, 12),
       #(objective.ClickScript, 6),
       #(objective.ToolScript, 20),
       #(objective.StandInOnAccept, 394),
-      #(objective.StandInWithQuest, 604),
+      #(objective.StandInWithQuest, 602),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 62 a spell or an item names, 74 places (72 of the arrival table and Zin's two with stored places), 12 kills (two of them, 14232 and 14583, named by Spell4 66449), 6 clicks, 20 tools (14 of migration 0067, 4 that a spell advances and 2 of migration 0206), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 604 that wait for the quest (87 hidden, 517 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 62 a spell or an item names, 76 places (72 of the arrival table, Zin's two and Drusera's two with stored places), 12 kills (two of them, 14232 and 14583, named by Spell4 66449), 6 clicks, 20 tools (14 of migration 0067, 4 that a spell advances and 2 of migration 0206), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 602 that wait for the quest (87 hidden, 515 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146
@@ -1319,6 +1320,66 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
     as "nine held stand-ins on accept"
   assert held_class(objective.StandInWithQuest) == 131
     as "the 130 of migration 0034 and 21267 of migration 0041"
+}
+
+/// The last goal of each of Drusera's ten story quests (Quest2 8869, 8870, 8872, 8873,
+/// 9084, 9085, 9086, 9089, 9088 and 9090): a scripted "Discover the secrets" with no marker,
+/// of a story the server does not play. That each counts once its player arrives through
+/// the quest's portal is the owner's temporary guess; 15945 and 15942 count by the stored
+/// place at the landing, and the other eight wait for the quest, behind its zone goal.
+const drusera_last_goals = [
+  15_936, 15_939, 15_945, 15_942, 16_411, 16_417, 16_420, 16_426, 16_423, 16_429,
+]
+
+pub fn the_ten_last_goals_of_drusera_wait_for_the_arrival_by_these_rules_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let rows = script_rows(tables:)
+  let last =
+    list.map(
+      [8869, 8870, 8872, 8873, 9084, 9085, 9086, 9089, 9088, 9090],
+      fn(quest_id) {
+        let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+          as "the tables hold the quest"
+        let assert Ok(goal) = list.last(quest.objectives) as "a last goal"
+        goal.objective_id
+      },
+    )
+  assert last == drusera_last_goals
+    as "the counted list holds the last goal of each of the ten, and no other"
+  list.each(drusera_last_goals, fn(objective_id) {
+    let name = "QuestObjective " <> int.to_string(objective_id)
+    let #(quest, index, listed) = place_of(tables:, objective_id:)
+    let script =
+      objective.script_of(
+        tables:,
+        quest_id: quest.id,
+        index:,
+        objective: listed,
+        arrival_objectives: arrival_ids(),
+        scripts: rows,
+      )
+    case objective_id {
+      15_945 | 15_942 -> {
+        assert script == objective.PlaceScript as name
+        assert dict.get(rows.stored_places, objective_id)
+          == Ok([place_objective.StoredPlace(38_927, None)])
+          as { name <> " counts at the landing of World 2189" }
+      }
+      _ -> {
+        assert script == objective.StandInWithQuest as name
+        assert list.take(quest.objectives, index)
+          |> list.any(fn(before) {
+            case before.kind {
+              objective_kind.VisitZone(..) -> True
+              _ -> False
+            }
+          })
+          as { name <> " is behind a zone goal" }
+      }
+    }
+  })
 }
 
 // ---- the places and equips that left the stand-in ----

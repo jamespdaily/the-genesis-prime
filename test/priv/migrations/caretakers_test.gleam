@@ -11,19 +11,12 @@
 ////   dome; WorldLocation2 19382 has the same middle and a radius of 50.
 
 import genesis_prime/character/quest/place_objective
-import genesis_prime/character/quest/quest_log.{type QuestLog}
-import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/objective_spawn
 import genesis_prime/shared/creature/spawn.{type Row}
-import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/quest/visibility
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option
-import gleam/set
 import shared/quest/prerequisite_support
 import support/character_tables
 import support/collect_placement_support as collect
@@ -116,25 +109,6 @@ pub fn each_caretaker_stands_once_at_its_place_test() -> Nil {
   })
 }
 
-/// Whether the player who holds this log is shown the creature.
-fn shown(creature_id: Int, log: QuestLog) -> Bool {
-  let tables = character_tables.shared()
-  let assert Ok(creature) = creature2.get(tables, Creature2Id(creature_id))
-    as "the fixture holds the Caretaker"
-  let assert Ok(gate) =
-    prerequisite.load(
-      id: PrerequisiteId(creature.prerequisite_id_visibility),
-      lookups: prerequisite.lookups_of(tables:),
-    )
-    as "the fixture holds the visibility prerequisite"
-  let subject =
-    prerequisite.Subject(
-      ..prerequisite_support.holding(held: [], second_unit: option.None),
-      quests: option.Some(quest_log.view(log:)),
-    )
-  visibility.hidden([gate], subject) == set.new()
-}
-
 pub fn a_caretaker_is_shown_only_after_its_quest_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
@@ -153,13 +127,22 @@ pub fn a_caretaker_is_shown_only_after_its_quest_test() -> Nil {
       let assert [stand] = collect.of_creature(stored, creature)
         as { name <> " has a stored stand" }
       let logged = fn(done) { quest_support.logged(tables:, quest_id:, done:) }
-      assert !shown(stand.creature_id, quest_support.log_of(rows: []))
+      assert !prerequisite_support.creature_shown(
+        stand.creature_id,
+        quest_support.log_of(rows: []),
+      )
         as { name <> " is hidden with no quest" }
-      assert !shown(stand.creature_id, logged(before))
+      assert !prerequisite_support.creature_shown(
+        stand.creature_id,
+        logged(before),
+      )
         as { name <> " is hidden before the panel is used" }
-      assert shown(stand.creature_id, logged(after))
+      assert prerequisite_support.creature_shown(
+        stand.creature_id,
+        logged(after),
+      )
         as { name <> " is shown once the panel is used" }
-      assert shown(
+      assert prerequisite_support.creature_shown(
         stand.creature_id,
         quest_support.log_of(rows: [
           quest_support.completed(quest_id:, at: 1000),

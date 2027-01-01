@@ -14,17 +14,15 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/game_client
-import genesis_prime
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
 import gleam/int
 import gleam/list
-import support/content_support
 import support/driven_time
 import support/game_wire_support
 import support/login_support
-import support/played_quest_support.{
+import support/played_wire_support.{
   type Play, handed_in, killed, moved, progress_of, told_state,
 }
 import tools/owned_test
@@ -64,17 +62,28 @@ pub fn windy_things_is_finished_by_six_rides_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
-  // #(side, character, faction)
-  [#("Exile", "Wind Rider", exile), #("Dominion", "Gust Rider", dominion)]
-  |> list.each(finished_by_rides(_, tables))
-  rides_without_the_quest(tables)
+  finished_by_rides(tables:, side: "Exile", name: "Wind Rider", faction: exile)
+}
+
+// Whole server: the same path for the other side, on its own server so that each test starts one
+pub fn windy_things_is_finished_by_six_rides_for_the_dominion_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
+  finished_by_rides(
+    tables:,
+    side: "Dominion",
+    name: "Gust Rider",
+    faction: dominion,
+  )
 }
 
 fn finished_by_rides(
-  side: #(String, String, Int),
-  tables: table_store.Tables,
+  tables tables: table_store.Tables,
+  side side: String,
+  name name: String,
+  faction faction: Int,
 ) -> Nil {
-  let #(side, name, faction) = side
   let #(play, started) = entered(tables:, name:, faction:, held: [windy_things])
 
   let #(play, kills) =
@@ -100,7 +109,11 @@ fn finished_by_rides(
   login_support.stop(started)
 }
 
-fn rides_without_the_quest(tables: table_store.Tables) -> Nil {
+// Whole server: the throw on the move and the character's count, which stays still without the quest
+pub fn a_rider_without_the_quest_is_thrown_and_counts_nothing_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let #(play, started) =
     entered(tables:, name: "Idle Rider", faction: exile, held: [])
   let #(play, rides) = ridden_six_times(play)
@@ -119,41 +132,42 @@ fn entered(
   faction faction: Int,
   held held: List(Int),
 ) -> #(Play, login_support.Started) {
-  played_quest_support.entered(
+  played_wire_support.entered(
     tables:,
-    name:,
-    faction:,
-    held:,
-    world_id: 1061,
-    world_zone_id: 1936,
-    position: beside,
-    recorded: genesis_prime.load_migrations(),
-    filled:,
+    setup: played_wire_support.Setup(
+      name:,
+      faction:,
+      level: 45,
+      held:,
+      completed: [],
+      world_id: 1061,
+      world_zone_id: 1936,
+      position: beside,
+      places: [],
+      stands: stands(),
+    ),
   )
 }
 
-fn filled(database: String) -> Nil {
-  let stands =
-    list.append(
-      list.map(devils, fn(at) { #(dust_devil, 23_813, 219, at) }),
-      list.map(kill_stands(), fn(at) { #(kill_creature, 24_676, 1238, at) }),
-    )
-  list.each(stands, fn(stand) {
+/// The statements that stand the two dust devils and the eight creatures.
+fn stands() -> List(String) {
+  list.append(
+    list.map(devils, fn(at) { #(dust_devil, 23_813, 219, at) }),
+    list.map(kill_stands(), fn(at) { #(kill_creature, 24_676, 1238, at) }),
+  )
+  |> list.map(fn(stand) {
     let #(creature, display, faction, at) = stand
-    content_support.change(
-      database:,
-      sql: "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 0, "
-        <> int.to_string(creature)
-        <> ", 1061, 1936, "
-        <> coordinates(at)
-        <> ", 0, 0, 0, "
-        <> int.to_string(display)
-        <> ", 0, "
-        <> int.to_string(faction)
-        <> ", "
-        <> int.to_string(faction)
-        <> ", 0, 0)",
-    )
+    "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 0, "
+    <> int.to_string(creature)
+    <> ", 1061, 1936, "
+    <> coordinates(at)
+    <> ", 0, 0, 0, "
+    <> int.to_string(display)
+    <> ", 0, "
+    <> int.to_string(faction)
+    <> ", "
+    <> int.to_string(faction)
+    <> ", 0, 0)"
   })
 }
 

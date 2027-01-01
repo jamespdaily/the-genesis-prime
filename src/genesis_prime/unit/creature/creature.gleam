@@ -339,7 +339,7 @@ import genesis_prime/shared/creature/creature_route_book.{type RouteKey}
 import genesis_prime/shared/creature/creature_route_phase
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/creature_unit
-import genesis_prime/shared/creature/creature_unit_type.{Harvest}
+import genesis_prime/shared/creature/creature_unit_type.{Harvest, Plant}
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/server_clock
@@ -2767,6 +2767,9 @@ fn fighter_of(state state: State) -> Fighter {
     max_health: state.body.max_health,
     turn_held: turn_held(state:),
     fights: state.body.combat.fights,
+    // A plant starts no fight, and its first hitter, not its killer, owns it (`first_hit`). No
+    // leash frees it: it stays theirs until it breaks or they stop seeing it, a guess.
+    keeps_hits: state.settings.spawn.unit_type == Plant,
     patrols: option.is_some(state.settings.route),
     ground: option.map(state.settings.ground, fn(ground) {
       fn(x, z) { terrain.height_at(ground:, x:, z:) }

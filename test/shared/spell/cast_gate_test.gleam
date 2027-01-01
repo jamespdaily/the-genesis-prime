@@ -910,6 +910,7 @@ fn ally_answered(effect_ids effect_ids: List(Int)) -> List(cast_state.Struck) {
               overheal: 21,
             ),
             critical: False,
+            extra: None,
           )
         }),
       ),

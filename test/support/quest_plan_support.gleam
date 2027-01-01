@@ -305,12 +305,17 @@ pub fn heard_one_by_one(frames frames: List(Frame)) -> Log {
 
 /// The place of a WorldLocation2 row of the fixture, as the server's reader makes it.
 pub fn place_of(location_id location_id: Int) -> Place {
+  place_in(tables: fixture_tables.shared(), location_id:)
+}
+
+/// `place_of` over these tables.
+pub fn place_in(
+  tables tables: table_store.Tables,
+  location_id location_id: Int,
+) -> Place {
   let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location_id),
-    )
-    as "the fixture holds the WorldLocation2 row"
+    world_location2.get(tables:, id: WorldLocation2Id(location_id))
+    as "the tables hold the WorldLocation2 row"
   let assert Ok(place) = start_place.of_row(row:)
     as "the row is one the server can place a unit at"
   place
@@ -481,5 +486,13 @@ pub fn unit_of(
     faction_id: Faction2Id(row.faction_id),
     unit_race_id: creature2.unit_race_id(row),
     set_id: 0,
+  )
+}
+
+/// The zones the client reports at the WorldLocation2 row of the fixture.
+pub fn zones_reported_at(location_id location_id: Int) -> List(Int) {
+  top_zone.chain_or_zone(
+    tables: fixture_tables.shared(),
+    world_zone_id: start_place.world_zone_id(place_of(location_id)),
   )
 }

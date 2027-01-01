@@ -4,8 +4,8 @@
 //// it.
 
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PrerequisiteId, type Spell4EffectsId, type Spell4Id,
-  type UnitProperty2Id,
+  type Creature2Id, type Faction2Id, type PrerequisiteId, type Spell4EffectsId,
+  type Spell4Id, type UnitProperty2Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -65,7 +65,8 @@ pub type ThrowChange {
   )
 }
 
-/// A teleporter pad of the client's map and the place it leads to, in one world.
+/// A teleporter pad of the client's map, the place it leads to, and the one player faction
+/// it carries (its Faction2 id), or none for both.
 pub type PlacePad {
-  PlacePad(pad: Place, landing: Place)
+  PlacePad(pad: Place, landing: Place, side: Option(Faction2Id))
 }
