@@ -51,7 +51,7 @@ import genesis_prime/map/soldier_event as rule
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started,
+  type QuietServiceStep, OwnEvent, Started,
 }
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_kind as content_creature_kind
@@ -892,23 +892,6 @@ fn end_told(
   })
 }
 
-/// The firing of the timer the step started to run for `after_ms`.
-fn fired(
-  state: map.State,
-  taken: QuietServiceStep(map_message.Outgoing),
-  after_ms: Int,
-  at_ms: Int,
-) -> #(map.State, QuietServiceStep(map_message.Outgoing)) {
-  let assert Ok(#(number, _)) =
-    list.find(spawns.timers(taken), fn(timer) { timer.1 == after_ms })
-    as "the step started the event's timer"
-  spawns.feed(
-    state:,
-    at_ms:,
-    event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
-  )
-}
-
 /// Every attacker the step brought killed by connection 1, and the step of the last kill.
 fn killed(
   state: map.State,
@@ -967,17 +950,17 @@ pub fn the_press_counts_first_and_the_win_second_test() -> Nil {
       connection: 1,
       event_id: 185,
     )
-  let #(state, first) = fired(state, started, 3000, 13_000)
+  let #(state, first) = support.fired(state, started, 3000, 13_000)
   // Each row: how the event ends, the news of it and whether 8755 counts.
   let won = {
     let #(state, cleared) = killed(state, first, 14_000)
-    let #(state, second) = fired(state, cleared, 5000, 19_000)
+    let #(state, second) = support.fired(state, cleared, 5000, 19_000)
     let #(state, cleared) = killed(state, second, 20_000)
-    let #(state, third) = fired(state, cleared, 5000, 25_000)
+    let #(state, third) = support.fired(state, cleared, 5000, 25_000)
     killed(state, third, 26_000).1
   }
   // The timer of the next wave, 90 s after the first, fires 210 s after the press.
-  let timed_out = fired(state, first, 90_000, 220_000).1
+  let timed_out = support.fired(state, first, 90_000, 220_000).1
   list.each(
     [
       #("won", won, Success, #(True, True)),

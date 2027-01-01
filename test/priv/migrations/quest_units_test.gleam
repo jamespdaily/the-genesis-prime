@@ -171,10 +171,6 @@ fn migration_stands() -> List(Row) {
   )
 }
 
-fn stands_of(rows: List(Row), creature: Int) -> List(Row) {
-  list.filter(rows, fn(row) { row.creature_id == creature })
-}
-
 /// The x and z of each row cut to whole metres, as the pages print them, in order.
 fn places(rows: List(Row)) -> List(#(Int, Int)) {
   list.map(rows, fn(row) { #(float.truncate(row.x), float.truncate(row.z)) })
@@ -194,7 +190,7 @@ pub fn the_charges_and_fragments_stand_at_the_retail_places_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = migration_stands()
   let circle = marker(16_850)
-  assert places(stands_of(rows, charge))
+  assert places(collect.of_creature(rows, charge))
     == list.sort(
       [
         #(2400, -978),
@@ -209,9 +205,9 @@ pub fn the_charges_and_fragments_stand_at_the_retail_places_test() -> Nil {
       by_place,
     )
     as "a charge at each of the page's places inside the circle"
-  assert list.all(stands_of(rows, charge), collect.inside(_, circle))
+  assert list.all(collect.of_creature(rows, charge), collect.inside(_, circle))
     as "each charge stands inside WorldLocation2 16850, radius 90"
-  assert places(stands_of(rows, fragment))
+  assert places(collect.of_creature(rows, fragment))
     == list.sort(
       [
         #(-4991, -1761),
@@ -231,7 +227,7 @@ pub fn the_charges_and_fragments_stand_at_the_retail_places_test() -> Nil {
     )
     as "a fragment at each of the page's twelve places"
   // Which Fuse stands at which of the page's places is bezgelor's.
-  assert list.map(fuses, fn(fuse) { places(stands_of(rows, fuse)) })
+  assert list.map(fuses, fn(fuse) { places(collect.of_creature(rows, fuse)) })
     == list.map(
       [
         #(3925, -234),
@@ -258,7 +254,8 @@ pub fn a_unit_with_a_client_marker_stands_at_it_test() -> Nil {
     #(32_986, 26_012),
     #(33_948, 26_368),
   ])
-  let assert [stand] = stands_of(rows, creature) as "the creature stands once"
+  let assert [stand] = collect.of_creature(rows, creature)
+    as "the creature stands once"
   assert collect.inside(stand, marker(location))
     as {
       "Creature2 "
@@ -314,7 +311,8 @@ pub fn each_added_unit_can_be_used_or_fought_by_its_quests_side_test() -> Nil {
     #(24_294, 5586, exile, Take),
     #(24_294, 5586, dominion, Take),
   ])
-  let assert [stand, ..] = stands_of(rows, creature) as "the creature stands"
+  let assert [stand, ..] = collect.of_creature(rows, creature)
+    as "the creature stands"
   let row = client_creature(creature)
   let unit =
     target_group.Unit(
@@ -396,7 +394,7 @@ pub fn a_unit_is_hidden_from_a_player_without_its_quest_test() -> Nil {
   // Prerequisite 8525 (a Fuse) and 26265 (the Gelidar Pearls: level 22).
   let rows = migration_stands()
   assert list.all([24_284, 24_294], fn(creature) {
-    stands_of(rows, creature) != []
+    collect.of_creature(rows, creature) != []
   })
     as "both units stand"
   assert hidden_from(24_284, 22, []) as "a Fuse without quest 5577"

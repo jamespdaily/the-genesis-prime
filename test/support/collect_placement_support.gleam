@@ -133,6 +133,11 @@ pub fn close(left: Float, right: Float) -> Bool {
   float.absolute_value(left -. right) <. 0.001
 }
 
+/// The rows of the creature.
+pub fn of_creature(rows rows: List(Row), creature creature: Int) -> List(Row) {
+  list.filter(rows, fn(row) { row.creature_id == creature })
+}
+
 /// The rows placed as stands of the creature.
 pub fn stood(placed placed: Placed, creature creature: Int) -> List(Row) {
   list.filter(placed.stand_rows, fn(row: Row) { row.creature_id == creature })

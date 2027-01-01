@@ -44,10 +44,6 @@ fn stored_stands() -> List(Row) {
   )
 }
 
-fn stands_of(rows: List(Row), creature: Int) -> List(Row) {
-  list.filter(rows, fn(row) { row.creature_id == creature })
-}
-
 /// Each Caretaker with a stored stand, and its WorldLocation2 place.
 const stored_caretakers = [
   #(26_056, 19_460),
@@ -86,7 +82,8 @@ pub fn each_caretaker_stands_once_at_its_place_test() -> Nil {
     )
   let stands_once = fn(creature, x, y, z) {
     let name = "Creature2 " <> int.to_string(creature)
-    let assert [stand] = stands_of(rows, creature) as { name <> " stands once" }
+    let assert [stand] = collect.of_creature(rows, creature)
+      as { name <> " stands once" }
     assert stand.world_id == 51 as name
     assert collect.close(stand.x, x) as { name <> ", x" }
     assert collect.close(stand.y, y) as { name <> ", y" }
@@ -155,7 +152,7 @@ pub fn a_caretaker_is_shown_only_after_its_quest_test() -> Nil {
     fn(row) {
       let #(creature, quest_id, before, after) = row
       let name = "Creature2 " <> int.to_string(creature)
-      let assert [stand] = stands_of(stored, creature)
+      let assert [stand] = collect.of_creature(stored, creature)
         as { name <> " has a stored stand" }
       let logged = fn(done) { quest_support.logged(tables:, quest_id:, done:) }
       assert !shown(stand.creature_id, quest_support.log_of(rows: []))
