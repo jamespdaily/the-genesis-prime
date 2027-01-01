@@ -11,6 +11,8 @@
 //// run-only RunOnly(summoned)   ─▶ the creature start builds it again with the world's
 ////                                 SummonChecks (genesis_prime/shared/creature/spawn `summoned`),
 ////                                 as the map did when it answered the summon
+//// of event OfEvent(summoned,   ─▶ the same, by `spawn.brought`, as the map did when the Soldier event
+////          duty)                  brought it
 //// ```
 ////
 //// - **A run-only spawn id is negative**, counting down from -1. A stored spawn's
@@ -43,12 +45,21 @@ pub type Summoned {
   )
 }
 
+/// What a creature that a Soldier event brings is there for.
+pub type Duty {
+  /// It attacks the event's participants.
+  Attacker
+}
+
 /// The spawn a creature is started at.
 pub type SpawnSource {
   /// A row of the stored spawn table, by its id.
   Stored(id: SpawnId)
   /// A spawn made for this run of the map only.
   RunOnly(summoned: Summoned)
+  /// A spawn that a Soldier event brought for this run of the map only. A public event's is
+  /// `RunOnly`.
+  OfEvent(summoned: Summoned, duty: Duty)
 }
 
 /// The id of the first run-only spawn of a map's run.
@@ -72,7 +83,7 @@ pub fn is_run_only_id(id id: SpawnId) -> Bool {
 pub fn is_run_only(source source: SpawnSource) -> Bool {
   case source {
     Stored(..) -> False
-    RunOnly(..) -> True
+    RunOnly(..) | OfEvent(..) -> True
   }
 }
 
@@ -80,6 +91,6 @@ pub fn is_run_only(source source: SpawnSource) -> Bool {
 pub fn id(source source: SpawnSource) -> SpawnId {
   case source {
     Stored(id:) -> id
-    RunOnly(summoned:) -> summoned.id
+    RunOnly(summoned:) | OfEvent(summoned:, ..) -> summoned.id
   }
 }

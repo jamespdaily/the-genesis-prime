@@ -164,15 +164,6 @@ pub fn every_event_names_a_client_event_and_its_waves_test() -> Nil {
   })
 }
 
-/// The attackers that attack no one first, as the gap lines of their place files say. The
-/// three of quest 5905 (26326, 26327, 26630) have Creature2 uiFlags bit 0x4000, which the
-/// server's combatant rule keeps out of a fight. The client's faction of the three
-/// Tunnelweb of quest 6606 and the three Webwood of quest 6890 is Neutral to the Dominion,
-/// so they fight only a player who strikes them.
-const attack_no_one_first = [
-  26_326, 26_327, 26_630, 31_023, 31_024, 31_025, 34_385, 34_386, 34_387,
-]
-
 pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
@@ -183,7 +174,7 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
       list.flat_map(held(tables, event_id).waves, fn(wave) { wave.attackers })
       |> list.map(fn(attacker) {
         let assert Ok(built) =
-          spawn.summoned(
+          spawn.brought(
             checks: content_spawn.summon_checks(key),
             summoned: spawn_source.Summoned(
               id: SpawnId(-1),
@@ -191,34 +182,52 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
               level: Some(attacker.level),
               place: attacker.place,
             ),
+            duty: spawn_source.Attacker,
           )
           as "the load's checks take the attacker"
-        let #(attackable, hostile) = case side {
-          Exile -> #(
-            built.combat.attackable.exile,
-            built.combat.hostile_to.exile,
-          )
-          Dominion -> #(
-            built.combat.attackable.dominion,
-            built.combat.hostile_to.dominion,
-          )
+        let attackable = case side {
+          Exile -> built.combat.attackable.exile
+          Dominion -> built.combat.attackable.dominion
         }
-        #(
-          attacker.creature_id.value,
-          // A player's area picks it too, which is all that reaches a creature the client
-          // refuses as a target.
-          attackable && built.combat.area_pickable,
-          built.combat.fights && hostile,
-        )
+        // A player's area picks it too, which is all that reaches a creature the client
+        // refuses as a target.
+        #(attacker.creature_id.value, attackable && built.combat.area_pickable)
       })
     })
   assert list.filter(built, fn(one) { !one.1 }) == []
     as "an area of the goal's side can strike every attacker"
-  assert list.filter(built, fn(one) { !one.2 })
-    |> list.map(fn(one) { one.0 })
+}
+
+/// Creature2 68811, the Xenobite Egg Small: a prop (unit race 37, archetype 29) that the
+/// load holds as one that never strikes.
+const egg = 68_811
+
+pub fn an_attacker_that_never_strikes_fails_the_load_and_is_named_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let database = database_support.new_database(on: database_support.shared())
+  let attacker = fn(wave) {
+    "(92, "
+    <> int.to_string(wave)
+    <> ", "
+    <> int.to_string(egg)
+    <> ", 9, 22, 1, 0, 0, 0, false, 'server_choice')"
+  }
+  content_support.change(
+    database:,
+    sql: "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (92, 17748, 5000, 'server_choice'); insert into soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source) values "
+      <> string.join(list.map([1, 2, 3], attacker), ", ")
+      <> ";",
+  )
+  let #(result, _) = content_support.load(database:)
+  let assert Error(content.Refused(refusals:)) = result
+    as "the load refuses the event"
+  assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
     |> list.unique
-    |> list.sort(int.compare)
-    == attack_no_one_first
+    == [#("soldier_event_attacker", refusal.RowId(92))]
+  assert list.all(refusals, fn(refused) {
+    string.contains(refused.rule, "Creature2 " <> int.to_string(egg))
+  })
+    as "each refusal names the creature"
 }
 
 pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
