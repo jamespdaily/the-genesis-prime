@@ -30,7 +30,6 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/message/cast_activate.{CastActivate}
-import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/world_loading_screen_shown
 import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
@@ -117,16 +116,7 @@ fn walked(
 
 /// The echo the client sends back for the placement's value.
 fn echoed(unit unit: unit_state.State, value value: Int) -> unit_state.State {
-  take(
-    unit:,
-    input: unit_input.Intended(
-      intent: intent_unit.Moving(
-        movement: intent_unit.ControlEchoed(
-          echoed: client_control_echoed.ClientControlEchoed(echo_value: value),
-        ),
-      ),
-    ),
-  ).0
+  unit_take_support.echoed(unit:, value:, unit_settings: settings())
 }
 
 pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {

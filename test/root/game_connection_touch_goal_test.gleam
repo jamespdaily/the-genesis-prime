@@ -154,10 +154,7 @@ fn progress(index: Int, progress: Int) -> #(Int, BitArray) {
 }
 
 fn state(state: Int) -> #(Int, BitArray) {
-  #(
-    0x035C,
-    message_support.packed([#(15, touch_support.quest), #(32, state), #(32, 0)]),
-  )
+  message_support.quest_state_frame(quest: touch_support.quest, state:)
 }
 
 pub fn tresaynes_late_arrival_is_finished_on_the_wire_test() -> Nil {
