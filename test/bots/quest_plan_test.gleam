@@ -4510,3 +4510,41 @@ pub fn a_returned_quest_that_was_abandoned_starts_from_its_first_slot_test() -> 
       as why
   })
 }
+
+pub fn a_returned_quest_is_lost_at_its_first_death_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The bot's own rule: a quest is given up at its third death, and one that came back at
+  // its first, so a return costs one death at most. Each row: the log, the quest, its deaths,
+  // whether they give it up and why.
+  let fresh = quest_plan_support.heard(frames: [])
+  let back =
+    fresh
+    |> quest_plan.with_level(level: 5)
+    |> quest_plan.sent(action: Pass(
+      3487,
+      Some(2),
+      aside_kind.RepeatedDeath,
+      "lost",
+    ))
+    |> quest_plan.with_level(level: 6)
+    |> quest_plan.returned(quest_id: 3487)
+  let rows = [
+    #(fresh, 3487, 2, False, "a first loss, not yet at the third death"),
+    #(fresh, 3487, 3, True, "a first loss at the third death"),
+    #(back, 3487, 1, True, "a loss after a return at the first death"),
+    #(back, 3480, 2, False, "another quest keeps its three"),
+  ]
+  list.each(rows, fn(row) {
+    let #(log, quest_id, deaths, expected, why) = row
+    assert quest_plan.lost_to_deaths(log:, quest_id:, deaths:, limit: 3)
+      == expected
+      as why
+  })
+  // Set aside for another reason after its return, it is not brought back by a level.
+  let other =
+    back
+    |> quest_plan.sent(action: Pass(3487, None, aside_kind.NoSpawnRow, "gone"))
+    |> quest_plan.with_level(level: 50)
+  assert quest_plan.returns(tables: fixture_tables.shared(), log: other) == []
+}

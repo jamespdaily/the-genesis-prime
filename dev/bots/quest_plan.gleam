@@ -1228,6 +1228,16 @@ pub fn returns(tables tables: table_store.Tables, log log: Log) -> List(Int) {
   }
 }
 
+/// Whether this many deaths on the quest give it up: `limit` of them.
+pub fn lost_to_deaths(
+  log _log: Log,
+  quest_id _quest_id: Int,
+  deaths deaths: Int,
+  limit limit: Int,
+) -> Bool {
+  deaths >= limit
+}
+
 /// The quest state (0x35C) of an abandoned quest.
 const abandoned_state = 6
 
