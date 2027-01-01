@@ -690,21 +690,22 @@ pub fn describe(refusal refusal: Refusal) -> String {
 }
 
 /// The sentence of a refusal with its numbers replaced by `N`, so spells left out by one
-/// rule are counted together; the special check's prefix naming the spell and the creature
-/// is left off.
+/// rule are counted together; the special check's prefixes naming the stored spell, the spell
+/// and the creature are left off.
 pub fn rule_of(refusal refusal: Refusal) -> String {
   let sentence = describe(refusal:)
-  let named_by_the_load =
-    string.starts_with(sentence, "the special Spell4 ")
-    || string.starts_with(sentence, "the auto-attack Spell4 ")
-  let rule = case named_by_the_load {
-    True ->
-      case string.split_once(sentence, ": ") {
-        Ok(#(_, rest)) -> rest
-        Error(Nil) -> sentence
+  let prefixes = [
+    "the stored Spell4 ",
+    "the special Spell4 ",
+    "the auto-attack Spell4 ",
+  ]
+  let rule =
+    list.fold(prefixes, sentence, fn(left, prefix) {
+      case string.starts_with(left, prefix), string.split_once(left, ": ") {
+        True, Ok(#(_, rest)) -> rest
+        True, Error(Nil) | False, _ -> left
       }
-    False -> sentence
-  }
+    })
   string.to_graphemes(rule)
   |> list.fold(#([], False), fn(state, character) {
     let #(kept, in_number) = state

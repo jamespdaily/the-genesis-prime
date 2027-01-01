@@ -2998,12 +2998,13 @@ pub type FightEvent {
   /// 0x7f4: each target's unit with the damage of each of its effects
   /// (opcode.0x7f4).
   Went(cast_id: Int, targets: List(#(Int, List(Blow))))
-  /// 0x7ff: a unit's cast starts (opcode.0x7ff), with its primary target and each initial
-  /// position it carries as the unit, x, z and yaw.
+  /// 0x7ff: a unit's cast starts (opcode.0x7ff), with the spell that started it (0 for none),
+  /// its primary target and each initial position it carries as the unit, x, z and yaw.
   Started(
     cast_id: Int,
     caster_unit_id: Int,
     spell4_id: Int,
+    parent_spell4_id: Int,
     target_unit_id: Int,
     places: List(#(Int, Float, Float, Float)),
   )
@@ -3141,6 +3142,7 @@ pub fn fight_in(frames frames: List(Frame)) -> List(FightEvent) {
           cast_id: start.cast_id,
           caster_unit_id: start.caster_unit_id,
           spell4_id: start.spell4_id,
+          parent_spell4_id: start.parent_spell4_id,
           target_unit_id: start.primary_target_unit_id,
           places: list.map(start.initial_positions, fn(held) {
             #(

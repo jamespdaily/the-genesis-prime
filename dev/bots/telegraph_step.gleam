@@ -13,6 +13,9 @@
 ////   that brought it, so the time counts from that read.
 //// - **A warning is made** when the caster may strike the bot and is not it, the spell has a
 ////   drawn row, and its shapes do not follow the bot.
+//// - **A child's blow is its parent's strike.** A cast started under a warned one
+////   (`parent_spell4_id`) that draws nothing or strikes as it starts gives no warning of its own:
+////   its blow marks the parent's, which then outlives the parent's cast by the grace.
 
 import bots/game_client
 import genesis_prime/data/message/enter_world
@@ -135,6 +138,8 @@ pub type Telegraphs {
   Telegraphs(
     source: Source,
     warnings: Dict(Int, Warning),
+    /// Each cast that a warned one started, with that one.
+    children: Dict(Int, Int),
     /// When the bot last read.
     read_ms: Int,
     fight: Option(Fight),
@@ -142,7 +147,13 @@ pub type Telegraphs {
 }
 
 pub fn new(source source: Source) -> Telegraphs {
-  Telegraphs(source:, warnings: dict.new(), read_ms: 0, fight: None)
+  Telegraphs(
+    source:,
+    warnings: dict.new(),
+    children: dict.new(),
+    read_ms: 0,
+    fight: None,
+  )
 }
 
 pub fn spec_of(
@@ -209,33 +220,52 @@ pub fn heard(
                   cast_id:,
                   caster_unit_id:,
                   spell4_id:,
+                  parent_spell4_id:,
                   target_unit_id:,
                   places:,
                 ) ->
                   case caster_unit_id != own && hostile(caster_unit_id) {
                     False -> so_far
-                    True ->
+                    True -> {
+                      let state =
+                        child_of(
+                          state,
+                          cast_id:,
+                          caster: caster_unit_id,
+                          parent_spell4_id:,
+                        )
                       case state.source(spell4_id) {
                         Error(Nil) -> #(
                           state,
                           list.append(came, [#(spell4_id, NotRead)]),
                         )
-                        Ok(None) -> so_far
-                        Ok(Some(spec)) -> #(
-                          warned(
-                            state,
-                            spec:,
-                            cast_id:,
-                            spell4_id:,
-                            caster: caster_unit_id,
-                            target: target_unit_id,
-                            places:,
-                            own:,
-                            now_ms:,
-                          ),
-                          came,
-                        )
+                        Ok(None) -> #(state, came)
+                        Ok(Some(spec)) -> {
+                          let struck_at_once =
+                            dict.has_key(state.children, cast_id)
+                            && list.any(spec.strikes, fn(strike) {
+                              strike.0 == 0
+                            })
+                          case struck_at_once {
+                            True -> #(state, came)
+                            False -> #(
+                              warned(
+                                state,
+                                spec:,
+                                cast_id:,
+                                spell4_id:,
+                                caster: caster_unit_id,
+                                target: target_unit_id,
+                                places:,
+                                own:,
+                                now_ms:,
+                              ),
+                              came,
+                            )
+                          }
+                        }
                       }
+                    }
                   }
                 _ -> so_far
               }
@@ -249,7 +279,10 @@ pub fn heard(
             fn(state, event) {
               case event {
                 game_client.CastFinished(cast_id:) ->
-                  over_cast(state, fn(id, _) { id == cast_id })
+                  over_cast(state, fn(id, _) {
+                    id == cast_id
+                    && !list.contains(dict.values(state.children), id)
+                  })
                 _ -> state
               }
             },
@@ -269,13 +302,39 @@ pub fn heard(
           came,
         )
         id if id == enter_world.message_id -> #(
-          Telegraphs(..state, warnings: dict.new()),
+          Telegraphs(..state, warnings: dict.new(), children: dict.new()),
           came,
         )
         _ -> so_far
       }
     })
-  #(Telegraphs(..state, read_ms: now_ms), came)
+  let children =
+    dict.filter(state.children, fn(_, parent) {
+      dict.has_key(state.warnings, parent)
+    })
+  #(Telegraphs(..state, children:, read_ms: now_ms), came)
+}
+
+/// The cast kept as a child of the caster's latest warned cast of the parent spell, if any.
+fn child_of(
+  telegraphs: Telegraphs,
+  cast_id cast_id: Int,
+  caster caster: Int,
+  parent_spell4_id parent_spell4_id: Int,
+) -> Telegraphs {
+  let parents =
+    dict.filter(telegraphs.warnings, fn(_, warning) {
+      warning.caster_unit_id == caster && warning.spell4_id == parent_spell4_id
+    })
+    |> dict.keys
+  case list.max(parents, int.compare) {
+    Ok(parent) ->
+      Telegraphs(
+        ..telegraphs,
+        children: dict.insert(telegraphs.children, cast_id, parent),
+      )
+    Error(Nil) -> telegraphs
+  }
 }
 
 /// The warnings with those of `ends` marked ended.
@@ -351,8 +410,8 @@ fn warned(
   )
 }
 
-/// The warnings after a 0x7f4 that did damage on the bot: the strike of its cast that has just
-/// fallen was hit.
+/// The warnings after a 0x7f4 that did damage on the bot: the strike of its cast, or of the
+/// warned cast that started it, that has just fallen was hit.
 fn struck_by(
   telegraphs: Telegraphs,
   frame frame: Frame,
@@ -361,7 +420,11 @@ fn struck_by(
 ) -> Telegraphs {
   list.fold(game_client.fight_in(frames: [frame]), telegraphs, fn(state, event) {
     case event {
-      game_client.Went(cast_id:, targets:) ->
+      game_client.Went(cast_id:, targets:) -> {
+        let cast_id = case dict.has_key(state.warnings, cast_id) {
+          True -> cast_id
+          False -> dict.get(state.children, cast_id) |> result.unwrap(cast_id)
+        }
         case
           list.any(targets, fn(target) { target.0 == own && target.1 != [] }),
           dict.get(state.warnings, cast_id)
@@ -377,6 +440,7 @@ fn struck_by(
             )
           _, _ -> state
         }
+      }
       _ -> state
     }
   })

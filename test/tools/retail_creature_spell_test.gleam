@@ -573,6 +573,20 @@ pub fn the_import_stores_a_listed_spell_of_the_pair_table_test() -> Nil {
   })
 }
 
+pub fn a_refusal_through_a_parent_is_counted_under_the_rule_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  let direct =
+    "the special Spell4 51960 of Creature2 73464 is refused: row 7 fails"
+  let rows = [
+    direct,
+    "the stored Spell4 65459 is cast through its parent: " <> direct,
+  ]
+  list.each(rows, fn(sentence) {
+    assert retail_creature_spell.rule_of(refusal: Refused(sentence:))
+      == "row N fails"
+  })
+}
+
 pub fn a_special_whose_row_cooldown_is_under_the_load_floor_is_left_out_with_the_loads_sentence_test() -> Nil {
   use <- owned_test.run(5000)
   // no real row is under 1000 ms (the least of 233 spells is 3500), so the row is an edit

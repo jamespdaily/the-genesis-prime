@@ -2190,7 +2190,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
     ProxyNotCast(spell4_effects_id:, why:) ->
       "Spell4Effects "
       <> int.to_string(spell4_effects_id)
-      <> " is a Proxy row that starts no child of a boss's cast: "
+      <> " is a Proxy row that starts no child of the cast: "
       <> proxy_refusal_sentence(why:)
     GoOfSeveralGates(spell4_id:, go:) ->
       "Spell4 "
@@ -2215,7 +2215,7 @@ pub fn describe(unevaluated unevaluated: Unevaluated) -> String {
   }
 }
 
-/// The reason a boss's Proxy row is refused, as a sentence.
+/// The reason a kit's Proxy row is refused, as a sentence.
 fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
   case why {
     ProxyRepeats(tick_ms:) ->
@@ -2227,7 +2227,7 @@ fn proxy_refusal_sentence(why why: ProxyRefusal) -> String {
       <> int.to_string(target_flags)
       <> ", is none of the caster, the cast's target and each struck unit"
     ChildStartsChild(spell4_effects_id:) ->
-      "its child starts a child of its own, by row "
+      "its child may start none and starts one, by row "
       <> int.to_string(spell4_effects_id)
     ChildNotTaken(spell4_id:, error:) ->
       "its child Spell4 "

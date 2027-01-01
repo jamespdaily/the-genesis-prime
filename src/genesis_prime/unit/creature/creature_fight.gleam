@@ -666,8 +666,8 @@ pub type Threat {
 }
 
 /// One open cast of the creature: the number of its cast (`cast_state.cast_id`, the 0x7ff,
-/// 0x7f4 and 0x7fe of the round name it), the Spell4 it casts and, for a child, the Spell4s of
-/// the casts above it, the first one first and its parent last (the attack of the round is
+/// 0x7f4 and 0x7fe of the round name it), the Spell4 it casts and, for a child, the casts
+/// above it, the first one first and its parent last (the attack of the round is
 /// found by these ids in the fighter each time, `round_attack`, so a property change between
 /// gos works the strike out again), what
 /// the cast fixed when it started, how far it has got, the gos it has reached whose 0x7f4 is
@@ -678,7 +678,7 @@ pub type Round {
   Round(
     cast_id: Int,
     spell4_id: Spell4Id,
-    ancestors: List(Spell4Id),
+    ancestors: List(Ancestor),
     start: Start,
     stage: Stage,
     go_rounds: List(GoRound),
@@ -688,14 +688,20 @@ pub type Round {
 }
 
 /// A child cast that is not due yet: the generation of the `CastEnds` timer it waits for, the
-/// Spell4s of the casts above it (`Round.ancestors`), its own, and what it is cast on.
+/// casts above it (`Round.ancestors`), its own Spell4, and what it is cast on.
 pub type Waiting {
   Waiting(
     ends: Int,
-    ancestors: List(Spell4Id),
+    ancestors: List(Ancestor),
     spell4_id: Spell4Id,
     on: ChildTarget,
   )
+}
+
+/// A cast above a child: its number, which tells it from an earlier cast of the same spell
+/// whose child still runs, and its Spell4.
+pub type Ancestor {
+  Ancestor(cast_id: Int, spell4_id: Spell4Id)
 }
 
 /// What a child is cast on.
@@ -2054,7 +2060,7 @@ fn opened_news(
       target_unit_id: target_unit_of(fighter:, start:),
       place:,
       opening: start.opening,
-      ancestors:,
+      ancestors: list.map(ancestors, fn(above) { above.spell4_id }),
     ))
   case start.target {
     Some(CastSpot(placed:, unit:)) -> [
@@ -3259,7 +3265,7 @@ fn cast_opened(
   fighter fighter: Fighter,
   attack attack: Attack,
   cast_id cast_id: Int,
-  ancestors ancestors: List(Spell4Id),
+  ancestors ancestors: List(Ancestor),
   aim aim: area.Pose,
   target target: Option(CastTarget),
   here here: Place,
@@ -3588,7 +3594,10 @@ fn started(
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let ancestors = list.append(round.ancestors, [round.spell4_id])
+  let ancestors =
+    list.append(round.ancestors, [
+      Ancestor(cast_id: round.cast_id, spell4_id: round.spell4_id),
+    ])
   let casts =
     list.flat_map(children, fn(child) {
       case child.on {
@@ -3665,7 +3674,7 @@ fn at_parents_target(
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
-  ancestors ancestors: List(Spell4Id),
+  ancestors ancestors: List(Ancestor),
   attack attack: Attack,
   on on: ChildTarget,
   viewers viewers: Set(UnitAddress),
@@ -4308,15 +4317,15 @@ fn round_attack(fighter fighter: Fighter, round round: Round) -> Attack {
 /// start.
 fn chain_attack(
   fighter fighter: Fighter,
-  ancestors ancestors: List(Spell4Id),
+  ancestors ancestors: List(Ancestor),
   spell4_id spell4_id: Spell4Id,
 ) -> Attack {
   case ancestors {
     [] -> attack_named(fighter:, spell4_id:)
     [first, ..below] ->
       list.fold(
-        list.append(below, [spell4_id]),
-        attack_named(fighter:, spell4_id: first),
+        list.append(list.map(below, fn(above) { above.spell4_id }), [spell4_id]),
+        attack_named(fighter:, spell4_id: first.spell4_id),
         child_attack,
       )
   }
@@ -5081,11 +5090,14 @@ fn charge_broken(
         Some(round) -> charging(round)
         None -> False
       }
-      // Every cast below the attack's broken one, a child's child too.
+      // Every cast below the attack's broken one, a child's child too. A child of an earlier
+      // cast of the same spell is not below it.
       let parent_broken = fn(child: Round) {
         case main, main_broken {
           Some(main), True ->
-            list.contains(child.ancestors, main.spell4_id)
+            list.any(child.ancestors, fn(above) {
+              above.cast_id == main.cast_id
+            })
             && option.is_none(field_of(round_attack(fighter:, round: child)))
           _, _ -> False
         }

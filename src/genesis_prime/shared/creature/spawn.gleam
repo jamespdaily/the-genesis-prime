@@ -1468,7 +1468,8 @@ pub fn summon_checks(
 }
 
 /// Whether the load planned the special, or the child, `spell4_id` by this reading, as the
-/// load of a creature's special asks it: `SpecialWithNoPlan` where it did not.
+/// load of a creature's special asks it: `SpecialWithNoPlan` where it did not. Only a test asks
+/// it here, for a spell no load leaves without a plan.
 pub fn planned_special(
   checks checks: SummonChecks,
   creature_id creature_id: Creature2Id,

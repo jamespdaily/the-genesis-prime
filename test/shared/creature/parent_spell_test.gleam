@@ -319,5 +319,9 @@ pub fn changed_properties_reach_the_second_childs_damage_test() -> Nil {
       as "one special"
     mortar_blows(attack: special.attack)
   }
-  assert blows(doubled) != blows(properties)
+  let damage = fn(properties) {
+    list.map(blows(properties), fn(blow) { blow.damage })
+  }
+  assert damage(properties) == [hit.Worked(68)]
+  assert damage(doubled) == [hit.Worked(136)] as "twice the damage"
 }

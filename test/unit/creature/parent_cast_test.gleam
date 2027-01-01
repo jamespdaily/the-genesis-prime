@@ -71,20 +71,26 @@ fn struck_times(fight: Fight, spell4_id: Int) -> List(Int) {
   list.map(boss_fight_support.struck(fight, spell4_id), fn(strike) { strike.0 })
 }
 
+/// How many places the start of the spell's one cast draws its telegraphs at.
+fn circles(fight: Fight, spell4_id: Int) -> Int {
+  list.length(boss_fight_support.one_cast(fight, spell4_id).telegraph_positions)
+}
+
 pub fn the_child_strikes_in_the_circle_its_parent_drew_test() -> Nil {
   use <- owned_test.run(60_000)
   // TelegraphDamage 4737 and 5314 are fixed where the target stood as the parent's cast
-  // began (flag 0x4000). 46152 starts 58390 at 1100 ms; 39037 starts 74369 at 1733 ms, which
-  // strikes 0, 200 and 500 ms later.
+  // began (flag 0x4000), three circles each. 46152 starts 58390 at 1100 ms; 39037 starts 74369
+  // at 1733 ms, which strikes 0, 200 and 500 ms later, and only its middle circle lies on the
+  // target.
   let rows = [
-    #(missile, [2600]),
-    #(tri_shot_hit, [3233, 3433, 3733]),
+    #(missile, missile_barrage, [2600]),
+    #(tri_shot_hit, tri_shot, [3433]),
   ]
   list.each(rows, fn(row) {
-    let #(child, times) = row
+    let #(child, parent, times) = row
     let stayed = run(fought(child), 4000)
-    let struck = struck_times(stayed, child)
-    assert struck != [] && list.all(struck, list.contains(times, _))
+    assert circles(stayed, parent) == 3 as "the warning"
+    assert struck_times(stayed, child) == times
       as "a player who stays is struck"
     let walked = run(stepped_to(fought(child), 2000, 15.0), 4000)
     assert boss_fight_support.casts(walked, child) != []
@@ -97,6 +103,7 @@ pub fn a_mortar_falls_where_the_player_stood_when_its_circle_was_drawn_test() ->
   use <- owned_test.run(60_000)
   // 51960 starts 52010 at 700 and 1500 ms; 52010 draws TelegraphDamage 7107 (2.5 m, fixed)
   // and starts 65459 500 ms later.
+  assert circles(run(fought(mortar), 2400), mortar_circle) == 1
   let stayed = run(fought(mortar), 4500)
   assert boss_fight_support.struck(stayed, mortar)
     == [#(2700, player), #(3500, player)]
@@ -185,6 +192,25 @@ pub fn a_chain_ends_with_its_creature_test() -> Nil {
   assert boss_fight_support.interrupted(stunned, bomb.cast_id) == []
     && list.any(struck_times(stunned, spore), fn(at_ms) { at_ms > 3600 })
     as "the bomb runs on"
+  // The second 57626 charges from 7000 ms, while the first one's bomb strikes until 9000: the
+  // stun breaks the cast that charges and leaves the earlier cast's bomb.
+  let again = run(fought(spore), 7500)
+  let assert [_, #(7000, second)] = boss_fight_support.casts(again, spore_bomb)
+    as "two casts of the parent"
+  let stunned = run(boss_fight_support.controlled(again), 12_000)
+  assert boss_fight_support.interrupted(stunned, second.cast_id) == [7500]
+  assert boss_fight_support.interrupted(stunned, bomb.cast_id) == []
+    && list.map(boss_fight_support.went_phases(stunned, bomb.cast_id), fn(go) {
+      go.0
+    })
+    == [3500, 6500, 7000, 7500, 8000, 8500, 9000]
+    as "the first cast's bomb runs on"
+  // The mortar open two levels below the cast that still charges.
+  let silent = run(Fight(..fought(mortar), silent: [#(player, mortar)]), 2700)
+  let falling = boss_fight_support.one_cast(silent, mortar)
+  let stunned = run(boss_fight_support.controlled(silent), 8000)
+  assert boss_fight_support.interrupted(stunned, falling.cast_id) == [2700]
+    as "a child's child ends with the chain's first cast"
 }
 
 /// The Spell4 and parent of each cast an arriving viewer is told of.
