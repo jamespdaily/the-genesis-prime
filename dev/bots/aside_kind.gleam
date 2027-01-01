@@ -59,6 +59,12 @@ pub type Kind {
   /// The server refused a step of the quest with 0x106 code 27 (Item_InventoryFull): the
   /// bot's bags had no room.
   BagsFull
+  /// The bot lost a Soldier holdout as often as it tries one.
+  EventLost
+  /// A press of a Soldier holdout's starter started nothing: no 0x67b came.
+  EventNotStarted
+  /// A Soldier holdout was won (0x67c, result 9) and its goal did not count.
+  EventWonUncounted
 }
 
 /// Every kind, once.
@@ -85,6 +91,9 @@ pub fn all() -> List(Kind) {
     WaitsOnQuest,
     NoCastPlace,
     BagsFull,
+    EventLost,
+    EventNotStarted,
+    EventWonUncounted,
   ]
 }
 
@@ -112,6 +121,9 @@ pub fn name(kind kind: Kind) -> String {
     WaitsOnQuest -> "waits_on_quest"
     NoCastPlace -> "no_cast_place"
     BagsFull -> "bags_full"
+    EventLost -> "event_lost"
+    EventNotStarted -> "event_not_started"
+    EventWonUncounted -> "event_won_uncounted"
   }
 }
 

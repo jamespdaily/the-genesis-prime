@@ -122,6 +122,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/world/cave_pads
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -171,6 +172,9 @@ pub type Sources {
     reused: Set(Int),
     /// The server's stored teleporter pads (`pad.select_teleporters`).
     teleporters: List(cave_pads.PlacePad),
+    /// The Soldier holdouts the server's content load holds, from which the plan takes the
+    /// creature whose press starts one: no client table names it.
+    holdouts: List(soldier_event.Event),
   )
 }
 

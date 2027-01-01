@@ -478,7 +478,8 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoTerminal
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
-    | aside_kind.NeedsRide -> Server
+    | aside_kind.NeedsRide
+    | aside_kind.EventNotStarted -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
@@ -493,7 +494,9 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoVirtualWay
     | aside_kind.WaitsOnQuest
     | aside_kind.NoCastPlace
-    | aside_kind.NoZoneMarker -> NotSettled
+    | aside_kind.NoZoneMarker
+    | aside_kind.EventLost
+    | aside_kind.EventWonUncounted -> NotSettled
   }
 }
 

@@ -89,6 +89,7 @@ pub fn sources(
     ),
     reused: settings.game.settings().reused_unit_objectives,
     teleporters: settings.game.settings().cave_pads.by_place,
+    holdouts: [],
   )
 }
 
