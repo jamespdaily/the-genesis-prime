@@ -2,10 +2,17 @@
 //// where its shapes stand, and where a bot in one walks.
 
 import bots/telegraph_step.{
-  type Strike, type Telegraphs, type Warning, Fight, NotRead, Strike, Telegraphs,
-  Warning,
+  type Strike, type Telegraphs, type Warning, Fight, HitIt, LeftIt, NotRead,
+  Strike, Telegraphs, Warning,
 }
+import genesis_prime/data/message/combat_result
+import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
+import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
+import genesis_prime/data/message/spell_effect_result
+import genesis_prime/data/message/spell_finished.{SpellFinished}
+import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_initial_position.{
   type SpellInitialPosition, SpellInitialPosition,
 }
@@ -13,6 +20,7 @@ import genesis_prime/data/message/spell_position.{
   type SpellPosition, SpellPosition,
 }
 import genesis_prime/data/message/spell_started.{SpellStarted}
+import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/combat/area.{
   Circle, Cone, InsideShapes, Placement, Rectangle,
@@ -28,6 +36,7 @@ import tools/owned_test
 
 import support/fixture_tables
 import support/message_support
+import unit/cast/cast_support
 
 /// The bot's unit and the creature that casts.
 const own = 1
@@ -55,13 +64,28 @@ fn started(
   target target: Int,
   places places: List(SpellInitialPosition),
 ) -> Frame {
+  cast_started(cast_id: 7, spell4_id:, parent: 0, caster_id:, target:, places:)
+}
+
+/// A 0x7ff of this cast, which the Spell4 `parent` started (0: none did).
+fn cast_started(
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Int,
+  parent parent: Int,
+  caster_id caster_id: Int,
+  target target: Int,
+  places places: List(SpellInitialPosition),
+) -> Frame {
   message_support.encoded_frame(
     spell_started.message_id,
     spell_started.encode(SpellStarted(
-      cast_id: 7,
+      cast_id:,
       spell4_id:,
-      root_spell4_id: spell4_id,
-      parent_spell4_id: 0,
+      root_spell4_id: case parent {
+        0 -> spell4_id
+        _ -> parent
+      },
+      parent_spell4_id: parent,
       caster_unit_id: caster_id,
       caster_item_level: 0,
       primary_target_unit_id: target,
@@ -285,6 +309,111 @@ pub fn a_spell_that_cannot_be_left_gives_no_warning_test() -> Nil {
   })
 }
 
+/// The 0x7f4 of the cast with one blow on the bot.
+fn blow_of(cast_id: Int) -> Frame {
+  message_support.encoded_frame(
+    spell_go.message_id,
+    spell_go.encode(SpellGo(
+      cast_id:,
+      ignore_cooldown: 0,
+      destination: SpellPosition(x: 0, y: 0, z: 0),
+      targets: [
+        SpellTargetInfo(
+          unit_id: own,
+          index: 0,
+          flags: 0,
+          instance_count: 1,
+          combat_result: combat_result.Hit,
+          effects: [
+            SpellEffectInfo(
+              spell4_effects_id: 1,
+              instance_id: 1,
+              delay_ms: 0,
+              lifetime_ms: 0,
+              result: spell_effect_result.Damage(
+                SpellEffectDamage(description: cast_support.landed_damage(
+                  amount: 10,
+                  killed: 0,
+                  combat_result: combat_result.Hit,
+                  damage_type: damage_type.Tech,
+                )),
+              ),
+            ),
+          ],
+        ),
+      ],
+      initial_positions: [],
+      telegraph_positions: [],
+      missiles: [],
+      phase: 0,
+    )),
+  )
+}
+
+pub fn a_childs_blow_is_the_strike_its_parent_warned_of_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Missile Barrage (46152) draws its circles and starts 58390 at 1100 ms, as it finishes; the
+  // child strikes as it starts, in the same circles, and does the damage.
+  let source = source()
+  let finished =
+    message_support.encoded_frame(
+      spell_finished.message_id,
+      spell_finished.encode(SpellFinished(cast_id: 7)),
+    )
+  let child = fn(parent) {
+    cast_started(
+      cast_id: 8,
+      spell4_id: 58_390,
+      parent:,
+      caster_id: caster,
+      target: own,
+      places: [],
+    )
+  }
+  let rows = [
+    #("its child's blow", [child(46_152), finished, blow_of(8)], HitIt),
+    #("a child that misses", [child(46_152), finished], LeftIt),
+    #("another cast's blow", [child(0), finished, blow_of(8)], LeftIt),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, frames, came) = row
+    let #(state, _) =
+      told(
+        source,
+        frames: [
+          started(spell4_id: 46_152, caster_id: caster, target: own, places: [
+            standing(own, #(0.0, 0.0, 0.0)),
+          ]),
+        ],
+        hostile: True,
+        read_ms: 1000,
+        now_ms: 1050,
+      )
+    let state =
+      telegraph_step.judged(
+        telegraphs: Telegraphs(..state, fight: Some(fight())),
+        at: #(0.0, 0.0, 0.0),
+        now_ms: 1050,
+        held: False,
+      )
+    let read = fn(state, frames, now_ms) {
+      telegraph_step.heard(
+        telegraphs: state,
+        frames:,
+        own:,
+        hostile: fn(_) { True },
+        now_ms:,
+      )
+    }
+    let #(state, _) = read(state, frames, 2150)
+    let #(state, over) = read(state, [], 2300)
+    let #(state, late) = read(state, [], 4000)
+    assert list.unique(list.append(over, late)) == [#(46_152, came)] as name
+    assert dict.is_empty(state.warnings) && dict.is_empty(state.children)
+      as name
+  })
+}
+
 /// A warning of one shape at each time, fixed at the pose (facing -z at `centre`).
 fn shaped(
   id: Int,
@@ -334,6 +463,7 @@ fn state_of(
   Telegraphs(
     source: fn(_) { Ok(None) },
     warnings: dict.from_list(warnings),
+    children: dict.new(),
     read_ms: 0,
     fight: Some(fight),
   )
