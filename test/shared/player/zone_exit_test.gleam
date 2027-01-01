@@ -147,8 +147,8 @@ pub fn the_unstable_ground_takes_no_press_without_its_quest_test() -> Nil {
   // Prerequisite 16933: 7375 or 8551, accepted, achieved or completed.
   [
     #("no quest", no_quests(), activate.ClosedLink),
-    #("7375 held", held(tables:, quest_id: 7375), activate.OpenLink),
-    #("8551 held", held(tables:, quest_id: 8551), activate.OpenLink),
+    #("7375 held", held(quest_id: 7375), activate.OpenLink),
+    #("8551 held", held(quest_id: 8551), activate.OpenLink),
     #(
       "7375 completed",
       quest_support.view_of(rows: [
@@ -177,11 +177,8 @@ pub fn the_unstable_ground_takes_no_press_without_its_quest_test() -> Nil {
 }
 
 /// The log's view of a player who holds the quest with nothing done.
-fn held(
-  tables tables: table_store.Tables,
-  quest_id quest_id: Int,
-) -> QuestView {
-  quest_log.view(log: quest_support.logged(tables:, quest_id:, done: []))
+fn held(quest_id quest_id: Int) -> QuestView {
+  quest_support.view_of(rows: [quest_support.accepted(quest_id:, progress: [0])])
 }
 
 pub fn an_exit_waits_for_the_steps_before_its_own_test() -> Nil {
