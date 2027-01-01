@@ -653,10 +653,10 @@ type Job {
 /// creature a stored spawn of that world already stands as a creature (`held_by`)
 /// is left to it, as is one that counts for a dungeon goal a stored creature counts for
 /// (`goal_doubles`). A marker whose top zone holds a stored creature of the objective's group
-/// that the quest's side may attack gets none (`stored_member`). A creature stands with its chosen faction when it has one
-/// (`factions`), and as the unit type its Creature2 row gives it; a turret creature
-/// with no kind of its own is left out (`TurretHasNoKind`), since no server fight
-/// would run it.
+/// that the quest's side may attack gets none (`stored_member`). A creature stands with its
+/// chosen faction when it has one (`factions`), and as the unit type its Creature2 row gives
+/// it; a turret creature with no kind of its own is left out (`TurretHasNoKind`), since no
+/// server fight would run it.
 /// `kills` is the kill table's objectives (genesis_prime/character/quest/kill_objective), whose reward
 /// pane names the creatures to place as a type 8 or 16 objective's data does, and `clicks`
 /// the click table's (genesis_prime/character/quest/click_objective), whose pane's clickable creatures
