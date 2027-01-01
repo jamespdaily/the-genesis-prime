@@ -2282,8 +2282,8 @@ fn stands_in(
 /// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
 /// rule that counts it): a held slot is a stop; a use of the creature that links it; the
 /// visit of its marker for a place script; the kill or the use of a creature of its reward
-/// pane for a kill or a click script; the press of the tool at a pane unit for a tool script;
-/// the wait for the server's credit for a stand-in. A
+/// pane for a kill or a click script; the press of the tool at a pane unit for a tool script.
+/// A stand-in has its wait before this is asked (`slot_action`). A
 /// slot the server completes by a named action (a spell effect or an item) has no action
 /// the bot takes, so it is the stop of an unhandled objective.
 fn scripted_action(
@@ -2302,8 +2302,6 @@ fn scripted_action(
   case script_class(sources:, quest_id:, slot:, row:) {
     objective.UsedByCreature ->
       linked_use(tables:, quest_id:, slot:, unhandled:)
-    objective.StandInOnAccept | objective.StandInWithQuest ->
-      AwaitUpdate(StandIn(quest_id:, slot:))
     objective.PlaceScript ->
       first_marker(tables:, objective_id: row.objective_id)
       |> result.map(Visit(quest_id:, slot:, place: _))
@@ -2319,7 +2317,10 @@ fn scripted_action(
       tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
     objective.NamedAction ->
       effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
-    objective.Optional | objective.NotScripted -> unhandled
+    objective.Optional
+    | objective.NotScripted
+    | objective.StandInOnAccept
+    | objective.StandInWithQuest -> unhandled
   }
 }
 

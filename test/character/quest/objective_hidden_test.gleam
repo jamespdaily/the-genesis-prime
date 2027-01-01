@@ -1866,21 +1866,21 @@ pub fn the_goals_closed_behind_a_hidden_goal_open_once_it_is_done_test() -> Nil 
       as "0x140553790: flags 3 keep 14079 and 14182 closed behind 14170"
   })
   let done = settled_hidden(log:, tables:, held: [])
-  assert list.take(done.effects, 1)
+  assert done.effects
     == [SendProgress(quest_id: 7720, objective_index: 2, progress: 31)]
-    as "opcode.0x361: 14170 at the mask of its count of 5"
+    as "opcode.0x361: 14170 at the mask of its count of 5, and no other goal"
   assert quest_view.objective_open(
-    view: quest_log.view(log: done.log),
-    quest:,
-    index: 4,
-  )
-    as "14182 is open"
-  assert quest_view.reachable(
     view: quest_log.view(log: done.log),
     quest:,
     index: 3,
   )
-    as "14079 is reachable"
+    as "14079, the use of the Operating Table (Creature2 38423), is open"
+  assert !quest_view.objective_open(
+    view: quest_log.view(log: done.log),
+    quest:,
+    index: 4,
+  )
+    as "14182 stays closed behind 14079"
 }
 
 pub fn a_login_finishes_a_quest_saved_with_only_its_hidden_goal_open_test() -> Nil {
