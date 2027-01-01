@@ -14,7 +14,6 @@ import genesis_prime/data/message/spell_damage_description.{
 }
 import genesis_prime/data/message/spell_hit_entry.{SpellHitEntry}
 import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId, Spell4Id}
-import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/lasting.{LastingRow}
@@ -25,13 +24,13 @@ import genesis_prime/shared/spell/spell_plan.{
   KeepsStealth, ProcRow, Spell,
 }
 import genesis_prime/shared/spell/spend
-import genesis_prime/shared/spell/ticking
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Caster, type Effect, type State} as cast_state
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import support/fixture_tables
+import support/strike_record_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -180,33 +179,6 @@ fn row(
   )
 }
 
-/// A periodic Magic damage row of three ticks, 2 s apart.
-fn periodic() -> List(spell_area.TickingDamage) {
-  [
-    spell_area.TickingDamage(
-      damage: spell_area.DamageEffect(
-        effect_id: Spell4EffectsId(96_125),
-        damage_type: 3,
-        delay_ms: 0,
-        phase_flags: -1,
-        aim: spell_plan.AimsAtArea,
-        formula: damage.Formula(multiplier: 1.0, base: 0.0, parameters: [
-          damage.Parameter(kind: 10, value: 8.14),
-        ]),
-        threat_multiplier: 1.0,
-        condition: Always,
-        tag: spend.always,
-      ),
-      schedule: ticking.Schedule(
-        delay_ms: 0,
-        tick_ms: 2000,
-        duration_ms: 6000,
-        count: ticking.Ticks(3),
-      ),
-    ),
-  ]
-}
-
 /// The effects of the first periodic tick after the press: the tick's strike asked, it
 /// landed with `description`, and the procs it raises matched.
 fn first_tick(
@@ -270,7 +242,7 @@ pub fn a_ticks_multi_hit_starts_no_spell_that_waits_for_a_direct_one_test() -> N
       caster:,
       struck: struck_creature(
         descriptions: [blow(extra: True)],
-        ticking: periodic(),
+        ticking: strike_record_support.periodic(),
       ),
     )
   assert starts_of(spell4_id: waits_for_multi, effects:) == 1

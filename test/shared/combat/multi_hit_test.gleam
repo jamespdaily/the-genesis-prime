@@ -26,10 +26,6 @@ import support/strike_record_support
 import tools/owned_test
 
 /// A target with `health` and `shield`, whose maxima are what it holds.
-fn vitals(health health: Int, shield shield: Int) -> damage.Vitals {
-  damage.Vitals(health:, max_health: health, shield:, max_shield: shield)
-}
-
 /// A Magic blow of `damage`.
 fn blow(damage damage: hit.Amount) -> hit.Blow {
   Blow(
@@ -87,7 +83,7 @@ fn taken(
 ) -> #(List(List(SpellHitEntry)), Int, Bool) {
   let assert Landed(descriptions:, health: left, killed:, ..) =
     hit.apply(
-      target: vitals(health:, shield: 0),
+      target: strike_record_support.vitals(health:, shield: 0),
       absorbs: [],
       offence:,
       defence: hit.unprotected,
@@ -117,7 +113,7 @@ pub fn a_multi_roll_below_the_chance_adds_one_extra_hit_test() -> Nil {
     Defence(..hit.unprotected, glance_chance: 1.0, glance_amount: 0.5)
   let assert Landed(descriptions: [description], health:, ..) =
     hit.apply(
-      target: vitals(health: 1000, shield: 0),
+      target: strike_record_support.vitals(health: 1000, shield: 0),
       absorbs: [],
       offence: Offence(
         ..multiplying(damages: [100], size: 0.3),
@@ -166,7 +162,7 @@ pub fn the_extra_hit_lands_on_the_absorb_shield_and_health_the_main_hit_left_tes
       ..,
     ) =
       hit.apply(
-        target: vitals(health: 1000, shield: 10),
+        target: strike_record_support.vitals(health: 1000, shield: 10),
         absorbs: [
           hit.Absorb(
             source: unit_properties.Source(
@@ -226,7 +222,7 @@ pub fn an_extra_hit_that_kills_carries_the_overkill_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Landed(descriptions: [description], health:, killed:, ..) =
     hit.apply(
-      target: vitals(health: 110, shield: 0),
+      target: strike_record_support.vitals(health: 110, shield: 0),
       absorbs: [],
       offence: multiplying(damages: [100], size: 0.3),
       defence: hit.unprotected,
@@ -276,7 +272,7 @@ pub fn a_deflected_strike_has_no_extra_hit_test() -> Nil {
   let defence = Defence(..hit.unprotected, deflect_chance: 0.5)
   let struck = fn(deflect) {
     hit.apply(
-      target: vitals(health: 1000, shield: 0),
+      target: strike_record_support.vitals(health: 1000, shield: 0),
       absorbs: [],
       offence: multiplying(damages: [100], size: 0.3),
       defence:,
@@ -294,7 +290,7 @@ pub fn a_duel_opponent_is_left_at_one_health_by_an_extra_hit_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Landed(descriptions: [description], health:, killed:, ..) =
     hit.apply(
-      target: vitals(health: 120, shield: 0),
+      target: strike_record_support.vitals(health: 120, shield: 0),
       absorbs: [],
       offence: multiplying(damages: [100], size: 0.3),
       defence: hit.unprotected,
@@ -390,7 +386,7 @@ pub fn threat_counts_both_hits_test() -> Nil {
   let offence = multiplying(damages: [100], size: 0.3)
   let assert Landed(descriptions:, ..) =
     hit.apply(
-      target: vitals(health: 1000, shield: 0),
+      target: strike_record_support.vitals(health: 1000, shield: 0),
       absorbs: [],
       offence:,
       defence: hit.unprotected,
