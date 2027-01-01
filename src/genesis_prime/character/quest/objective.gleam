@@ -35,7 +35,8 @@
 ////   table a use, each by the reward pane alone (`ScriptRows.kills`, `ScriptRows.clicks`,
 ////   `counts`); a row of the tool table takes a press of its linked spell
 ////   (`shared/quest/tool_link`) at a unit of the group it counts, one count for each unit
-////   (`counted_already`), and holds that spell's button while it is open (`buttons`), as
+////   (`counted_already`), or, with no such group, one count for each cast of it on the
+////   caster, and holds that spell's button while it is open (`buttons`), as
 ////   does a row for a type 14 checklist, whose press sets the unit's bit; an
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
@@ -643,14 +644,14 @@ pub fn counts(
         set.contains(scripts.tools, objective.objective_id)
         && case target {
           Some(CastTarget(unit:, ..)) ->
-            pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
-            && in_listed_group(
+            in_listed_group(
               tables:,
               group: tool_link.counted_group(objective:),
               unit:,
             )
-          None -> False
+          None -> tool_link.counted_group(objective:) == 0
         }
+        && pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
       }
     Killed(target:, difficulty:, hostile:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {

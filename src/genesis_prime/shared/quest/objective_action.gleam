@@ -13,7 +13,8 @@
 //// - **An item** names an objective when its `quest2IdActivationRequired` is a quest and its
 ////   `questObjectiveActivationRequired` is not negative (`0x140398cc0`: the client
 ////   refuses the item's cast unless that objective is open). An item that names a quest
-////   alone names no objective.
+////   alone names no objective. An item with no ItemSpecial (`Item2.itemSpecialId00` 0) casts
+////   no spell, so no use of it can advance the objective it names (`by_casting_item`).
 ////
 //// The sets are built once when the tables load, from every Spell4Effects and Item2 row.
 //// An objective in either set is one a cast does, so `objective.script_of` leaves a marked
@@ -34,11 +35,15 @@ import gleam/set.{type Set}
 
 /// The (quest id, objective index) pairs of each source, kept apart so that each can be
 /// told from the other: by a spell effect, with the Spell4 ids of the rows that reach the
-/// caster (bit 1 of `Spell4Effects.targetFlags`), each once and in order, and by an item. A row
-/// aimed at the primary target alone names the objective, but a cast at a creature advances no
-/// quest by it.
+/// caster (bit 1 of `Spell4Effects.targetFlags`), each once and in order, by an item, and
+/// by an item that casts a spell. A row aimed at the primary target alone names the objective,
+/// but a cast at a creature advances no quest by it.
 type Named {
-  Named(by_effect: Dict(#(Int, Int), List(Int)), by_item: Set(#(Int, Int)))
+  Named(
+    by_effect: Dict(#(Int, Int), List(Int)),
+    by_item: Set(#(Int, Int)),
+    by_casting_item: Set(#(Int, Int)),
+  )
 }
 
 const named_key: table_store.DerivedKey(Named) =
@@ -48,6 +53,12 @@ const named_key: table_store.DerivedKey(Named) =
 /// under the tables' key.
 pub fn derivation() -> table_store.Derivation {
   table_store.derivation(key: named_key, build: fn(tables) {
+    let naming_items =
+      item2.all(tables)
+      |> list.filter(fn(row) {
+        row.quest2_id_activation_required != 0
+        && row.quest_objective_activation_required >= 0
+      })
     Ok(Named(
       by_effect: spell4_effects.all(tables)
         |> list.filter(fn(row) {
@@ -66,20 +77,23 @@ pub fn derivation() -> table_store.Derivation {
         |> dict.map_values(fn(_, spells) {
           list.sort(list.unique(spells), int.compare)
         }),
-      by_item: item2.all(tables)
-        |> list.filter(fn(row) {
-          row.quest2_id_activation_required != 0
-          && row.quest_objective_activation_required >= 0
-        })
-        |> list.map(fn(row) {
-          #(
-            row.quest2_id_activation_required,
-            row.quest_objective_activation_required,
-          )
-        })
-        |> set.from_list,
+      by_item: objectives_of(items: naming_items),
+      by_casting_item: naming_items
+        |> list.filter(fn(row) { row.item_special_id00 != 0 })
+        |> objectives_of(items: _),
     ))
   })
+}
+
+/// The (quest id, objective index) pairs the items name.
+fn objectives_of(items items: List(item2.Item2)) -> Set(#(Int, Int)) {
+  list.map(items, fn(row) {
+    #(
+      row.quest2_id_activation_required,
+      row.quest_objective_activation_required,
+    )
+  })
+  |> set.from_list
 }
 
 /// Whether a spell effect advances the quest's objective at `index`.
@@ -115,6 +129,18 @@ pub fn by_item(
   index index: Int,
 ) -> Bool {
   set.contains(table_store.derived(tables:, key: named_key).by_item, #(
+    quest_id,
+    index,
+  ))
+}
+
+/// Whether an item that casts a spell needs the quest's objective at `index` open.
+pub fn by_casting_item(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+) -> Bool {
+  set.contains(table_store.derived(tables:, key: named_key).by_casting_item, #(
     quest_id,
     index,
   ))
