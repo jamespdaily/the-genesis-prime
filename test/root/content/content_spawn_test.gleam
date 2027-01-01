@@ -71,11 +71,11 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     as "the quest creatures and objects of migration 0191"
   let #(starters, rows) =
     list.partition(rows, fn(row) {
-      list.contains([23_394, 30_248, 32_551], row.creature_id)
+      list.contains([23_394, 28_632, 30_248, 32_551], row.creature_id)
     })
   assert list.map(starters, fn(row) { #(row.creature_id, row.world_id) })
-    == [#(30_248, 22), #(32_551, 22), #(23_394, 51)]
-    as "the holdout starters of migration 0195"
+    == [#(30_248, 22), #(32_551, 22), #(28_632, 22), #(23_394, 51)]
+    as "the holdout starters of migration 0195 and the Defend starter of 0201"
   let #(lifts, rows) =
     list.partition(rows, fn(row) { row.creature_id == 43_196 })
   assert list.length(lifts) == 20

@@ -14,6 +14,11 @@
 -- A creature added to this file later stands double on a database whose retail stands were
 -- imported before, until that import runs again.
 --
+-- By hand: the Exile Pioneer 38707 stands at its goal's marker (WorldLocation2 30783), where
+-- the retail record saw one 1 from it. The Sandhoof 38713 and the Spinedragon 38714, which
+-- the record saw while a Defend event of `farside_events` ran, have no row: the events bring
+-- them. The Snapperling 38712 keeps its rows, since quests 7746 and 7747 count its kills.
+--
 -- Gap: the use steps of Farside's quests 9144 and 9145, at a display in Illium and one in Thayd, cannot be done, as no unit stands for either display
 -- Gap: five steps of Farside's quests (objectives 9907, 9987, 14140, 14486 and 15690) are done on units the server stands at their circle, not on creatures where retail had them
 -- Gap: objective 9474 of Farside's quest 6161 also counts a kill made without the battle suit its text asks for
@@ -388,9 +393,6 @@ values
   ('retail_record', 0, 44516, 1421, 2032, 5049.0, -988.24, -1291.0, 0.0, 0, 0, 24811, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-ember-75', '20170913133046', true),
   ('retail_record', 0, 44516, 1421, 2032, 5067.0, -988.24, -1813.0, 0.0, 0, 0, 24811, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-ember-75', '20170913133046', true),
   ('retail_record', 0, 45573, 1421, 2029, 4077.0, -1269.84, -1471.0, 0.0, 0, 0, 27620, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/nayita-75', '20170913130130', true),
-  ('retail_record', 0, 38714, 1421, 2030, 4271.0, -909.97, -1375.0, 0.0, 0, 0, 21332, 0, 239, 239, 0, 0, 'http://www.jabbithole.com/npcs/burrowing-spinedragon-75', '20170902205829', true),
-  ('retail_record', 0, 38714, 1421, 2031, 4263.0, -897.34, -1706.0, 0.0, 0, 0, 21332, 0, 239, 239, 0, 0, 'http://www.jabbithole.com/npcs/burrowing-spinedragon-75', '20170902205829', true),
-  ('retail_record', 0, 38714, 1421, 2030, 4274.0, -906.47, -1.4e3, 0.0, 0, 0, 21332, 0, 239, 239, 0, 0, 'http://www.jabbithole.com/npcs/burrowing-spinedragon-75', '20170902205829', true),
   ('retail_record', 0, 38109, 1421, 2036, 1647.0, -931.06, -1903.0, 0.0, 0, 0, 21710, 0, 1221, 1221, 0, 0, 'http://www.jabbithole.com/npcs/essence-of-earth-74', '20170902172643', true),
   ('retail_record', 0, 38109, 1421, 2035, 1653.0, -929.37, -1109.0, 0.0, 0, 0, 21710, 0, 1221, 1221, 0, 0, 'http://www.jabbithole.com/npcs/essence-of-earth-74', '20170902172643', true),
   ('retail_record', 0, 38109, 1421, 2103, 1682.0, -930.4, -2017.0, 0.0, 0, 0, 21710, 0, 1221, 1221, 0, 0, 'http://www.jabbithole.com/npcs/essence-of-earth-74', '20170902172643', true),
@@ -2300,6 +2302,7 @@ values
   ('retail_record', 0, 62099, 1421, 4944, 3883.0, -727.24, -5965.0, 0.0, 0, 0, 28934, 0, 281, 281, 0, 0, 'http://www.jabbithole.com:80/npcs/moonstone-juggernaut-28', '20181115091722', true),
   ('retail_record', 0, 62099, 1421, 4944, 3809.0, -717.83, -5787.0, 0.0, 0, 0, 28934, 0, 281, 281, 0, 0, 'http://www.jabbithole.com:80/npcs/moonstone-juggernaut-28', '20181115091722', true),
   ('retail_record', 0, 38710, 1421, 2031, 4263.0, -898.09, -1712.0, 0.0, 0, 0, 27272, 10104, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dominion-settler-75', '20170913124120', true),
+  ('client', 0, 38707, 1421, 2030, 4278.096, -908.339, -1378.009, 0.0, 0, 0, 27042, 10101, 219, 219, 0, 0, null, null, false),
   ('retail_record', 0, 38708, 1421, 2029, 4083.0, -940.09, -1533.0, 0.0, 0, 0, 25945, 10104, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dominion-settler-75', '20170913124120', true),
   ('retail_record', 0, 54576, 1421, 2087, 5353.0, -495.65, -4555.0, 0.0, 0, 0, 30416, 9854, 170, 170, 0, 0, 'http://www.jabbithole.com/npcs/dakahari-88', '20170915171738', true),
   ('retail_record', 0, 61790, 1421, 2031, 4291.0, -934.15, -1821.0, 0.0, 0, 0, 24811, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/elemental-flamescorcher-75', '20170913131209', true),
@@ -2462,9 +2465,6 @@ values
   ('retail_record', 10, 39325, 1421, 2037, 1078.0, -931.5, -1563.0, 0.0, 0, 0, 29379, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/tanglevine-totem-74', '20181219154537', true),
   ('retail_record', 10, 39325, 1421, 2037, 1081.0, -931.5, -1528.0, 0.0, 0, 0, 29379, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/tanglevine-totem-74', '20181219154537', true),
   ('retail_record', 0, 40083, 1421, 2958, 4384.0, -965.22, -1954.0, 0.0, 0, 0, 24811, 0, 218, 218, 0, 0, 'http://www.jabbithole.com/npcs/firebreather-75', '20170913132915', true),
-  ('retail_record', 0, 38713, 1421, 2030, 4272.0, -909.53, -1379.0, 0.0, 0, 0, 21664, 0, 412, 412, 0, 0, 'http://www.jabbithole.com/npcs/charging-sandhoof-75', '20170913125414', true),
-  ('retail_record', 0, 38713, 1421, 2031, 4264.0, -900.34, -1726.0, 0.0, 0, 0, 21664, 0, 412, 412, 0, 0, 'http://www.jabbithole.com/npcs/charging-sandhoof-75', '20170913125414', true),
-  ('retail_record', 0, 38713, 1421, 2031, 4262.0, -897.15, -1701.0, 0.0, 0, 0, 21664, 0, 412, 412, 0, 0, 'http://www.jabbithole.com/npcs/charging-sandhoof-75', '20170913125414', true),
   ('retail_record', 0, 37904, 1421, 2028, 4088.0, -726.72, -1898.0, 0.0, 0, 0, 27944, 9361, 170, 170, 0, 0, 'http://www.jabbithole.com/npcs/explorer-bozim-75', '20170913130124', true),
   ('retail_record', 0, 37914, 1421, 2092, 4697.0, -974.34, -1959.0, 0.0, 0, 0, 27897, 9204, 170, 170, 0, 0, 'http://www.jabbithole.com/npcs/captain-rinti-75', '20170913133103', true),
   ('retail_record', 10, 39906, 1421, 2958, 4223.0, -928.9, -1972.0, 0.0, 0, 0, 23215, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/primal-dampener-75', '20170913123258', true),
@@ -7084,12 +7084,11 @@ join (values
   (38703, 1),
   (38704, 29),
   (38706, 29),
+  (38707, 29),
   (38708, 29),
   (38709, 29),
   (38710, 29),
   (38712, 31),
-  (38713, 31),
-  (38714, 31),
   (38719, 30),
   (38863, 31),
   (38881, 31),
