@@ -39,8 +39,8 @@
 //// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
 ////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
 ////   (`bag_keeping`);
-//// - past the landing, what fights the bot beside a unit it is to press is killed before
-////   the press (`press_clearing`);
+//// - past the landing, what fights the bot beside a unit whose press is refused in a fight
+////   is killed before the press (`press_clearing`);
 //// - the fight plan is made again at each level;
 //// - between actions the frames read so far are dropped, and what the bot goes on reading of
 ////   them is kept (`Kept`), so that a long run holds no more frames than one action reads.
@@ -3984,14 +3984,29 @@ fn press(bot bot: Bot, ways ways: List(quest_plan.Way)) -> Result(Bot, Halt) {
 const kills_to_clear = 12
 
 /// On a route past the landing, the bot beside the unit it is to press once it killed what
-/// fights it there (`press_clearing`). A fight it cannot end halts the step.
+/// fights it there (`press_clearing`), when the press is one the server refuses in a fight.
+/// Any other press goes out in the fight, since each enemy killed on the way costs the bot
+/// health. A fight it cannot end halts the step.
 fn cleared(
   bot: Bot,
   creatures creatures: List(Int),
   kills_left kills_left: Int,
 ) -> Result(Bot, Halt) {
+  let refused_in_a_fight = fn(creature) {
+    quest_plan.activation_needs_calm_caster(
+      tables: bot.env.sources.tables,
+      creature:,
+      subject: quest_plan.pressing_subject(
+        sources: bot.env.sources,
+        log: bot.log,
+      ),
+    )
+  }
   use <- bool.guard(
-    when: option.is_none(bot.going) || !bot.landed || kills_left == 0,
+    when: option.is_none(bot.going)
+      || !bot.landed
+      || kills_left == 0
+      || !list.any(creatures, refused_in_a_fight),
     return: Ok(bot),
   )
   use #(bot, _) <- result.try(approach_one_of(bot, creatures, present: True))
