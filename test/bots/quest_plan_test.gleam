@@ -15,6 +15,7 @@ import bots/quest_plan.{
   StandIn, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
   UseToolAlone, UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
+import bots/route_bot/doors
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest as quest_rule
@@ -4703,4 +4704,197 @@ pub fn the_bot_waits_for_a_hidden_goal_nothing_can_count_test() -> Nil {
     assert slot_plan(sources:, quest:, slot:)
       == AwaitUpdate(StandIn(quest, slot))
   })
+}
+
+/// The log of a level 45 character in its zone that was told these quests' states, one read
+/// each, and whose wait for the next grant has run out.
+fn lab_log(told told: List(#(Int, Int))) -> quest_plan.Log {
+  let log =
+    quest_plan_support.heard_one_by_one(
+      list.map(told, fn(quest) {
+        quest_plan_support.told(quest: quest.0, state: quest.1)
+      }),
+    )
+    |> quest_plan.in_the_zone
+    |> quest_plan.with_level(level: 45)
+  after_quiet_reads(
+    log:,
+    action: AwaitUpdate(Grant),
+    reads: quest_plan.awaiting_reads + 1,
+  )
+}
+
+/// An Exile in Malgrave with the ground's stands and the stored doors.
+fn exile_in_malgrave() -> quest_plan.Sources {
+  quest_plan_support.malgrave_sources(
+    faction: quest_plan_support.exile,
+    spawned: quest_plan_support.ground_stands,
+  )
+}
+
+/// The sources of a bot that stands in Exo-Lab XC42.
+fn in_the_lab(sources sources: quest_plan.Sources) -> quest_plan.Sources {
+  quest_plan.Sources(..sources, here: Some(1833))
+}
+
+pub fn quest_6844_needs_a_ride_with_the_stored_exits_loaded_test() -> Nil {
+  // deadline: 20 s measured: the stored exits and pads over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 6844 asks for a visit of WorldZone 1558. Everstar Grove's exit (Creature2 32269)
+  // lands at WorldLocation2 23560, in zone 1569 under 1558: a start zone's exit is no door,
+  // so the goal still needs a ride.
+  let doors = quest_plan_support.lab_doors()
+  assert doors.to(doors:, world: 1833) != None as "the stored rows are loaded"
+  let sources =
+    quest_plan.Sources(
+      ..exile_in_zone(zone: 1414)
+      |> quest_plan_support.in_world(world_id: 990),
+      doors:,
+    )
+  let assert Stop(NeedsRide(6844, 0, ..)) =
+    slot_plan(sources:, quest: 6844, slot: 0)
+  Nil
+}
+
+pub fn a_zone_goal_behind_a_door_is_at_the_landing_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // QuestObjective 13656 (Quest2 7375) and 15226 (8551) ask for WorldZone 1978. Their
+  // marker, WorldLocation2 28512, lies in zone 1948 of World 1061, outside it. Creature2
+  // 36236 lands at WorldLocation2 29589, in zone 4240 under 1978.
+  let landing = quest_plan_support.place_of(location_id: 29_589)
+  use #(quest, faction) <- list.each([
+    #(7375, quest_plan_support.exile),
+    #(8551, quest_plan_support.dominion),
+  ])
+  let sources =
+    quest_plan_support.malgrave_sources(
+      faction:,
+      spawned: quest_plan_support.ground_stands,
+    )
+  let held = lab_log(told: [#(quest, 1)])
+  assert quest_plan.next(sources:, log: held)
+    == VisitZone(quest, 0, landing, 4240)
+    as "on the ground the goal is the door's landing"
+  assert quest_plan.next(sources: in_the_lab(sources:), log: held)
+    == AwaitUpdate(StandIn(quest, 0))
+    as "inside, the goal waits for its count"
+  // With neither quest in the log the client refuses the press (Prerequisite 16933).
+  let shut = quest_plan.opened(sources:, log: lab_log(told: []))
+  let assert Stop(NeedsRide(..)) = slot_plan(sources: shut, quest:, slot: 0)
+    as "a door the character may not press is no way"
+  Nil
+}
+
+pub fn a_giver_behind_a_door_offers_only_when_it_opens_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 7384 is given by Creature2 36606 alone, which stands in World 1833. The door
+  // there opens with 7375 accepted (Prerequisite 16933).
+  let sources = exile_in_malgrave()
+  assert quest_plan.offered(sources:, log: lab_log(told: []), quest_id: 7384)
+    == Error(quest_plan.GiverNotSpawned(7384, [36_606]))
+  assert quest_plan.offered(
+      sources:,
+      log: lab_log(told: [#(7375, 1)]),
+      quest_id: 7384,
+    )
+    == Ok(Nil)
+}
+
+pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 7375 and 7376 have their goals in World 1833 and are handed in over the
+  // communicator (flags 0x8); 7384 is Creature2 36606's there. 7378 is handed in to 42670 on
+  // the ground alone (flags 0x4). The door in is Creature2 36236, the way back the pad at
+  // WorldLocation2 29589 to 32715.
+  let sources = exile_in_malgrave()
+  let lab = in_the_lab(sources:)
+  let landing = quest_plan_support.place_of(location_id: 29_589)
+  let door = doors.Pressed(creature: 36_236, landing:)
+  let way_back =
+    doors.Stepped(
+      pad: landing,
+      landing: quest_plan_support.place_of(location_id: 32_715),
+    )
+  let turn = fn(sources, told) {
+    let log = lab_log(told:)
+    let action = quest_plan.next(sources:, log:)
+    #(action, quest_plan.door_for(sources:, log:, action:))
+  }
+  assert turn(sources, [#(7375, 1), #(7378, 2)])
+    == #(TurnIn(7378, [42_670]), None)
+    as "a ground quest is finished before the bot takes a door"
+  assert turn(sources, [#(7374, 3), #(7375, 1)])
+    == #(VisitZone(7375, 0, landing, 4240), Some(door))
+    as "in by the door"
+  assert turn(lab, [#(7378, 2), #(7375, 2)]) == #(TurnIn(7375, [42_670]), None)
+    as "a hand-in by communicator is done where the bot stands"
+  assert turn(lab, [#(7374, 3), #(7375, 3)])
+    == #(Accept(7384, [36_606], False), None)
+    as "a new quest here comes before a new one on the ground"
+  assert turn(lab, [#(7374, 3), #(7375, 3), #(7384, 3)])
+    == #(Accept(7376, [42_670], True), Some(way_back))
+    as "then the ground's"
+  let #(action, through) = turn(sources, [#(7375, 3), #(7376, 1)])
+  assert option.map(quest_plan.named(action:), fn(at) { at.0 }) == Some(7376)
+    && through == Some(door)
+    as "in again for the held quest"
+  // With no door the order is the log's: 7375 first, which needs a ride.
+  let no_door = quest_plan.Sources(..sources, doors: doors.none())
+  let #(action, through) = turn(no_door, [#(7375, 1), #(7378, 2)])
+  assert option.map(quest_plan.named(action:), fn(at) { at.0 }) == Some(7375)
+    && through == None
+    as "today's order"
+}
+
+pub fn a_run_limited_to_some_quests_takes_up_no_other_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  let lab = in_the_lab(sources: exile_in_malgrave())
+  let log = lab_log(told: [#(7374, 3), #(7375, 3)])
+  let limited = fn(quests) {
+    quest_plan.Sources(..lab, only: Some(set.from_list(quests)))
+  }
+  assert quest_plan.next(sources: lab, log:) == Accept(7384, [36_606], False)
+    as "with no limit the quest of the lab"
+  assert quest_plan.next(sources: limited([7376]), log:)
+    == Accept(7376, [42_670], True)
+    as "the only one named"
+  assert quest_plan.next(sources: limited([7375]), log:) == Finished
+    as "none of the named is left to take"
+}
+
+pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // CommunicatorMessages 3580 and 4281 ring in WorldZone 1928 once 7374 or 8570 is
+  // completed, and Creature2 35945 gives 7375 and 8551 (questIdGiven02 and 06). Both quests
+  // hold preq_quest0 and flags 0x400.
+  use #(quest, before, faction) <- list.each([
+    #(7375, 7374, quest_plan_support.exile),
+    #(8551, 8570, quest_plan_support.dominion),
+  ])
+  let at = fn(spawned) {
+    quest_plan_support.malgrave_sources(faction:, spawned:)
+  }
+  let sources = at([35_945])
+  let done = lab_log(told: [#(before, 3)])
+  assert quest_plan.offered(sources:, log: done, quest_id: quest) == Ok(Nil)
+  assert quest_plan.next(sources:, log: done) == Accept(quest, [35_945], True)
+    as "taken from the Flame-Watcher, with a mention"
+  assert quest_plan.offered(sources:, log: lab_log(told: []), quest_id: quest)
+    == Error(quest_plan.Declined(quest, 8))
+    as "the quest before is not done"
+  assert quest_plan.offered(
+      sources: quest_plan_support.in_zone(sources:, zone: 35),
+      log: done,
+      quest_id: quest,
+    )
+    == Error(quest_plan.Declined(quest, 11))
+    as "the call rings in another zone"
+  assert quest_plan.offered(sources: at([]), log: done, quest_id: quest)
+    == Error(quest_plan.GiverNotSpawned(quest, [35_945]))
+    as "no giver stands"
 }

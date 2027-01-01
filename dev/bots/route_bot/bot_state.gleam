@@ -102,8 +102,15 @@ pub type Standing {
 }
 
 /// The zone a route moves on to, and what is loaded for it.
+/// Whether a move starts the route's next leg or goes on with the one it is in.
+pub type LegChange {
+  NewLeg
+  SameLeg
+}
+
 pub type Onward {
   Onward(
+    leg: LegChange,
     zone: Int,
     sources: quest_plan.Sources,
     spawns: Option(Set(Int)),

@@ -18,6 +18,7 @@
 import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
+import bots/route_bot/doors
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/data/table/id.{
   type Creature2Id, CharacterCreationId, ClassId, PathSoldierEventId,
@@ -92,7 +93,16 @@ pub fn sources(
     reused: settings.game.settings().reused_unit_objectives,
     teleporters: settings.game.settings().cave_pads.by_place,
     holdouts: holdouts(tables:, key: settings.world.spawns),
+    doors: doors.none(),
+    here: None,
+    only: None,
   )
+}
+
+/// The exits the content load holds, each its creature and where it lands, as the load's
+/// tables name them.
+pub fn exits(tables _tables: table_store.Tables) -> List(#(Int, Place)) {
+  []
 }
 
 /// The Soldier holdouts the server's content load holds under `key`, each an event of a

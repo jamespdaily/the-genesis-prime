@@ -88,6 +88,7 @@
 import bots/aside_kind
 import bots/bot_frames
 import bots/refusal_kind
+import bots/route_bot/doors
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
@@ -178,7 +179,27 @@ pub type Sources {
     /// The Soldier holdouts the server's content load holds, from which the plan takes the
     /// creature whose press starts one: no client table names it.
     holdouts: List(soldier_event.Event),
+    /// The ways to a world no leg plays in.
+    doors: doors.Doors,
+    /// The world the bot stands in, none for the leg's.
+    here: Option(Int),
+    /// The quests a run takes up, none for every quest.
+    only: Option(Set(Int)),
   )
+}
+
+/// The sources with the doors this character may press, and no other.
+pub fn opened(sources sources: Sources, log _log: Log) -> Sources {
+  sources
+}
+
+/// The door the action needs from where the bot stands, none where it needs none.
+pub fn door_for(
+  sources _sources: Sources,
+  log _log: Log,
+  action _action: Action,
+) -> Option(doors.Door) {
+  None
 }
 
 /// The sets the server reads at its start that choose what completes a type 5 objective no

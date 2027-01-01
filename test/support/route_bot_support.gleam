@@ -75,6 +75,10 @@ pub type Play {
     prepared: Option(#(route_bot.Leg, Int)),
     onward: fn(route_bot.Leg) -> Option(route_bot.Leg),
     limits: route_bot.Limits,
+    /// Quests marked done before the start, a stand-in for playing them.
+    done: List(Int),
+    /// The quests the run takes up, none for every quest.
+    only: Option(Set(Int)),
   )
 }
 
@@ -1014,6 +1018,7 @@ fn travel(
 /// The leg's zone, with what the bot loads for it.
 fn onward_to(route: Route, to: Leg) -> bot_state.Onward {
   bot_state.Onward(
+    leg: bot_state.NewLeg,
     zone: to.zone,
     sources: leg_sources(route, to),
     spawns: Some(spawned(route.world, to.world)),

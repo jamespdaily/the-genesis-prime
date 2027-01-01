@@ -32,6 +32,7 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import support/client_tables
 import support/fixed_seed
 import support/route_bot_support
@@ -41,7 +42,7 @@ import tools/dev_exit
 /// between actions, and one action that does not return is ended by the wall limit.
 const grace_ms = 120_000
 
-type Asked {
+pub type Asked {
   Asked(
     creation: Option(Int),
     leg: Option(Int),
@@ -49,28 +50,20 @@ type Asked {
     quests: Option(Int),
     minutes: Int,
     grant_fare: Bool,
+    /// `--done`: quests marked done before the start.
+    done: List(Int),
+    /// `--only`: the quests the run takes up, none for every quest.
+    only: Option(List(Int)),
   )
 }
 
 /// Why the arguments are refused.
-type Refused {
+pub type Refused {
   Refused(words: String)
 }
 
 pub fn main() -> Nil {
-  let asked = case
-    parsed(
-      argv.load().arguments,
-      Asked(
-        creation: None,
-        leg: None,
-        level: None,
-        quests: None,
-        minutes: 30,
-        grant_fare: False,
-      ),
-    )
-  {
+  let asked = case asked(argv.load().arguments) {
     Ok(asked) -> asked
     Error(Refused(words:)) -> refuse(words)
   }
@@ -135,6 +128,8 @@ pub fn main() -> Nil {
               one_leg: prepared != None,
               grant_fare: asked.grant_fare,
             ),
+            done: asked.done,
+            only: option.map(asked.only, set.from_list),
           ),
           tell:,
           stood: fn(_) { Nil },
@@ -148,6 +143,28 @@ pub fn main() -> Nil {
   )
   io.println(report.render(tables: world.tables, gathered:, ending:))
   dev_exit.halt(0)
+}
+
+/// What the arguments ask for.
+pub fn asked(arguments: List(String)) -> Result(Asked, Refused) {
+  parsed(
+    arguments,
+    Asked(
+      creation: None,
+      leg: None,
+      level: None,
+      quests: None,
+      minutes: 30,
+      grant_fare: False,
+      done: [],
+      only: None,
+    ),
+  )
+}
+
+/// The report's lines for what the run was given in place of play.
+pub fn stand_ins(asked _asked: Asked) -> List(String) {
+  []
 }
 
 fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, Refused) {
