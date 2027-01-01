@@ -20,7 +20,6 @@
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/table/loader/store.{type Key, type Tables}
 import genesis_prime/data/table/spline2
-import genesis_prime/data/table/spline2_node
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/digest
@@ -36,6 +35,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import pog
 
@@ -90,11 +90,12 @@ pub fn select(
   places places: Dict(Int, creature_route.Vector),
   tables tables: Tables,
 ) -> Result(RouteBook, List(Refusal)) {
+  let named = set.from_list(list.map(rows, fn(row) { row.spline_id }))
   creature_route_book.build(
     routes: rows,
     places:,
     splines: spline2.all(tables),
-    nodes: spline2_node.all(tables),
+    nodes: creature_route_book.node_rows(tables:, of: set.contains(named, _)),
   )
   |> result.map_error(list.map(_, refusal_of))
 }

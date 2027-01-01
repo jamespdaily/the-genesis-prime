@@ -10222,3 +10222,64 @@ fields = [
   { name = "guild_id", kind = "unsigned", bits = 64, evidence = "0x140092370", named_by = "opcode.0x4d0" },
   { name = "standard", kind = "record", record = "guild_standard", evidence = "0x140092370", named_by = "opcode.0x4d0" },
 ]
+
+[[record]]
+name = "soldier_event_unit"
+evidence = "opcode.0x67b.fields"
+summary = "a unit a Soldier event lists, to defend, to help or escaping"
+fields = [
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.health_and_units" },
+]
+
+[[message]]
+id = 0x067B
+name = "soldier_event_status"
+direction = "server_to_client"
+evidence = "opcode.0x67b.fields"
+summary = "a Soldier event's whole state, which replaces what the client held; a holdout lists no unit and both floats are 0; which wave index retail sent in the first delay is open"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "units", kind = "array", count_bits = 32, element = "soldier_event_unit", evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "event_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "boss", kind = "unsigned", bits = 1, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "mode", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "PathMission.SoldierEvent.enums", values_type = "SoldierEventMode", values = [ { value = 0, name = "inactive", evidence = "PathMission.SoldierEvent.enums" }, { value = 1, name = "setup", evidence = "PathMission.SoldierEvent.enums" }, { value = 2, name = "initial_delay", evidence = "PathMission.SoldierEvent.enums" }, { value = 3, name = "active", evidence = "PathMission.SoldierEvent.enums" } ] },
+  { name = "stage_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "wave_index", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.wave_index" },
+  { name = "defend_health_max", kind = "float32", evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.health_and_units" },
+  { name = "auxiliary_health_max", kind = "float32", evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.health_and_units" },
+  { name = "since_start_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+]
+
+[[message]]
+id = 0x0679
+name = "soldier_event_next_wave"
+direction = "server_to_client"
+evidence = "opcode.0x679"
+summary = "a Soldier event's next wave: its index in the client's wave rows and whether it brings a boss; whether retail also sent it for the first wave is open"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "opcode.0x679", named_by = "opcode.0x679" },
+  { name = "wave_index", kind = "unsigned", bits = 32, evidence = "opcode.0x679", named_by = "opcode.0x67b.wave_index" },
+  { name = "boss", kind = "unsigned", bits = 1, evidence = "opcode.0x679", named_by = "opcode.0x679" },
+]
+
+[[message]]
+id = 0x067C
+name = "soldier_event_end"
+direction = "server_to_client"
+evidence = "opcode.0x67c"
+summary = "a Soldier event ends with its result, and the holdout window closes whichever event it names"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007a220", named_by = "opcode.0x67c" },
+  { name = "result", kind = "unsigned", bits = 32, evidence = "0x14007a220", named_by = "PathMission.SoldierEvent.enums", values_type = "SoldierEventResult", values = [ { value = 0, name = "fail_unknown", evidence = "PathMission.SoldierEvent.enums" }, { value = 1, name = "fail_time_out", evidence = "PathMission.SoldierEvent.enums" }, { value = 2, name = "fail_defence_death", evidence = "PathMission.SoldierEvent.enums" }, { value = 3, name = "fail_lost_resources", evidence = "PathMission.SoldierEvent.enums" }, { value = 4, name = "fail_no_participants", evidence = "PathMission.SoldierEvent.enums" }, { value = 5, name = "fail_leave_area", evidence = "PathMission.SoldierEvent.enums" }, { value = 6, name = "fail_death", evidence = "PathMission.SoldierEvent.enums" }, { value = 7, name = "fail_participation", evidence = "PathMission.SoldierEvent.enums" }, { value = 8, name = "script_cancel", evidence = "PathMission.SoldierEvent.enums" }, { value = 9, name = "success", evidence = "PathMission.SoldierEvent.enums" } ] },
+]
+
+[[message]]
+id = 0x067F
+name = "soldier_event_death"
+direction = "server_to_client"
+evidence = "opcode.0x67f"
+summary = "the death notice of a Soldier event, which hides its clock until the next status; whether retail sent it to the dead player alone or to every participant is open"
+fields = [
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007a530", named_by = "opcode.0x67f" },
+]

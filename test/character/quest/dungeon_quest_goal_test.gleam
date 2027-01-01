@@ -43,10 +43,12 @@ import genesis_prime/data/world/dungeon_event.{
 }
 import genesis_prime/data/world/dungeon_rows.{Selected}
 import genesis_prime/data/world/event_medal
+import genesis_prime/data/world/soldier_event
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/step
 import genesis_prime/root/content/dungeon as content_dungeon
+import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/public_event/news.{
   type News, End, Ended, Joined, Left, ObjectiveChanged, ObjectiveNews, Snapshot,
@@ -120,6 +122,7 @@ fn tables() -> table_store.Tables {
     ),
   )
   zone_exit.put(key:, exits: zone_exit.none())
+  content_soldier_event.put(key:, events: soldier_event.indexed(events: []))
   table_store.with_content(tables: fixture_tables.shared(), key:)
 }
 

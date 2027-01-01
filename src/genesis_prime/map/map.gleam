@@ -868,13 +868,14 @@
 
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Faction2Id, type PrerequisiteId, type PublicEventId,
-  Faction2Id,
+  type Creature2Id, type Faction2Id, type PathSoldierEventId,
+  type PrerequisiteId, type PublicEventId, Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/public_event as event_rows
+import genesis_prime/data/world/soldier_event as soldier_rows
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -899,6 +900,7 @@ import genesis_prime/map/message.{
 } as map_message
 import genesis_prime/map/public_event.{type Removal, Camped, Ended}
 import genesis_prime/map/relay
+import genesis_prime/map/soldier_event as soldier
 import genesis_prime/platform/address/generation.{type Generation}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/spawn_source
@@ -1045,6 +1047,12 @@ pub opaque type State {
     event_stored: Dict(#(PublicEventId, Int), SpawnId),
     event_stored_of: Dict(SpawnId, #(PublicEventId, Int)),
     event_timer: RunTimer,
+    /// The Soldier events, from the press to the end (genesis_prime/map/soldier_event), their
+    /// one timer, and the run-only spawn of each attacker a wave brought, both ways.
+    soldiers: soldier.Runs,
+    soldier_timer: RunTimer,
+    soldier_spawns: Dict(soldier.Key, SpawnId),
+    soldier_keys: Dict(SpawnId, soldier.Key),
     /// The duels, from the challenge to the end (genesis_prime/map/duel), and their one timer.
     duels: duel.Duels,
     duel_timer: RunTimer,
@@ -1362,6 +1370,10 @@ pub fn new(settings: Settings) -> State {
       world_id: settings.map.world_id,
     ),
     event_timer: RunTimer(timer: None, set_for: None),
+    soldiers: soldier.new(),
+    soldier_timer: RunTimer(timer: None, set_for: None),
+    soldier_spawns: dict.new(),
+    soldier_keys: dict.new(),
     duels: duel.new(),
     duel_timer: RunTimer(timer: None, set_for: None),
     duel_flags: dict.new(),
@@ -1542,6 +1554,8 @@ fn told_by(
       landing_told(state:, from:, to:, landing:)
     map_message.UsedInCopy(from:, spawn:) ->
       used_in_copy(state:, from:, spawn:, now_ms:)
+    map_message.SoldierPressed(from:, event_id:, starter:) ->
+      soldier_pressed(state:, from:, event_id:, starter:, now_ms:)
     FromCharacter(told:) -> character_told(state:, told:, now_ms:)
   }
 }
@@ -1846,10 +1860,10 @@ fn standing_for_players(
   spawn spawn: SpawnId,
   run_spawn run_spawn: creature_spawn.Spawn,
 ) -> State {
-  let range = state.settings.numbers.aggro_range
   State(
     ..state,
     players: dict.map_values(state.players, fn(_connection, player) {
+      let range = ring_range(state:, spawn:, player: player.address)
       let place = player_unit.place(player.unit)
       let seen = case sight.sees(place, run_spawn.place) {
         True -> set.insert(player.seen, spawn)
@@ -2398,6 +2412,10 @@ fn kill_shared(
       let payload = map_message.KillCredit(credit: Credit(..credit, share:))
       delivered_to(to:, delivered: map_message.Tell(payload:))
     })
+  // A Soldier event needs no public event in the map.
+  let #(state, soldiered) =
+    soldier_kill(state:, unit_id:, life:, hits:, now_ms:)
+  let sent = list.append(sent, soldiered)
   use <- bool.guard(when: public_event.is_empty(state.events), return: #(
     state,
     Effects(sent),
@@ -2513,6 +2531,43 @@ fn stays_away(state state: State, spawn spawn: SpawnId) -> Bool {
   || held_back(state:, events: state.events, spawn:)
 }
 
+/// What the spawn rows say of a unit a player can use, a creature or a static object.
+type StoredUnit {
+  StoredUnit(
+    creature_id: Creature2Id,
+    faction_id: Int,
+    index: Int,
+    place: Place,
+  )
+}
+
+/// The stored unit of the spawn, which the world holds among its objects or its creatures.
+fn stored_unit(
+  state state: State,
+  spawn spawn: SpawnId,
+) -> Result(StoredUnit, Nil) {
+  case
+    dict.get(state.settings.spawns.objects, spawn),
+    dict.get(state.settings.spawns.by_id, spawn)
+  {
+    Ok(object), _ ->
+      Ok(StoredUnit(
+        creature_id: object.creature_id,
+        faction_id: object.faction_id,
+        index: object.checklist_index,
+        place: object.place,
+      ))
+    Error(Nil), Ok(creature) ->
+      Ok(StoredUnit(
+        creature_id: creature.creature_id,
+        faction_id: creature.faction_id,
+        index: creature.checklist_index,
+        place: creature.place,
+      ))
+    Error(Nil), Error(Nil) -> Error(Nil)
+  }
+}
+
 /// A player of this run of the map finished a use of the stored unit at `spawn`, a creature
 /// or an object: the events are told of it. The player may have left since.
 fn used_in_copy(
@@ -2527,18 +2582,8 @@ fn used_in_copy(
       map: state.settings.map,
       incarnation: state.settings.incarnation,
     )
-  let stored = case
-    dict.get(state.settings.spawns.objects, spawn),
-    dict.get(state.settings.spawns.by_id, spawn)
-  {
-    Ok(object), _ ->
-      Ok(#(object.creature_id, object.faction_id, object.checklist_index))
-    Error(Nil), Ok(creature) ->
-      Ok(#(creature.creature_id, creature.faction_id, creature.checklist_index))
-    Error(Nil), Error(Nil) -> Error(Nil)
-  }
-  case ran_here, stored {
-    True, Ok(#(creature_id, faction_id, index)) -> {
+  case ran_here, stored_unit(state:, spawn:) {
+    True, Ok(StoredUnit(creature_id:, faction_id:, index:, place: _)) -> {
       let unit =
         target_unit(
           settings: state.settings,
@@ -3215,6 +3260,243 @@ fn duellist(state state: State, player player: Player) -> duel.Duellist {
   )
 }
 
+/// The range of the spawn's ring for the player: the leash for an attacker of the Soldier
+/// event the player is in, so that the attacker takes it wherever in the event it stands, and
+/// else the aggro range.
+fn ring_range(
+  state state: State,
+  spawn spawn: SpawnId,
+  player player: UnitAddress,
+) -> Float {
+  let numbers = state.settings.numbers
+  case dict.get(state.soldier_keys, spawn) {
+    Ok(key) ->
+      case soldier.participates(runs: state.soldiers, key:, player:) {
+        True -> numbers.leash_range
+        False -> numbers.aggro_range
+      }
+    Error(Nil) -> numbers.aggro_range
+  }
+}
+
+/// A player pressed a Soldier event's starter with the event's goal open: the event starts, or
+/// the player joins the one that runs.
+fn soldier_pressed(
+  state state: State,
+  from from: UnitAddress,
+  event_id event_id: PathSoldierEventId,
+  starter starter: SpawnId,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let found = {
+    use _ <- result.try(dict.get(state.players, from))
+    use event <- result.try(soldier_rows.of_event(
+      tables: state.settings.tables,
+      event_id:,
+    ))
+    use unit_id <- result.try(dict.get(state.unit_of_spawn, starter))
+    use unit <- result.map(stored_unit(state:, spawn: starter))
+    soldier.Pressed(
+      player: from,
+      event:,
+      starter_unit_id: unit_id,
+      centre: unit.place,
+    )
+  }
+  case found {
+    Ok(input) -> {
+      let #(state, effects) = soldier_step(state:, input:, now_ms:)
+      #(state, Effects(effects))
+    }
+    Error(Nil) -> #(
+      state,
+      Effects([
+        log_info(
+          state:,
+          about: about_unit(state:, address: from),
+          text: "a press starts no Soldier event: the player, the event or the starter is not in the map",
+        ),
+      ]),
+    )
+  }
+}
+
+/// The Soldier events' timer fired.
+fn soldiers_due(
+  state state: State,
+  now_ms now_ms: Int,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  let fired = RunTimer(..state.soldier_timer, set_for: None)
+  let #(state, effects) =
+    soldier_step(
+      state: State(..state, soldier_timer: fired),
+      input: soldier.Due,
+      now_ms:,
+    )
+  #(state, Effects(effects))
+}
+
+/// The word of a creature's death to the Soldier events, none unless it is an attacker: the
+/// players who hit it, as they stand in the map.
+fn soldier_kill(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+  hits hits: List(Hit),
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let attacker =
+    running(state:, unit_id:, life:)
+    |> result.try(fn(found) { dict.get(state.soldier_keys, found.0) })
+  case attacker {
+    Error(Nil) -> #(state, [])
+    Ok(key) -> {
+      let hitters =
+        list.filter_map(hits, fn(hit) {
+          use player <- result.map(dict.get(state.players, hit.address))
+          soldier.Hitter(
+            player: player.address,
+            place: player_unit.place(player.unit),
+            alive: player.life == Alive,
+          )
+        })
+      soldier_step(state:, input: soldier.Killed(key:, hitters:), now_ms:)
+    }
+  }
+}
+
+/// Put `input` to the map's Soldier events, set their timer to their earliest deadline and
+/// carry out what they answer.
+fn soldier_step(
+  state state: State,
+  input input: soldier.Input,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let #(soldiers, effects) = soldier.step(runs: state.soldiers, input:, now_ms:)
+  let #(state, soldier_timer, timed) =
+    timer_moved(
+      state: State(..state, soldiers:),
+      held: state.soldier_timer,
+      after: soldier.next_deadline(soldiers),
+      now_ms:,
+    )
+  let #(state, sent) =
+    list.fold(effects, #(State(..state, soldier_timer:), []), fn(done, effect) {
+      let #(state, sent) = done
+      let #(state, more) = soldier_carried_out(state:, effect:, now_ms:)
+      #(state, list.append(sent, more))
+    })
+  #(state, list.append(sent, timed))
+}
+
+/// One effect of the Soldier events carried out. A player that left the map is sent nothing.
+fn soldier_carried_out(
+  state state: State,
+  effect effect: soldier.Effect,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  case effect {
+    soldier.Tell(to:, news:) ->
+      case in_run(state:, address: to) {
+        True -> #(state, [
+          notice_to(address: to, notice: map_message.SoldierEvent(news:)),
+        ])
+        False -> #(state, [])
+      }
+    // An attacker of the same wave that was refused has ended the event.
+    soldier.Bring(key:, attacker:) ->
+      case soldier.runs_on(runs: state.soldiers, key:) {
+        True -> soldier_brought(state:, key:, attacker:, now_ms:)
+        False -> #(state, [])
+      }
+    soldier.Retire(key:) ->
+      case dict.get(state.soldier_spawns, key) {
+        Ok(spawn) -> #(
+          soldier_unkeyed(state, key, spawn),
+          retire_told(state, spawn),
+        )
+        Error(Nil) -> #(state, [])
+      }
+    soldier.Rering(player:) ->
+      case dict.get(state.players, player) {
+        Ok(Player(readiness: Loaded, life: Alive, ..) as found) -> {
+          let #(found, effects) = rings_decided(state:, player: found)
+          #(
+            State(..state, players: dict.insert(state.players, player, found)),
+            effects,
+          )
+        }
+        _ -> #(state, [])
+      }
+    soldier.Log(about:, text:) -> #(state, [
+      log_info(
+        state:,
+        about: case about {
+          Some(address) -> about_unit(state:, address:)
+          None -> step.no_one
+        },
+        text:,
+      ),
+    ])
+  }
+}
+
+/// An attacker's creature: a run-only spawn made and started under the next run-only id, at
+/// the attacker's place, with the participants in its ring, so that it attacks them at once.
+fn soldier_brought(
+  state state: State,
+  key key: soldier.Key,
+  attacker attacker: soldier_rows.Attacker,
+  now_ms now_ms: Int,
+) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
+  let id = state.next_run_only_id
+  let summoned =
+    spawn_source.Summoned(
+      id:,
+      creature_id: attacker.creature_id,
+      level: Some(attacker.level),
+      place: attacker.place,
+    )
+  case run_spawn_made(state:, summoned:, check: spawn.summoned) {
+    Error(refusal) -> {
+      let line =
+        log_error(
+          state:,
+          about: step.no_one,
+          text: "a Soldier event's attacker was not made: "
+            <> spawn.describe_refusal(refusal:),
+        )
+      let #(state, effects) =
+        soldier_step(state:, input: soldier.NotStarted(key:), now_ms:)
+      #(state, [line, ..effects])
+    }
+    Ok(#(state, run_spawn)) -> {
+      let state =
+        State(
+          ..state,
+          soldier_spawns: dict.insert(state.soldier_spawns, key, id),
+          soldier_keys: dict.insert(state.soldier_keys, id, key),
+        )
+      let state = standing_for_players(state:, spawn: id, run_spawn:)
+      started_for(
+        state:,
+        spawn: id,
+        viewers: players_seeing(state:, spawn: id),
+        ring: ring_of(state:, spawn: id),
+      )
+    }
+  }
+}
+
+/// The state with the attacker `key` and its spawn `spawn` out of both maps.
+fn soldier_unkeyed(state: State, key: soldier.Key, spawn: SpawnId) -> State {
+  State(
+    ..state,
+    soldier_spawns: dict.delete(state.soldier_spawns, key),
+    soldier_keys: dict.delete(state.soldier_keys, spawn),
+  )
+}
+
 /// Put `input` to the map's duels, send what they answer to the players who are in the map,
 /// and set their timer to their earliest deadline. A player that leaves is still among the
 /// map's players here, so that its onlookers are found, and is sent nothing.
@@ -3796,6 +4078,15 @@ fn killed(
           events_step(state:, input: public_event.UnitSlain(key:), now_ms:)
         False, Error(Nil) | True, _ -> #(state, [])
       }
+      // A death no player shares is told by `Slain` alone.
+      let #(state, slain) = case shared {
+        False -> {
+          let #(state, soldiered) =
+            soldier_kill(state:, unit_id:, life:, hits: [], now_ms:)
+          #(state, list.append(slain, soldiered))
+        }
+        True -> #(state, slain)
+      }
       let state = stored_noted(state:, spawn:, down: True)
       #(state, Effects(list.append(told, slain)))
     }
@@ -3913,6 +4204,7 @@ fn creature_not_started(
         return: fn() { summon_not_started(state:, spawn:, watch:, reason:) },
       )
       let key = dict.get(state.event_keys, spawn)
+      let attacker = dict.get(state.soldier_keys, spawn)
       let run_only = dict.has_key(state.run_spawns, spawn)
       // A run-only spawn is dropped as if it had never been made; a stored one stays empty,
       // and is down for the event that uses it.
@@ -3944,7 +4236,16 @@ fn creature_not_started(
           events_step(state:, input: public_event.UnitNotStarted(key:), now_ms:)
         Error(Nil) -> #(state, [])
       }
-      #(state, Effects([line, ..refused]))
+      let #(state, cancelled) = case attacker {
+        Ok(key) ->
+          soldier_step(
+            state: soldier_unkeyed(state, key, spawn),
+            input: soldier.NotStarted(key:),
+            now_ms:,
+          )
+        Error(Nil) -> #(state, [])
+      }
+      #(state, Effects([line, ..list.append(refused, cancelled)]))
     }
     Error(Nil) -> panic as "a creature that did not start was never started"
   }
@@ -4121,6 +4422,7 @@ fn run_spawn_ended(
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let key = dict.get(state.event_keys, spawn)
+  let attacker = dict.get(state.soldier_keys, spawn)
   let gone = gone_to_every_player(state:, unit_id:)
   let state = without_run_spawn(state:, spawn:)
   let #(state, lost) = case key {
@@ -4132,7 +4434,16 @@ fn run_spawn_ended(
       )
     Error(Nil) -> #(state, [])
   }
-  #(state, Effects(list.append(gone, lost)))
+  let #(state, lost_attacker) = case attacker {
+    Ok(key) ->
+      soldier_step(
+        state: soldier_unkeyed(state, key, spawn),
+        input: soldier.Lost(key:),
+        now_ms:,
+      )
+    Error(Nil) -> #(state, [])
+  }
+  #(state, Effects(list.flatten([gone, lost, lost_attacker])))
 }
 
 /// How long a spawn whose creature crashed waits before a creature starts there
@@ -4149,7 +4460,7 @@ fn restart_ms(state state: State, spawn spawn: SpawnId) -> Int {
   }
 }
 
-/// A timer fired: the sweep's, the events', the duels', a run-only spawn's summon settling,
+/// A timer fired: the sweep's, the events', the duels', the Soldier events', a run-only spawn's summon settling,
 /// a released static object's return, or a creature spawn's restart, told apart by the
 /// timer's number (the sweep's own, the ones the events and the duels took, then the
 /// spawn's).
@@ -4170,6 +4481,10 @@ fn timer_fired(
   use <- bool.lazy_guard(
     when: state.duel_timer.timer == Some(timer),
     return: fn() { duels_due(state:, now_ms:) },
+  )
+  use <- bool.lazy_guard(
+    when: state.soldier_timer.timer == Some(timer),
+    return: fn() { soldiers_due(state:, now_ms:) },
   )
   // A released prop's id is a run-only one too, so the released objects are asked first.
   use <- bool.lazy_guard(
@@ -5700,6 +6015,17 @@ fn moved(
           )
         False -> #(state, [])
       }
+      let #(state, soldiered) = case
+        soldier.holds(runs: state.soldiers, player: unit)
+      {
+        True ->
+          soldier_step(
+            state:,
+            input: soldier.Moved(player: unit, place:),
+            now_ms:,
+          )
+        False -> #(state, [])
+      }
       #(
         state,
         Effects(
@@ -5710,6 +6036,7 @@ fn moved(
             ring_effects,
             told,
             duelled,
+            soldiered,
           ]),
         ),
       )
@@ -5954,6 +6281,16 @@ fn life_changed(
     True -> #(state, [])
     False -> duel_step(state:, input: duel.Died(player: unit), now_ms:)
   }
+  let #(state, soldiered) =
+    soldier_step(
+      state:,
+      input: case alive {
+        True -> soldier.Revived(player: unit)
+        False -> soldier.Died(player: unit)
+      },
+      now_ms:,
+    )
+  let stepped = list.append(duelled, soldiered)
   told_about_player(
     state:,
     unit:,
@@ -5964,10 +6301,13 @@ fn life_changed(
         Dead, _ -> #(
           Player(..player, inside: set.new()),
           // A player whose life does not change is in no duel, so none ends.
-          list.append(players_told_of_death(state:, player:), duelled),
+          list.append(players_told_of_death(state:, player:), stepped),
         )
-        Alive, StillLoading -> #(player, [])
-        Alive, Loaded -> rings_decided(state:, player:)
+        Alive, StillLoading -> #(player, stepped)
+        Alive, Loaded -> {
+          let #(player, ringed) = rings_decided(state:, player:)
+          #(player, list.append(stepped, ringed))
+        }
       }
     },
   )
@@ -6089,6 +6429,7 @@ fn rings_holding(state state: State, player player: Player) -> Set(SpawnId) {
     })
     |> set.from_list
   dict.fold(state.run_spawns, stored, fn(found, id, run_spawn) {
+    let range = ring_range(state:, spawn: id, player: player.address)
     case holds(run_spawn, run_spawn.place, range) {
       True -> set.insert(found, id)
       False -> found
@@ -6786,6 +7127,8 @@ fn without(
   // see both, and they are told before its unit is removed from their clients.
   let #(state, duel_effects) =
     duel_step(state:, input: duel.Left(player: address), now_ms:)
+  let #(state, soldier_effects) =
+    soldier_step(state:, input: soldier.Left(player: address), now_ms:)
   let others = others_of(state:, address:)
   let viewers =
     list.filter_map(others, fn(other) {
@@ -6847,6 +7190,7 @@ fn without(
       // What a player is told of an event it leaves goes before `Left`.
       event_effects,
       duel_effects,
+      soldier_effects,
       case why {
         Camped -> [
           OwnEffect(Send(to: Unit(address), message: Left)),

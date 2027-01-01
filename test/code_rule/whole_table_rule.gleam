@@ -53,6 +53,11 @@ const sweep_module = "support/whole_data"
 pub fn named_data_checks() -> List(NamedCheck) {
   [
     NamedCheck(
+      path: "test/shared/flight/flight_book_data_test.gleam",
+      test_name: "every_route_of_the_client_has_its_path_or_is_named_test",
+      reason: "pairs every TaxiRoute row with the client's splines, and names the rows with no path (checks the tables)",
+    ),
+    NamedCheck(
       path: "test/priv/places_test.gleam",
       test_name: "every_place_loads_over_the_clients_tables_test",
       reason: "runs the server's content load over every place's rows against the client's tables, so a new place needs no fixture rows (checks the places)",

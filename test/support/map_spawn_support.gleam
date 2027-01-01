@@ -847,6 +847,7 @@ pub fn said(message: map_message.Outgoing) -> String {
         map_message.DuelLeftArea -> "Duel left the area"
         map_message.DuelWarningCancelled -> "Duel warning cancelled"
       }
+    map_message.Noticed(notice: map_message.SoldierEvent(..)) -> "Soldier event"
     map_message.Noticed(notice: map_message.DoorStands(unit_id:, stand:)) ->
       "Door "
       <> int.to_string(unit_id)

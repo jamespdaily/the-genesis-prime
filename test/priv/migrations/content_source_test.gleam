@@ -152,6 +152,14 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id) values ('server_choice', 0, 73464, 3460, 0, 0, 0, 0, 0, 0, 0, 26565, 0, 1441, 0, 0, 0)",
     ),
     Row(
+      "soldier_event",
+      "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (92, 17748, 5000, 'server_choice')",
+    ),
+    Row(
+      "soldier_event_attacker",
+      "insert into soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source) values (92, 1, 17974, 9, 51, 21, 0, 0, 0, false, 'server_choice')",
+    ),
+    Row(
       "creature_auto_attack",
       "insert into creature_auto_attack (creature_id, spell4_id, order_index, source) values (1, 2, 0, 'retail_record')",
     ),
