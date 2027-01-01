@@ -8,6 +8,7 @@ import genesis_prime/data/table/id
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon_rows
 import genesis_prime/data/world/target_group
+import genesis_prime/platform/migration
 import genesis_prime/platform/readiness
 import genesis_prime/root/content/boss_ability as content_boss_ability
 import genesis_prime/root/content/content
@@ -155,6 +156,24 @@ pub fn load(
   load_asking(database:, ask: asking(), probe: content.pool_probe)
 }
 
+/// `load` of a database that also has place files in, whose names and texts `migrations`
+/// holds beside the repository's migrations.
+pub fn load_recorded(
+  database database: String,
+  migrations migrations: List(migration.Migration),
+) -> #(Result(Nil, content.LoadError), table_store.Key) {
+  load_with(
+    database:,
+    migrations:,
+    ask: asking(),
+    probe: content.pool_probe,
+    terrain: terrain_support.flat_reader(),
+    tables: character_tables.content_tables(),
+    language_file: Texts([]),
+    pool_settings: function.identity,
+  )
+}
+
 /// The load with the way it asks the pool chosen by the test, over flat ground for every
 /// square a spawn stands in.
 pub fn load_asking(
@@ -164,6 +183,7 @@ pub fn load_asking(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    migrations: genesis_prime.load_migrations(),
     ask:,
     probe:,
     terrain: terrain_support.flat_reader(),
@@ -180,6 +200,7 @@ pub fn load_terrain(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
     terrain:,
@@ -198,6 +219,7 @@ pub fn load_over(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
     terrain: terrain_support.flat_reader(),
@@ -224,6 +246,7 @@ pub fn load_named(
     })
   load_with(
     database:,
+    migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
     terrain: terrain_support.flat_reader(),
@@ -240,6 +263,7 @@ pub fn load_language(
 ) -> #(Result(Nil, content.LoadError), table_store.Key) {
   load_with(
     database:,
+    migrations: genesis_prime.load_migrations(),
     ask: asking(),
     probe: content.pool_probe,
     terrain: terrain_support.flat_reader(),
@@ -314,6 +338,7 @@ pub fn load_while_locked(
   let #(loaded, _key) =
     load_with(
       database:,
+      migrations: genesis_prime.load_migrations(),
       ask: asking(),
       probe: content.pool_probe,
       terrain: terrain_support.flat_reader(),
@@ -333,6 +358,7 @@ type Language {
 
 fn load_with(
   database database: String,
+  migrations migrations: List(migration.Migration),
   ask ask: readiness.Settings,
   probe probe: fn(pog.Connection) -> readiness.Probe,
   terrain terrain: content_terrain.Reader,
@@ -352,7 +378,7 @@ fn load_with(
   let load = fn(file) {
     content.load(
       tables:,
-      migrations: genesis_prime.load_migrations(),
+      migrations:,
       pool:,
       ask:,
       probe:,

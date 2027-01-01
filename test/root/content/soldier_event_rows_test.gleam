@@ -7,6 +7,7 @@
 //// - The quests are the Exiles'.
 //// - A decision of 2026-12-30: one player of the quest's level can win a guessed wave alone.
 
+import genesis_prime
 import genesis_prime/data/content/refusal
 import genesis_prime/data/table/id.{PathSoldierEventId}
 import genesis_prime/data/table/loader/store as table_store
@@ -21,6 +22,8 @@ import genesis_prime/shared/creature/spawn
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/string
+import simplifile
 import support/character_tables
 import support/content_support
 import support/database_support
@@ -37,13 +40,53 @@ const events = [
   #(99, 12, 20_727),
 ]
 
-/// The key of the load of a database with the places, loaded once for the run, and the
+/// The place file of Algoroc's events, without `.sql`.
+const place = "algoroc_events"
+
+/// A database with the repository's migrations and that one place, put in by the script:
+/// the other places' rows need client rows the fixtures leave out.
+fn database_with_the_events() -> String {
+  let shared = database_support.shared()
+  let database = database_support.new_database(on: shared)
+  let read = fn(path) {
+    let assert Ok(text) = simplifile.read(path) as path
+    text
+  }
+  let assert Ok(names) = simplifile.read_directory("priv/migrations")
+    as "the migrations"
+  let assert Ok(_) =
+    database_support.apply_in_copy(
+      shared:,
+      database:,
+      migrations: list.map(
+        list.filter(names, string.ends_with(_, ".sql")),
+        fn(name) { #(name, read("priv/migrations/" <> name)) },
+      ),
+      places: Some([
+        #(
+          place <> ".sql",
+          read(database_support.places_folder <> "/" <> place <> ".sql"),
+        ),
+      ]),
+      arguments: [],
+    )
+    as "the script puts the place in"
+  database
+}
+
+/// The key of the load of a database with the events, loaded once for the run, and the
 /// content tables naming it.
 fn loaded() -> #(table_store.Key, table_store.Tables) {
   database_support.once("soldier_event_content", fn() {
-    let database =
-      database_support.new_database_with_places(on: database_support.shared())
-    let #(result, key) = content_support.load(database:)
+    let recorded =
+      list.filter(genesis_prime.load_places(), fn(file) {
+        file.name == "place/" <> place
+      })
+    let #(result, key) =
+      content_support.load_recorded(
+        database: database_with_the_events(),
+        migrations: list.append(genesis_prime.load_migrations(), recorded),
+      )
     assert result == Ok(Nil) as "the places load"
     #(
       key,
