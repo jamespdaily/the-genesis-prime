@@ -94,7 +94,6 @@ fn offered(unit: unit_state.State) -> Int {
   window.choices
 }
 
-/// The place the unit asks its character to move to.
 pub fn a_death_offers_the_choices_of_its_world_test() -> Nil {
   use <- owned_test.run(30_000)
   // Each row: the World the body lies in and the offered byte.

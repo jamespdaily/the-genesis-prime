@@ -572,11 +572,13 @@ pub fn every_zone_file_was_compared_with_this_world_database_test() -> Nil {
       list.any(zone.worlds, list.contains(worlds, _))
     })
   assert compared != [] as "a zone shares a world with stored stands"
-  list.each(compared, fn(zone) {
-    let assert Ok(text) = simplifile.read("priv/places/" <> zone.name <> ".sql")
-      as zone.name
+  // The portals' file is no zone's, but it stands beside the stored stands of both capitals.
+  let names = ["drusera_portals", ..list.map(compared, fn(zone) { zone.name })]
+  list.each(names, fn(name) {
+    let assert Ok(text) = simplifile.read("priv/places/" <> name <> ".sql")
+      as name
     assert string.contains(text, "\n-- compared with spawn.tsv " <> sha <> "\n")
-      as { zone.name <> " was compared with another world database" }
+      as { name <> " was compared with another world database" }
   })
 }
 

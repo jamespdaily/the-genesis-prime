@@ -2,12 +2,14 @@
 //// load and the portals' place file: a story quest is taken beside its portal, the press of
 //// the portal, the goal counted on arrival, a logout in the story world and the pod back.
 //// Expected values come from these places.
-//// - Quest2 8872 (Exile, after 8869) and 8873 (Dominion, after 8870), given by the
+//// - Quest2 8872 (Exile, after 8869) and 8870 (Dominion, after 10097), given by the
 ////   communicator. Their first two goals are the capital's marker, WorldLocation2 40023
 ////   (World 51, WorldZone 2957) or 40027 (World 22, WorldZone 2191), and the third is done
-////   in the story world.
-//// - Creature2 50431 and 50439, their portals, with no activate spell.
-//// - World 2189: WorldLocation2 38927 the landing (WorldZone 2661).
+////   in the story world: 8872's by a stored place, 8870's by its zone, as that of the other
+////   seven quests.
+//// - Creature2 50431 and 50402, their portals, with no activate spell.
+//// - World 2189: WorldLocation2 38927 the landing (WorldZone 2661). World 2173: 38712
+////   (WorldZone 2598).
 //// - Quest state 1 is accepted and 2 achieved.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
@@ -28,14 +30,8 @@ import support/quest_plan_support
 import tools/owned_test
 import unitest
 
-const landing = 38_927
-
-const story_world = 2189
-
-const story_zone = 2661
-
-/// A side's quest, the one before it, its portal and the capital's marker the portal stands
-/// on.
+/// A side's quest, the one before it, its portal, the capital's marker the portal stands on,
+/// and the story world with its landing.
 type Side {
   Side(
     faction: Int,
@@ -46,6 +42,9 @@ type Side {
     marker: Int,
     world_id: Int,
     world_zone_id: Int,
+    story_world: Int,
+    story_zone: Int,
+    landing: Int,
   )
 }
 
@@ -53,13 +52,43 @@ type Side {
 pub fn a_player_goes_through_druseras_portal_and_comes_back_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
-  let tables = character_tables.shared()
-  list.each(
-    [
-      Side(167, "Story Walker", 8872, 8869, 50_431, 40_023, 51, 2957),
-      Side(166, "Story Runner", 8873, 8870, 50_439, 40_027, 22, 2191),
-    ],
-    played(_, tables),
+  played(
+    Side(
+      faction: 167,
+      name: "Story Walker",
+      quest_id: 8872,
+      before: 8869,
+      portal: 50_431,
+      marker: 40_023,
+      world_id: 51,
+      world_zone_id: 2957,
+      story_world: 2189,
+      story_zone: 2661,
+      landing: 38_927,
+    ),
+    character_tables.shared(),
+  )
+}
+
+// Whole server: the same walk, where the zone the client reports after the change of world is what counts the goal
+pub fn a_story_quest_with_a_zone_goal_is_done_on_arrival_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  played(
+    Side(
+      faction: 166,
+      name: "Story Runner",
+      quest_id: 8870,
+      before: 10_097,
+      portal: 50_402,
+      marker: 40_027,
+      world_id: 22,
+      world_zone_id: 2191,
+      story_world: 2173,
+      story_zone: 2598,
+      landing: 38_712,
+    ),
+    character_tables.shared(),
   )
 }
 
@@ -128,11 +157,11 @@ fn played(side: Side, tables: table_store.Tables) -> Nil {
       body: press,
     )
   })
-  let #(play, arrived) = crossed(play, to: story_world, at: landing)
+  let #(play, arrived) = crossed(play, to: side.story_world, at: side.landing)
   game_client.send_world(
     game: play.game,
     message_id: terrain_loaded.message_id,
-    body: loaded(),
+    body: loaded(side.story_zone),
   )
   let play =
     played_wire_support.read_on(played_wire_support.Play(..play, seen: arrived))
@@ -157,7 +186,7 @@ fn played(side: Side, tables: table_store.Tables) -> Nil {
   let own = game_client.unit_create_player_in(frames: seen)
   assert game_wire_support.player_stands_at(
     frames: seen,
-    place: quest_plan_support.place_of(landing),
+    place: quest_plan_support.place_of(side.landing),
   )
     as "the login is where the player left"
   let play =
@@ -165,12 +194,12 @@ fn played(side: Side, tables: table_store.Tables) -> Nil {
   game_client.send_world(
     game: play.game,
     message_id: terrain_loaded.message_id,
-    body: loaded(),
+    body: loaded(side.story_zone),
   )
   let play = played_wire_support.read_on(play)
 
   // A step off the pod and on again leads to the side's own capital.
-  let pod = quest_plan_support.place_of(landing)
+  let pod = quest_plan_support.place_of(side.landing)
   let #(play, _) =
     played_wire_support.moved(
       play,
@@ -206,7 +235,7 @@ fn crossed(play: Play, to to: Int, at at: Int) -> #(Play, List(Frame)) {
   #(played_wire_support.Play(..play, have:), arrived)
 }
 
-fn loaded() -> BitArray {
+fn loaded(story_zone: Int) -> BitArray {
   let assert Ok(body) =
     terrain_loaded.encode(TerrainLoaded(world_zone_id: story_zone))
     as "the 0x00F2 encodes"
