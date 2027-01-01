@@ -53,6 +53,7 @@ import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/spawn.{type Row}
+import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/public_event/news.{type News}
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/unit/faction_level
@@ -603,4 +604,104 @@ pub fn the_gap_lines_of_a_place_reach_the_coverage_measure_test() -> Nil {
     string.contains(entry.missing, "saved quest")
   })
     as "the gap of every place that no one file states"
+}
+
+// ---- Exo-Lab XC42 (World 1833) ----
+
+/// The lab's stands: the Creature2 row, and the place whose height is the floor measured
+/// on the client's ground. Which retail sightings are used is a guess.
+const lab_stands = [
+  #(36_265, 18.0, -0.08, -10.0),
+  #(36_606, 119.0, -9.55, 190.0),
+  #(35_924, -154.0, 8.12, 100.0),
+  #(35_924, 16.0, -0.85, 135.0),
+  #(35_925, -137.0, 8.13, 141.0),
+  #(35_925, -165.0, 7.76, 119.0),
+  #(35_925, -20.0, -0.85, 123.0),
+  #(35_925, -15.0, -0.85, 120.0),
+  #(35_925, 112.0, -9.5, 128.0),
+  #(35_925, 117.0, -9.5, 139.0),
+  #(35_927, -160.0, 7.76, 126.0),
+  #(35_927, 44.0, -3.16, 120.0),
+  #(35_927, 50.0, -4.68, 126.0),
+  #(35_927, 22.0, -0.85, 82.0),
+  #(35_927, 11.0, -0.85, 90.0),
+  #(35_926, -130.0, 8.12, 142.0),
+  #(35_926, -22.0, -0.53, 115.0),
+  #(35_926, 113.0, -9.5, 147.0),
+  #(35_928, -170.0, 7.76, 122.0),
+  #(35_928, 92.0, -9.12, 124.0),
+  #(35_928, 116.0, -8.39, 164.0),
+]
+
+/// Every stand of the database with every place file applied.
+fn placed_stands() -> List(Row) {
+  database_support.new_database_with_places(on: database_support.shared())
+  |> content_support.stored_spawns(database: _)
+}
+
+pub fn the_lab_stands_on_the_clients_floors_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = fixture_tables.shared()
+  let stands = list.filter(placed_stands(), fn(row) { row.world_id == 1833 })
+  assert list.length(stands) == list.length(lab_stands)
+    as "the lab holds its 21 stands"
+  list.each(lab_stands, fn(expected) {
+    let #(creature_id, x, floor, z) = expected
+    let assert [stand] =
+      list.filter(stands, fn(row) {
+        row.creature_id == creature_id
+        && float.absolute_value(row.x -. x) <. 0.5
+        && float.absolute_value(row.z -. z) <. 0.5
+      })
+      as { "one stand of Creature2 " <> int.to_string(creature_id) }
+    assert float.absolute_value(stand.y -. floor) <=. 0.5
+      as { "on its floor: Creature2 " <> int.to_string(creature_id) }
+    assert list.contains(
+      top_zone.chain(tables:, world_zone_id: stand.area_id),
+      1978,
+    )
+      as {
+        "in a zone of Exo-Lab XC42: Creature2 " <> int.to_string(creature_id)
+      }
+  })
+}
+
+pub fn the_way_to_kevo_holds_the_eight_constructs_of_7384_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = fixture_tables.shared()
+  let assert Ok(goal) =
+    quest_objective.get(tables:, id: QuestObjectiveId(13_771))
+  let constructs = target_group.listed_creatures(tables:, group: goal.data)
+  // WorldZone 4237 is the east room, which the way from the landing to Kevo does not cross.
+  let on_the_way =
+    placed_stands()
+    |> list.filter(fn(row) {
+      row.world_id == 1833
+      && row.area_id != 4237
+      && list.contains(constructs, row.creature_id)
+    })
+  assert goal.count == 8 as "the setup: the goal's eight"
+  assert list.length(on_the_way) >= goal.count
+    as "a player on the way to Kevo passes enough constructs"
+}
+
+pub fn kevo_and_the_constructs_stand_only_in_the_lab_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = fixture_tables.shared()
+  let cube =
+    list.flat_map([8888, 4491], target_group.listed_creatures(tables:, group: _))
+  assert list.length(cube) == 6 as "the setup: Kevo and the five constructs"
+  let enclave_world =
+    list.filter(placed_stands(), fn(row) { row.world_id == 1061 })
+  assert enclave_world != [] as "the setup: Malgrave's stands are loaded"
+  assert list.filter(enclave_world, fn(row) {
+      list.contains(cube, row.creature_id)
+    })
+    |> list.map(fn(row) { row.creature_id })
+    == []
+    as "none of them stands in World 1061"
 }

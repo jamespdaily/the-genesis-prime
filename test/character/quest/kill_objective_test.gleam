@@ -30,12 +30,15 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/place_objective
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
+import genesis_prime/data/table/id.{
+  Creature2DifficultyId, Creature2Id, Faction2Id, QuestObjectiveId, UnitRaceId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/unit/faction_level
 import gleam/int
@@ -45,6 +48,7 @@ import gleam/string
 import support/client_tables
 import support/content_support
 import support/database_support
+import support/exo_lab_support
 import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_support
@@ -58,13 +62,15 @@ const blood_for_blood = 15_996
 /// The objectives the migrations and the place files list.
 const kill_ids = [
   8010, 8249, 8281, 8537, 8866, 8867, 9252, 9382, 9474, 9516, 9902, 9969, 10_055,
-  10_075, 10_114, 14_676, 14_681, 15_996,
+  10_075, 10_114, 13_670, 13_899, 14_676, 14_681, 15_996,
 ]
 
 /// What a row of the table does to the load.
 type Outcome {
   Accepted
   Refused(saying: String)
+  /// Refused for this rule and no other.
+  RefusedFor(rule: String)
 }
 
 /// A row to check: the QuestObjective cells edited first (id, column, value), the objective
@@ -84,6 +90,11 @@ pub fn the_kill_table_refuses_a_row_that_is_not_a_fightable_visible_required_unl
     use tables <- quest_support.with_objectives(edits: row.edits)
     let selected = kill_objective.select(ids: [row.objective], tables:)
     case row.outcome {
+      RefusedFor(rule:) -> {
+        let assert Error([refusal]) = selected
+          as { row.why <> ": one refusal for the objective" }
+        assert refusal.rule == rule as row.why
+      }
       Accepted -> {
         assert selected == Ok(set.from_list([row.objective]))
           as { row.why <> ": the load takes the row" }
@@ -143,11 +154,17 @@ fn cases() -> List(Case) {
       outcome: Refused("a creature links it"),
     ),
     Case(
-      why: "no marker row, so no creature can stand at it (objective 1962 of quest 1859)",
+      why: "objective 1962 of quest 1859 has no marker: a goal with none is taken for its pane",
       edits: [#(1962, "targetGroupIdRewardPane", 6336)],
       objective: 1962,
-      outcome: Refused(
-        "none of its worldLocationsIdIndicator markers names a WorldLocation2 row",
+      outcome: Accepted,
+    ),
+    Case(
+      why: "objective 1962 with no marker and no pane is refused for its pane alone",
+      edits: [],
+      objective: 1962,
+      outcome: RefusedFor(
+        "in Quest2 1859: QuestObjective 1962 has no reward pane, so no unit is the one to kill",
       ),
     ),
     Case(
@@ -212,6 +229,9 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
       )
     })
   }
+  let stands_somewhere = fn(pane) {
+    list.any(stored, fn(stand) { stands_in(stand.world_id, pane) })
+  }
   let wrong =
     list.filter_map(quest2.all(tables), fn(row) {
       let assert Ok(quest) = quest_row.quest_of(tables:, id: row.id)
@@ -252,12 +272,14 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
               arrival_objectives: arrivals,
               scripts:,
             )
+          // A goal with no marker has no creature placed for it, so a stored one stands,
+          // or its quest stays open for ever.
+          let stands = case worlds {
+            [] -> stands_somewhere(pane)
+            [_, ..] -> list.all(worlds, stands_in(_, pane))
+          }
           case
-            script == objective.KillScript
-            && pane != []
-            && fights
-            && worlds != []
-            && list.all(worlds, stands_in(_, pane))
+            script == objective.KillScript && pane != [] && fights && stands
           {
             True -> Error(Nil)
             False -> Ok(listed.objective_id)
@@ -267,7 +289,7 @@ pub fn every_row_of_the_kill_table_is_a_kill_script_with_a_pane_a_fightable_crea
     })
     |> list.flatten
   assert wrong == []
-    as "each row is the kill script, its pane lists a creature of CreationTypeEnum 0, and its markers are in worlds that hold a stand of the pane a player can attack"
+    as "each row is the kill script, its pane lists a creature of CreationTypeEnum 0, and a stand of the pane a player can attack is in each marker's world, or, with no marker, in some world"
   assert kill_objective.select(ids: kill_ids, tables:) == Ok(rows)
     as "the load takes every row over the client's own tables"
 }
@@ -291,6 +313,60 @@ pub fn no_objective_is_in_two_content_tables_and_none_is_held_test() -> Nil {
     as "a held objective stays open whatever its kind, so it is never a kill row: a quest that works today must still complete"
   assert set.intersection(clicks, held) == set.new()
     as "a held objective stays open whatever its kind, so it is never a click row: a quest that works today must still complete"
+}
+
+pub fn kevos_goal_waits_for_his_death_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let scripts = exo_lab_support.scripts(database:, tables:)
+  // Quest 7376's and 7377's objectives: find her (13896, 13669), catch up (13897, 13898),
+  // defeat Kevo (13899, 13670) and learn the Cube's fate, in that order.
+  list.each([7376, 7377], fn(quest_id) {
+    let name = "Quest2 " <> int.to_string(quest_id)
+    let settle = fn(log, location) {
+      exo_lab_support.settled(log:, tables:, scripts:, location:).log
+    }
+    let killed = fn(log, creature) {
+      objective.advance(
+        log:,
+        tables:,
+        event: objective_event.Killed(
+          target: target_group.Unit(
+            creature_id: Creature2Id(creature),
+            faction_id: Faction2Id(1064),
+            unit_race_id: UnitRaceId(76),
+            set_id: 0,
+          ),
+          checklist_index: -1,
+          difficulty: Creature2DifficultyId(5),
+          hostile: True,
+        ),
+        reused: set.new(),
+        scripts:,
+        now_ms: 0,
+      ).log
+    }
+    let kevo_done = fn(log) {
+      exo_lab_support.done(log:, tables:, quest_id:, index: 2)
+    }
+    let found =
+      settle(
+        quest_support.logged(tables:, quest_id:, done: []),
+        exo_lab_support.hall,
+      )
+    assert !kevo_done(killed(found, 36_265))
+      as { name <> ": a kill before the second place counts nothing" }
+    let caught_up = settle(found, exo_lab_support.north_room)
+    assert exo_lab_support.open(log: caught_up, tables:, quest_id:, index: 2)
+      && !kevo_done(caught_up)
+      as { name <> ": open and not done after the two places" }
+    assert !kevo_done(killed(caught_up, 35_925))
+      as { name <> ": not done by the kill of another creature" }
+    assert kevo_done(killed(caught_up, 36_265))
+      as { name <> ": done by Kevo's kill" }
+  })
 }
 
 /// Why a kill row stays on the stand-in, and what the client's tables show of it.
@@ -359,8 +435,8 @@ pub fn the_kill_rows_left_on_the_stand_in_are_listed_with_their_reasons_test() -
     Stay(8538, 5723, 0, NoPane),
     Stay(7515, 5101, 1, StaticPane),
   ]
-  assert set.size(rows) + list.length(stays) == 38
-    as "the sizing found 37 kill rows and Crimson Isle's boss (8249) is one more: each is in the table or left on the stand-in"
+  assert set.size(rows) + list.length(stays) == 40
+    as "the sizing found 37 kill rows with a marker, Crimson Isle's boss (8249) is one more and Kevo's two goals with no marker are two more: each is in the table or left on the stand-in"
   let wrong =
     list.filter_map(stays, fn(stay) {
       let assert Ok(quest) = quest_row.quest_of(tables:, id: stay.quest)

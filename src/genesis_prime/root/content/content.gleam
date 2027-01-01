@@ -627,6 +627,10 @@ fn read(
       exit_goals: exit_rows
         |> list.filter_map(fn(row) { option.to_result(row.objective_id, Nil) })
         |> set.from_list,
+      elsewhere: objective_set.held_elsewhere(
+        rows: objective_rows,
+        table: place_goal_marker.table,
+      ),
     )
   let place_refusals = result.unwrap_error(places, or: [])
   let standing = standing_creature.select(rows: standing_rows, tables:)

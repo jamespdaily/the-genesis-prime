@@ -115,6 +115,71 @@ pub fn an_exit_lands_the_player_at_its_row_test() -> Nil {
     as "a creature with no row is no exit"
 }
 
+/// The Unstable Ground of Flamedancer Enclave (Creature2 36236) casts Spell4 64956 "Activate -
+/// Opening Sinkhole Door", which asks no question.
+const unstable_ground = 36_236
+
+pub fn a_press_of_the_unstable_ground_lands_in_exo_lab_xc42_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  let assert Ok(place) =
+    landing(tables:, quests: no_quests(), creature: unstable_ground)
+    as "the floor is an exit"
+  // WorldLocation2 29589, the exit marker of WorldZone 4240, in World 1833.
+  assert place == quest_plan_support.place_of(29_589)
+  assert #(start_place.world_id(place), start_place.world_zone_id(place))
+    == #(1833, 4240)
+  assert list.contains(
+    top_zone.chain(tables, start_place.world_zone_id(place)),
+    1978,
+  )
+    as "the zone goals 13656 and 15226 ask for"
+}
+
+pub fn the_unstable_ground_takes_no_press_without_its_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
+  assert zone_exit.is_exit(tables:, creature_id: Creature2Id(unstable_ground))
+    as "the floor is an exit"
+  let activations = activate.activations(tables:)
+  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(unstable_ground))
+    as "the fixture holds the floor"
+  // Prerequisite 16933: 7375 or 8551, accepted, achieved or completed.
+  [
+    #("no quest", no_quests(), activate.ClosedLink),
+    #("7375 held", held(tables:, quest_id: 7375), activate.OpenLink),
+    #("8551 held", held(tables:, quest_id: 8551), activate.OpenLink),
+    #(
+      "7375 completed",
+      quest_support.view_of(rows: [
+        quest_support.completed(quest_id: 7375, at: 1000),
+      ]),
+      activate.OpenLink,
+    ),
+  ]
+  |> list.each(fn(case_) {
+    let #(why, quests, link) = case_
+    assert objective_link.of(
+        tables:,
+        activations:,
+        subject: player_at(level: 45, faction: exile),
+        quests:,
+        row:,
+        checklist_index: 0,
+      )
+      == link
+      as why
+  })
+}
+
+/// The log's view of a player who holds the quest with nothing done.
+fn held(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+) -> QuestView {
+  quest_log.view(log: quest_support.logged(tables:, quest_id:, done: []))
+}
+
 pub fn an_exit_waits_for_the_steps_before_its_own_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = zone_exit_support.migrated(tables: fixture_tables.shared())
@@ -153,17 +218,20 @@ pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
   assert zone_exit.select(rows: [Row(everstar_grove, 23_560, None)], tables:)
     |> is_taken
     as "an exit whose yes counts no objective names none"
+  assert zone_exit.select(rows: [Row(unstable_ground, 29_589, None)], tables:)
+    |> is_taken
+    as "an exit whose activate spell asks no question"
   // #(why, the row, what the refusal says)
   [
     #(
       "no Creature2 row",
       Row(..good, creature_id: 4_000_000, objective_id: None),
-      "no yes-or-no activate spell",
+      "no activate spell",
     ),
     #(
-      "Creature2 24482's activate spell asks no yes or no",
-      Row(..good, creature_id: 24_482, objective_id: None),
-      "no yes-or-no activate spell",
+      "Creature2 36265 has no activate spell",
+      Row(..good, creature_id: 36_265, objective_id: None),
+      "no activate spell",
     ),
     #(
       "a landing the client has no row for",

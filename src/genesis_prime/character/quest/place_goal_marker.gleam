@@ -64,6 +64,7 @@ pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
   exit_goals exit_goals: Set(Int),
+  elsewhere _elsewhere: Set(Int),
 ) -> Result(Dict(Int, List(Int)), List(Refusal)) {
   let listed = case rows {
     [] -> dict.new()
