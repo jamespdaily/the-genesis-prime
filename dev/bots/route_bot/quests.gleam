@@ -10,6 +10,7 @@ import bots/route_bot/bot_state.{type Bot, type Halt, Blocked, Bot}
 import bots/route_bot/entering
 import bots/route_bot/finding
 import bots/route_bot/hearing
+import bots/route_bot/moving
 import bots/route_bot/stops
 import bots/route_bot/waiting
 import genesis_prime/character/quest/quest as quest_rule
@@ -334,6 +335,14 @@ pub fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 }
 
 /// Walks through the nearest unit of the creature the bot has not passed.
-pub fn pass_through(bot bot: Bot, creature _creature: Int) -> Result(Bot, Halt) {
-  Ok(bot)
+pub fn pass_through(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
+  use #(bot, unit_id, at) <- result.map(finding.find(
+    bot,
+    [creature],
+    finding.StoredSpawn,
+  ))
+  let #(above, into) = moving.through(at:)
+  moving.move(bot, to: above)
+  |> moving.move(to: into)
+  |> hearing.spend(unit_id)
 }

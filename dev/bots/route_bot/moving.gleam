@@ -242,7 +242,11 @@ fn place_at(point: Point) -> Place {
   place
 }
 
-/// The two places a bot moves to, one after the other, to pass through the unit at `at`.
+/// How far above a unit the bot starts its pass through it, further than a move passes one.
+const drop_height = 10.0
+
+/// The two places a bot moves to, one after the other, to pass through the unit at `at`:
+/// above it, where no other unit of its kind is crossed on the way, and down into it.
 pub fn through(at at: Point) -> #(Point, Point) {
-  #(at, at)
+  #(#(at.0, at.1 +. drop_height, at.2), at)
 }
