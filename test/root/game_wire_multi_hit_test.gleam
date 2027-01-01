@@ -33,7 +33,12 @@ pub fn atomize_is_refused_before_a_multi_hit_and_cast_after_one_test() -> Nil {
     fn(case_) {
       let #(chance, expected, when) = case_
       let #(before, struck, after) =
-        multi_hit_support.three_presses(chance:, waits: atomize, lands: fissure)
+        multi_hit_support.three_presses(
+          chance:,
+          waits: atomize,
+          lands: fissure,
+          after_ms: 2000,
+        )
       assert #(
           refusals(frames: before),
           multi_hit_support.accepted(frames: before),

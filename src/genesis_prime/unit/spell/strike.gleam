@@ -1527,7 +1527,7 @@ pub fn begin(
 fn players_told(
   selection selection: Selection,
   attacker attacker: Attacker,
-  chances chances: Chances,
+  chances chances: rating.Chances,
   entropy entropy: BitArray,
   reach reach: Reach,
 ) -> #(List(Place), List(Effect)) {
@@ -1603,7 +1603,7 @@ fn foe_told(
   selection selection: Selection,
   attacker attacker: Attacker,
   formulas formulas: Formulas,
-  chances chances: Chances,
+  chances chances: rating.Chances,
   entropy entropy: BitArray,
   reach reach: Reach,
   multi_from multi_from: Int,
@@ -1695,7 +1695,7 @@ fn heal_tell(
   delay_ms delay_ms: Int,
   passed_in passed_in: Option(Float),
   attacker attacker: Attacker,
-  chances chances: Chances,
+  chances chances: rating.Chances,
   draw draw: hit.HealDraw,
 ) -> strike_tell.HealTell {
   let rolled =
@@ -2366,21 +2366,16 @@ fn throw_slot(
   * forced_move.draw_bytes
 }
 
-/// The player's chances of a critical and of a multi-hit or multi-heal, worked out once for
-/// a go or a tick and read by its strikes and its heals.
-type Chances {
-  Chances(critical: rating.Critical, multi: rating.MultiHit)
-}
-
+/// The player's chances, worked out once for a go or a tick and read by its strikes and its
+/// heals.
 fn chances_of(
   attacker attacker: Attacker,
   formulas formulas: Formulas,
-) -> Chances {
-  let level = attacker.stats.level
-  let properties = attacker.properties
-  Chances(
-    critical: rating.critical_of(formulas:, level:, properties:),
-    multi: rating.multi_hit_of(formulas:, level:, properties:),
+) -> rating.Chances {
+  rating.chances_of(
+    formulas:,
+    level: attacker.stats.level,
+    properties: attacker.properties,
   )
 }
 
@@ -2390,10 +2385,10 @@ fn offence_of(
   blows blows: List(spell_area.DamageEffect),
   attacker attacker: Attacker,
   formulas formulas: Formulas,
-  chances chances: Chances,
+  chances chances: rating.Chances,
 ) -> hit.Offence {
   let level = attacker.stats.level
-  let Chances(critical:, multi:) = chances
+  let rating.Chances(critical:, multi:) = chances
   let caster =
     damage.OnCaster(attacker: attacker.stats, vitals: attacker.vitals)
   hit.Offence(

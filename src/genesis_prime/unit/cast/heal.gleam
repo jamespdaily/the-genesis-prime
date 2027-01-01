@@ -219,18 +219,23 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
 }
 
 /// The extra heal of a multi-heal of the caster: the formula's `amount` of it, split by
-/// `split_of` from the room the main heal's split `after` left. None without one.
+/// `split_of` from the room the main heal's split `after` left. None without one, or for one
+/// the caster's heal multipliers leave at 0 (`heal_parts.extra`).
 pub fn extra_of(
   vital vital: effect_kind.Vital,
   amount amount: Option(Int),
   caster caster: Caster,
   after after: heal_parts.Split,
 ) -> Option(Extra) {
-  use amount <- option.map(amount)
-  Extra(
-    amount:,
-    split: split_of(vital:, amount:, caster: raised_by(caster:, split: after)),
+  use amount <- option.then(amount)
+  use split <- option.map(
+    heal_parts.extra(split: split_of(
+      vital:,
+      amount:,
+      caster: raised_by(caster:, split: after),
+    )),
   )
+  Extra(amount:, split:)
 }
 
 /// What the player `unit_id` answered for the heal row `effect_id`, when the round holds
@@ -311,8 +316,8 @@ pub fn on_caster_of(
 /// The damage description of a heal: the split's amount as the raw, the scaled raw and the
 /// health change, the part the vitals had no room for as the overkill, a Hit (a Critical for
 /// a critical heal) of damage type Heal
-/// (4) or HealShields (5), nothing absorbed or killed and no hit entries
-/// (`Spell4Effects.effectType.10`, `.118`, `GameLib.CodeEnumDamageType`,
+/// (4) or HealShields (5), nothing absorbed or killed, and the extra heal of a multi-heal as
+/// its one hit entry (`hit.heal_entry`, `Spell4Effects.effectType.10`, `.118`, `GameLib.CodeEnumDamageType`,
 /// `GameLib.CodeEnumCombatResult`). The client builds the heal's combat log line from the
 /// health change and the overkill (`spell.heal_result_log`); the raw values are the
 /// server's choice.

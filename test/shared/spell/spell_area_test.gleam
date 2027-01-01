@@ -3600,8 +3600,9 @@ fn areas_of_tier_1_trees(
 /// and its twin, "nearby allies", texts 246578 and 490333), and a Proxy starts each of them on
 /// the ally its parent's area selected: none is the spell of a press, so a press at another
 /// player still finds no ally around it. The spells whose area is centred on an ally are those
-/// two. Four children of rune and rune set spells select too: a proc starts 82433 (a set's heal
-/// over time), 87592 and 87595 (the Restorative Measures pool and the Safeguard heal) on another
+/// two. Seven children of rune and rune set spells select too: a proc starts 82433 (a set's heal
+/// over time), 87592 and 87595 (the Restorative Measures pool and the Safeguard heal), 81904
+/// (Exuberance's heal), 81995 and 83960 (Soothing Light's pool and heal) on another
 /// unit, and a Proxy starts 87593 on the primary target; each area row is 360 degrees, so no
 /// facing is read. A further spell in either set needs the "Player area around another player"
 /// gap of `spell_area` to change.

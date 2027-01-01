@@ -11,8 +11,9 @@
 ////   (`opcode.0x7f4.hit_entry`).
 //// - The character sheet says a multi-heal is on "each application of damage or healing"
 ////   (LocalizedText 711608), so a shield heal and a heal tick may multi-heal.
-//// - The spells that wait for one say "direct" (LocalizedText 488143 and 497604), so only a
-////   go's health heal raises the event: a guess for a tick and for a shield heal.
+//// - One of the spells that wait for one says "direct heals" (LocalizedText 694802), the
+////   others only "a Multi-Heal" (534839 and 575333), so only a go's health heal raises the
+////   event: a guess for a tick and for a shield heal.
 
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type

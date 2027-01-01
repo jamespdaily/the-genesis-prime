@@ -9,6 +9,14 @@ pub type Split {
   Split(amount: Int, shield: Int, health: Int, overheal: Int)
 }
 
+/// The split of a multi-heal's extra heal, none for one the heal multipliers left at 0.
+pub fn extra(split split: Split) -> Option(Split) {
+  case split.amount {
+    0 -> None
+    _ -> Some(split)
+  }
+}
+
 /// What a heal and the extra heal of its multi-heal come to together, for a life that
 /// raises its vitals once by both.
 pub fn total(split split: Split, extra extra: Option(Split)) -> Split {

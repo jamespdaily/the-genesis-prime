@@ -1383,6 +1383,12 @@ pub fn caster_of(
 ) -> cast_state.Caster {
   let life = entered.life
   let level = unit_state.level_of(entered:)
+  let chances =
+    rating.chances_of(
+      formulas: rating.formulas(tables:),
+      level:,
+      properties: entered.properties,
+    )
   cast_state.Caster(
     unit_id: entered.unit_id,
     place: movement.place(entered.movement),
@@ -1440,16 +1446,8 @@ pub fn caster_of(
     stats: stats_of(tables:, entered:),
     vitals: player_life.vitals(life:),
     heal_scaling: heal_split.scaling_of(properties: entered.properties),
-    critical: rating.critical_of(
-      formulas: rating.formulas(tables:),
-      level:,
-      properties: entered.properties,
-    ),
-    multi_hit: rating.multi_hit_of(
-      formulas: rating.formulas(tables:),
-      level:,
-      properties: entered.properties,
-    ),
+    critical: chances.critical,
+    multi_hit: chances.multi,
     quests: unit_state.quests_of(entered:),
     schematics: entered.copies.schematics,
     collected: entered.copies.collected,

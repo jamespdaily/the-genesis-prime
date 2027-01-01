@@ -1040,4 +1040,14 @@ pub fn a_multi_heal_raises_the_health_by_both_heals_and_tells_it_once_test() -> 
     )
   assert #(player_life.health(life:), own) == #(full, raised_once)
     as "the player's own multi-heal rises the same way"
+  let #(_, outcome, _) =
+    player_life.heals_taken(
+      life: missing_150(),
+      properties: scaled(properties: unmodified(), property: 163, factor: 0.0),
+      strike: told_rows(rows: [told], outgoing: 1.0),
+    )
+  let assert strike_tell.HealsLanded(heals: [landed]) = outcome
+    as "a living player answers the row it applied"
+  assert landed.extra == None
+    as "an extra heal the incoming multiplier takes whole is none"
 }

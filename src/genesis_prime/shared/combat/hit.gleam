@@ -372,7 +372,7 @@ pub type HealRoll {
 /// The seed bytes of the draws of `count` heals: a 4-byte word for each critical roll, then
 /// one for each multi-heal roll.
 pub fn heal_draw_bytes(count count: Int) -> Int {
-  count * 8
+  count * 2 * random.word_bytes
 }
 
 /// The draws the words of a seed of `heal_draw_bytes` make, one for each heal in order: the

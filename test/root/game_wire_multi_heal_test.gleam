@@ -26,8 +26,14 @@ const triage = 16_336
 
 fn presses(
   chance chance: List(#(String, planted_table.Cell)),
+  after_ms after_ms: Int,
 ) -> #(List(Frame), List(Frame), List(Frame)) {
-  multi_hit_support.three_presses(chance:, waits: dual_shock, lands: triage)
+  multi_hit_support.three_presses(
+    chance:,
+    waits: dual_shock,
+    lands: triage,
+    after_ms:,
+  )
 }
 
 // Whole server: the press crosses the connection and the unit that heals itself, and no lower layer shows the next press reading what that heal started
@@ -35,12 +41,18 @@ pub fn dual_shock_is_refused_before_a_multi_heal_and_cast_after_one_test() -> Ni
   use <- owned_test.run(60_000)
   list.each(
     [
-      #(multi_hit_support.always, #([], [3]), "after a multi-heal"),
-      #(multi_hit_support.never, #([151], []), "with no multi-heal"),
+      #(multi_hit_support.always, 2000, #([], [3]), "after a multi-heal"),
+      #(
+        multi_hit_support.always,
+        5500,
+        #([151], []),
+        "once Spell4 59037 has ended",
+      ),
+      #(multi_hit_support.never, 2000, #([151], []), "with no multi-heal"),
     ],
     fn(case_) {
-      let #(chance, expected, when) = case_
-      let #(before, healed, after) = presses(chance:)
+      let #(chance, after_ms, expected, when) = case_
+      let #(before, healed, after) = presses(chance:, after_ms:)
       assert #(
           refusals(frames: before),
           multi_hit_support.accepted(frames: before),
@@ -61,7 +73,8 @@ pub fn dual_shock_is_refused_before_a_multi_heal_and_cast_after_one_test() -> Ni
 // Whole server: only the whole server writes every frame a multi-heal sends its player
 pub fn a_multi_heal_sends_no_combat_log_entry_of_its_own_test() -> Nil {
   use <- owned_test.run(60_000)
-  let #(before, healed, after) = presses(chance: multi_hit_support.always)
+  let #(before, healed, after) =
+    presses(chance: multi_hit_support.always, after_ms: 2000)
   let extra_heals =
     list.flat_map(healed, fn(frame) {
       case frame.message_id == spell_go.message_id {

@@ -421,8 +421,9 @@ pub fn hit_events(
 }
 
 /// The event a multi-heal of `vital` raises: one for a go's heal of the health. A tick's
-/// raises none, nor does a shield heal's, a guess, since the spells that wait for one say
-/// "direct" (LocalizedText 488143 and 497604).
+/// raises none, nor does a shield heal's: a guess, since one of the spells that wait for one
+/// says "direct heals" (LocalizedText 694802) and the others only "a Multi-Heal" (534839 and
+/// 575333).
 fn multi_heal_triggers(
   vital vital: effect_kind.Vital,
   application application: cast_state.Application,

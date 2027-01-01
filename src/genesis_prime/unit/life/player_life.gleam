@@ -1554,14 +1554,14 @@ fn measured(
   let split =
     heal_split.split(vital:, amount:, scaling:, health_room:, shield_room:)
   let extra =
-    option.map(extra, fn(amount) {
-      heal_split.split(
+    option.then(extra, fn(amount) {
+      heal_parts.extra(split: heal_split.split(
         vital:,
         amount:,
         scaling:,
         health_room: health_room - split.health,
         shield_room: shield_room - split.shield,
-      )
+      ))
     })
   #(split, extra)
 }

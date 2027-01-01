@@ -1798,9 +1798,19 @@ fn begun_rolling(
     selection:,
     attacker:,
     formulas: rating_support.formulas(),
-    // The words after the ones given miss every chance.
+    // The words after the ones given miss every chance, up to the bytes the go counts.
     entropy: list.fold(
-      list.append(words, list.repeat(strike_support.missing_word, 8)),
+      list.append(
+        words,
+        list.repeat(
+          strike_support.missing_word,
+          {
+            strike.entropy_needed(selection:, caster: attacker.unit_id) - prefix
+          }
+            / 4
+            - list.length(words),
+        ),
+      ),
       <<0:size({ prefix * 8 })>>,
       fn(seed, word) { <<seed:bits, word:size(32)>> },
     ),
@@ -3423,8 +3433,6 @@ pub fn a_delayed_heal_at_the_area_is_read_for_each_ally_test() -> Nil {
   )
 }
 
-/// The healer whose multi-heals are its level's base, 5 percent by 0.3 (the player's base
-/// properties 154 and 112), with the critical chance 0.25.
 /// `critical_healer` with the multi-heal chance and size of a player's base properties, 0.05
 /// (`UnitProperty2` 154) and 0.3 (112), which an unfitted unit's properties hold as 0.
 fn multi_healer() -> Attacker {

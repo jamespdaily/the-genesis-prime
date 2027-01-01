@@ -71,12 +71,13 @@ fn with_on_the_bar(
 
 /// What a level 9 Medic at the marker ring reads of three presses on a world over these
 /// GameFormula 1240 cells: the ability `waits`, the ability `lands` 2 s later at the
-/// creature, and `waits` again. Each ability is a Spell4Base id, and each answer the frames
+/// creature, and `waits` again `after_ms` (2,000 or more) after that. Each ability is a Spell4Base id, and each answer the frames
 /// of one press.
 pub fn three_presses(
   chance chance: List(#(String, planted_table.Cell)),
   waits waits: Int,
   lands lands: Int,
+  after_ms after_ms: Int,
 ) -> #(List(Frame), List(Frame), List(Frame)) {
   // The creature at slot 0 never deflects (unit property 101 at 0), so a strike lands.
   use tables <- fixture_tables.changes(edits: [
@@ -149,7 +150,9 @@ pub fn three_presses(
   }
   let #(before, have) = press(1, waits, have)
   let #(struck, have) = press(2, lands, have)
+  driven_time.advance(time:, ms: after_ms - 2000)
+  let #(idle, have) = game_wire_support.read_settled(time:, game:, have:)
   let #(after, _) = press(3, waits, have)
   login_support.stop(started)
-  #(before, struck, after)
+  #(before, list.append(struck, idle), after)
 }
