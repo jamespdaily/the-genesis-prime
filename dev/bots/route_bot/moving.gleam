@@ -33,7 +33,9 @@ pub fn approach_unit(bot bot: Bot, at at: Point) -> Bot {
   approach(bot:, at:)
 }
 
-/// Moves to the position and reads all the connection wrote in answer.
+/// Moves to the position and reads all the connection wrote in answer. Any place may be a
+/// teleporter's pad, so a 0x636 in the answer is answered: the server drops the bot's moves
+/// until it is.
 pub fn move(bot: Bot, to to: Point) -> Bot {
   game_client.move_to(
     game: bot.game,
@@ -43,7 +45,7 @@ pub fn move(bot: Bot, to to: Point) -> Bot {
     z: to.2,
   )
   let bot = back_in_the_leg(Bot(..bot, at: to, clock: bot.clock + 100))
-  hearing.settle(bot)
+  hearing.settle_answering_controls(bot)
 }
 
 /// The distance, between the bot's place and the unit's, at which the bot presses a
@@ -68,7 +70,7 @@ pub fn approach(bot bot: Bot, at at: Point) -> Bot {
 }
 
 /// Moves to the place and reads what the connection wrote in answer, which holds the
-/// objective's progress when the move counts.
+/// objective's progress when the move counts. A 0x636 in it is answered, as `move` does.
 pub fn visit(bot bot: Bot, place place: Point) -> Result(Bot, Halt) {
   game_client.move_to(
     game: bot.game,
@@ -78,7 +80,7 @@ pub fn visit(bot bot: Bot, place place: Point) -> Result(Bot, Halt) {
     z: place.2,
   )
   let bot = back_in_the_leg(Bot(..bot, at: place, clock: bot.clock + 100))
-  Ok(hearing.settle(bot))
+  Ok(hearing.settle_answering_controls(bot))
 }
 
 /// The bot that moved on from a zone it visited for a goal, its leg's zone reported again:
