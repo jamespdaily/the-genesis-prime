@@ -4,10 +4,11 @@ dev/bots/game_client 58
 dev/bots/item_bot 6
 dev/bots/login_client 12
 dev/bots/quest_bot 1
+dev/bots/route_bot/moving 2
+dev/bots/route_bot/turrets 1
 dev/bots/scripted_client 7
 dev/bots/sitting_bot 15
 dev/bots/sitting_bot/effects 4
-dev/bots/tutorial_bot 3
 dev/load/load_deadline 2
 dev/load/load_fight 7
 dev/load/load_move_delay 3

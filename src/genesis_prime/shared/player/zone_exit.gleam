@@ -1,6 +1,7 @@
-//// The exits of the start zones and the capital ships: the objects of Northern Wilds,
-//// Everstar Grove, Crimson Isle and Levian Bay, and the ships of Thayd, Illium, Wilderrun
-//// and Malgrave, that ask the player yes or no and take it to another zone. The client's
+//// The exits of the start zones, the capital ships and the crashed ships' Departments: the
+//// objects of Northern Wilds, Everstar Grove, Crimson Isle and Levian Bay, the ships of Thayd,
+//// Illium, Wilderrun and Malgrave, and the Departments' consoles of Western Grimvault, that
+//// ask the player yes or no and take it to another place. The client's
 //// rows hold the question (`ClientSideInteraction.interactionType` 4) and no place the yes
 //// leads to, so each landing is a row of the `zone_exit` content table with its source; a
 //// later exit is a new row.
@@ -16,6 +17,9 @@
 //// - **A row** is the exit's Creature2, the WorldLocation2 row it lands at and the
 ////   QuestObjective its yes counts, or none. A ship's names none: a goal that asks for its
 ////   zone counts the arrival.
+//// - **The yes counts the row's objective**: a type 5 or 12 one by the creature's link to it,
+////   and a place goal (type 22) with no marker, which no arrival completes, by the row
+////   (`objective.counts`).
 //// - **Who may press** is the press's to judge: the activate column's prerequisite, and
 ////   `Creature2.prerequisiteIdAnimState` (`objective_link.of`). A yes to a ship's warning
 ////   spell, for a player below its level, travels too.
@@ -85,9 +89,9 @@ type Step {
   Step(quest_id: Int, index: Int)
 }
 
-/// Where one exit lands, and the steps it waits on.
+/// Where one exit lands, the objective its yes counts, and the steps it waits on.
 type Exit {
-  Exit(place: Place, steps: List(Step))
+  Exit(place: Place, goal: Option(Int), steps: List(Step))
 }
 
 /// The exits of a load, by their creature.
@@ -156,7 +160,7 @@ fn exit_of_row(
     Some(objective_id) -> steps_of(row:, objective_id:, tables:, listed:)
   }
   case creature_broken, landing, steps {
-    [], Ok(place), Ok(steps) -> Ok(Exit(place:, steps:))
+    [], Ok(place), Ok(steps) -> Ok(Exit(place:, goal: row.objective_id, steps:))
     broken, _, _ ->
       Error(
         list.flatten([
@@ -277,6 +281,16 @@ pub fn is_exit(
   result.is_ok(exit_of(tables:, creature_id:))
 }
 
+/// The QuestObjective the yes at the creature counts, if it is an exit whose row names one.
+pub fn goal(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Option(Int) {
+  exit_of(tables:, creature_id:)
+  |> option.from_result
+  |> option.then(fn(exit) { exit.goal })
+}
+
 /// The landing of an exit for the player's log, asked before the use is counted.
 pub fn landing(
   tables tables: table_store.Tables,
@@ -320,6 +334,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Zone exits",
       missing: "an exit of a later zone, or a ship of the Northern Wastes (Creature2 67489 and 67501), whose landing is not known has no row, so its yes moves nobody",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "where the consoles of the crashed ships' Departments lead: the client's rows name no landing, and which console leads to which place is bezgelor's",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "that a goal to find a place with no marker (QuestObjective 14634, Department 5150) counts at the yes at its console and not on the landing inside, a guess of the server",
     ),
     gap.Entry(
       area: "Zone exits",

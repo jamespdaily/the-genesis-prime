@@ -698,6 +698,9 @@ pub fn places_go_out_before_the_soldier_table_exists_test() -> Nil {
   let assert Ok(tables) =
     simplifile.read("priv/migrations/0193_soldier_events.sql")
     as "the migration that makes the tables"
+  let assert Ok(defended) =
+    simplifile.read("priv/migrations/0196_soldier_defended.sql")
+    as "the migration that adds the defended units"
   let before = database_support.new_database(on: shared)
   let assert Ok(_) =
     run_with_places(shared, before, [], [#("b", place_file([3]))])
@@ -705,16 +708,20 @@ pub fn places_go_out_before_the_soldier_table_exists_test() -> Nil {
   let assert Ok(_) =
     database_support.psql(with: shared.settings, database: before, arguments: [
       "-c",
-      "drop table content.soldier_event_attacker, content.soldier_event",
+      "drop table content.soldier_event_defended, content.soldier_event_attacker, content.soldier_event",
       "-c",
-      "delete from schema_migration where name = '0193_soldier_events'",
+      "delete from schema_migration where name in ('0193_soldier_events', '0196_soldier_defended')",
     ])
     as "the tables and their record are gone"
   let assert Ok(printed) =
     run_with_places(
       shared,
       before,
-      [#("0193_soldier_events.sql", tables), ..next],
+      [
+        #("0193_soldier_events.sql", tables),
+        #("0196_soldier_defended.sql", defended),
+        ..next
+      ],
       [#("b", place_file([3]))],
     )
     as "the run succeeds with no Soldier table"

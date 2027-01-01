@@ -233,7 +233,7 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
 /// have a creature set: the stop a reader without the stored spawns and set rows (the bot's
 /// plan) can name. A slot the tables alone leave counted is reported as
 /// `NoPaneCreatureStands`, the one stop only the spawns decide, and so is a slot the rule does
-/// not list (a linked one, or one that is not type 32).
+/// not list (a linked one, or one that is not type 32). One done with its quest has no pane.
 pub fn stop_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -248,9 +248,8 @@ pub fn stop_of(
   }
   case found {
     Ok(Slot(class: Stopped(reason), ..)) -> reason
-    Ok(Slot(class: Counted, ..))
-    | Ok(Slot(class: DoneWithTheQuest, ..))
-    | Error(Nil) -> NoPaneCreatureStands
+    Ok(Slot(class: DoneWithTheQuest, ..)) -> NoPane
+    Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
   }
 }
 

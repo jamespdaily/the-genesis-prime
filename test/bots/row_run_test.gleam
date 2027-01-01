@@ -16,6 +16,7 @@
 
 import bots/bot_measure
 import bots/quest_plan.{type Aside}
+import bots/route_bot/stops
 import bots/row_rule.{Reported}
 import bots/row_run.{
   type Hooks, type Work, Forever, Hooks, NotWritten, Within, Wrote,
@@ -117,7 +118,7 @@ pub fn a_row_that_reports_is_written_as_one_whole_line_after_its_worker_is_dead_
     let row = row_support.warrior_exile()
     let frames = row_support.route_frames(faction_id: bot_measure.exile_faction)
     let asides = row_support.two_aside()
-    let stop = tutorial_bot.QuestGranted(quest_id: 3667)
+    let stop = stops.QuestGranted(quest_id: 3667)
     let stuck =
       tutorial_bot.Stuck(step: "the landing", reason: "no way on", frames:)
     let cases = [
@@ -134,7 +135,7 @@ pub fn a_row_that_reports_is_written_as_one_whole_line_after_its_worker_is_dead_
           tell(frames, asides)
           Ok(row_support.played(frames:, stopped: Some(stop), aside: asides))
         },
-        Some(tutorial_bot.describe(stop:)),
+        Some(stops.describe(stop:)),
         "a stop with words",
       ),
       #(

@@ -8,11 +8,11 @@
 //// order read, with the bytes read beyond.
 
 import bots/game_client.{type Game}
+import bots/route_bot/bot_state
 import bots/row_env
 import bots/silence
 import bots/socket_failure.{Closed}
 import bots/socket_read
-import bots/tutorial_bot
 import exception
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/dict
@@ -40,7 +40,7 @@ type Step {
 /// of each poll made, the sleeps made and the clock the hooks read.
 type Rig {
   Rig(
-    env: tutorial_bot.Env,
+    env: bot_state.Env,
     game: Game,
     polls: Subject(#(BitArray, Int)),
     slept: Subject(Int),

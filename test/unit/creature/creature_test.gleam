@@ -348,6 +348,7 @@ pub fn a_creature_names_a_viewer_by_its_address_and_an_unseen_of_an_earlier_addr
         | creature.Relay(..)
         | creature.Expired(..)
         | creature.Slain(..)
+        | creature.AnswerCreature(..)
         | creature.KillShared(..) -> Error(Nil)
       }
     })
@@ -478,6 +479,7 @@ fn snapshots(
       | creature.Relay(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..) -> Error(Nil)
     }
   })
@@ -568,6 +570,7 @@ fn kinds_of(sent: List(#(Int, creature.Outgoing))) -> List(String) {
       | creature.Relay(payload: map_message.Fight(..), ..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Snapshot(..) -> "other"
     }
@@ -1780,6 +1783,7 @@ pub fn interrupt_armor_modifier_changes_maximum_test() -> Nil {
         | creature.Snapshot(..)
         | creature.Expired(..)
         | creature.Slain(..)
+        | creature.AnswerCreature(..)
         | creature.KillShared(..)
         | creature.Broadcast(..) -> []
       }
@@ -1981,6 +1985,7 @@ fn flown_to(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Relay(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Snapshot(..) -> Error(Nil)
     }
@@ -3201,6 +3206,7 @@ fn released_unit_7(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Broadcast(..) -> Error(Nil)
     }
@@ -5757,6 +5763,7 @@ fn slain(taken: QuietServiceStep(creature.Outgoing)) -> List(#(Int, Int)) {
       | creature.Broadcast(..)
       | creature.Relay(..)
       | creature.Expired(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..) -> Error(Nil)
     }
   })

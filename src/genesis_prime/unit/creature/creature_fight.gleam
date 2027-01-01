@@ -600,7 +600,8 @@ import gleam/set.{type Set}
 ///   (genesis_prime/shared/creature/creature_ground_path); none keeps their straight lines.
 /// - `patrols`: its spawn has a route (genesis_prime/shared/creature/creature_route), so its leash circle is
 ///   centred where it was first hit and not at `home` (`State.leash_centre`); every other creature leashes
-///   around `home`, as it always did.
+///   around `home`, but an event's attacker of defended units, which leashes around the first
+///   unit it was given.
 /// An attack that is `Charged` is a charge.
 pub type Fighter {
   Fighter(
@@ -1408,17 +1409,35 @@ fn stepped(
       let state =
         list.fold(members, state, fn(state, member) { entered(state:, member:) })
       case alive {
-        True ->
-          aggro(
-            state:,
-            fighter:,
-            viewers:,
-            players: near_viewers(state:, viewers:),
-            now_ms:,
-          )
+        True -> {
+          let #(state, foes) = at_start(state:, members:, viewers:)
+          aggro(state:, fighter:, viewers:, players: foes, now_ms:)
+        }
         False -> #(state, [])
       }
     }
+  }
+}
+
+/// Whom a creature aggroes of the ring it starts with, the first its target. A ring of
+/// brought units is an event's, which gives them in the order the creature is to go for
+/// them, and it leashes from the first of them. Any other ring is the players', taken in the
+/// order of their addresses.
+fn at_start(
+  state state: State,
+  members members: List(RingMember),
+  viewers viewers: Set(UnitAddress),
+) -> #(State, List(UnitAddress)) {
+  case members {
+    [first, ..] ->
+      case unit_address.brought_unit(address: first.by) {
+        Ok(_) -> #(
+          State(..state, leash_centre: first.place),
+          list.map(members, fn(member) { member.by }),
+        )
+        Error(Nil) -> #(state, near_viewers(state:, viewers:))
+      }
+    [] -> #(state, near_viewers(state:, viewers:))
   }
 }
 
@@ -2402,7 +2421,7 @@ fn struck_at(
             None -> Threat(unit_id:, amount: threat)
           }
         })
-      let #(top, top_entry) = top_of(entries)
+      let #(top, top_entry) = turned_to(target:, entries:)
       let state =
         State(
           ..state,
@@ -2422,6 +2441,20 @@ fn struck_at(
       }
       #(state, list.append(named, told))
     }
+  }
+}
+
+/// The entry a creature takes as its target when its list changed: the top of its list, except that a
+/// brought unit is left only for more threat than it has, so a blow that takes no health
+/// does not send an attacker on to another unit.
+fn turned_to(
+  target target: UnitAddress,
+  entries entries: Dict(UnitAddress, Threat),
+) -> #(UnitAddress, Threat) {
+  let #(top, entry) = top_of(entries)
+  case unit_address.brought_unit(address: target), dict.get(entries, target) {
+    Ok(_), Ok(held) if entry.amount <=. held.amount -> #(target, held)
+    _, _ -> #(top, entry)
   }
 }
 
@@ -2510,8 +2543,8 @@ fn released(
   }
 }
 
-/// A fight left with these entries: its top entry is the target, named in 0x908
-/// when it changed, and the creature chases it; the naming and the chase are given
+/// A fight left with these entries: its target is the top entry, or the brought unit it has
+/// while that lives (`turned_to`), named in 0x908 when it changed, and the creature chases it; the naming and the chase are given
 /// apart, so the release goes between them.
 fn retargeted(
   state state: State,
@@ -2521,7 +2554,7 @@ fn retargeted(
 ) -> #(State, List(Effect), List(Effect)) {
   let assert Fighting(target:, ..) as fighting = state.status
     as "a fight is retargeted only while Fighting"
-  let #(top, top_entry) = top_of(entries)
+  let #(top, top_entry) = turned_to(target:, entries:)
   let state =
     State(..state, status: Fighting(..fighting, threat: entries, target: top))
   let named = case top == target {
@@ -2638,8 +2671,7 @@ fn leash_centre_of(
   here here: Place,
 ) -> Place {
   case fighter.patrols, state.status {
-    False, _ -> fighter.home
-    True, Fighting(..) -> state.leash_centre
+    False, _ | True, Fighting(..) -> state.leash_centre
     True, Resting | True, Returning(..) -> here
   }
 }
@@ -3048,8 +3080,8 @@ fn answer_of(
         killed,
       )
     }
-    strike_tell.Immune(..) ->
-      panic as "a player is never guarded: only a creature answers Immune"
+    // A player is never guarded; a unit an event defends answers so while its guard holds.
+    strike_tell.Immune(..) -> #([], False, False)
     strike_tell.Deflected(..) -> #(
       [cast_state.Deflected(unit_id:)],
       False,
@@ -3060,6 +3092,8 @@ fn answer_of(
     strike_tell.Refused(why: strike_tell.Returning) -> #([], True, False)
     strike_tell.Refused(why: strike_tell.NotDueling) ->
       panic as "a creature is in no duel: only a duel opponent is told so"
+    strike_tell.Refused(why: strike_tell.Defended) ->
+      panic as "a defended unit takes a creature's strike: only a player is told so"
   }
 }
 

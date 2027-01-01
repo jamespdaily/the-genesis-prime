@@ -1,8 +1,10 @@
-//// The Jumpshrooms of the step_on_spell table (`priv/migrations/0189_step_on_spells.sql`).
+//// The rows of the step_on_spell table (`priv/migrations/0189_step_on_spells.sql` and
+//// `0197_ship_pads.sql`): the Jumpshrooms and the crashed ships' jump pad.
 //// Expected values come from these places.
 //// - bezgelor: which spell each mushroom takes and the sphere a player steps into, which
 ////   `pad_support.step_on_rows` holds.
-//// - `Creature2` 70184: the Jumpshroom of Grimvault.
+//// - `Creature2` 70184: the Jumpshroom of Grimvault. 38965: the jump pad of the crashed
+////   ships.
 //// - The world database: 48 rows of it in World 1061, round the two generator halls. A
 ////   hall's centre is the middle of its eight lifts (`priv/migrations/0186_lifts.sql`).
 
@@ -25,7 +27,7 @@ const halls = [
 /// How far from a hall's centre the foot of its wall lies at the most, in metres.
 const hall_foot = 320.0
 
-pub fn the_load_reads_the_four_stored_rows_test() -> Nil {
+pub fn the_load_reads_the_five_stored_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(rows) =

@@ -115,6 +115,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     scripts: scripts(),
     reused: set.new(),
     teleporters: [],
+    holdouts: [],
   )
 }
 

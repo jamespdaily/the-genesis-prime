@@ -7,11 +7,12 @@ import bots/aside_kind
 import bots/fight_plan
 import bots/quest_plan.{Aside, Declined, GiverHidden, GiverNotSpawned, Refusals}
 import bots/route_bot
+import bots/route_bot/bot_state
 import bots/route_bot/report.{
   Bot, Heard, MarkedDone, NeverOffered, NotSettled, Server, SetAside, Stood,
   TypedLevel, Walked,
 }
-import bots/tutorial_bot
+import bots/route_bot/stops
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/table/id.{Quest2Id}
@@ -212,7 +213,7 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
   use <- owned_test.run(5000)
   let rule = fn(reason) { report.RuleStopped(reason) }
   let bot = fn(stop) { report.BotStopped(stop) }
-  let plan = fn(reason) { bot(tutorial_bot.Unplayable(reason)) }
+  let plan = fn(reason) { bot(stops.Unplayable(reason)) }
   let cases = [
     #(rule(route_bot.Reached), None),
     #(rule(route_bot.LegDone(14)), None),
@@ -221,17 +222,17 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
     #(rule(route_bot.FareShort(7810, 100, 12)), Some(Bot)),
     #(rule(route_bot.LevelShort(route_bot.NoPrey)), Some(NotSettled)),
     #(
-      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.NoPreyStands))),
+      rule(route_bot.LevelShort(route_bot.HuntOver(bot_state.NoPreyStands))),
       Some(NotSettled),
     ),
     #(
-      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.DiedTooOften))),
+      rule(route_bot.LevelShort(route_bot.HuntOver(bot_state.DiedTooOften))),
       Some(Bot),
     ),
     #(
       rule(
         route_bot.LevelShort(
-          route_bot.HuntOver(tutorial_bot.CouldNotFight("no reach")),
+          route_bot.HuntOver(bot_state.CouldNotFight("no reach")),
         ),
       ),
       Some(Bot),
@@ -240,27 +241,27 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
       rule(route_bot.LevelShort(route_bot.KillBound(bound: 200, kills: 205))),
       Some(Bot),
     ),
-    #(bot(tutorial_bot.NoFightingAbility(fight_plan.NoKiller([]))), Some(Bot)),
-    #(bot(tutorial_bot.PressRefused(1, [5])), Some(Bot)),
-    #(bot(tutorial_bot.PressRefusedDead(1, [5], None)), Some(Bot)),
-    #(bot(tutorial_bot.NoChoiceOffered(0)), Some(Bot)),
-    #(bot(tutorial_bot.ChoiceRefused(1, 1, 0)), Some(Bot)),
-    #(bot(tutorial_bot.RepeatedDeath(Some(1), 3, None)), Some(Bot)),
-    #(bot(tutorial_bot.GroupCreature(1, 5)), Some(Bot)),
-    #(bot(tutorial_bot.TurretFlowNotOnARealClock(1)), Some(Bot)),
+    #(bot(stops.NoFightingAbility(fight_plan.NoKiller([]))), Some(Bot)),
+    #(bot(stops.PressRefused(1, [5])), Some(Bot)),
+    #(bot(stops.PressRefusedDead(1, [5], None)), Some(Bot)),
+    #(bot(stops.NoChoiceOffered(0)), Some(Bot)),
+    #(bot(stops.ChoiceRefused(1, 1, 0)), Some(Bot)),
+    #(bot(stops.RepeatedDeath(Some(1), 3, None)), Some(Bot)),
+    #(bot(stops.GroupCreature(1, 5)), Some(Bot)),
+    #(bot(stops.TurretFlowNotOnARealClock(1)), Some(Bot)),
     #(plan(quest_plan.UnhandledObjective(1, 0, 11)), Some(Bot)),
     #(plan(quest_plan.NoToolUnit(1, 0)), Some(Bot)),
     #(plan(quest_plan.NoGiver(1)), Some(Server)),
     #(plan(quest_plan.NoReceiver(1)), Some(Server)),
     #(plan(quest_plan.NoTerminal(1)), Some(Server)),
     #(plan(quest_plan.UnknownQuest(1)), Some(Server)),
-    #(bot(tutorial_bot.MissingSpawn(1)), Some(Server)),
-    #(bot(tutorial_bot.QuestGranted(1)), Some(Server)),
+    #(bot(stops.MissingSpawn(1)), Some(Server)),
+    #(bot(stops.QuestGranted(1)), Some(Server)),
     #(plan(quest_plan.HeldObjective(1, 0)), Some(NotSettled)),
     #(plan(quest_plan.NoNextQuest), Some(NotSettled)),
-    #(bot(tutorial_bot.NoUnitStands([1])), Some(NotSettled)),
-    #(bot(tutorial_bot.StuckAfterTheLanding("a", "b")), Some(NotSettled)),
-    #(bot(tutorial_bot.RideRefused(38, "no entry")), Some(NotSettled)),
+    #(bot(stops.NoUnitStands([1])), Some(NotSettled)),
+    #(bot(stops.StuckAfterTheLanding("a", "b")), Some(NotSettled)),
+    #(bot(stops.RideRefused(38, "no entry")), Some(NotSettled)),
     #(report.Stuck("enter the simulation: no 0x636"), Some(NotSettled)),
     #(report.Overdue(1000), Some(Bot)),
     #(report.BotCrashed("badmatch"), Some(Bot)),
@@ -361,7 +362,7 @@ pub fn a_crashed_or_overdue_bot_still_gives_a_report_test() -> Nil {
 
 pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -> Nil {
   use <- owned_test.run(5000)
-  let plan = fn(reason) { report.BotStopped(tutorial_bot.Unplayable(reason)) }
+  let plan = fn(reason) { report.BotStopped(stops.Unplayable(reason)) }
   // A ride is a server step of its own; why a named quest is not offered is not settled.
   assert report.tag(ending: plan(quest_plan.NeedsRide(1, 0, False)))
     == Some(Server)
@@ -413,16 +414,11 @@ pub fn a_hand_in_refused_for_full_bags_is_the_bots_fault_in_the_report_test() ->
   ]
   list.each(rows, fn(row) {
     let #(code, tag, words) = row
-    let stop = tutorial_bot.ServerRefused(step: "3480: turn in", code:)
-    let assert Some(kind) = tutorial_bot.sets_quest_aside(stop:)
+    let stop = stops.ServerRefused(step: "3480: turn in", code:)
+    let assert Some(kind) = stops.sets_quest_aside(stop:)
       as "a refused step sets its quest aside"
     let aside = [
-      Aside(
-        quest_id: 3480,
-        slot: None,
-        kind:,
-        reason: tutorial_bot.describe(stop:),
-      ),
+      Aside(quest_id: 3480, slot: None, kind:, reason: stops.describe(stop:)),
     ]
     let assert [set] = report.set_aside(tables: fixture_tables.shared(), aside:)
       as "one quest is set aside"

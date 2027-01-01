@@ -11,8 +11,13 @@
 ////   through Prerequisite 37306).
 
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/objective_action
+import genesis_prime/character/quest/quest_log
 import genesis_prime/root/content/objective_set
+import genesis_prime/shared/quest/objective_link
+import gleam/list
 import gleam/set
+import support/client_tables
 import support/whole_data
 import support/world_content_support
 import tools/owned_test
@@ -57,4 +62,33 @@ pub fn the_hidden_goals_nothing_can_count_are_these_26_test() -> Nil {
       19_001,
     ])
     as "the load stores these and no other"
+}
+
+pub fn no_spell_or_item_advances_a_hidden_goal_nothing_can_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
+  let tables = client_tables.shared()
+  let goals = {
+    use quest <- list.flat_map(quest_log.quests(tables:))
+    list.index_map(quest.objectives, fn(goal, index) { #(index, goal) })
+    |> list.filter(fn(slot) {
+      objective.names_nothing_to_count(
+        tables:,
+        quest_id: quest.id,
+        index: slot.0,
+        objective: slot.1,
+      )
+    })
+    |> list.map(fn(slot) { #(quest.id, slot.0) })
+  }
+  assert list.length(goals) == 25
+  assert list.filter(goals, fn(goal) {
+      objective_action.by_effect(tables:, quest_id: goal.0, index: goal.1)
+      || objective_action.by_item(tables:, quest_id: goal.0, index: goal.1)
+    })
+    == []
+  assert objective_link.creatures_linked(tables:, quest_id: 7148, index: 1)
+    == []
+    as "no creature's use is a goal of 7148, so its kill alone leads to Achieved"
 }

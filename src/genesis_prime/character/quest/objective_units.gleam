@@ -51,7 +51,9 @@ pub type Units {
   /// no creature.
   Unlisted
   /// The objective counts no use of a unit and no cast at one: a kill, a talk, a
-  /// checklist (counted by bits), an item, a visit and the rest.
+  /// checklist (counted by bits), an item, a visit and the rest. A place goal with no marker
+  /// that an exit's row names (`zone_exit.goal`) counts the yes at that exit, once, so its
+  /// units never run short.
   NoUnitEvent
 }
 

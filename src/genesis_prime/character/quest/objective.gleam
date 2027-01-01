@@ -49,6 +49,8 @@
 //// - A type 12 objective whose data is 0 names no creature: a use of a creature that links
 ////   it counts, as for a type 5, and so does a use of a unit of its reward pane, as the
 ////   client counts it (`0x140550c50`).
+//// - A type 22 objective with no marker counts the yes at the exit whose row names it
+////   (`zone_exit.goal`), as no position decides it; one with a marker counts by position.
 //// - A type 32 objective (a virtual item) that no creature links is done by a kill of a
 ////   creature of its reward pane where `ScriptRows.virtual_panes` holds it (`killed_in_pane`,
 ////   a server choice: the client counts no virtual item).
@@ -602,6 +604,15 @@ pub fn counts(
           || in_script_rows(objective:, rows: scripts.clicks)
         }
         && in_listed_group(tables:, group: objective.reward_pane, unit: target)
+      }
+      || {
+        !by_item
+        && zone_exit.goal(tables:, creature_id: target.creature_id)
+        == Some(objective.objective_id)
+        && place_objective.is_unmarked(
+          tables:,
+          objective_id: objective.objective_id,
+        )
       }
     Cast(spell4_id:, target:) ->
       {

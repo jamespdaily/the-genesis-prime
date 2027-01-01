@@ -2,7 +2,8 @@
 //// spawn rows of the world database (the folder's NOTICE).
 
 import bots/fight_plan
-import bots/tutorial_bot
+import bots/route_bot/bot_state
+import bots/route_bot/hearing
 import data/world/terrain_support
 import genesis_prime/data/table/id.{Spell4BaseId}
 import genesis_prime/shared/spell/spell_plan
@@ -70,7 +71,7 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
     let units = heard(fought)
     assert !dict.has_key(units.deaths, fought.own)
       as { name <> ": the bot lives" }
-    assert tutorial_bot.kills_since(
+    assert hearing.kills_since(
         units:,
         creatures: [fight.creature],
         before: dict.new(),
@@ -92,7 +93,7 @@ const rampage_base = 37_968
 /// server's recharge ends and inside the 500 ms the server holds a press for (`0x1403b14c0`).
 /// Rampage is left unpressed (a method the turn rule never presses), so no other press moves
 /// the clock between. The server's rows are the client's.
-fn pressing_kick_early(env: tutorial_bot.Env) -> tutorial_bot.Env {
+fn pressing_kick_early(env: bot_state.Env) -> bot_state.Env {
   let kick = spell_of(env.rows, kick_base)
   let early =
     spell_plan.Spell(
@@ -108,7 +109,7 @@ fn pressing_kick_early(env: tutorial_bot.Env) -> tutorial_bot.Env {
       ..spell_of(env.rows, rampage_base),
       method: spell_plan.ChargeRelease,
     )
-  tutorial_bot.Env(
+  bot_state.Env(
     ..env,
     rows: fight_plan.Rows(
       ..env.rows,
@@ -147,13 +148,13 @@ pub fn a_press_held_for_the_end_of_a_recharge_gets_its_answer_test() -> Nil {
   let fought =
     route_bot_support.fight_with(world:, fight:, changed: fn(env) {
       let env = pressing_kick_early(env)
-      tutorial_bot.Env(..env, advance: fn(ms) {
+      bot_state.Env(..env, advance: fn(ms) {
         process.send(advanced, ms)
         env.advance(ms)
       })
     })
   quest_walk_support.stop(world:)
-  assert tutorial_bot.kills_since(
+  assert hearing.kills_since(
       units: heard(fought),
       creatures: [fight.creature],
       before: dict.new(),
@@ -171,6 +172,6 @@ pub fn a_press_held_for_the_end_of_a_recharge_gets_its_answer_test() -> Nil {
 }
 
 /// What the run's frames tell of the units.
-fn heard(fought: route_bot_support.Fought) -> tutorial_bot.Units {
-  tutorial_bot.hear(units: tutorial_bot.no_units(), frames: fought.frames)
+fn heard(fought: route_bot_support.Fought) -> bot_state.Units {
+  hearing.hear(units: bot_state.no_units(), frames: fought.frames)
 }
