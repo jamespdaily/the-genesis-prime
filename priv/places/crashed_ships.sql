@@ -1,7 +1,7 @@
 -- The two crashed ships of Western Grimvault in World 1061: the Fist of Azrion (WorldZone 2081)
 -- and the Widowmaker (WorldZone 2309), 500 apart along x under the ground. Written by hand: the
--- exit console of each ship, its Luring Flare and the crew of its entry deck. The yes at a
--- ship's consoles is a row of `content.zone_exit`.
+-- exit console of each ship, its Luring Flare, its jump pads and its crew. The yes at a ship's
+-- consoles is a row of `content.zone_exit`.
 --
 -- The exit consoles (Creature2 38467 and 46792) are `bezgelor` rows of bezgelor 3211739ae's
 -- designed_scenery.json: x and z in the metre the retail record gives, height and facing from
@@ -15,13 +15,22 @@
 -- The Starblight Pests, Skulkers and Triturators that retail players saw in the ships are the
 -- attackers of those holdouts, not crew.
 --
+-- The jump pads (Creature2 38965, CreationTypeEnum 11) are bezgelor 3211739ae's rows of its
+-- designed_scenery.json, 17 of a ship: `bezgelor` where bezgelor worked the place out from
+-- several frames of recordings or from coordinates on the screen, `bezgelor_guess` where it
+-- took one frame or judged the height by size. No client row and no record has a pad inside
+-- the ships. Their display is the one entry of their display group, their faction
+-- Creature2.factionId. A pad throws by its `content.step_on_spell` row.
+--
 -- The crew rows take x, z and the deck from bezgelor 3211739ae's crashed_ships.json, which
 -- holds one stand for the retail sightings of a kind within 25 of each other: source
 -- `bezgelor`, or `bezgelor_guess` where bezgelor marks its choice of deck as a guess. Each
 -- stands within 5 of a retail sighting of its name in its own ship, or of one in the other ship
 -- at the same place of its rooms, and at the floor of the client's map there nearest bezgelor's
--- height (`scripts/data/dungeon_scan.py floors`). Its display is bezgelor's, one of the
--- client's display group; its outfit the one entry of its outfit group; its faction
+-- height (`scripts/data/dungeon_scan.py floors`). One Mutated Cryomite of the Widowmaker stands
+-- at z -4323.0, half a metre from bezgelor's place, as the client's map has no floor there. Its
+-- display is bezgelor's, one of the client's display group; its outfit the one entry of its
+-- outfit group, and none where the creature has no group; its faction
 -- Creature2.factionId; its level the middle of the range its retail pages give, kept inside its
 -- Creature2 range.
 --
@@ -35,7 +44,12 @@
 --
 -- compared with spawn.tsv e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002
 --
--- Gap: the upper decks and the holds of Grimvault's two crashed ships cannot be reached, as no jump pad stands, so Kothacheyah, Project: Broon, Corrupted Ship Waste and Tekli stand at the ships' doors
+-- Gap: 11 of the 17 jump pad places of each of Grimvault's crashed ships are bezgelor's guesses from one frame of a recording, so a pad may stand off its place
+-- Gap: the four jump pads of each crashed ship on floating pallets, the pallets and the 27 Beam Tether Anchors of each ship do not stand
+-- Gap: no way up from the holds of the crashed ships is known, so the 19 creatures of each hold do not stand and Corrupted Ship Waste stands at the Fist's door
+-- Gap: the main quest chain of each crashed ship stays shut, as no Beam Tether Anchor stands and the press of a power circuit was once refused with result 100
+-- Gap: 24 of the 58 places of the crashed ships' Sick Bay creatures are bezgelor's guesses
+-- Gap: the route bot uses no jump pad, so it cannot do quests 7687 and 7688
 -- Gap: Grimvault's quest goals 17928, 17944 and 13983 cannot be done, as the way to their units is a console on a ship's upper deck
 -- Gap: Corrupted Legionnaire, Corrupted Garr, Dagun, Cryonymph and Zeke the Anguished do not stand in Grimvault's crashed ships, as no sighting of them there was found
 
@@ -45,6 +59,40 @@ values
   ('bezgelor', 10, 46792, 1061, 2309, 2036.57, -1528.5, -4266.77, 1.5708, 0, -1.5708, 27725, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor', 10, 38200, 1061, 2081, 1501.5, -1529.82, -4261.5, 0.0, 0, 0, 23309, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor', 10, 40389, 1061, 2309, 1996.5, -1530.11, -4263.5, 0.0, 0, 0, 23309, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2081, 1312.3, -1503.5, -4084.7, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2081, 1312.0, -1461.3, -4097.6, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2081, 1320.5, -1530.79, -4140.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2081, 1316.0, -1536.29, -4100.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2081, 1409.5, -1530.7, -4127.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1382.0, -1535.25, -4131.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1314.0, -1487.5, -4061.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1333.5, -1424.0, -4148.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1509.6, -1530.6, -4141.4, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1503.0, -1535.83, -4113.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1506.0, -1511.0, -4096.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1508.0, -1499.5, -4078.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1511.4, -1482.7, -4104.2, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1508.0, -1485.5, -4194.8, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1493.0, -1535.87, -4233.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2081, 1527.0, -1488.1, -4032.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2081, 1497.0, -1426.3, -4255.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2309, 1812.3, -1503.5, -4084.7, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2309, 1812.0, -1461.3, -4097.6, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2309, 1820.5, -1530.79, -4140.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2309, 1816.0, -1536.29, -4100.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2309, 1909.5, -1530.7, -4127.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 1882.0, -1535.25, -4131.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 1814.0, -1487.5, -4061.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 1833.5, -1424.0, -4148.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 2009.6, -1530.6, -4141.4, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 2003.0, -1535.83, -4113.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 2006.0, -1511.0, -4096.5, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 2008.0, -1499.5, -4078.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 2011.4, -1482.7, -4104.2, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 2008.0, -1485.5, -4194.8, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 1993.0, -1535.87, -4233.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 11, 38965, 1061, 2309, 2027.0, -1488.1, -4032.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor_guess', 11, 38965, 1061, 2309, 1997.0, -1426.3, -4255.0, 0.0, 0, 0, 26896, 0, 219, 219, 0, 0, null, null, false),
   ('bezgelor_guess', 0, 46444, 1061, 2081, 1302.5, -1529.67, -4262.5, 0.0, 0, 0, 28569, 0, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 46444, 1061, 2081, 1334.5, -1536.29, -4109.5, 0.0, 0, 0, 28569, 0, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 46444, 1061, 2081, 1458.5, -1535.83, -4088.5, 0.0, 0, 0, 28569, 0, 978, 978, 0, 0, null, null, false),
@@ -381,14 +429,112 @@ values
   ('bezgelor', 0, 62237, 1061, 2309, 1975.5, -1535.83, -4062.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 62237, 1061, 2309, 1978.5, -1535.83, -4090.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
   ('bezgelor_guess', 0, 62237, 1061, 2309, 1986.5, -1535.83, -4293.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
-  ('bezgelor_guess', 0, 62237, 1061, 2309, 1989.5, -1535.83, -4324.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false);
+  ('bezgelor_guess', 0, 62237, 1061, 2309, 1989.5, -1535.83, -4324.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 40897, 1061, 2329, 1250.5, -1426.02, -4506.5, 0.0, 0, 0, 29555, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46450, 1061, 2081, 1306.5, -1487.92, -4043.5, 0.0, 0, 0, 21429, 9313, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2329, 1206.5, -1426.26, -4477.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2329, 1214.5, -1426.02, -4358.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2329, 1219.5, -1426.23, -4326.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2329, 1230.5, -1426.02, -4415.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2329, 1235.5, -1426.1, -4293.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2329, 1247.5, -1426.14, -4465.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2329, 1248.5, -1426.02, -4511.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2329, 1249.5, -1426.02, -4177.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2329, 1278.5, -1426.45, -4158.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2329, 1283.5, -1426.45, -4264.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2329, 1202.5, -1425.72, -4203.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2329, 1204.5, -1426.26, -4439.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2329, 1225.5, -1425.34, -4354.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2329, 1228.5, -1426.23, -4219.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2329, 1234.5, -1426.14, -4392.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2329, 1237.5, -1425.65, -4323.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2329, 1244.5, -1426.02, -4254.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2329, 1246.5, -1426.02, -4195.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2329, 1256.5, -1426.14, -4221.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2329, 1259.5, -1426.06, -4435.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2329, 1199.5, -1425.72, -4215.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2329, 1202.5, -1426.26, -4443.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2329, 1220.5, -1426.14, -4197.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2329, 1229.5, -1426.14, -4331.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2329, 1235.5, -1426.23, -4265.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2329, 1236.5, -1426.14, -4388.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2329, 1239.0, -1425.61, -4307.0, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2329, 1252.5, -1426.02, -4239.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2329, 1252.5, -1426.14, -4211.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2081, 1344.5, -1487.92, -4042.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2081, 1345.5, -1488.37, -4011.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2081, 1453.5, -1487.92, -4044.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2081, 1482.5, -1488.37, -4026.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2081, 1343.5, -1487.92, -4046.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2081, 1345.5, -1488.37, -4013.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2081, 1453.5, -1487.92, -4029.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2081, 1472.5, -1487.41, -4052.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2081, 1488.5, -1488.37, -4026.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50496, 1061, 2081, 1340.5, -1488.37, -4009.5, 0.0, 0, 0, 25682, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50496, 1061, 2081, 1463.5, -1487.92, -4049.5, 0.0, 0, 0, 25682, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50497, 1061, 2081, 1346.5, -1488.37, -4010.5, 0.0, 0, 0, 25682, 9435, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50497, 1061, 2081, 1463.5, -1487.92, -4044.5, 0.0, 0, 0, 25682, 9435, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 62236, 1061, 2081, 1361.5, -1487.97, -4013.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 62236, 1061, 2081, 1449.5, -1487.92, -4044.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 62236, 1061, 2081, 1490.5, -1487.92, -4046.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2515, 1706.5, -1426.26, -4477.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2515, 1714.5, -1426.02, -4358.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2515, 1719.5, -1426.23, -4326.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2515, 1730.5, -1426.02, -4415.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2515, 1735.5, -1426.14, -4293.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2515, 1747.5, -1426.14, -4465.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46458, 1061, 2515, 1748.5, -1426.02, -4511.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2515, 1749.5, -1426.02, -4177.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2515, 1778.5, -1426.45, -4158.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46458, 1061, 2515, 1783.5, -1426.45, -4264.5, 0.0, 0, 0, 28805, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2515, 1702.5, -1425.72, -4203.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2515, 1704.5, -1426.26, -4439.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2515, 1725.5, -1425.31, -4354.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2515, 1728.5, -1426.23, -4219.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2515, 1734.5, -1426.14, -4392.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2515, 1737.5, -1426.14, -4323.0, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2515, 1744.5, -1426.02, -4254.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2515, 1746.5, -1426.02, -4195.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46506, 1061, 2515, 1756.5, -1426.14, -4221.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46506, 1061, 2515, 1759.5, -1426.06, -4435.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2515, 1699.5, -1425.72, -4215.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2515, 1702.5, -1426.26, -4443.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2515, 1720.5, -1426.14, -4197.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2515, 1729.5, -1426.14, -4331.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2515, 1735.5, -1426.23, -4265.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46508, 1061, 2515, 1736.5, -1426.14, -4388.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2515, 1739.0, -1425.54, -4307.0, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2515, 1752.5, -1426.02, -4239.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor_guess', 0, 46508, 1061, 2515, 1752.5, -1426.14, -4211.5, 0.0, 0, 0, 29017, 0, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 46817, 1061, 2309, 1805.5, -1487.92, -4043.5, 0.0, 0, 0, 21429, 9313, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2309, 1844.5, -1487.92, -4042.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2309, 1845.5, -1488.37, -4011.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2309, 1953.5, -1487.92, -4044.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50494, 1061, 2309, 1982.5, -1488.33, -4026.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2309, 1843.5, -1487.92, -4046.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2309, 1845.5, -1488.37, -4013.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2309, 1953.5, -1487.92, -4029.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2309, 1972.5, -1487.41, -4052.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50495, 1061, 2309, 1988.5, -1488.37, -4026.5, 0.0, 0, 0, 23940, 9434, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50496, 1061, 2309, 1840.5, -1488.37, -4009.5, 0.0, 0, 0, 25682, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50496, 1061, 2309, 1963.5, -1487.92, -4049.5, 0.0, 0, 0, 25682, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50497, 1061, 2309, 1846.5, -1488.37, -4010.5, 0.0, 0, 0, 25682, 9435, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 50497, 1061, 2309, 1963.5, -1487.92, -4044.5, 0.0, 0, 0, 25682, 9435, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 62236, 1061, 2309, 1861.5, -1487.97, -4013.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 62236, 1061, 2309, 1949.5, -1487.92, -4044.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 0, 62236, 1061, 2309, 1990.5, -1487.92, -4046.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false);
+
+insert into content.spawn_stat (spawn_id, stat, value)
+select stand.id, 10, 45
+from content.spawn stand
+where stand.place = 'crashed_ships' and stand.creature_id = 46817;
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, 47
 from content.spawn stand
-where stand.place = 'crashed_ships' and stand.creature_id in (46444, 50494, 50495, 50496, 50498, 62236, 62237);
+where stand.place = 'crashed_ships' and stand.creature_id in (40897, 46444, 46506, 46508, 50494, 50495, 50496, 50498, 62236, 62237);
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, 48
 from content.spawn stand
-where stand.place = 'crashed_ships' and stand.creature_id in (46463, 46465, 46467, 46468, 50497);
+where stand.place = 'crashed_ships' and stand.creature_id in (46450, 46458, 46463, 46465, 46467, 46468, 50497);

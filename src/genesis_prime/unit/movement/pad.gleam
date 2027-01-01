@@ -49,7 +49,7 @@
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
 //// | A player lands on the other end's pad | Nothing: only a step from off a pad fires | `walked` |
 //// | The player dies between a step onto a pad to another world and the move | Nobody is moved, and the landing is dropped | `departures.due` |
-//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw or whose changes do not last one time, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
+//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw, with no property change or with one that lasts no time, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
 //// | The player steps onto a pad to another world while the save of their camp is retried | The move is dropped, and they step off and on again | `character/travel_step` |
 
 import genesis_prime/data/content/refusal
@@ -214,15 +214,14 @@ fn step_on_of(
       change_of(tables:, spell4_id: row.spell4_id, effect:, refused:)
     }),
   )
-  // One timer ends every change of a throw.
-  use lasts_ms <- result.try(
-    case list.unique(list.map(changes, fn(effect) { effect.duration_time })) {
-      [lasts_ms] if lasts_ms > 0 -> Ok(lasts_ms)
-      _ ->
-        Error(refused(
-          "Spell4 " <> spell <> " does not change properties for one time",
-        ))
-    },
+  use <- bool.guard(
+    list.is_empty(changes)
+      || list.any(changes, fn(effect) { effect.duration_time == 0 }),
+    Error(refused(
+      "Spell4 "
+      <> spell
+      <> " changes no property, or one of its changes lasts no time",
+    )),
   )
   let id_of = fn(effect: spell4_effects.Spell4Effects) {
     Spell4EffectsId(effect.id)
@@ -239,7 +238,6 @@ fn step_on_of(
       })
         |> list.map(id_of),
       changes: read,
-      lasts_ms:,
     ),
   ))
 }
@@ -281,6 +279,7 @@ fn change_of(
             multiplier:,
             flat:,
             per_level:,
+            lasts_ms: effect.duration_time,
           ))
         unit_properties.Conversion(..) -> Error(not_applied)
       }
