@@ -43,9 +43,12 @@
 ////   and the bot's own passes (a halt of a step that names its quest) are folded by `sent`
 ////   in the same way: `Log.aside` holds the quest, its slot and the words, once, in the
 ////   order set aside. `open_quest` and `candidate` skip a quest in it whatever its state, so
-////   the plan goes on to the next quest it is offered. A set-aside quest stays in the
-////   server's log: the bot sends no abandon. A stop that names no quest, or the quest of an
-////   earlier pass, still ends the run, and a plan with no zone family keeps every stop.
+////   the plan goes on to the next quest it is offered. The plan sends no abandon, which is its
+////   caller's to send. A stop that names no quest, or the quest of an earlier pass, still ends
+////   the run, and a plan with no zone family keeps every stop.
+//// - **Coming back.** A quest set aside for deaths is no longer set aside once the level
+////   reaches its `Quest2.conLevel` and is above the level it was lost at (`returns`), and is
+////   then given up at its first death (`lost_to_deaths`).
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
@@ -66,6 +69,10 @@
 ////   first, an offered one is taken and a completed one is waited for. For any other, the
 ////   quests before it (`preqQuest`) are searched, the nearest first and none twice, and the
 ////   first that is open or offered is played in its place; with none, the slot stops.
+//// - **Presses.** A scripted slot that a spell effect advances is the press of the creature
+////   of its pane whose spell holds that effect. A kill of creatures whose standing units are
+////   all Friendly to the bot is their press, since the client refuses an attack on them. A
+////   press is judged for a player who holds no effect (`first_column_of`).
 //// - **Visibility.** A giver whose `prerequisiteIdVisibility` fails for the bot's log does not
 ////   stand (`visibility.hidden`), and a quest the log holds completed is not offered again.
 //// - **The judgement** of an action reads the folded log only: the slot it was for gained
@@ -132,6 +139,7 @@ import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/unit/movement/projector
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -814,6 +822,8 @@ pub opaque type Log {
     /// The achievements the server told the bot it completed.
     achievements: Set(Int),
     aside: List(Aside),
+    /// The level at which each quest was last lost to deaths, kept once it comes back.
+    lost: Dict(Int, Int),
     /// The quests whose communicator call the bot has heard ring (`ring`): the client
     /// keeps each as Mentioned after the row's conditions end.
     rung: Set(Int),
@@ -1001,6 +1011,7 @@ pub fn new() -> Log {
     items: set.new(),
     achievements: set.new(),
     aside: [],
+    lost: dict.new(),
     rung: set.new(),
     character: None,
   )
@@ -1098,6 +1109,23 @@ fn state_of_number(state state: Int) -> QuestState {
   }
 }
 
+/// The log with the held quest changed in its place; a quest it does not hold is left alone.
+fn with_held(
+  log log: Log,
+  quest_id quest_id: Int,
+  change change: fn(Held) -> Held,
+) -> Log {
+  Log(
+    ..log,
+    quests: list.map(log.quests, fn(held) {
+      case held.quest_id == quest_id {
+        True -> change(held)
+        False -> held
+      }
+    }),
+  )
+}
+
 /// A quest told in a state: set in its place when held, else added last.
 fn told_state(
   log log: Log,
@@ -1107,15 +1135,7 @@ fn told_state(
   let log = Log(..log, reads_since_told: 0)
   case list.any(log.quests, fn(held) { held.quest_id == quest_id }) {
     True ->
-      Log(
-        ..log,
-        quests: list.map(log.quests, fn(held) {
-          case held.quest_id == quest_id {
-            True -> Held(..held, state:)
-            False -> held
-          }
-        }),
-      )
+      with_held(log:, quest_id:, change: fn(held) { Held(..held, state:) })
     False ->
       Log(
         ..log,
@@ -1133,39 +1153,41 @@ fn told_progress(
   slot slot: Int,
   progress progress: Int,
 ) -> Log {
-  Log(
-    ..log,
-    quests: list.map(log.quests, fn(held) {
-      case held.quest_id == quest_id {
-        True ->
-          Held(..held, progress: dict.insert(held.progress, slot, progress))
-        False -> held
-      }
-    }),
-  )
+  use held <- with_held(log:, quest_id:)
+  Held(..held, progress: dict.insert(held.progress, slot, progress))
 }
 
 /// The log after the bot sent the action: the reads counted since then start again, and a
 /// `Depart` makes the next 0xAD the departure's.
 pub fn sent(log log: Log, action action: Action) -> Log {
-  Log(
-    ..log,
-    reads_since_sent: 0,
-    reads_since_told: case action {
-      AwaitUpdate(Grant) -> 0
-      _ -> log.reads_since_told
-    },
-    departure_sent: log.departure_sent || is_departure(action:),
-    aside: case action {
-      Pass(quest_id:, slot:, kind:, reason:) ->
-        case is_set_aside(log:, quest_id:) {
-          True -> log.aside
-          False ->
-            list.append(log.aside, [Aside(quest_id:, slot:, kind:, reason:)])
-        }
-      _ -> log.aside
-    },
+  let log =
+    Log(
+      ..log,
+      reads_since_sent: 0,
+      reads_since_told: case action {
+        AwaitUpdate(Grant) -> 0
+        _ -> log.reads_since_told
+      },
+      departure_sent: log.departure_sent || is_departure(action:),
+    )
+  case action {
+    Pass(quest_id:, slot:, kind:, reason:) ->
+      set_aside(log:, aside: Aside(quest_id:, slot:, kind:, reason:))
+    _ -> log
+  }
+}
+
+/// The log with the quest set aside, unless it already is. One lost to deaths is kept with
+/// the level it was lost at, and one set aside for another reason is no longer held as lost.
+fn set_aside(log log: Log, aside aside: Aside) -> Log {
+  use <- bool.guard(
+    when: is_set_aside(log:, quest_id: aside.quest_id),
+    return: log,
   )
+  Log(..log, aside: list.append(log.aside, [aside]), lost: case aside.kind {
+    aside_kind.RepeatedDeath -> dict.insert(log.lost, aside.quest_id, log.level)
+    _ -> dict.delete(log.lost, aside.quest_id)
+  })
 }
 
 /// Whether the bot set the quest aside.
@@ -1193,6 +1215,58 @@ fn is_departure(action action: Action) -> Bool {
     | Pass(..)
     | Finished
     | Stop(..) -> False
+  }
+}
+
+/// The quests lost to deaths that the log's level brings back, in the order they were set
+/// aside: the level is at least the quest's `conLevel` and above the level it was lost at, so
+/// a quest is never tried twice at one level.
+pub fn returns(tables tables: table_store.Tables, log log: Log) -> List(Int) {
+  use aside <- list.filter_map(log.aside)
+  use lost_at <- result.try(dict.get(log.lost, aside.quest_id))
+  use row <- result.try(
+    quest2.get(tables:, id: Quest2Id(aside.quest_id))
+    |> result.replace_error(Nil),
+  )
+  case log.level >= int.max(row.con_level, lost_at + 1) {
+    True -> Ok(aside.quest_id)
+    False -> Error(Nil)
+  }
+}
+
+/// Whether this many deaths on a quest the log does not hold set aside give it up: `limit`
+/// of them, and the first for one that was lost before and came back, so that a return costs
+/// one death at most.
+pub fn lost_to_deaths(
+  log log: Log,
+  quest_id quest_id: Int,
+  deaths deaths: Int,
+  limit limit: Int,
+) -> Bool {
+  case dict.has_key(log.lost, quest_id) {
+    True -> deaths >= 1
+    False -> deaths >= limit
+  }
+}
+
+/// The quest state (0x35C) of an abandoned quest.
+const abandoned_state = 6
+
+/// The log with the quest no longer set aside, so that the plan takes it up again. One the
+/// server told Abandoned loses its stored progress, since the server counts a retaken quest
+/// from nothing (`quest_log.hold`).
+pub fn returned(log log: Log, quest_id quest_id: Int) -> Log {
+  let log =
+    Log(
+      ..log,
+      aside: list.filter(log.aside, fn(aside) { aside.quest_id != quest_id }),
+    )
+  case state_of(log:, quest_id:) {
+    Some(OtherState(state:)) if state == abandoned_state -> {
+      use held <- with_held(log:, quest_id:)
+      Held(..held, progress: dict.new())
+    }
+    _ -> log
   }
 }
 
@@ -2238,9 +2312,59 @@ fn scripted_action(
       }
     objective.ToolScript ->
       tool_press(tables:, quest_id:, slot:, row:, creatures: pane, unhandled:)
-    objective.NamedAction | objective.Optional | objective.NotScripted ->
-      unhandled
+    objective.NamedAction ->
+      effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
+    objective.Optional | objective.NotScripted -> unhandled
   }
+}
+
+/// The press of the creatures of these the bot can press (`way_of`) whose activate spell
+/// advances the slot (`advances`); `unhandled` with none, as for a slot that an item or
+/// another unit's spell names.
+fn effect_press(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  slot slot: Int,
+  creatures creatures: List(Int),
+  unhandled unhandled: Action,
+) -> Action {
+  let ways =
+    creatures
+    |> list.filter(advances(tables:, creature: _, quest_id:, slot:))
+    |> list.filter_map(way_of(tables:, creature: _))
+  case ways {
+    [] -> unhandled
+    [_, ..] -> PressOneOf(quest_id:, slot:, ways:)
+  }
+}
+
+/// Whether the spell the creature casts for the bot holds a QuestAdvanceObjective effect
+/// (`Spell4Effects.effectType.42`) of the quest's slot.
+fn advances(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  quest_id quest_id: Int,
+  slot slot: Int,
+) -> Bool {
+  {
+    use #(_, column) <- result.try(first_column_of(tables:, creature:))
+    use planned <- result.map(activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id: column.spell4_id,
+    ))
+    case planned {
+      activate.Planned(spell:, ..) ->
+        list.any(spell.effects, fn(effect) {
+          case spell_plan.as_quest_advance(effect.kind) {
+            Ok(advance) ->
+              advance.quest_id == quest_id && advance.objective_index == slot
+            Error(Nil) -> False
+          }
+        })
+      activate.NoSpell4Row | activate.CannotBePlanned(..) -> False
+    }
+  }
+  |> result.unwrap(False)
 }
 
 /// The press of a tool slot: the button of the spell the slot is linked to
@@ -2344,11 +2468,42 @@ pub fn needs_calm_target(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
 ) -> Bool {
+  needs_calm(tables:, spell4_id:, of: fn(spell) {
+    spell.spell4_conditions_id_target
+  })
+}
+
+/// Whether the press of the creature's activate spell is refused while the player is in a
+/// fight: its caster conditions ask for a caster out of combat (`0x1403afb10`, cast result 59).
+pub fn activation_needs_calm_caster(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  subject subject: prerequisite.Subject,
+) -> Bool {
+  {
+    use #(_, spell4_id) <- result.map(activation_of(
+      tables:,
+      creature:,
+      subject:,
+    ))
+    needs_calm(tables:, spell4_id:, of: fn(spell) {
+      spell.spell4_conditions_id_caster
+    })
+  }
+  |> result.unwrap(False)
+}
+
+/// Whether a condition row of the spell asks for a unit out of combat.
+fn needs_calm(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  of row_of: fn(spell4.Spell4) -> Int,
+) -> Bool {
   {
     use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
     use conditions <- result.map(spell4_conditions.get(
       tables:,
-      id: Spell4ConditionsId(spell.spell4_conditions_id_target),
+      id: Spell4ConditionsId(row_of(spell)),
     ))
     spell_plan.target_combat_of(
       mask: conditions.condition_mask,
@@ -2609,7 +2764,7 @@ fn class_without_way(
 }
 
 /// The press of one creature a checklist counts: the creature's column for a player under no
-/// cast (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
+/// effect (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
 /// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
 /// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
@@ -2619,7 +2774,7 @@ pub fn way_of(
 ) -> Result(Way, Nil) {
   use #(activation, column) <- result.try(first_column_of(tables:, creature:))
   use <- bool.guard(
-    when: verdict_of(tables:, column:, subject: prerequisite.bare_subject())
+    when: verdict_of(tables:, column:, subject: holding_no_effect())
       != prerequisite.Passes,
     return: Error(Nil),
   )
@@ -2759,13 +2914,13 @@ fn is_a_step(
 }
 
 /// The creature's activation and its first activate column that holds a spell and is not one
-/// the server's check fails for a player under no cast (`verdict_of`); a column the check
+/// the server's check fails for a player under no effect (`verdict_of`); a column the check
 /// cannot judge is kept. None for a creature with no such column.
 pub fn first_column_of(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Result(#(activate.Creature, activate.Column), Nil) {
-  column_of(tables:, creature:, subject: prerequisite.bare_subject())
+  column_of(tables:, creature:, subject: holding_no_effect())
 }
 
 /// `first_column_of` for the player the check runs for.
@@ -2801,6 +2956,11 @@ fn verdict_of(
   )
 }
 
+/// What the check reads of a player the plan has no log of: it holds no effect (type 102).
+fn holding_no_effect() -> prerequisite.Subject {
+  prerequisite.Subject(..prerequisite.bare_subject(), effects_held: Some([]))
+}
+
 /// What the check reads of the bot at its press: it holds no effect (type 102), and its
 /// quests are the ones it was told (types 6 and 68); a log the server's reader refuses leaves
 /// the quest conditions unjudged.
@@ -2809,8 +2969,7 @@ pub fn pressing_subject(
   log log: Log,
 ) -> prerequisite.Subject {
   prerequisite.Subject(
-    ..prerequisite.bare_subject(),
-    effects_held: Some([]),
+    ..holding_no_effect(),
     quests: quest_log_of(sources:, log:)
       |> result.map(quest_log.view)
       |> option.from_result,
@@ -2897,6 +3056,37 @@ pub fn activation_cooldown_ms(
   spell_cooldown_ms(tables:, spell4_id:)
 }
 
+/// How long after its go the unit the creature's activate spell is pressed on dies
+/// (`activate.Dies`), 0 for a spell that destroys none. The server counts the kill then.
+pub fn activation_death_ms(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  subject subject: prerequisite.Subject,
+) -> Int {
+  {
+    use #(_, spell4_id) <- result.try(activation_of(
+      tables:,
+      creature:,
+      subject:,
+    ))
+    use planned <- result.map(activate.planned_of(
+      activations: activate.activations(tables:),
+      spell4_id:,
+    ))
+    case planned {
+      activate.Planned(despawns:, ..) ->
+        list.fold(despawns, 0, fn(longest, despawn) {
+          case despawn.end {
+            activate.Dies -> int.max(longest, despawn.delay_ms)
+            activate.Leaves -> longest
+          }
+        })
+      activate.NoSpell4Row | activate.CannotBePlanned(..) -> 0
+    }
+  }
+  |> result.unwrap(0)
+}
+
 /// The cooldown the spell's global cooldown row starts (`spell_plan.global_cooldown_of`), 0
 /// when it starts none.
 pub fn spell_cooldown_ms(
@@ -2974,7 +3164,8 @@ fn project(
 }
 
 /// A kill of one unit of the creatures: a turret fight for the first that has a guard
-/// among the kinds, else a plain kill; the stop when no creature is named.
+/// among the kinds, the press of creatures whose standing units are all Friendly to the bot
+/// (`stand_friendly`), else a plain kill; the stop when no creature is named.
 fn kill(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -2995,7 +3186,45 @@ fn kill(
     Ok(#(creature, kind)), _ ->
       DestroyTurret(quest_id:, slot:, creature:, kind:)
     Error(Nil), [] -> unhandled
-    Error(Nil), [_, ..] -> Slay(quest_id:, slot:, creatures:)
+    Error(Nil), [_, ..] ->
+      case stand_friendly(sources:, creatures:) {
+        True ->
+          press_or_stop(
+            tables: sources.tables,
+            quest_id:,
+            slot:,
+            listed: creatures,
+          )
+        False -> Slay(quest_id:, slot:, creatures:)
+      }
+  }
+}
+
+/// Whether units of the creatures stand in the landing world and each is Friendly to the
+/// bot's faction, so the client refuses an attack on it (`faction_level.friendly_to`). The
+/// faction is the one the unit's spawn gives it (`Family.units`), which may differ from its
+/// creature's row. Without a zone family, or with no such unit, the creatures are fought.
+fn stand_friendly(
+  sources sources: Sources,
+  creatures creatures: List(Int),
+) -> Bool {
+  case sources.zone_family {
+    None -> False
+    Some(family) -> {
+      let levels = faction_level.of(tables: sources.tables)
+      let standing =
+        list.filter(family.units, fn(unit) {
+          list.contains(creatures, unit.creature_id.value)
+        })
+      standing != []
+      && list.all(standing, fn(unit) {
+        faction_level.friendly_to(
+          levels:,
+          player: family.factions.current,
+          unit: unit.faction_id.value,
+        )
+      })
+    }
   }
 }
 

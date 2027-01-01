@@ -11,7 +11,7 @@
 
 import bots/quest_plan.{
   AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, NoVirtualWay, Press,
-  Slay, StandIn, Stop, UnhandledObjective, UseTool, UseUnit, Visit,
+  PressOneOf, Slay, StandIn, Stop, UnhandledObjective, UseTool, UseUnit, Visit,
 }
 import bots/tutorial_bot
 import genesis_prime/character/quest/objective
@@ -30,6 +30,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/combat/hit_radius
@@ -165,6 +166,7 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         | DestroyTurret(..)
         | UseUnit(..)
         | Press(..)
+        | PressOneOf(..)
         | UseTool(..)
         | Stop(..) -> False
         _ -> True
@@ -285,6 +287,43 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
     as {
       "creatures a use or press names whose use the server does not count, as quest, slot and creature: "
       <> string.inspect(uncounted_uses)
+    }
+
+  // A press of several ways: a spell effect advances the slot, and each creature it names
+  // has an activate column whose spell holds that effect (`Spell4Effects.effectType.42`:
+  // the quest and the slot), so the server counts the slot at the go.
+  let presses =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        PressOneOf(ways:, ..) -> Ok(#(pair.0, ways))
+        _ -> Error(Nil)
+      }
+    })
+  assert presses != [] as "some slot is a press of the spell that advances it"
+  let advances =
+    spell4_effects.all(tables)
+    |> list.filter(fn(effect) { effect.effect_type == 42 })
+    |> list.map(fn(effect) {
+      #(effect.spell_id, effect.data_bits00, effect.data_bits01)
+    })
+    |> set.from_list
+  let uncounted_presses =
+    list.flat_map(presses, fn(press) {
+      let #(slot, ways) = press
+      list.filter(ways, fn(way) {
+        let assert Ok(row) =
+          creature2.get(tables:, id: Creature2Id(way.creature))
+          as "a creature the plan presses is a row of the tables"
+        !list.any(activate.creature_of(row:).columns, fn(column) {
+          set.contains(advances, #(column.spell4_id, slot.quest.id, slot.index))
+        })
+      })
+      |> list.map(fn(way) { #(named(slot), way.creature) })
+    })
+  assert uncounted_presses == []
+    as {
+      "creatures a press names whose spell does not advance the slot, as quest, slot and creature: "
+      <> string.inspect(uncounted_presses)
     }
 
   // A stop names its quest and slot and says why: the server holds the slot open, or the

@@ -1,0 +1,66 @@
+-- Whitevale's Soldier holdout events (World 51): quests 5078 (PathSoldierEvent 100), 5387
+-- (391), 5452 (136), 5655 (155, 163 and 164) and 5724 (162, 165 and 173). An event starts at
+-- the press of its starter: Creature2 20025, 37379 and the flares 24615, 34196, 34197,
+-- 25039, 34206 and 34207 stand from the world data, 23394 from a migration, at its goal's
+-- marker. A player is in one event at a time, so a quest's three flares are done one after
+-- another. The client's rows give an event's times and wave indexes; these rows give the
+-- starter, the 5 s pause after a dead wave and who attacks in each wave.
+--
+-- Every wave here is a guess (`server_choice`). The creatures of 5078 and 5452 were seen
+-- there in retail; those of 5387 and the zombie 25235 of 5655 and 5724 are guesses too. How
+-- many come, when, and the points, 3 m from the starter, are guesses. Heights are the floor
+-- the client's files give at the point (`scripts/data/dungeon_scan.py floors`); 20025's
+-- terminal stands in a house, so its attackers take the house's floor.
+--
+-- A level is the quest's, kept inside the creature's Creature2 range (a guess): the Initiate
+-- 22457 is 26, three above its quest, and the zombie 25235 is 27, two above.
+--
+-- A guess that a player would find harder than every recorded event has one attacker left
+-- out: a Saboteur of 5078's second wave and a zombie of each flare's second wave.
+--
+-- The giants 34203 and 34237 are the next goal of 5655 and 5724, a kill, and are no part of
+-- an event.
+--
+-- Gap: the attackers, the waves, their points and the pause of the holdouts of Whitevale's quests 5078, 5387, 5452, 5655 and 5724 are guesses of this server
+-- Gap: all spoken lines of Whitevale's holdouts are not played
+-- Gap: the levels of the attackers of Whitevale's holdouts (quests 5078, 5387, 5452, 5655 and 5724) are guesses of this server, taken from the quest's level
+
+insert into content.soldier_event (event_id, starter_creature_id, pause_ms, source)
+values
+  (100, 20025, 5000, 'server_choice'),
+  (391, 37379, 5000, 'server_choice'),
+  (136, 23394, 5000, 'server_choice'),
+  (155, 24615, 5000, 'server_choice'),
+  (163, 34196, 5000, 'server_choice'),
+  (164, 34197, 5000, 'server_choice'),
+  (162, 25039, 5000, 'server_choice'),
+  (165, 34206, 5000, 'server_choice'),
+  (173, 34207, 5000, 'server_choice');
+
+insert into content.soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source)
+values
+  (100, 0, 20452, 23, 51, 240, 4512.8, -912.8, -772.9, false, 'server_choice'),
+  (100, 1, 20452, 23, 51, 240, 4512.8, -912.8, -772.9, false, 'server_choice'),
+  (100, 2, 20452, 23, 51, 240, 4512.8, -912.8, -772.9, false, 'server_choice'),
+  (100, 2, 20452, 23, 51, 240, 4510.7, -912.79, -772.0, false, 'server_choice'),
+  (391, 0, 23098, 23, 51, 1160, 1385.4, -982.18, 117.7, false, 'server_choice'),
+  (391, 1, 23098, 23, 51, 1160, 1385.4, -982.18, 117.7, false, 'server_choice'),
+  (391, 1, 37428, 23, 51, 1160, 1379.4, -981.7, 117.7, false, 'server_choice'),
+  (391, 2, 23098, 23, 51, 1160, 1385.4, -982.18, 117.7, false, 'server_choice'),
+  (391, 2, 37428, 23, 51, 1160, 1379.4, -981.7, 117.7, false, 'server_choice'),
+  (391, 3, 23098, 23, 51, 1160, 1385.4, -982.18, 117.7, false, 'server_choice'),
+  (391, 3, 37428, 23, 51, 1160, 1379.4, -981.7, 117.7, false, 'server_choice'),
+  (136, 0, 22457, 26, 51, 1151, 2031.4, -960.22, -761.8, false, 'server_choice'),
+  (136, 0, 22458, 23, 51, 1151, 2025.4, -960.22, -761.8, false, 'server_choice'),
+  (155, 0, 25235, 27, 51, 1251, 3975.2, -966.1, 232.3, false, 'server_choice'),
+  (155, 1, 25235, 27, 51, 1251, 3975.2, -966.1, 232.3, false, 'server_choice'),
+  (163, 0, 25235, 27, 51, 1251, 3987.8, -969.08, 175.4, false, 'server_choice'),
+  (163, 1, 25235, 27, 51, 1251, 3987.8, -969.08, 175.4, false, 'server_choice'),
+  (164, 0, 25235, 27, 51, 1251, 4027.3, -966.03, 132.4, false, 'server_choice'),
+  (164, 1, 25235, 27, 51, 1251, 4027.3, -966.03, 132.4, false, 'server_choice'),
+  (162, 0, 25235, 27, 51, 1965, 3567.5, -970.44, 145.1, false, 'server_choice'),
+  (162, 1, 25235, 27, 51, 1965, 3567.5, -970.44, 145.1, false, 'server_choice'),
+  (165, 0, 25235, 27, 51, 1965, 3543.2, -970.63, 298.4, false, 'server_choice'),
+  (165, 1, 25235, 27, 51, 1965, 3543.2, -970.63, 298.4, false, 'server_choice'),
+  (173, 0, 25235, 27, 51, 1249, 3494.0, -965.6, 149.8, false, 'server_choice'),
+  (173, 1, 25235, 27, 51, 1249, 3494.0, -965.6, 149.8, false, 'server_choice');
