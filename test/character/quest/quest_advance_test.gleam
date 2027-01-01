@@ -37,6 +37,7 @@ import genesis_prime/shared/quest/objective_event.{type Event, Cast, CastTarget}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/set
 import support/quest_support
 import tools/owned_test
 
@@ -57,7 +58,17 @@ fn advanced_on(
   with with: Option(Event),
 ) -> #(QuestLog, Advanced) {
   let log = quest_support.log_of(rows:)
-  #(log, quest_advance.advance(log:, tables:, advances:, with:, now_ms: 0))
+  #(
+    log,
+    quest_advance.advance(
+      log:,
+      tables:,
+      advances:,
+      with:,
+      tools: set.new(),
+      now_ms: 0,
+    ),
+  )
 }
 
 /// The progress each `SendProgress` of the effects carries, in order.
@@ -215,6 +226,7 @@ pub fn a_percent_kill_objective_stores_thousandths_of_its_count_for_each_amount_
             tables:,
             advances: advance,
             with: None,
+            tools: set.new(),
             now_ms: 0,
           )
         #(advanced.log, list.append(so_far.1, advanced.effects))
@@ -229,6 +241,7 @@ pub fn a_percent_kill_objective_stores_thousandths_of_its_count_for_each_amount_
       tables:,
       advances: advance,
       with: None,
+      tools: set.new(),
       now_ms: 0,
     )
   assert again.effects == [] && again.log == log
@@ -427,6 +440,7 @@ pub fn a_spell_advance_skips_the_objective_its_own_cast_event_counts_test() -> N
       target: Some(CastTarget(
         unit: quest_support.unit_of(creature: 31_734),
         ref: quest_support.unit_ref(unit_id: 5),
+        checklist_index: -1,
       )),
     ))
   let #(_, advanced) =
@@ -452,6 +466,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
         Advance(quest_id: 8262, objective_index: 2, amount: 2),
       ],
       with: None,
+      tools: set.new(),
       now_ms: 0,
     )
   let assert Ok(quest) = quest2.get(tables:, id: Quest2Id(8262))
@@ -482,6 +497,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
         Advance(quest_id: 3769, objective_index: 0, amount: 1),
       ],
       with: None,
+      tools: set.new(),
       now_ms: 0,
     )
   assert list.filter_map(two.effects, fn(effect) {
@@ -513,6 +529,7 @@ pub fn a_spell_advance_sends_progress_in_objective_order_then_the_state_and_comp
           tables:,
           advances: one(quest: quest_id, index:, amount:),
           with: None,
+          tools: set.new(),
           now_ms: 0,
         )
       let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))

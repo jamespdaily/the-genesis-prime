@@ -838,6 +838,19 @@ pub fn a_step_keeps_its_circle_units_when_the_stands_cannot_do_it_test() -> Nil 
   ])
 }
 
+pub fn a_goal_done_by_a_tool_names_no_creature_of_its_quest_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let asked = zone_quests.asked(tables:, kills: set.new(), clicks: set.new())
+  assert list.filter(asked, fn(ask) {
+      ask.objective_id == 13_544 || ask.objective_id == 14_488
+    })
+    == []
+    as "no creature links 13544 or 14488: those of its pane are enemies, and no quest's people"
+  assert list.any(asked, fn(ask) { ask.objective_id == 13_987 })
+    as "the checklist 13987 names the creatures of its group"
+}
+
 pub fn a_step_with_stored_units_is_filled_up_to_its_count_test() -> Nil {
   use <- owned_test.run(60_000)
   let base = zone()

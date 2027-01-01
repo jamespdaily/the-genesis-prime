@@ -17,19 +17,28 @@
 ////
 //// The sets are built once when the tables load, from every Spell4Effects and Item2 row.
 //// An objective in either set is one a cast does, so `objective.script_of` leaves a marked
-//// scripted one of them open until the cast counts for it.
+//// scripted one of them open until the cast counts for it, unless the tool table holds it.
+//// The spells of the rows that reach the caster are kept by objective, as the press of such
+//// a spell is a tool goal's button (genesis_prime/shared/quest/tool_link).
 
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/effect_kind
+import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
+import gleam/option
+import gleam/result
 import gleam/set.{type Set}
 
 /// The (quest id, objective index) pairs of each source, kept apart so that each can be
-/// told from the other.
+/// told from the other: by a spell effect, with the Spell4 ids of the rows that reach the
+/// caster (bit 1 of `Spell4Effects.targetFlags`), each once and in order, and by an item. A row
+/// aimed at the primary target alone names the objective, but a cast at a creature advances no
+/// quest by it.
 type Named {
-  Named(by_effect: Set(#(Int, Int)), by_item: Set(#(Int, Int)))
+  Named(by_effect: Dict(#(Int, Int), List(Int)), by_item: Set(#(Int, Int)))
 }
 
 const named_key: table_store.DerivedKey(Named) =
@@ -45,8 +54,18 @@ pub fn derivation() -> table_store.Derivation {
           effect_kind.kind_of(effect_type: row.effect_type)
           == effect_kind.QuestAdvance
         })
-        |> list.map(fn(row) { #(row.data_bits00, row.data_bits01) })
-        |> set.from_list,
+        |> list.fold(dict.new(), fn(named, row) {
+          dict.upsert(named, #(row.data_bits00, row.data_bits01), fn(spells) {
+            let spells = option.unwrap(spells, [])
+            case int.bitwise_and(row.target_flags, 1) == 1 {
+              True -> [row.spell_id, ..spells]
+              False -> spells
+            }
+          })
+        })
+        |> dict.map_values(fn(_, spells) {
+          list.sort(list.unique(spells), int.compare)
+        }),
       by_item: item2.all(tables)
         |> list.filter(fn(row) {
           row.quest2_id_activation_required != 0
@@ -69,10 +88,24 @@ pub fn by_effect(
   quest_id quest_id: Int,
   index index: Int,
 ) -> Bool {
-  set.contains(table_store.derived(tables:, key: named_key).by_effect, #(
+  dict.has_key(table_store.derived(tables:, key: named_key).by_effect, #(
     quest_id,
     index,
   ))
+}
+
+/// The spells with a row that advances the quest's objective at `index` on the caster, each
+/// once, in Spell4 id order.
+pub fn advancing_spells(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+) -> List(Int) {
+  dict.get(table_store.derived(tables:, key: named_key).by_effect, #(
+    quest_id,
+    index,
+  ))
+  |> result.unwrap([])
 }
 
 /// Whether an item needs the quest's objective at `index` open.

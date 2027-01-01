@@ -2151,7 +2151,11 @@ fn cast_event(
       use ref <- result.map(spawned_unit(shown: counted.2, unit_id:))
       objective_event.Cast(
         spell4_id: Spell4Id(spell4_id),
-        target: Some(objective_event.CastTarget(unit: counted.0, ref:)),
+        target: Some(objective_event.CastTarget(
+          unit: counted.0,
+          ref:,
+          checklist_index: counted.1,
+        )),
       )
     }
   }

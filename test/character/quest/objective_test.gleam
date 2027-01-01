@@ -3349,6 +3349,7 @@ fn cast_at(
     target: Some(CastTarget(
       unit: plain_unit(creature: Creature2Id(creature)),
       ref: unit,
+      checklist_index: -1,
     )),
   )
 }
