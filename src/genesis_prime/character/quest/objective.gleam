@@ -35,7 +35,8 @@
 ////   table a use, each by the reward pane alone (`ScriptRows.kills`, `ScriptRows.clicks`,
 ////   `counts`); a row of the tool table takes a press of its linked spell
 ////   (`shared/quest/tool_link`) at a unit of the group it counts, one count for each unit
-////   (`counted_already`), and holds that spell's button while it is open (`buttons`), as
+////   (`counted_already`), or, with no such group, one count for each cast of it on the
+////   caster, and holds that spell's button while it is open (`buttons`), as
 ////   does a row for a type 14 checklist, whose press sets the unit's bit; an
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
@@ -643,14 +644,14 @@ pub fn counts(
         set.contains(scripts.tools, objective.objective_id)
         && case target {
           Some(CastTarget(unit:, ..)) ->
-            pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
-            && in_listed_group(
+            in_listed_group(
               tables:,
               group: tool_link.counted_group(objective:),
               unit:,
             )
-          None -> False
+          None -> tool_link.counted_group(objective:) == 0
         }
+        && pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
       }
     Killed(target:, difficulty:, hostile:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
@@ -1236,9 +1237,9 @@ pub type ScriptRows {
     virtual_panes: Set(Int),
     /// The hidden objectives no creature can count (`uncountable_hidden`).
     uncountable_hidden: Set(Int),
-    /// The WorldLocation2 rows stored for a place objective, by its QuestObjective id, which
-    /// count it beside its own markers (genesis_prime/character/quest/place_goal_marker).
-    stored_places: Dict(Int, List(Int)),
+    /// The places stored for a place objective, by its QuestObjective id, which count it
+    /// beside its own markers (genesis_prime/character/quest/place_goal_marker).
+    stored_places: Dict(Int, List(place_objective.StoredPlace)),
     /// The goals a player meets by moving through a creature
     /// (genesis_prime/data/world/touch_goal).
     touches: List(TouchGoal),
@@ -1380,11 +1381,12 @@ pub type Script {
   /// Visible, required and marked, and a spell effect or an item names it
   /// (`objective_action.named`): it stays open until that cast counts for it.
   NamedAction
-  /// Visible, required, marked and listed in the arrival table: done when the player
-  /// stands at one of its markers.
+  /// Visible and required, with a stored place (`ScriptRows.stored_places`), or marked and
+  /// listed in the arrival table: done when the player stands at one of its places.
   PlaceScript
-  /// Visible, required, marked and listed in the kill table: done by killing the creatures
-  /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
+  /// Visible, required and listed in the kill table: done by killing the creatures of its
+  /// reward pane (`counts`). `objective_spawn.place` stands them at a marked goal's marker;
+  /// an unmarked one counts the creatures that stand for themselves.
   KillScript
   /// Visible, required, marked and listed in the click table: done by activating a creature
   /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
@@ -1396,8 +1398,8 @@ pub type Script {
   /// Visible, required and marked, and none of the above: done when it is open, whatever
   /// else the quest holds.
   StandInOnAccept
-  /// Hidden, or visible, required and unmarked, or one nothing can count: done once every
-  /// other required objective of the quest is.
+  /// Hidden, or visible, required and unmarked with no stored place and no kill row, or
+  /// one nothing can count: done once every other required objective of the quest is.
   StandInWithQuest
 }
 
@@ -1408,13 +1410,13 @@ pub type Script {
 /// hidden one (flag 8, `QuestObjective.flags.8`, which shows no marker) waits for the
 /// quest, with its data whatever it is and optional or not; a visible
 /// optional one (flag 0x20) is left alone because the quest's Achieved rule skips it
-/// (`0x1405fbc40`). A visible required one without a marker waits for the quest (a
-/// `worldLocationsIdIndicator` that names no WorldLocation2 row is no marker: no position is
-/// at it, `0x140485fa0`); one with a marker sends the player to a place (`0x140553890`) and is
-/// the named action's (unless the tool table holds it), a place script
-/// (`arrival_objectives`), a kill script, a click script or a tool script (`scripts`) or a
-/// stand-in on accept, in that order. The held objectives are not
-/// looked at here: each rule leaves a held one open.
+/// (`0x1405fbc40`). A visible required one with a stored place is a place script. Else one
+/// without a marker waits for the quest (a `worldLocationsIdIndicator` that names no
+/// WorldLocation2 row is no marker: no position is at it, `0x140485fa0`) unless the kill
+/// table holds it. A marked one sends the player to a place (`0x140553890`) and is the named
+/// action's (unless the tool table holds it), a place script (`arrival_objectives`), a kill
+/// script, a click script or a tool script (`scripts`) or a stand-in on accept, in that
+/// order. The held objectives are not looked at here: each rule leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1440,7 +1442,14 @@ pub fn script_of(
     int.bitwise_and(objective.flags, quest_row.optional_flag) != 0,
     Optional,
   )
-  use <- bool.guard(!objective.marked, StandInWithQuest)
+  use <- bool.guard(
+    dict.has_key(scripts.stored_places, objective.objective_id),
+    PlaceScript,
+  )
+  use <- bool.guard(
+    !objective.marked && !set.contains(scripts.kills, objective.objective_id),
+    StandInWithQuest,
+  )
   use <- bool.guard(
     !set.contains(scripts.tools, objective.objective_id)
       && objective_action.named(tables:, quest_id:, index:),
@@ -1796,7 +1805,7 @@ fn required_sibling_arrived(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(place_objective.StoredPlace)),
   optional optional: quest_row.Objective,
 ) -> Bool {
   optional.data != 0

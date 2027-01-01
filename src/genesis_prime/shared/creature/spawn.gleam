@@ -278,7 +278,7 @@ pub fn values_of(
       run_speed: run_speed_of(run_land:, value:),
     )
   }
-  // Each child a go of the attack starts is worked from the effects kept under its Spell4.
+  // Each child below the attack is worked from the effects kept under its Spell4.
   let with_children = fn(attack: Attack, effects: List(AttackEffect)) {
     let attack = worked(attack, effects)
     use <- bool.guard(when: dict.is_empty(child_effects), return: attack)
@@ -695,6 +695,8 @@ pub type SpawnError {
   /// (genesis_prime/shared/spell/spell_plan `spell_alone`); the special's own check refuses such a
   /// row at the load, so this is the plan failing for a spell it read before.
   SpecialNotPlanned(creature_id: Creature2Id, spell4_id: Int, error: PlanError)
+  /// A special of the creature's kind, or a child of one, has no plan.
+  SpecialWithNoPlan(creature_id: Creature2Id, spell4_id: Int)
 }
 
 /// The client's rule a creature's row fails (`0x140485790`).
@@ -1473,6 +1475,19 @@ pub fn summon_checks(
   )
 }
 
+/// Whether the load planned the special, or the child, `spell4_id` by this reading, as the
+/// load of a creature's special asks it: `SpecialWithNoPlan` where it did not. Only a test asks
+/// it here, for a spell no load leaves without a plan.
+pub fn planned_special(
+  checks checks: SummonChecks,
+  creature_id creature_id: Creature2Id,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(Nil, SpawnError) {
+  plan_of(catalog: checks.catalog, creature_id:, spell4_id:, reading:)
+  |> result.replace(Nil)
+}
+
 /// Why a summon makes no spawn.
 pub type SummonRefusal {
   /// The summon names a level the CreatureLevel table has no row for, so no
@@ -1945,7 +1960,7 @@ type SpecialKey =
 type SpecialPlan {
   SpecialPlan(
     spell: Spell,
-    /// The children a boss's spell starts (`creature_attack.proxies`).
+    /// The children a kit's spell starts (`creature_attack.proxies`).
     proxies: List(creature_attack.Proxy),
     /// The spells a unit must not be under to be struck, and how long a selected one stays
     /// under this spell (`creature_attack.leaves_out`, `holds_ms`).
@@ -1990,22 +2005,46 @@ fn special_plans(
         })
         |> dict.from_list
       }
-      let parents = planned(keys)
-      // A boss's spell has a plan for each child it starts, by the same reading.
-      let children =
-        dict.to_list(parents)
-        |> list.flat_map(fn(entry) {
-          let #(#(_, reading), plan) = entry
-          result.map(plan, fn(plan) {
-            list.map(plan.proxies, fn(proxy) { #(proxy.spell4_id, reading) })
-          })
-          |> result.unwrap([])
-        })
-        |> list.unique
-        |> list.filter(fn(key) { !dict.has_key(parents, key) })
-      dict.merge(parents, planned(children))
+      with_child_plans(plans: planned(keys), planned:)
     }
   }
+}
+
+/// `plans` with a plan for each child its spells start, and each child of those, by the same
+/// reading.
+fn with_child_plans(
+  plans plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
+  planned planned: fn(List(SpecialKey)) ->
+    Dict(SpecialKey, Result(SpecialPlan, PlanError)),
+) -> Dict(SpecialKey, Result(SpecialPlan, PlanError)) {
+  let children =
+    dict.to_list(plans)
+    |> list.flat_map(fn(entry) {
+      let #(#(_, reading), plan) = entry
+      result.map(plan, fn(plan) {
+        list.map(plan.proxies, fn(proxy) { #(proxy.spell4_id, reading) })
+      })
+      |> result.unwrap([])
+    })
+    |> list.unique
+    |> list.filter(fn(key) { !dict.has_key(plans, key) })
+  case children {
+    [] -> plans
+    [_, ..] ->
+      with_child_plans(plans: dict.merge(plans, planned(children)), planned:)
+  }
+}
+
+/// The plan of the special, or the child, `spell4_id` by this reading: `SpecialWithNoPlan`
+/// where the load made none.
+fn plan_of(
+  catalog catalog: Catalog,
+  creature_id creature_id: Creature2Id,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(Result(SpecialPlan, PlanError), SpawnError) {
+  dict.get(catalog.special_plans, #(spell4_id, reading))
+  |> result.replace_error(SpecialWithNoPlan(creature_id:, spell4_id:))
 }
 
 fn special_plan(
@@ -2471,11 +2510,12 @@ fn attack_of(
     AutoAttack -> spell.cast_time <= 0
     Special(..) -> False
   }
-  let planned = case role {
-    AutoAttack -> Error(Nil)
+  use planned <- result.try(case role {
+    AutoAttack -> Ok(Error(Nil))
     Special(reading:) ->
-      dict.get(catalog.special_plans, #(spell4_id.value, reading))
-  }
+      plan_of(catalog:, creature_id:, spell4_id: spell4_id.value, reading:)
+      |> result.map(Ok)
+  })
   let plan = case planned {
     Ok(Ok(plan)) -> Some(plan)
     Ok(Error(_)) | Error(Nil) -> None
@@ -2656,9 +2696,9 @@ fn attack_of(
     attack:,
     scaling: creature_scaling,
     effects: attack_effects,
-    // A child starts none of its own (`creature_attack.ChildStartsChild`).
-    children: list.map(children, fn(child) {
-      #({ child.1 }.attack.spell4_id.value, { child.1 }.effects)
+    children: list.flat_map(children, fn(child) {
+      let #(_, built) = child
+      [#(built.attack.spell4_id.value, built.effects), ..built.children]
     }),
   ))
 }
@@ -2740,7 +2780,7 @@ fn field_unit_of(
 
 /// An attack as `attack_of` builds it: the creature's damage scaling and the attack's damage
 /// effects, from which a property change works its blows out again, and the damage effects of
-/// each child it starts, by the child's Spell4 id.
+/// each child below it, by the child's Spell4 id.
 type Built {
   Built(
     attack: Attack,
@@ -2823,7 +2863,7 @@ fn timeline_of(
           held + delay.delay_ms + delay.duration_ms
         })
       let faces = case role {
-        Special(reading: creature_attack.BossKit(..)) -> True
+        Special(reading: creature_attack.Kit(..)) -> True
         Special(reading: creature_attack.Ordinary) | AutoAttack -> False
       }
       let #(gos, later) =
@@ -4343,6 +4383,12 @@ fn describe_left_out(reason: LeftOut) -> String {
 /// and the message the start stops with.
 pub fn describe(error error: SpawnError) -> String {
   case error {
+    SpecialWithNoPlan(creature_id: Creature2Id(creature_id), spell4_id:) ->
+      "the special Spell4 "
+      <> int.to_string(spell4_id)
+      <> " of Creature2 "
+      <> int.to_string(creature_id)
+      <> ", or a child of one, has no plan"
     NoCreatureRow(creature_id: Creature2Id(creature_id)) ->
       "Creature2 " <> int.to_string(creature_id) <> " has no row"
     NotLoadedByTheClient(creature_id: Creature2Id(creature_id), rule:) ->

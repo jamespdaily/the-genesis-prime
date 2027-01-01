@@ -1,7 +1,7 @@
 //// The goals a press of a tool button counts: the rows of the `tool_objective` content table
 //// the load checks. Each is a visible scripted objective (type 5) that asks the player to use a
-//// tool at the units of the reward pane, or a type 14 checklist of units the client never
-//// offers. A type 5 objective is done only by the server's 0x361 (`QuestObjective.type.5`), and
+//// tool at the units of the reward pane, or to cast it on themself when the goal has no pane,
+//// or a type 14 checklist of units the client never offers. A type 5 objective is done only by the server's 0x361 (`QuestObjective.type.5`), and
 //// the client counts a unit of the reward pane for an objective of any type (`0x140550c50`), so
 //// the server counts the press (`objective.counts`) and puts the button on the tracker
 //// (`objective.buttons`, `0x176`, which the tracker draws for a type 5 and for a type 14
@@ -10,19 +10,21 @@
 //// `tool_link` names.
 ////
 //// ```
-//// content.load: ids ─▶ select(ids, tables, elsewhere, aimed) ─▶ Set(objective id) | refusals
-//// press 0x9d ─▶ cast_state.ShortcutCast ─▶ Cast(spell, unit) ─▶ objective.counts ─▶ one count
+//// content.load: ids ─▶ select(ids, tables, elsewhere, press_target) ─▶ Set(id) | refusals
+//// press 0x9d ─▶ cast_state.ShortcutCast ─▶ Cast(spell, unit or none) ─▶ objective.counts ─▶ one count
 //// ```
 ////
 //// - **A row must be a press the server can see done.** The objective is visible and required,
 ////   no creature links it, no other script table holds it (`elsewhere`), it has a marker whose
-////   WorldLocation2 row exists and no item names it (`objective_action.by_item`). A spell
+////   WorldLocation2 row exists and no item that casts a spell names it
+////   (`objective_action.by_casting_item`). A spell
 ////   effect may name a type 5 one only when its link is `ByAdvance`: the press then counts and
 ////   the spell's row adds nothing (`quest_advance`).
-//// - **The link is one spell** (`tool_link.link_of`) that the shortcut plan takes aimed at a
-////   unit the press names (`aimed`): a press of a spell cast at the caster names no unit. The
-////   plans are built for the spells `candidate_spells` gives, the goals that break no other
-////   rule, so `aimed` is asked of a row only when it breaks none.
+//// - **The link is one spell** (`tool_link.link_of`), and its plan agrees with the pane
+////   (`press_target`): a goal with a pane takes a spell aimed at a unit the press names, and a
+////   goal with none takes a spell cast on the caster, whose press names no unit. The plans are
+////   built for the spells `candidate_spells` gives, the goals that break no other rule, so
+////   `press_target` is asked of a row only when it breaks none.
 //// - **A type 5 pane holds a creature the spell can be pressed at.** The press is refused 89 at a
 ////   creature outside the cast group, or, with no cast group, at one whose Creature2.flags bit 0
 ////   is set (`activate.passes_cast_group`). Objective 8366 (quest 5594) is such a row, so it has
@@ -48,6 +50,7 @@ import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/target_mechanic
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -58,13 +61,14 @@ import gleam/set.{type Set}
 pub const table = "tool_objective"
 
 /// The QuestObjective ids the table's rows hold, or every row the load refuses. `elsewhere`
-/// holds the objectives of the other script tables; `aimed` says whether the spell's plan
-/// takes a unit the press names, or why not.
+/// holds the objectives of the other script tables; `press_target` says whom a press of the
+/// spell is cast at by its plan, or why there is none.
 pub fn select(
   ids ids: List(Int),
   tables tables: table_store.Tables,
   elsewhere elsewhere: Set(Int),
-  aimed aimed: fn(Int) -> Result(Nil, String),
+  press_target press_target: fn(Int) ->
+    Result(target_mechanic.PressTarget, String),
 ) -> Result(Set(Int), List(Refusal)) {
   objective_row.select(
     table:,
@@ -77,7 +81,7 @@ pub fn select(
         index:,
         objective: listed_objective,
         elsewhere:,
-        aimed:,
+        press_target:,
       )
     },
   )
@@ -85,7 +89,7 @@ pub fn select(
 
 /// The spells of the goals the client's tables alone leave a tool row for, in Spell4 id
 /// order: each objective every place of which breaks no rule of the load but the two that
-/// need the content tables (`elsewhere`) and the shortcut plans (`aimed`). The
+/// need the content tables (`elsewhere`) and the shortcut plans (`press_target`). The
 /// shortcut plans are built for these spells, so a row of the table finds its spell planned.
 pub fn candidate_spells(tables tables: table_store.Tables) -> List(Int) {
   dict.to_list(quest_log.listed_objectives(tables:))
@@ -133,7 +137,8 @@ fn broken_by(
   index index: Int,
   objective listed_objective: quest_row.Objective,
   elsewhere elsewhere: Set(Int),
-  aimed aimed: fn(Int) -> Result(Nil, String),
+  press_target press_target: fn(Int) ->
+    Result(target_mechanic.PressTarget, String),
 ) -> List(String) {
   case
     tables_broken(
@@ -152,7 +157,8 @@ fn broken_by(
           index:,
           objective: listed_objective,
         ),
-        aimed:,
+        objective: listed_objective,
+        press_target:,
       )
     broken -> broken
   }
@@ -198,13 +204,21 @@ fn tables_broken(
           index:,
           objective: listed_objective,
         ),
-        objective_row.pane_broken(
-          tables:,
-          objective: listed_objective,
-          action: "use the tool",
-          wanted: in_cast_group(tables:, link:, creature_id: _),
-          missing: "no creature a press of the tool is let through at (the pane and the cast group share no creature, or the spell has no cast group and every creature listed has Creature2.flags bit 0 set and no activate spell named it), so a press at a pane unit is refused 89",
-        ),
+        // A goal with no pane takes a spell cast on the caster, which needs no creature.
+        case
+          listed_objective.reward_pane == 0
+          && casts_link_on_caster(tables:, link:)
+        {
+          True -> []
+          False ->
+            objective_row.pane_broken(
+              tables:,
+              objective: listed_objective,
+              action: "use the tool",
+              wanted: in_cast_group(tables:, link:, creature_id: _),
+              missing: "no creature a press of the tool is let through at (the pane and the cast group share no creature, or the spell has no cast group and every creature listed has Creature2.flags bit 0 set and no activate spell named it), so a press at a pane unit is refused 89",
+            )
+        },
         effect_broken(tables:, link:, quest_id: quest.id, index:),
       ])
   }
@@ -219,7 +233,7 @@ fn tables_broken(
       False -> []
     },
     link_broken(link:),
-    case objective_action.by_item(tables:, quest_id: quest.id, index:) {
+    case objective_action.by_casting_item(tables:, quest_id: quest.id, index:) {
       True -> [
         "an item names it, so a cast of the item advances it, not a press of the tool",
       ]
@@ -316,10 +330,14 @@ fn link_broken(
   }
 }
 
-/// Why the plan of the link's spell cannot take a unit the press names: none, or its words.
+/// Why the plan of the link's spell does not agree with the objective's pane: none, or its
+/// words. A goal with a pane takes a spell aimed at a unit, and one with none a spell cast on
+/// the caster.
 fn aim_broken(
   link link: Result(tool_link.Link, tool_link.Why),
-  aimed aimed: fn(Int) -> Result(Nil, String),
+  objective listed_objective: quest_row.Objective,
+  press_target press_target: fn(Int) ->
+    Result(target_mechanic.PressTarget, String),
 ) -> List(String) {
   case link {
     Error(tool_link.NoSpellNames)
@@ -327,16 +345,41 @@ fn aim_broken(
     | Error(tool_link.SeveralMatch)
     | Error(tool_link.SeveralAdvance) -> []
     Ok(tool_link.Link(spell4_id:, ..)) ->
-      case aimed(spell4_id) {
-        Ok(Nil) -> []
-        Error(why) -> [
-          "spell "
-          <> int.to_string(spell4_id)
-          <> " is not one a press can aim at a unit: "
-          <> why,
+      case
+        press_target(spell4_id),
+        tool_link.counted_group(objective: listed_objective)
+      {
+        Ok(target_mechanic.OnTheCaster), 0 -> []
+        Ok(target_mechanic.TakesAUnit), _ -> []
+        Ok(target_mechanic.OnTheCaster), _ -> [
+          not_aimed(
+            spell4_id:,
+            why: "it is aimed at the caster, not at a unit the press names",
+          ),
         ]
+        Error(why), _ -> [not_aimed(spell4_id:, why:)]
       }
   }
+}
+
+/// The rule a spell breaks that a press cannot aim at a unit.
+fn not_aimed(spell4_id spell4_id: Int, why why: String) -> String {
+  "spell "
+  <> int.to_string(spell4_id)
+  <> " is not one a press can aim at a unit: "
+  <> why
+}
+
+/// Whether the link's one spell is cast on the caster.
+fn casts_link_on_caster(
+  tables tables: table_store.Tables,
+  link link: Result(tool_link.Link, tool_link.Why),
+) -> Bool {
+  link
+  |> result.map(fn(link) {
+    target_mechanic.casts_on_caster(tables:, spell4_id: link.spell4_id)
+  })
+  |> result.unwrap(False)
 }
 
 /// Whether a press of the linked spell at the creature can pass the client's cast-group test
@@ -383,10 +426,11 @@ fn in_cast_group(
 pub fn gaps() -> List(gap.Entry) {
   list.map(
     [
-      "that the link of a tool goal to its spell and one count for each press at a new unit are what the quest's own script does: no client table or rule gives either, so the link is the spell whose row advances the goal, else the one spell whose Spell4 description names the quest (the one whose cast group is the goal's group when several do), and the count is a choice of the server",
+      "that the link of a tool goal to its spell and one count for each press at a new unit, or for each cast on the caster, are what the quest's own script does: no client table or rule gives either, so the link is the spell whose row advances the goal, else the one spell whose Spell4 description names the quest (the one whose cast group is the goal's group when several do), and the count is a choice of the server",
       "that the server gave a tracker button for a tool goal: no recording shows the 0x176 of one, so the button is a choice of the server",
       "a type 5 tool goal that has no row in the table: one aimed at the caster, one with no spawned unit, one no press could count, and one whose quest several spells or none name finishes when the quest is accepted, or stays open when a spell effect or an item names it",
-      "the quests 6916, 4951, 7652, 7668, 8058, 5887 and 5888, whose tool goals cannot be finished: 6916's button spell advances nothing itself, 4951's spell cannot be planned, 7652's and 7668's and 8058's spells belong to a unit the player is caught by or builds, and no spell names 5887 or 5888",
+      "the quests 6916, 4951, 7652, 7668 and 8058, whose tool goals cannot be finished: 6916's button spell advances nothing itself, 4951's spell cannot be planned, and 7652's and 7668's and 8058's spells belong to a unit the player is caught by or builds",
+      "the extractor robot of quests 5887 and 5888: the press counts, and no robot comes and no sample is dug up, since the script its spell signals is not in the client",
       "the quests 5825 and 6650, whose rows free nothing while their givers do not stand",
       "the delay of a spell's effect after its go: a press of Spell4 41170 counts at the go, and its Activate comes 1.9 s later, a choice of the server",
       "the zone a spell requires (Spell4Base 23934: zone 1928; 24003: zone 79): the client asks for it at the press and the server does not",

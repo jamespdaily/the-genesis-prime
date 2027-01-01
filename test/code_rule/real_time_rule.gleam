@@ -1027,6 +1027,13 @@ pub fn long_tests() -> List(LongTest) {
       "the walk of one quest on a whole server after the retail giver import, which only a machine with the retail record runs: over 60 s alone on a loaded development Mac",
     ),
     LongTest(
+      "test/root/route_bot_fights_test.gleam",
+      "the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test",
+      "quest-walk",
+      36_300,
+      "boots the whole server and plays a whole fight of level 46: 20.1 s alone on CI (run 53185423328), 36.3 s on a loaded development Mac",
+    ),
+    LongTest(
       "test/tools/fixture_tables_test.gleam",
       "the_committed_files_are_what_the_generator_makes_from_the_client_test",
       "client-suite",

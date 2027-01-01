@@ -535,6 +535,58 @@ pub fn a_special_waits_the_cooldown_its_spell_row_gives_and_10000_only_where_the
   })
 }
 
+pub fn the_import_stores_a_listed_spell_of_the_pair_table_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use tables <- on_tables
+  // 52010 and 51960 are cast through 51960 (`parent_spell`), 47284 has no pair; Spell4
+  // 51960 alone gives a cooldown, 5000.
+  let rows = [
+    #(52_010, 10_000, ServerChoice),
+    #(51_960, 5000, Client),
+    #(47_284, 10_000, ServerChoice),
+  ]
+  list.each(rows, fn(row) {
+    let #(spell4_id, cooldown_ms, cooldown_source) = row
+    let assert Matched(specials:, left_out:, ..) =
+      outcome_of(
+        tables:,
+        creature_id: rootbrute_grimspore,
+        page: page(
+          name: "Rootbrute Grimspore",
+          url: "page/rootbrute-grimspore",
+          spells: [spell4_id],
+        ),
+        kind_creature_ids: [],
+      )
+      |> matched
+    assert left_out == [] as int.to_string(spell4_id)
+    assert specials
+      == [
+        Special(
+          creature_id: rootbrute_grimspore,
+          spell4_id:,
+          order_index: 0,
+          cooldown_ms:,
+          cooldown_source:,
+        ),
+      ]
+  })
+}
+
+pub fn a_refusal_through_a_parent_is_counted_under_the_rule_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  let direct =
+    "the special Spell4 51960 of Creature2 73464 is refused: row 7 fails"
+  let rows = [
+    direct,
+    "the stored Spell4 65459 is cast through its parent: " <> direct,
+  ]
+  list.each(rows, fn(sentence) {
+    assert retail_creature_spell.rule_of(refusal: Refused(sentence:))
+      == "row N fails"
+  })
+}
+
 pub fn a_special_whose_row_cooldown_is_under_the_load_floor_is_left_out_with_the_loads_sentence_test() -> Nil {
   use <- owned_test.run(5000)
   // no real row is under 1000 ms (the least of 233 spells is 3500), so the row is an edit

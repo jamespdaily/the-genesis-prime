@@ -27,7 +27,6 @@ import genesis_prime/character/quest/place_objective
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
-import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_faction
@@ -116,16 +115,9 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
   let assert Ok(rows) =
     content_spawn.rows(db: content_support.connect(database:))
     as "the spawn rows read back"
-  let assert Ok(place_rows) =
-    content_place_goal_marker.rows(db: content_support.connect(database:))
-    as "the stored places read back"
-  let stored =
-    list.group(place_rows, fn(row) { row.objective_id })
-    |> dict.map_values(fn(_, rows) {
-      list.map(rows, fn(row) { row.world_location2_id })
-    })
-  assert list.length(place_objective.unmarked(tables:, stored:)) == 35
-    as "the stored places of migration 0199 give 8 of the 43 a place, so the start reports 35; the yes at an exit counts one of them, 14634"
+  let stored = content_support.stored_goal_places_in(database:, tables:)
+  assert list.length(place_objective.unmarked(tables:, stored:)) == 32
+    as "the stored places of migrations 0199, 0205 and 0207 give 11 of the 43 a place, so the start reports 32; the yes at an exit counts one of them, 14634"
   let selection =
     spawn.select(
       kills: set.new(),

@@ -493,7 +493,7 @@ fn started(
       target_unit_id:,
       place:,
       opening: telegraph_entries.none,
-      parent:,
+      ancestors: option.values([parent]),
     )
   #(
     unit_state.State(
