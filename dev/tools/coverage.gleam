@@ -106,7 +106,6 @@
 //// with `gleam test -- --tag coverage`.
 
 import envoy
-import genesis_prime/data/world/touch_goal
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/standing_creature
@@ -122,6 +121,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_rows
+import genesis_prime/data/world/touch_goal
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction

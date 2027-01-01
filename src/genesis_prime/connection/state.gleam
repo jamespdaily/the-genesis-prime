@@ -3,7 +3,6 @@
 //// the asks, the notice and every ending, the save of the player's place, and
 //// the tells of news to the players who see the player.
 
-import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/character/character
 import genesis_prime/character/character_ask
 import genesis_prime/character/character_name
@@ -30,6 +29,7 @@ import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/spawn_id.{type LoadedSpawns}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/link/link as game_link
 import genesis_prime/link/message as link_message
 import genesis_prime/map/message as map_message

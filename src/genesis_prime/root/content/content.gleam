@@ -160,7 +160,6 @@
 //// | a query fails | the start stops with the database's reason |
 //// | the spawn file's import record changes during the load | the start stops with both records |
 
-import genesis_prime/data/world/touch_goal
 import genesis_prime/character/item_store/store_catalog
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
@@ -185,6 +184,7 @@ import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/data/world/touch_goal
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/address/spawn_source

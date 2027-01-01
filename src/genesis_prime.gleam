@@ -60,7 +60,6 @@ import genesis_prime/platform/step/runtime
 import genesis_prime/platform/step/step
 import genesis_prime/platform/store/worker
 import genesis_prime/root/application
-import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/class_resource as content_class_resource
 import genesis_prime/root/content/content
@@ -74,6 +73,7 @@ import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
