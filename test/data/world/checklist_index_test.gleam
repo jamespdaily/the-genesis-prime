@@ -25,6 +25,7 @@ import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/target_group.{type Unit, Unit}
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/quest/place_count
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -99,11 +100,20 @@ pub fn the_three_manifestations_hold_distinct_checklist_indexes_test() -> Nil {
   let tables = fixture_tables.shared()
   let spawns =
     spawns_of(tables:, creature: 73_500, numbers: [29_338, 29_339, 29_340])
-  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
   assert indexes_of(indexes:, numbers: [29_338, 29_339, 29_340]) == [0, 1, 2]
     as "opcode.0x262: each spawn takes the lowest index no other target of its objectives holds, in spawn order"
   let found =
-    checklist_index.checklists(tables:, candidates: spawns)
+    checklist_index.checklists(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
     |> quest_support.quest_checklists
     |> list.filter(fn(found) { list.contains([21_294, 21_307], found.1) })
   assert list.length(found) == 2
@@ -152,7 +162,12 @@ pub fn placed_targets_take_the_indexes_after_the_stored_ones_in_the_order_of_the
       #("the placed spawns reversed", list.append(list.reverse(placed), stored)),
     ],
     fn(row) {
-      let indexes = checklist_index.assign(tables:, candidates: row.1)
+      let indexes =
+        checklist_index.assign(
+          tables:,
+          candidates: row.1,
+          counted: place_count.counted_groups(tables:),
+        )
       assert indexes_of(indexes:, numbers:) == [0, 1, 2, 3, 4] as row.0
     },
   )
@@ -173,9 +188,18 @@ pub fn a_spawn_in_two_objectives_keeps_one_index_distinct_in_both_test() -> Nil 
       spawns_of(tables:, creature: 73_500, numbers: [2, 3, 4]),
       spawns_of(tables:, creature: 73_422, numbers: [5]),
     ])
-  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
   let checklists =
-    checklist_index.checklists(tables:, candidates: spawns)
+    checklist_index.checklists(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
     |> quest_support.quest_checklists
   let of_quest = fn(quest_id) {
     let assert Ok(#(_, _, found)) =
@@ -209,7 +233,12 @@ pub fn a_spawn_that_is_no_checklist_target_gets_index_0_test() -> Nil {
       spawns_of(tables:, creature: 73_500, numbers: [29_338, 29_339, 29_340]),
       spawns_of(tables:, creature: 73_464, numbers: [1, 29_339_000]),
     ])
-  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
   assert indexes_of(indexes:, numbers: [1, 29_339_000]) == [0, 0]
     as "opcode.0x262: a spawn that no checklist counts has the index 0, before and after the targets in spawn order"
   assert indexes_of(indexes:, numbers: [29_338, 29_339, 29_340]) == [0, 1, 2]
@@ -228,7 +257,12 @@ pub fn an_objective_with_more_than_32_targets_still_completes_on_distinct_target
   )
   let numbers = upto(40, from: 1)
   let spawns = spawns_of(tables:, creature: 73_500, numbers:)
-  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
   let found = indexes_of(indexes:, numbers:)
   assert set.from_list(found) == set.from_list(upto(31, from: 0))
     as "the forty spawns use every index from 0 to 31 and none above"
@@ -282,9 +316,18 @@ pub fn a_spawn_in_an_objective_of_more_than_32_targets_and_a_small_one_takes_an_
       spawns_of(tables:, creature: 73_500, numbers: upto(65, from: 33)),
       spawns_of(tables:, creature: 73_422, numbers: [shared]),
     ])
-  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
   let checklists =
-    checklist_index.checklists(tables:, candidates: spawns)
+    checklist_index.checklists(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
     |> quest_support.quest_checklists
   let of_objective = fn(objective_id) {
     let assert Ok(#(_, _, found)) =
@@ -333,7 +376,13 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     list.map(units, fn(unit) {
       Candidate(spawn: SpawnId(unit.creature_id.value), world_id: 0, unit:)
     })
-    |> fn(candidates) { checklist_index.checklists(tables:, candidates:) }
+    |> fn(candidates) {
+      checklist_index.checklists(
+        tables:,
+        candidates:,
+        counted: place_count.counted_groups(tables:),
+      )
+    }
     |> list.flat_map(fn(checklist) { checklist.targets })
     |> list.map(spawn_number)
     |> set.from_list
@@ -350,8 +399,18 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
         )
       })
     })
-  let indexes = checklist_index.assign(tables:, candidates:)
-  let checklists = checklist_index.checklists(tables:, candidates:)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
+  let checklists =
+    checklist_index.checklists(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
   let quests = quest_support.quest_checklists(checklists)
   // A saved quest mask is read by these indexes, so no quest target's index moves for the
   // path missions: the indexes of the quests' checklists alone are those of all of them.
@@ -411,13 +470,15 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     ]
     as "the objectives that count no creature are the twenty-five listed above, and no others"
   let count_of = fn(outcome) { list.length(of_outcome(outcome)) }
+  // Two of the distinct ones, 14042 and 14573, are type 10 with data 0, whose units are
+  // their reward panes' (`place_count.counted_group`).
   assert #(
       count_of("distinct"),
       count_of("no creature counted"),
       count_of("count above 32"),
       count_of("shared"),
     )
-    == #(442, 25, 2, 0)
+    == #(444, 25, 2, 0)
     as "objectives by outcome: distinct, listed with no creature counted, listed with a count above 32 (7207 and 7355), sharing indexes"
 }
 
@@ -465,6 +526,7 @@ pub fn the_flares_and_huts_of_the_measure_worlds_hold_distinct_indexes_for_their
         checklist_index.assign(
           tables:,
           candidates: spawns_of(tables:, creature:, numbers:),
+          counted: place_count.counted_groups(tables:),
         )
       let held = indexes_of(indexes:, numbers:)
       assert list.all(held, fn(index) { index >= 0 && index < 32 })
@@ -495,14 +557,23 @@ pub fn the_four_cannons_of_creature_11251_hold_distinct_checklist_indexes_for_ob
   assert numbers == [18_039, 18_040, 18_041, 18_042]
     as "the measure's world data holds the four cannons"
   let spawns = spawns_of(tables:, creature: 11_251, numbers:)
-  let indexes = checklist_index.assign(tables:, candidates: spawns)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
   assert indexes_of(indexes:, numbers:) == [0, 1, 2, 3]
     as "each cannon takes the lowest index no other target of objective 4489 holds, in spawn order"
   assert quest_support.objective_at(tables:, quest_id: 3487, index: 0).count
     == 4
     as "the count of objective 4489 is the four bits"
   let found =
-    checklist_index.checklists(tables:, candidates: spawns)
+    checklist_index.checklists(
+      tables:,
+      candidates: spawns,
+      counted: place_count.counted_groups(tables:),
+    )
     |> quest_support.quest_checklists
     |> list.filter(fn(found) { found.1 == 4489 })
   assert list.map(found, fn(found) {
@@ -531,7 +602,12 @@ pub fn the_targets_of_an_event_checklist_hold_distinct_indexes_test() -> Nil {
   // A vent of another world is no target of Infestation's event.
   let elsewhere = in_world(51, 22_493, [4])
   let candidates = list.flatten([vents, breaches, elsewhere])
-  let indexes = checklist_index.assign(tables:, candidates:)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
   assert indexes_of(indexes:, numbers: [1, 2, 3]) == [0, 1, 2]
   assert indexes_of(indexes:, numbers: [11, 12, 13, 14, 15, 16, 17, 18, 19])
     == [0, 1, 2, 3, 4, 5, 6, 7, 8]
@@ -553,7 +629,12 @@ pub fn the_targets_of_an_event_checklist_hold_distinct_indexes_test() -> Nil {
         ),
       )
     })
-  let checklists = checklist_index.checklists(tables:, candidates: everyone)
+  let checklists =
+    checklist_index.checklists(
+      tables:,
+      candidates: everyone,
+      counted: place_count.counted_groups(tables:),
+    )
   let others =
     list.filter(checklists, fn(checklist) {
       case checklist.counter {
@@ -603,7 +684,12 @@ pub fn members_of_a_set_goal_get_a_checklist_index_each_test() -> Nil {
         sets:,
       )
     })
-  let indexes = checklist_index.assign(tables:, candidates:)
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
   assert indexes_of(indexes:, numbers: [1, 2, 3]) == [0, 1, 2]
     as "each chanter takes an index of its own"
 }

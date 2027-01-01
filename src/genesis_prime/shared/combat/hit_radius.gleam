@@ -12,7 +12,7 @@
 ////   or Creature2.modelScale, 1.0 in 41,616 of 56,369 rows) is not read.
 
 import genesis_prime/data/table/creature2_display_info
-import genesis_prime/data/table/id.{type RaceId}
+import genesis_prime/data/table/id.{type RaceId, Creature2DisplayInfoId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/race
 import genesis_prime/data/world/start_place
@@ -28,6 +28,17 @@ pub fn of_creature(
   display display: creature2_display_info.Creature2DisplayInfo,
 ) -> Float {
   display.hit_radius *. unit_scale
+}
+
+/// The hit radius of a unit shown with the Creature2DisplayInfo row of this id, 0.0 for an
+/// id with no row.
+pub fn of_display(
+  tables tables: table_store.Tables,
+  display_info_id display_info_id: Int,
+) -> Float {
+  creature2_display_info.get(tables, Creature2DisplayInfoId(display_info_id))
+  |> result.map(fn(display) { of_creature(display:) })
+  |> result.unwrap(0.0)
 }
 
 /// The hit radius of a player of the race: its Race row's hitRadius, or an error when

@@ -2194,8 +2194,9 @@ pub fn slot_action(
       )
     objective_kind.FinishQuest(quest2_id:) ->
       Stop(WaitsOnQuest(quest_id:, slot:, on: quest2_id.value))
+    objective_kind.ServerChecklist ->
+      checklist_action(tables:, quest_id:, slot:, objective:, stored:)
     objective_kind.Unconditional
-    | objective_kind.ServerChecklist
     | objective_kind.KillByCluster(..)
     | objective_kind.Placeholder
     | objective_kind.CraftItem(..)
@@ -2775,11 +2776,10 @@ fn lies_in_leg(sources sources: Sources, zone zone: Int) -> Bool {
   }
 }
 
-/// The action of a checklist slot over the units of a TargetGroup (type 14, or type 10 with
-/// data): the visit of the first place not counted when the server counts a visit for the
-/// objective (`place_count.is_place_counted`, type 14 only); else the press of the group's
-/// creatures the server counts a press of, or the stop naming why the group has none
-/// (`press_or_stop`).
+/// The action of a checklist slot: the visit of the first place not counted when the server
+/// counts a visit for the objective (`place_count.counted_group`); else, over the units of a
+/// TargetGroup (type 14, or type 10 with data), the press of the group's creatures the server
+/// counts a press of, or the stop naming why the group has none (`press_or_stop`).
 pub fn checklist_action(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -2792,7 +2792,6 @@ pub fn checklist_action(
       tables:,
       id: QuestObjectiveId(objective.objective_id),
     ))
-    use group <- result.try(objective_kind.used_checklist_group(objective.kind))
     case place_count.is_place_counted(tables:, objective: row) {
       True ->
         uncounted_place(
@@ -2801,13 +2800,17 @@ pub fn checklist_action(
           counted: quest_row.set_bits(of: stored),
         )
         |> result.map(Visit(quest_id:, slot:, place: _))
-      False ->
-        Ok(press_or_stop(
+      False -> {
+        use group <- result.map(objective_kind.used_checklist_group(
+          objective.kind,
+        ))
+        press_or_stop(
           tables:,
           quest_id:,
           slot:,
           listed: target_group.listed_creatures(tables:, group: group.value),
-        ))
+        )
+      }
     }
   }
   result.unwrap(

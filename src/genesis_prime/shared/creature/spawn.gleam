@@ -170,6 +170,7 @@ import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/creature/static_object.{type StaticObject}
 import genesis_prime/shared/player/path_target
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_area
@@ -1127,6 +1128,7 @@ pub fn plan_routed(
     indexes: checklist_index.assign(
       tables:,
       candidates: list.reverse(candidates),
+      counted: place_count.counted_groups(tables:),
     ),
     refusals: list.reverse(list.map(refusals, fn(one) { one.1 })),
     refused: set.from_list(list.map(refusals, fn(one) { one.0 })),
@@ -1346,7 +1348,13 @@ fn checklist_indexes(
       Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> Error(Nil)
     }
   })
-  |> fn(candidates) { checklist_index.assign(tables:, candidates:) }
+  |> fn(candidates) {
+    checklist_index.assign(
+      tables:,
+      candidates:,
+      counted: place_count.counted_groups(tables:),
+    )
+  }
 }
 
 /// The unit a spawn of the creature at the faction is, for the checklist objectives that count it.
