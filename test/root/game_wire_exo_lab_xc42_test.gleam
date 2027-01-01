@@ -44,6 +44,7 @@ import support/game_wire_support.{read_settled, send_play}
 import support/login_support
 import support/quest_plan_support
 import tools/owned_test
+import unitest
 
 const exile = 167
 
@@ -79,6 +80,7 @@ type Play {
 // Whole server: the press, the change of world, the goals by place and by kill and the two hand-ins cross the unit, the character, two maps and the store
 pub fn the_cult_of_the_cube_is_played_to_its_end_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   list.each(
     [
@@ -194,6 +196,7 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
 // Whole server: the object's talk, eight kills counted by the character and the hand-in cross the unit, the map and the store
 pub fn defenders_of_the_cube_is_taken_in_the_lab_and_handed_in_test() -> Nil {
   use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let #(play, started) =
     entered(

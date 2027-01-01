@@ -39,7 +39,7 @@
 ////
 //// | What goes wrong | What happens | Where |
 //// |---|---|---|
-//// | A row's creature has no Creature2 row, or no activate spell | The load stops, naming the row | `select` |
+//// | A row's creature has no Creature2 row, or no activate spell that asks yes or no, or nothing | The load stops, naming the row | `select` |
 //// | A row's landing has no WorldLocation2 row in a world | The load stops, naming the row | `select` |
 //// | A row's objective is in no quest, or its reward pane does not list the creature | The load stops, naming the row | `select` |
 //// | A creature with no row | No landing | `landing` |
@@ -48,6 +48,7 @@
 
 import genesis_prime/data/content/refusal
 import genesis_prime/data/gap
+import genesis_prime/data/table/client_side_interaction
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, Creature2Id, Spell4Id, WorldLocation2Id,
@@ -55,12 +56,14 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store.{type Key} as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
+import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -135,10 +138,12 @@ fn exit_of_row(
   tables tables: table_store.Tables,
   listed listed: Listed,
 ) -> Result(Exit, List(String)) {
-  let creature_broken = case has_activate_spell(tables:, id: row.creature_id) {
+  let creature_broken = case presses_to_leave(tables:, id: row.creature_id) {
     True -> []
     False -> [
-      "Creature2 " <> int.to_string(row.creature_id) <> " has no activate spell",
+      "Creature2 "
+      <> int.to_string(row.creature_id)
+      <> " has no activate spell that asks yes or no, or nothing",
     ]
   }
   let landing =
@@ -166,15 +171,34 @@ fn exit_of_row(
   }
 }
 
-/// Whether one of the creature's activate columns names a Spell4 row.
-fn has_activate_spell(tables tables: table_store.Tables, id id: Int) -> Bool {
+/// The `ClientSideInteraction.interactionType` of the yes-or-no question.
+const yes_or_no = 4
+
+/// Whether one of the creature's activate spells asks yes or no, or asks nothing (its base
+/// names no interaction): the yes, or the press, is then all the player does to leave.
+fn presses_to_leave(tables tables: table_store.Tables, id id: Int) -> Bool {
   case creature2.get(tables:, id: Creature2Id(id)) {
     Error(Nil) -> False
     Ok(row) ->
       list.any(activate.creature_of(row:).columns, fn(column) {
-        result.is_ok(spell4.get(tables:, id: Spell4Id(column.spell4_id)))
+        leaves_on_press(tables:, spell4_id: column.spell4_id) == Ok(True)
       })
   }
+}
+
+fn leaves_on_press(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(Bool, Nil) {
+  use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+  use base <- result.try(spell4_base.get(
+    tables:,
+    id: spell4.spell4_base_id_base_spell(spell),
+  ))
+  let asked = spell4_base.client_side_interaction_id(base)
+  use <- bool.guard(asked.value == 0, Ok(True))
+  use interaction <- result.map(client_side_interaction.get(tables:, id: asked))
+  interaction.interaction_type == yes_or_no
 }
 
 /// Where the quests that list an objective a row names list their objectives

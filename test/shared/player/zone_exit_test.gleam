@@ -45,6 +45,7 @@ import gleam/result
 import gleam/string
 import shared/quest/prerequisite_support
 import support/fixture_tables
+import support/planted_table
 import support/quest_plan_support
 import support/quest_support
 import support/zone_exit_support
@@ -260,6 +261,18 @@ pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
     assert string.contains(refused.rule, saying)
       as { why <> ": the rule says " <> saying <> "; it said " <> refused.rule }
   })
+  // The floor's spell made to ask for ClientSideInteraction 233, which is of type 5.
+  use tables <- fixture_tables.changes_deriving(
+    edits: [
+      #("Spell4Base", 42_984, [
+        #("clientSideInteractionId", planted_table.Integer(233)),
+      ]),
+    ],
+    derivations: [],
+  )
+  assert zone_exit.select(rows: [Row(unstable_ground, 29_589, None)], tables:)
+    |> result.is_error
+    as "an exit whose activate spell asks for another interaction is refused"
 }
 
 fn is_taken(selected: Result(zone_exit.Exits, List(refusal.Refusal))) -> Bool {
