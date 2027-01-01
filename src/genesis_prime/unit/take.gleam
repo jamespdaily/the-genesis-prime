@@ -57,10 +57,12 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/dash_step
 import genesis_prime/unit/movement/departures as connection_departures
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/movement_step
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/movement/step_on
+import genesis_prime/unit/movement/touch
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/player/camp
 import genesis_prime/unit/player/copy as connection_copy
@@ -68,6 +70,7 @@ import genesis_prime/unit/player/duel
 import genesis_prime/unit/player/forward
 import genesis_prime/unit/player/innate_choice
 import genesis_prime/unit/player/leave as connection_leave
+import genesis_prime/unit/player/objective as unit_objective
 import genesis_prime/unit/player/report as connection_report
 import genesis_prime/unit/player/weapons
 import genesis_prime/unit/sight/held_target
@@ -496,12 +499,17 @@ fn intended(
   intent intent: intent_unit.Intent,
 ) -> #(unit_state.State, List(Out)) {
   case intent {
-    intent_unit.Moving(movement:) -> {
+    intent_unit.Moving(movement: asked) -> {
       // The procs follow the movement's outs. A movement's `Moved`, `ZoneChanged` or
       // `TerrainReady` makes no character step that asks: none makes a `RunCommand` (only
       // `chat.take` does) and no objective rule asks on them.
       let #(moved, outs, chosen) =
-        movement_step.take(entered: state, unit_settings:, now:, movement:)
+        movement_step.take(
+          entered: state,
+          unit_settings:,
+          now:,
+          movement: asked,
+        )
       let #(raised, procs) =
         connection_casting.moved(
           entered: moved,
@@ -542,7 +550,21 @@ fn intended(
           )
         None -> #(sprinting, [])
       }
-      #(stepped, list.flatten([outs, procs, sprint_outs, pad_outs]))
+      // The goals the move passed into, told ahead of a pad's outs: a pad that takes the
+      // player to another map ends what the character reads from this unit.
+      let touch_outs =
+        touch.crossed(
+          entered: sprinting,
+          tables: unit_settings.tables,
+          goals: unit_settings.touch_goals,
+          from: movement.place(state: state.movement),
+          to: movement.place(state: moved.movement),
+          now_ms: now.monotonic_ms,
+        )
+        |> list.flat_map(fn(event) {
+          unit_objective.counted(entered: stepped, unit_settings:, now:, event:).1
+        })
+      #(stepped, list.flatten([outs, procs, sprint_outs, touch_outs, pad_outs]))
     }
     intent_unit.Camping(camp:) -> camped(state:, unit_settings:, asked: camp)
     intent_unit.Casting(cast:) ->
