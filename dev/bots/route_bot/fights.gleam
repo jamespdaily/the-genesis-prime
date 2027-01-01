@@ -110,11 +110,16 @@ fn fought_of(
 ) -> Result(List(Int), Halt) {
   case bot.going {
     None -> Ok(creatures)
-    Some(_) ->
-      fight_plan.fightable(tables: bot.env.sources.tables, creatures:)
+    Some(_) -> {
+      let tables = bot.env.sources.tables
+      list.each(fight_plan.left_out(tables:, creatures:), fn(left) {
+        bot.env.told(bot_state.LeftAlone(creature_id: left.0, why: left.1))
+      })
+      fight_plan.fightable(tables:, creatures:)
       |> result.map_error(fn(left) {
         Stopped(bot:, stop: NoCreatureToFight(left:))
       })
+    }
   }
 }
 

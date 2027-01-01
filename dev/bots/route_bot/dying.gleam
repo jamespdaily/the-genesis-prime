@@ -2,6 +2,7 @@
 
 import bots/aside_kind
 import bots/death_answer
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{
@@ -18,6 +19,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/set
 
 /// The bot brought back from a death that is no quest's: at the limit of them, what it died
 /// at is given up.
@@ -101,6 +103,19 @@ pub fn answer_the_death(
   hearing.heard_since(bot: answered, began:)
 }
 
+/// The bot once it told the death in hand with the creatures that struck it since it was last
+/// alone and rested, which it begins to count again.
+fn told_the_death(bot bot: Bot, died died: Died) -> Bot {
+  let strikers =
+    set.to_list(bot.foes.strikers)
+    |> list.filter_map(dict.get(bot.units.creatures, _))
+    |> list.unique
+    |> list.sort(int.compare)
+  let level = quest_plan.level(log: bot.log)
+  bot.env.told(bot_state.Fell(died:, level:, strikers:))
+  Bot(..bot, foes: fight_plan.Foes(..bot.foes, strikers: set.new()))
+}
+
 /// The bot after it answered the offer of its unit's death: with one 0x15a of its own unit
 /// (`death_answer`: Wake Here, or Holocrypt when Wake Here is not offered, after the offer's
 /// countdown), and again with the next offer when the server brought the unit back and killed
@@ -123,6 +138,7 @@ fn answering(
         waiting_for: "the offer for the death of the bot's unit",
       )
     Some(offer) -> {
+      let bot = told_the_death(bot:, died:)
       let deaths = times_died(bot:, died:) + 1
       let bot = Bot(..bot, deaths: dict.insert(bot.deaths, died, deaths))
       // A route answers every death, and gives up what the bot died at (`given_up`,

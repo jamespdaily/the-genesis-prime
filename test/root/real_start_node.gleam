@@ -170,6 +170,7 @@ fn play(
         silence: silence.Final,
         heard: fn(_, _) { Nil },
         respawn_waited: fn(_, _) { Nil },
+        told: fn(_) { Nil },
       ),
       route_start: 10_513,
       start_zone:,

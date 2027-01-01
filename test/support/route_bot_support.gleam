@@ -364,6 +364,14 @@ pub fn play(
         respawn_waited: fn(creature_ids, ms) {
           tell(report.Waited(creature_ids:, ms:))
         },
+        told: fn(told) {
+          tell(case told {
+            bot_state.Fell(died:, level:, strikers:) ->
+              report.Fell(died:, level:, strikers:)
+            bot_state.LeftAlone(creature_id:, why:) ->
+              report.LeftAlone(creature_id:, why:)
+          })
+        },
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
