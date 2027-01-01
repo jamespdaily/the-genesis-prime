@@ -44,7 +44,7 @@ pub fn with_modifier(
 }
 
 /// A level-1 player wearing the loadout, as its 0x262 lists it: the gear's properties as
-/// `wearing` lists them and the literal 26 rows of `base_combat_rows`, which include the 24
+/// `wearing` lists them and the literal 27 rows of `base_combat_rows`, which include the 23
 /// the entry leaves out for equalling their default (`entered` makes the unit as the entry
 /// does, from `gear.bases`).
 pub fn wearing_with_base_combat(loadout loadout: Loadout) -> Properties {
@@ -84,15 +84,18 @@ fn listed_by(
   |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
 }
 
-/// The 26 combat properties a player holds and the value of each in CreatureLevel
-/// row 101, the row properties 100 and above read (`0x1404585c0`, `CreatureLevel 101`):
-/// BaseAvoidChance and BaseCritChance 0.05, CCDurationModifier 1.0, the other 23 0.0.
+/// The 27 combat properties a player holds and the value of each: CreatureLevel row 101's,
+/// the row properties 100 and above read (`0x1404585c0`, `CreatureLevel 101`):
+/// BaseAvoidChance and BaseCritChance 0.05, CCDurationModifier 1.0, the others 0.0; but for
+/// the base multi-hit size (112) 0.3 and chance (154) 0.05, bezgelor's values, this server's
+/// marked guess (`player.base_combat_properties`).
 pub const base_combat_rows = [
   #(101, 0.05),
   #(102, 0.05),
   #(103, 0.0),
   #(104, 0.0),
   #(105, 0.0),
+  #(112, 0.3),
   #(144, 0.0),
   #(145, 0.0),
   #(146, 0.0),
@@ -103,7 +106,7 @@ pub const base_combat_rows = [
   #(151, 0.0),
   #(152, 0.0),
   #(153, 0.0),
-  #(154, 0.0),
+  #(154, 0.05),
   #(155, 0.0),
   #(156, 0.0),
   #(157, 0.0),

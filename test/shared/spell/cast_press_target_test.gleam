@@ -370,7 +370,12 @@ pub fn a_heal_pressed_at_another_player_does_not_heal_the_caster_test() -> Nil {
     as "the ally's heal is carried for the ally alone: still none for the caster"
   assert cast_heal.ticking_struck(struck: [healed]) == []
     as "a player another player healed arms no periodic row"
-  assert cast_proc.hit_events(spell: mind_over_body(), struck: [healed]) == []
+  assert cast_proc.hit_events(
+      spell: mind_over_body(),
+      struck: [healed],
+      application: cast_proc.Direct,
+    )
+    == []
     as "and raises no proc event for the healer"
 }
 

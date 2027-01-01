@@ -31,7 +31,11 @@
 ////   settles, `hit_events`), a `LandsHeal` for each Heal change its effects start on the caster,
 ////   and its stealth change (`EnteredStealth` or `LeftStealth`). A hit is an event for each
 ////   damage description that landed on a creature: `LandsHit`, `LandsMeleeHit` when the spell is of
-////   school 1, `LandsCritical` for a critical, `Kills` for a kill (a guess:
+////   school 1, `LandsCritical` for a critical, `LandsMultiHit` for an extra hit of a go's blow
+////   (`Application`: a tick's raises none, a guess, since the spells that wait for one say
+////   "direct Multi-Hit", LocalizedText 488143 and 497604, though Atomize's own, 362654, does not
+////   say "direct"; a bot's blow raises none either, as no event of a bot reaches its owner's
+////   procs), `Kills` for a kill (a guess:
 ////   `Spell4Effects.effectType.14.client_evaluation`) and the event of the description's damage type,
 ////   `LandsPhysicalDamage`, `LandsTechDamage` or `LandsMagicDamage` (a heal, a fall and the other
 ////   types raise none; a guess for a tick counting as a hit,
@@ -369,6 +373,13 @@ pub fn resources_spent(
   })
 }
 
+/// How the damage of a round came to its units: by a go of the spell, or by a tick of one
+/// of its periodic rows.
+pub type Application {
+  Direct
+  Periodic
+}
+
 /// The events a strike round's units give the holder, in the round's order: for each
 /// description of the damage that landed on a creature, a hit, a melee hit when the spell is
 /// of school 1, a critical when the description's combat result is a critical (and a finisher
@@ -383,6 +394,7 @@ pub fn resources_spent(
 pub fn hit_events(
   spell spell: Spell,
   struck struck: List(Struck),
+  application application: Application,
 ) -> List(proc_event.Event) {
   let on = fn(unit_id, trigger) {
     event_of_spell(spell:, other_unit: Some(unit_id), trigger:)
@@ -392,7 +404,10 @@ pub fn hit_events(
       Hit(unit_id:, unit: HitCreature(..), descriptions:, controls:, ..) ->
         list.append(
           list.flat_map(descriptions, fn(description) {
-            list.map(hit_triggers(spell:, description:), on(unit_id, _))
+            list.map(hit_triggers(spell:, description:, application:), on(
+              unit_id,
+              _,
+            ))
           }),
           taunts_landed(unit_id:, controls:, on:),
         )
@@ -676,6 +691,7 @@ pub fn event_spell_of_facts(
 fn hit_triggers(
   spell spell: Spell,
   description description: hit.Description,
+  application application: Application,
 ) -> List(spell_plan.Trigger) {
   let critical = hit.is_critical(description)
   list.flatten([
@@ -687,6 +703,10 @@ fn hit_triggers(
     case critical {
       True -> [spell_plan.LandsCritical, spell_plan.LandsFinisherCritical]
       False -> []
+    },
+    case application, description.damage.hits {
+      Direct, [_, ..] -> [spell_plan.LandsMultiHit]
+      Direct, [] | Periodic, _ -> []
     },
     case description.damage.killed != 0 {
       True -> [spell_plan.Kills]

@@ -38,11 +38,6 @@ import support/strike_record_support
 import tools/owned_test
 import unit/life/player_life_support
 
-/// A target with `health` and `shield`, whose maxima are what it holds.
-fn vitals(health health: Int, shield shield: Int) -> damage.Vitals {
-  damage.Vitals(health:, max_health: health, shield:, max_shield: shield)
-}
-
 const beast =
   Defence(
     deflect_chance: 0.016,
@@ -64,14 +59,13 @@ fn no_luck() -> hit.Rolls {
 
 pub fn the_seed_bytes_make_three_fractions_of_two_to_the_32_test() -> Nil {
   use <- owned_test.run(5000)
+  // The 12 bytes hold no multi-hit roll: 1.0 is below no chance.
   assert hit.rolls_of(bytes: <<
       0:size(32),
       2_147_483_648:size(32),
       3_221_225_472:size(32),
     >>)
-    == Ok(
-      Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5, glance: 0.75),
-    )
+    == Ok(Rolls(crit: 0.0, deflect: 0.5, glance: 0.75, multi: 1.0))
   assert hit.rolls_of(bytes: <<1, 2, 3>>) == Error(Nil)
     as "any other length is no roll"
 }
@@ -87,7 +81,7 @@ pub fn health_stays_in_range_and_killed_is_set_exactly_at_zero_test() -> Nil {
       let #(health, damage) = drawn
       let assert Landed(descriptions: [description], health: left, killed:, ..) =
         hit.apply(
-          target: vitals(health: health, shield: 0),
+          target: strike_record_support.vitals(health: health, shield: 0),
           absorbs: [],
           offence: player_life_support.offence_of(
             damage:,
@@ -112,7 +106,7 @@ pub fn a_crit_lands_only_when_its_roll_is_below_the_crit_chance_test() -> Nil {
   let struck = fn(roll) {
     let assert Landed(descriptions: [description], ..) =
       hit.apply(
-        target: vitals(health: 100, shield: 0),
+        target: strike_record_support.vitals(health: 100, shield: 0),
         absorbs: [],
         offence: player_life_support.offence_of(
           damage: 18,
@@ -151,7 +145,7 @@ pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_te
   let a_damage_hit = fn(deflect) {
     let assert Landed(descriptions: [description], ..) =
       hit.apply(
-        target: vitals(health: 52, shield: 0),
+        target: strike_record_support.vitals(health: 52, shield: 0),
         absorbs: [],
         offence: player_life_support.offence_of(
           damage: 18,
@@ -200,7 +194,7 @@ pub fn a_deflect_lands_when_its_roll_is_below_the_targets_chance_test() -> Nil {
   use <- owned_test.run(5000)
   let by = fn(roll) {
     hit.apply(
-      target: vitals(health: 52, shield: 0),
+      target: strike_record_support.vitals(health: 52, shield: 0),
       absorbs: [],
       offence: player_life_support.offence_of(
         damage: 18,
@@ -228,7 +222,7 @@ pub fn strikethrough_takes_off_the_deflect_chance_and_crit_deflect_the_crit_chan
       strikethrough: 0.016,
     )
   assert hit.apply(
-      target: vitals(health: 52, shield: 0),
+      target: strike_record_support.vitals(health: 52, shield: 0),
       absorbs: [],
       offence: piercing,
       defence: beast,
@@ -239,7 +233,7 @@ pub fn strikethrough_takes_off_the_deflect_chance_and_crit_deflect_the_crit_chan
     as "0.016 deflect less 0.016 strikethrough is 0"
   let assert Landed(descriptions: [description], ..) =
     hit.apply(
-      target: vitals(health: 52, shield: 0),
+      target: strike_record_support.vitals(health: 52, shield: 0),
       absorbs: [],
       offence: player_life_support.offence_of(
         damage: 18,
@@ -258,7 +252,7 @@ pub fn a_glance_takes_the_glance_amount_off_the_damage_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Landed(descriptions: [description], health:, ..) =
     hit.apply(
-      target: vitals(health: 52, shield: 0),
+      target: strike_record_support.vitals(health: 52, shield: 0),
       absorbs: [],
       offence: player_life_support.offence_of(
         damage: 20,
@@ -283,7 +277,7 @@ pub fn mitigation_takes_its_damage_types_share_off_the_damage_test() -> Nil {
   let taken = fn(damage_type) {
     let assert Landed(descriptions: [description], ..) =
       hit.apply(
-        target: vitals(health: 52, shield: 0),
+        target: strike_record_support.vitals(health: 52, shield: 0),
         absorbs: [],
         offence: player_life_support.offence_of(
           damage: 20,
@@ -307,7 +301,7 @@ pub fn the_beasts_numbers_pass_a_blow_through_unchanged_test() -> Nil {
   use <- owned_test.run(5000)
   let assert Landed(descriptions: descriptions, health:, killed: False, ..) =
     hit.apply(
-      target: vitals(health: 52, shield: 0),
+      target: strike_record_support.vitals(health: 52, shield: 0),
       absorbs: [],
       offence: player_life_support.offence_of(
         damage: 18,
@@ -378,7 +372,7 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
   // of the 100 it holds; the health takes the other 15.
   let assert Landed(descriptions: [description], health:, shield:, absorbs:, ..) =
     hit.apply(
-      target: vitals(health: 100, shield: 100),
+      target: strike_record_support.vitals(health: 100, shield: 100),
       absorbs: [pool(cast_id: 1, left: 50, mask: 7)],
       offence: strike_of(damages: [90]),
       defence: shielded,
@@ -394,7 +388,7 @@ pub fn a_blow_is_taken_by_the_absorb_then_the_shields_share_of_the_rest_then_hea
   // With a Magic mitigation of 0.1 a blow of 100 is 90 after mitigation: 10 mitigated.
   let assert Landed(descriptions: [mitigated], ..) =
     hit.apply(
-      target: vitals(health: 100, shield: 100),
+      target: strike_record_support.vitals(health: 100, shield: 100),
       absorbs: [pool(cast_id: 1, left: 50, mask: 7)],
       offence: strike_of(damages: [100]),
       defence: Defence(..shielded, magic_mitigation: 0.1),
@@ -425,7 +419,7 @@ pub fn a_shield_never_takes_more_than_the_blow_test() -> Nil {
       let #(name, held, by_shield, to_health, health_left, shield_left) = row
       let assert Landed(descriptions: [description], health:, shield:, ..) =
         hit.apply(
-          target: vitals(health: 100, shield: held),
+          target: strike_record_support.vitals(health: 100, shield: held),
           absorbs: [],
           offence: strike_of(damages: [19]),
           defence: barrier,
@@ -445,7 +439,7 @@ pub fn a_blow_of_a_type_outside_the_mask_passes_the_absorb_test() -> Nil {
   let blow_of = fn(damage_type, mask) {
     let assert Landed(descriptions: [description], absorbs:, ..) =
       hit.apply(
-        target: vitals(health: 100, shield: 0),
+        target: strike_record_support.vitals(health: 100, shield: 0),
         absorbs: [pool(cast_id: 1, left: 50, mask:)],
         offence: player_life_support.offence_of(
           damage: 20,
@@ -484,7 +478,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
   let apply = fn(damage) {
     let assert Landed(descriptions: [description], health:, absorbs:, ..) =
       hit.apply(
-        target: vitals(health: 100, shield: 0),
+        target: strike_record_support.vitals(health: 100, shield: 0),
         absorbs: pools,
         offence: strike_of(damages: [damage]),
         defence: hit.unprotected,
@@ -508,7 +502,7 @@ pub fn the_oldest_absorb_soaks_first_and_the_next_takes_the_rest_test() -> Nil {
     as "100: 30 and 50 soaked, both dropped, and the other 20 reaches the health"
   let assert Landed(absorbs:, ..) =
     hit.apply(
-      target: vitals(health: 100, shield: 0),
+      target: strike_record_support.vitals(health: 100, shield: 0),
       absorbs: [
         pool(cast_id: 1, left: 30, mask: 1),
         pool(cast_id: 2, left: 50, mask: 4),
@@ -539,7 +533,7 @@ pub fn an_absorb_used_up_by_one_blow_leaves_the_next_blow_of_the_strike_to_the_s
     ..,
   ) =
     hit.apply(
-      target: vitals(health: 100, shield: 100),
+      target: strike_record_support.vitals(health: 100, shield: 100),
       absorbs: [pool(cast_id: 1, left: 30, mask: 7)],
       offence: strike_of(damages: [30, 40]),
       defence: shielded,
@@ -564,7 +558,7 @@ pub fn an_absorb_used_up_by_one_blow_leaves_the_next_blow_of_the_strike_to_the_s
 pub fn a_deflected_strike_leaves_the_absorbs_test() -> Nil {
   use <- owned_test.run(5000)
   assert hit.apply(
-      target: vitals(health: 100, shield: 100),
+      target: strike_record_support.vitals(health: 100, shield: 100),
       absorbs: [pool(cast_id: 1, left: 50, mask: 7)],
       offence: strike_of(damages: [90]),
       defence: Defence(..shielded, deflect_chance: 1.0),
@@ -666,7 +660,7 @@ fn new_apply(
 ) -> Taken {
   case
     hit.apply(
-      target: vitals(health: health, shield: shield),
+      target: strike_record_support.vitals(health: health, shield: shield),
       absorbs: [],
       offence:,
       defence:,
@@ -869,7 +863,7 @@ fn after_blow(
 ) -> #(Int, Int, Int) {
   let assert Landed(descriptions: [description], health: left, shield: kept, ..) =
     hit.apply(
-      target: vitals(health: health, shield: shield),
+      target: strike_record_support.vitals(health: health, shield: shield),
       absorbs: [],
       offence: typed_strike(damage_type:, damage:),
       defence:,
@@ -1076,9 +1070,12 @@ pub fn a_target_with_no_shield_reads_0_for_the_shield_kinds_test() -> Nil {
       damage.OfTarget(kind: 17, factor: 1.0),
       damage.OfTarget(kind: 22, factor: 1.0),
     ])
-  assert after_blows(target: vitals(health: 100, shield: 0), blows: [
-      blow_of(damage: hit.ByTarget(partial)),
-    ])
+  assert after_blows(
+      target: strike_record_support.vitals(health: 100, shield: 0),
+      blows: [
+        blow_of(damage: hit.ByTarget(partial)),
+      ],
+    )
     == #(93, False)
     as "7 off the 100"
 }
@@ -1091,7 +1088,7 @@ pub fn a_strike_that_may_leave_one_health_never_kills_test() -> Nil {
   let by = fn(least_health) {
     let assert Landed(descriptions:, health:, killed:, ..) =
       hit.apply(
-        target: vitals(health: 50, shield: 0),
+        target: strike_record_support.vitals(health: 50, shield: 0),
         absorbs: [],
         offence: strike_of(damages: [80, 30]),
         defence: hit.unprotected,

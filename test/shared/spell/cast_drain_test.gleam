@@ -22,6 +22,7 @@ import genesis_prime/data/message/spell_damage_description.{
 import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_effect_tick
+import genesis_prime/data/message/spell_hit_entry.{SpellHitEntry}
 import genesis_prime/data/message/transference_heal.{
   type TransferenceHeal, TransferenceHeal,
 }
@@ -599,6 +600,54 @@ pub fn the_go_lists_a_drain_row_without_a_damage_description_test() -> Nil {
 
 // ---- when it lands ----
 
+pub fn a_life_drain_shows_and_pays_back_its_extra_hit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A blow of 60 with an extra hit (`opcode.0x7f4.hit_entry`, kind 2): the entry's amount
+  // is what the health took, its overkill apart, and each hit has its own transference
+  // line (0x247 type 15) and its own heal.
+  list.each(
+    [
+      #("the foe lives", 18, 0, 0),
+      #("the extra hit kills the foe, with 20 over", 10, 20, 1),
+    ],
+    fn(case_) {
+      let #(name, amount, overkill, killed) = case_
+      let main = health_dealt(60)
+      let damage =
+        SpellDamageDescription(..main, killed:, hits: [
+          SpellHitEntry(
+            raw_damage: amount + overkill,
+            amount:,
+            overheal: 0,
+            absorption: 0,
+            shield: 0,
+            glance: 0,
+            overkill:,
+            kind: 2,
+          ),
+        ])
+      let #(_, effects) =
+        cast_at(
+          spell: drainer(drains: [whole(dart_row)]),
+          caster: hurt(),
+          struck: [
+            struck(unit_id: foe, descriptions: [
+              blow(effect_id: dart_row, delay_ms: 0, damage:),
+            ]),
+          ],
+        )
+      assert told(effects:)
+        == [
+          #(foe, 60, [health_healed(60)]),
+          #(foe, amount, [health_healed(amount)]),
+        ]
+        as name
+      assert list.map(heals(effects:), fn(heal) { heal.2 }) == [60, amount]
+        as name
+    },
+  )
+}
+
 pub fn a_drain_shows_and_heals_after_its_rows_delay_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = [
@@ -867,13 +916,14 @@ fn answered_twice() -> #(Int, Int) {
   let spell = drainer(drains: [whole(frenzy_row)])
   let #(state, effects) = pressed(spell:, caster: hurt())
   let assert [asked] = support.goes_asked(effects:) as "the press asks its go"
+  let selection = strike_support.selection(asked:, units: [foe], damaging: True)
   let #(round, _) =
     strike.begin(
       strike: strike.new(),
-      selection: strike_support.selection(asked:, units: [foe], damaging: True),
+      selection:,
       attacker: strike_support.attacker(),
       formulas: rating_support.formulas(),
-      entropy: <<0:size(96)>>,
+      entropy: strike_support.seed_for(selection:),
       gate: strike_support.passes_all(),
       now: at(ms: press_ms),
     )
@@ -920,7 +970,7 @@ fn begun_tick(
     asked:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy: <<0:size(96)>>,
+    entropy: <<0:size(96), strike_support.missing_word:size(32)>>,
     now: at(ms:),
   ).0
 }
@@ -1160,7 +1210,11 @@ pub fn a_drain_row_behind_a_target_gate_pays_only_from_a_unit_that_passes_test()
       ),
       attacker: strike_support.attacker(),
       formulas: rating_support.formulas(),
-      entropy: <<0:size(192)>>,
+      entropy: <<
+        0:size(192),
+        strike_support.missing_word:size(32),
+        strike_support.missing_word:size(32),
+      >>,
       gate: only_the_first,
       now: at(ms: press_ms),
     )

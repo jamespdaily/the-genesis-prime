@@ -2,11 +2,14 @@
 //// (`Spell4Effects.effectType.5`). The caster works it out from the strike's answer: a share
 //// of what the blow dealt, given as an ordinary heal of the caster, and the 0x247 of type 15
 //// that shows the blow and the heal (`opcode.0x247.transference`), since the 0x7f4 tells no
-//// damage for the row. Both come at once, or after the row's delay by the server's timer.
+//// damage for the row. A blow's extra hit (`genesis_prime/shared/combat/hit` `damages`) is
+//// paid and shown as a blow of its own. Both come at once, or after the row's delay by the
+//// server's timer.
 ////
 //// The client states none of these, so each is a guess: absorbed damage and overkill never
 //// count, the share is rounded down, the heal takes no critical roll, a heal entry is listed
-//// only for a vital that rose, and a dead caster is not healed.
+//// only for a vital that rose, a dead caster is not healed, and a blow with an extra hit gives
+//// two heals, so the events of a heal (`genesis_prime/unit/cast/proc`) come twice.
 
 import genesis_prime/data/message/spell_damage_description.{
   type SpellDamageDescription,
@@ -16,6 +19,7 @@ import genesis_prime/data/message/transference_heal.{
 }
 import genesis_prime/data/table/id.{type Spell4Id, Spell4EffectsId}
 import genesis_prime/shared/combat/heal_parts
+import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan.{type Counted, type Drain}
@@ -32,7 +36,6 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/pair
-import gleam/result
 
 /// The blows of Transference rows among those the struck units took.
 pub fn dealt_in(
@@ -45,19 +48,19 @@ pub fn dealt_in(
       // No drain takes from the duel opponent.
       Hit(unit: HitPlayer, ..) -> []
       Hit(unit_id:, descriptions:, ..) ->
-        list.filter_map(descriptions, fn(description) {
-          spell_plan.drain_for(
-            drains:,
-            effect_id: Spell4EffectsId(description.spell4_effects_id),
-          )
-          |> result.map(fn(drain) {
-            Dealt(
-              unit_id:,
-              delay_ms: description.delay_ms,
-              damage: description.damage,
-              drain:,
+        list.flat_map(descriptions, fn(description) {
+          case
+            spell_plan.drain_for(
+              drains:,
+              effect_id: Spell4EffectsId(description.spell4_effects_id),
             )
-          })
+          {
+            Ok(drain) ->
+              list.map(hit.damages(description.damage), fn(damage) {
+                Dealt(unit_id:, delay_ms: description.delay_ms, damage:, drain:)
+              })
+            Error(Nil) -> []
+          }
         })
       Immune(..) | Deflected(..) -> []
     }

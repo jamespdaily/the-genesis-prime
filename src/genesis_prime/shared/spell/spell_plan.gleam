@@ -778,6 +778,8 @@ pub type Trigger {
   Kills
   /// 20: a heal of the holder's lands.
   LandsHeal
+  /// 251: a direct strike of the holder's lands a multi-hit.
+  LandsMultiHit
   /// 147: a heal of the holder's lands as a critical (`proc_event`, raised for the caster's
   /// own heal of a go or a tick, which is the one heal rolled a critical).
   LandsCriticalHeal
@@ -6830,7 +6832,7 @@ fn proc_waits_on(kind kind: Int) -> Result(String, Nil) {
       )
     46 -> Ok("a crowd control on the holder ending")
     2 -> Ok("the holder killing a player")
-    251 | 253 -> Ok("the holder landing a multi-hit strike or heal")
+    253 -> Ok("the holder landing a multi-heal")
     69 -> Ok("a cast of a spell ending")
     76 -> Ok("a spell of another unit landing on the holder")
     _ -> Error(Nil)
@@ -6847,6 +6849,7 @@ fn proc_read_of_a_kind_to_read(
     44 -> Ok(LeftCombat)
     0 -> Ok(Died)
     12 -> Ok(LandsHit)
+    251 -> Ok(LandsMultiHit)
     13 -> Ok(LandsMeleeHit)
     145 -> Ok(LandsCritical)
     1 -> Ok(Kills)

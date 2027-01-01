@@ -53,7 +53,6 @@ import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/lasting.{LastingRow}
 import genesis_prime/shared/spell/lasts
-import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{
   type Plans, type ProcRow, type Spell, AliveOrDead, Always, AnySpell, AtHolder,
   BrokenByDamage, ConditionBits, Died, EnteredStealth, InWindow, KeepsStealth,
@@ -84,6 +83,7 @@ import support/client_tables
 import support/place_support
 import support/spell_tables
 import support/state_flags_support
+import support/strike_record_support
 import support/whole_data
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -1937,34 +1937,6 @@ pub fn a_killing_description_raises_a_kill_at_the_killed_creature_test() -> Nil 
 
 // ---- ticks ----
 
-/// Paralytic Surge's damage row ticking every 2000 ms for 6000 ms: three ticks, 2000,
-/// 4000 and 6000 ms after the go.
-fn periodic() -> List(spell_area.TickingDamage) {
-  [
-    spell_area.TickingDamage(
-      damage: spell_area.DamageEffect(
-        effect_id: Spell4EffectsId(96_125),
-        damage_type: 3,
-        delay_ms: 0,
-        phase_flags: -1,
-        aim: spell_plan.AimsAtArea,
-        formula: damage.Formula(multiplier: 1.0, base: 0.0, parameters: [
-          damage.Parameter(kind: 10, value: 8.14),
-        ]),
-        threat_multiplier: 1.0,
-        condition: Always,
-        tag: spend.always,
-      ),
-      schedule: ticking.Schedule(
-        delay_ms: 0,
-        tick_ms: 2000,
-        duration_ms: 6000,
-        count: ticking.Ticks(3),
-      ),
-    ),
-  ]
-}
-
 /// The strike round of a tick: it lands 8 Magic damage of this combat result, and kills the
 /// creature when `killed` is 1.
 fn landed_tick(
@@ -2227,9 +2199,11 @@ fn hit_triggers_of(
   school school: Int,
   descriptions descriptions: List(hit.Description),
 ) -> List(spell_plan.Trigger) {
-  cast_proc.hit_events(spell: hitter(school:), struck: [
-    creature_hit(unit_id: 31, descriptions:),
-  ])
+  cast_proc.hit_events(
+    spell: hitter(school:),
+    struck: [creature_hit(unit_id: 31, descriptions:)],
+    application: cast_proc.Direct,
+  )
   |> list.map(fn(event) { event.trigger })
 }
 
@@ -5231,7 +5205,7 @@ fn dotted() -> cast_state.Struck {
     descriptions: [blow(result: combat_result.Hit, killed: 0)],
     controls: [],
     armor_removed: 0,
-    ticking: periodic(),
+    ticking: strike_record_support.periodic(),
   )
 }
 

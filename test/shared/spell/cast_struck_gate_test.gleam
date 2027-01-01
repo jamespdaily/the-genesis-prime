@@ -15,7 +15,7 @@
 ////   every unit a row of the phase names, waits for their answers up to the deadline of 1,000
 ////   ms after the go, and leaves out a unit that refused or never answered. A gate takes no
 ////   random bytes: the creature's subject holds none, so a round of gates alone takes the 12
-////   bytes of each unit and nothing more.
+////   bytes and the multi-hit word of each unit and nothing more.
 
 import genesis_prime/shared/combat/strike_tell.{Answered, Landed, Refused}
 import genesis_prime/shared/quest/prerequisite
@@ -142,8 +142,8 @@ pub fn go_row_on_a_struck_creature_waits_for_its_answer_test() -> Nil {
       selection:,
       caster: strike_support.caster_unit_id,
     )
-    == 2 * 12
-    as "a round of gates alone takes the 12 bytes of each unit and no roll"
+    == 2 * 12 + 2 * 4
+    as "a round of gates alone takes the 12 bytes and the multi-hit word of each unit and no gate roll"
   let #(state, effects) = cast_struck_support.begun(selection:)
   assert gates_told(effects:)
     == [
@@ -592,15 +592,15 @@ pub fn two_gos_of_one_cast_are_two_rounds_each_with_its_own_gates_test() -> Nil 
     cast_struck_support.begun(
       selection: cast_struck_support.selection_of(spell:, asked:, units: [20]),
     )
+  let again =
+    cast_struck_support.selection_of(spell:, asked: second, units: [20])
   let #(state, effects) =
     strike.begin(
       strike: state,
-      selection: cast_struck_support.selection_of(spell:, asked: second, units: [
-        20,
-      ]),
+      selection: again,
       attacker: strike_support.attacker(),
       formulas: rating_support.formulas(),
-      entropy: <<0:size(96)>>,
+      entropy: strike_support.seed_for(selection: again),
       gate: cast_tick.strike_gate(
         cast: cast_state.new(),
         caster: support.caster(),
