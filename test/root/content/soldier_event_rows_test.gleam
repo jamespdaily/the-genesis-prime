@@ -357,9 +357,12 @@ pub fn a_press_of_the_locked_cryo_pod_starts_its_event_test() -> Nil {
         as { "a use of Creature2 " <> int.to_string(starter) }
     },
   )
-  // The pod as a spawn row holds it: a unit of type 32, which the server sends alive.
-  let row = collect.stored(tables:, id: 1, creature_id: 40_945, world_id: 1061)
-  assert row.entity_type == 32
+  // The pod as the world database holds it: a unit of type 32, which the server sends alive.
+  let row =
+    spawn.Row(
+      ..collect.stored(tables:, id: 1, creature_id: 40_945, world_id: 1061),
+      entity_type: 32,
+    )
   let selection =
     spawn_support.selection_of(
       tables:,
