@@ -254,7 +254,7 @@ fn unmet(read: Read, zone: Zone) -> List(Int) {
 const unmet_steps: List(#(Int, String)) = [
   #(
     15_863,
-    "Quest2 8833 kills units of TargetGroup 6593 (Creature2 47365 to 47374), which no row stands",
+    "Quest2 8833 kills units of TargetGroup 6593 (Creature2 47365, 47367, 47368 and 47370 to 47374), which no row stands",
   ),
   #(
     16_136,
