@@ -127,9 +127,14 @@ pub type Row {
 }
 
 /// One row of the teleporter_pad table: the pad's marker and the marker it leads to
-/// (WorldLocation2 ids).
+/// (WorldLocation2 ids), and the Faction2 id of the one player faction it carries, or none
+/// for both.
 pub type TeleporterRow {
-  TeleporterRow(from_world_location2_id: Int, to_world_location2_id: Int)
+  TeleporterRow(
+    from_world_location2_id: Int,
+    to_world_location2_id: Int,
+    faction_id: Option(Int),
+  )
 }
 
 /// One row of the step_on_spell table: the creature a player steps on, its spell and the
@@ -368,7 +373,7 @@ fn teleporter_of(
   }
   use pad <- result.try(marker(row.from_world_location2_id))
   use landing <- result.try(marker(row.to_world_location2_id))
-  Ok(PlacePad(pad:, landing:))
+  Ok(PlacePad(pad:, landing:, side: None))
 }
 
 /// The pads the rows make, or every row the load refuses.

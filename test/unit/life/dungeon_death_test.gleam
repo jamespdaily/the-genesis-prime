@@ -57,8 +57,6 @@ import unit/life/player_life_support
 /// 0x15a's choices.
 const wake_here = 1
 
-const holocrypt = 2
-
 const exit_instance = 32
 
 /// A dead player whose body lies in the world.
@@ -97,26 +95,17 @@ fn offered(unit: unit_state.State) -> Int {
 }
 
 /// The place the unit asks its character to move to.
-fn moved_to(outs: List(Out)) -> Place {
-  let assert Ok(out.ToCharacter(character_message.MapChange(
-    move: character_message.Move(place:, ..),
-    ..,
-  ))) = list.last(outs)
-    as "the move is the last thing the unit does"
-  place
-}
-
 pub fn a_death_offers_the_choices_of_its_world_test() -> Nil {
   use <- owned_test.run(30_000)
   // Each row: the World the body lies in and the offered byte.
   let offers = [
-    #(1336, holocrypt + exit_instance),
-    #(1263, holocrypt + exit_instance),
-    #(1232, holocrypt + exit_instance),
-    #(3009, holocrypt),
-    #(22, wake_here + holocrypt),
-    #(1229, wake_here + holocrypt),
-    #(3460, wake_here + holocrypt),
+    #(1336, dungeon_scene_support.holocrypt + exit_instance),
+    #(1263, dungeon_scene_support.holocrypt + exit_instance),
+    #(1232, dungeon_scene_support.holocrypt + exit_instance),
+    #(3009, dungeon_scene_support.holocrypt),
+    #(22, wake_here + dungeon_scene_support.holocrypt),
+    #(1229, wake_here + dungeon_scene_support.holocrypt),
+    #(3460, wake_here + dungeon_scene_support.holocrypt),
   ]
   list.each(offers, fn(row) {
     let #(world_id, expected) = row
@@ -151,10 +140,11 @@ pub fn the_holocrypt_of_a_dungeon_goes_to_its_start_test() -> Nil {
         place: dungeon_scene_support.deep_inside(),
         dead: True,
       ),
-      choice: holocrypt,
+      choice: dungeon_scene_support.holocrypt,
     )
   assert player_life.state(after.life) == player_life.Alive
-  assert moved_to(outs) == quest_plan_support.place_of(location_id: 40_297)
+  assert dungeon_scene_support.moved_to(outs:)
+    == quest_plan_support.place_of(location_id: 40_297)
 }
 
 pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
@@ -190,7 +180,7 @@ pub fn exit_instance_goes_to_the_dungeons_return_place_test() -> Nil {
     let dead = of_faction(dead_in(world_id: 1232), faction_id:)
     let #(_, outs) =
       dungeon_scene_support.chose(unit: dead, choice: exit_instance)
-    assert moved_to(outs) == back as why
+    assert dungeon_scene_support.moved_to(outs:) == back as why
     // By the exit creature, the living player leaves for the same place.
     let alive = of_faction(standing_in(world_id: 1232), faction_id:)
     let #(leaving, _) =
@@ -243,9 +233,9 @@ pub fn the_holocrypt_on_a_plot_goes_to_the_arrival_place_test() -> Nil {
     let #(_, outs) =
       dungeon_scene_support.chose(
         unit: dead_on_a_plot(body:, began:),
-        choice: holocrypt,
+        choice: dungeon_scene_support.holocrypt,
       )
-    assert moved_to(outs) == arrival as reason
+    assert dungeon_scene_support.moved_to(outs:) == arrival as reason
   })
 }
 
@@ -360,7 +350,7 @@ pub fn a_player_returns_to_the_transport_it_used_test() -> Nil {
     let dead = unit_state.State(..unit, life: player_life_support.dead())
     let #(_, outs) =
       dungeon_scene_support.chose(unit: dead, choice: exit_instance)
-    assert #(why, moved_to(outs)) == #(why, back)
+    assert #(why, dungeon_scene_support.moved_to(outs:)) == #(why, back)
     let #(leaving, _) =
       dungeon_scene_support.used_object(unit, creature_id: 69_013)
     assert #(why, leaving.departing) == #(why, Some(back))

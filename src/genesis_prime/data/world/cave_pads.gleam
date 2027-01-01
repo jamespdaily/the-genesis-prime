@@ -7,7 +7,9 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/shared/unit/player_faction.{type PlayerFaction}
 import gleam/dict.{type Dict}
+import gleam/option.{type Option}
 
 /// Where each pad puts a player who steps on it, a hidden cave's pad by its spawn and a
 /// teleporter pad of the client's map by its place, and what each creature that throws a
@@ -48,7 +50,8 @@ pub type ThrowChange {
   )
 }
 
-/// A teleporter pad of the client's map and the place it leads to, in one world.
+/// A teleporter pad of the client's map, the place it leads to, and the one player faction
+/// it carries, or none for both.
 pub type PlacePad {
-  PlacePad(pad: Place, landing: Place)
+  PlacePad(pad: Place, landing: Place, side: Option(PlayerFaction))
 }

@@ -1,6 +1,9 @@
 //// The exits of the start zones and the capital ships (genesis_prime/shared/player/zone_exit):
 //// where each one lands the player, when it waits for its quest, and which rows the load
 //// refuses. Expected values come from these places.
+//// - Creature2 33528, the entrance of the Ruins of Kel Voreth, is a portal of InstancePortal
+////   26, type 0, and has no activate spell: the client offers no press on it.
+////   `InstancePortal.instancePortalTypeEnum`: 1 and 3 are the types the client marks.
 //// - The four exit objects (Creature2 27196, 32269, 39962, 46980) cast a yes-or-no activate
 ////   spell (ClientSideInteraction 266, 318, 544, 848, `ClientSideInteraction.interactionType`
 ////   4).
@@ -218,6 +221,27 @@ fn quest_log_view(
   quest_log.view(log: quest_support.logged(tables:, quest_id: 5594, done:))
 }
 
+/// Creature2 50431, a Mysterious Portal: no activate spell, InstancePortal 80.
+const drusera_portal = 50_431
+
+pub fn a_portal_with_no_activate_spell_is_an_exit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let row = Row(drusera_portal, 38_927, None)
+  assert zone_exit.select(rows: [row], tables: fixture_tables.shared())
+    |> is_taken
+    as "InstancePortal 80 is of type 1: the client marks the press"
+  // No portal of the fixture with no spell is of type 3, so 80 is made one.
+  fixture_tables.changed(
+    table: "InstancePortal",
+    id: 80,
+    with: [#("instancePortalTypeEnum", planted_table.Integer(3))],
+    body: fn(tables) {
+      assert zone_exit.select(rows: [row], tables:) |> is_taken
+        as "type 3 marks the press too"
+    },
+  )
+}
+
 pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
@@ -240,6 +264,11 @@ pub fn a_wrong_exit_row_is_refused_by_the_load_test() -> Nil {
     #(
       "Creature2 36265 has no activate spell",
       Row(..good, creature_id: 36_265, objective_id: None),
+      "no activate spell",
+    ),
+    #(
+      "Creature2 33528 has no activate spell and a portal of type 0",
+      Row(..good, creature_id: 33_528, objective_id: None),
       "no activate spell",
     ),
     #(

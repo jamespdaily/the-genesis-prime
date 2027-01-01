@@ -3946,7 +3946,7 @@ pub fn a_zone_goal_behind_a_teleporter_is_a_visit_of_the_teleporter_test() -> Ni
       facing: start_place.unturned,
     )
     as "World 51 is a world"
-  let to = fn(landing) { [cave_pads.PlacePad(pad: hillside, landing:)] }
+  let to = fn(landing) { [cave_pads.PlacePad(pad: hillside, landing:, side: None)] }
   // #(case, quest, the stored teleporters, whether the bot rides)
   let rows = [
     #("the Aurin's quest", 8804, to(lab), True),

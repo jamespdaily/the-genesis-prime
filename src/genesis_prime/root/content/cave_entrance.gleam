@@ -11,6 +11,7 @@ import genesis_prime/unit/movement/pad.{
   type Row, type StepOnRow, type TeleporterRow, Row, StepOnRow, TeleporterRow,
 }
 import gleam/list
+import gleam/option.{None}
 import gleam/result
 import pog
 
@@ -49,6 +50,7 @@ pub fn teleporter_rows(
       TeleporterRow(
         from_world_location2_id: row.from_world_location2_id,
         to_world_location2_id: row.to_world_location2_id,
+        faction_id: None,
       )
     })
   })

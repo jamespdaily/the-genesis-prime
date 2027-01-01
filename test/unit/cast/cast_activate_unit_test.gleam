@@ -26,6 +26,9 @@ import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/step/step.{LogWarning, Now}
 import genesis_prime/root/server
+import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/player/zone_exit
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
@@ -33,16 +36,24 @@ import genesis_prime/shared/unit/unit_news.{CastStarted}
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/press as cast_press
 import genesis_prime/unit/cast/state.{type Effect} as cast_state
+import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/spell/casting
+import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/dict
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
+import root/unit_take_support
+import support/character_tables
 import support/fixture_tables
 import support/game_connection_support
 import support/place_support
+import support/portal_support
 import support/quest_support
+import support/zone_exit_support
 import tools/owned_test
 import unit/cast/cast_support as support
 
@@ -599,4 +610,144 @@ pub fn a_press_of_a_cannon_of_creature_11251_picks_spell_56641_and_counts_its_us
     }
   })
     as "a use of a unit the picture no longer shows tells the character no event"
+}
+
+// ---- a portal with no activate spell, through the unit ----
+
+/// Creature2 50431, the Exile portal into world 2189, InstancePortal 80 of type 1.
+const an_exit_portal = 50_431
+
+/// The unit settings over the fixture's tables with these exits.
+fn with_exits(exits exits: zone_exit.Exits) -> UnitSettings {
+  UnitSettings(
+    ..world_entry_support.unit_settings(),
+    tables: zone_exit_support.over(tables: character_tables.shared(), exits:),
+  )
+}
+
+fn with_stored_exits() -> UnitSettings {
+  UnitSettings(
+    ..world_entry_support.unit_settings(),
+    tables: zone_exit_support.migrated(tables: character_tables.shared()),
+  )
+}
+
+/// The uses the unit tells its character for a player of the side who is shown the
+/// creature `edge` metres from its own edge, and clicks it (0xb3). The shown unit's hit
+/// radius is 4 (`portal_support.seeing_as`).
+fn clicked(
+  creature creature: Int,
+  faction faction: Int,
+  level level: Int,
+  edge edge: Float,
+  settings settings: UnitSettings,
+) -> List(objective_event.Event) {
+  let player = portal_support.player_of(faction:, level:)
+  let radius =
+    hit_radius.of_playing(
+      tables: settings.tables,
+      race_id: player.identity.race_id,
+    )
+  let shown =
+    portal_support.seeing(
+      unit: player,
+      creature_id: creature,
+      place: portal_support.along_x(unit: player, metres: edge +. radius +. 4.0),
+    )
+  let #(_, outs) =
+    unit_take_support.take_under(
+      state: shown,
+      monotonic_ms: 0,
+      unit_settings: settings,
+      input: unit_input.Intended(
+        intent: intent_unit.UnitActivated(activation: ClientActivateUnit(
+          unit_id: portal_support.portal_unit,
+        )),
+      ),
+    )
+  portal_support.used(outs:)
+}
+
+pub fn a_press_of_an_exit_portal_is_activated_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let press = fn(settings) {
+    clicked(
+      creature: an_exit_portal,
+      faction: 167,
+      level: 28,
+      edge: 1.0,
+      settings:,
+    )
+  }
+  let assert [objective_event.Used(..)] = press(with_stored_exits())
+    as "the press of the exit is a use, with no goal that wants the portal"
+  assert press(with_exits(zone_exit.none())) == []
+    as "a portal with no exit row is not offered, and counts for nothing"
+}
+
+pub fn a_ship_with_no_spell_for_the_player_is_not_offered_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = with_stored_exits()
+  // #(the capital ship, the side its spells are for)
+  [
+    #(67_480, 167),
+    #(67_487, 167),
+    #(67_488, 167),
+    #(67_490, 167),
+    #(67_491, 166),
+    #(67_492, 166),
+    #(67_493, 166),
+    #(67_494, 166),
+  ]
+  |> list.each(fn(row) {
+    let #(ship, own) = row
+    let name = "Creature2 " <> int.to_string(ship)
+    let assert Ok(creature) = creature2.get(settings.tables, Creature2Id(ship))
+      as name
+    assert #(
+        creature.prerequisite_id_activate_spell02,
+        creature.spell4_id_activate02,
+      )
+      == #(0, 0)
+      as { name <> ": the third column holds for anyone, with no spell" }
+    let other = case own {
+      167 -> 166
+      _ -> 167
+    }
+    list.each([20, 50], fn(level) {
+      assert clicked(
+          creature: ship,
+          faction: other,
+          level:,
+          edge: 1.0,
+          settings:,
+        )
+        == []
+        as { name <> " takes no player of the other side" }
+    })
+  })
+}
+
+pub fn a_portal_is_used_from_six_metres_and_no_further_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = with_stored_exits()
+  let portal = fn(edge) {
+    clicked(creature: an_exit_portal, faction: 167, level: 28, edge:, settings:)
+  }
+  assert list.length(portal(5.9)) == 1 as "within the 6 of interaction kind 36"
+  assert portal(6.1) == [] as "past it"
+  // Any other unit is offered by what the server counts, and keeps the 5 of kind 39.
+  let counted =
+    UnitSettings(..settings, use_targets: fn(_) { fn(_, _, _) { True } })
+  let other = fn(edge) {
+    clicked(
+      creature: a_manifestation,
+      faction: 167,
+      level: 28,
+      edge:,
+      settings: counted,
+    )
+  }
+  assert list.length(other(4.9)) == 1 as "within 5"
+  assert other(5.1) == [] as "past 5"
 }
