@@ -32,6 +32,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/quest/prerequisite as quest_prerequisite
 import genesis_prime/shared/spell/amp_spec
+import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/held_tier
 import genesis_prime/shared/spell/lasts
@@ -471,6 +472,10 @@ fn edited(
       let assert [Integer(id), ..] = row as "a client row holds its ID first"
       #(class.schema.table, id)
     })
+  // And the start passive of every class, which fails the load when its row is missing.
+  let start_passives =
+    class_start.spell4_ids()
+    |> list.map(fn(spell4_id) { #(spell4.schema.table, spell4_id) })
   // The AMP plans start from the spell of every AMP of a playable class, and the load refuses
   // an AMP row whose Spell4 row is missing.
   let assert Ok(amps) = amp_spec.roots(tables: fixture_tables.shared())
@@ -484,7 +489,7 @@ fn edited(
   let kept =
     fixture_tables.reached(
       rows: given,
-      roots: list.flatten([roots, classes, amp_spells]),
+      roots: list.flatten([roots, classes, start_passives, amp_spells]),
     )
   fixture_tables.edited(
     rows: kept,
