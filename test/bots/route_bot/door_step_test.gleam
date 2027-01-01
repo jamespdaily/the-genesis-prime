@@ -28,10 +28,10 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/erlang/process
-import gleam/float
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import support/game_wire_support
 import support/message_support
 import support/quest_plan_support
 import support/tutorial_bot_support
@@ -111,7 +111,7 @@ fn beside(creature creature: Int, more more: List(Frame)) -> List(Frame) {
 
 /// The client's press count among these messages (0x97).
 fn presses(sent sent: List(Frame)) -> Int {
-  list.count(sent, fn(frame) { frame.message_id == 0x0097 })
+  game_wire_support.count_of(frames: sent, message_id: 0x0097)
 }
 
 /// A count of the messages of a kind this process has seen the peer take.
@@ -306,15 +306,7 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
 
 /// The distance over the ground.
 fn metres(from: #(Float, Float, Float), to: #(Float, Float, Float)) -> Float {
-  let assert Ok(metres) =
-    float.square_root(
-      { from.0 -. to.0 }
-      *. { from.0 -. to.0 }
-      +. { from.2 -. to.2 }
-      *. { from.2 -. to.2 },
-    )
-    as "a sum of squares has a root"
-  metres
+  tutorial_bot_test.metres(#(from.0, from.2), #(to.0, to.2))
 }
 
 pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {

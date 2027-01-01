@@ -4843,10 +4843,10 @@ pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
     as "in again for the held quest"
   // With no door the order is the log's: 7375 first, which needs a ride.
   let no_door = quest_plan.Sources(..sources, doors: doors.none())
-  let #(action, through) = turn(no_door, [#(7375, 1), #(7378, 2)])
-  assert option.map(quest_plan.named(action:), fn(at) { at.0 }) == Some(7375)
-    && through == None
+  let assert #(quest_plan.Pass(quest_id: 7375, ..), None) =
+    turn(no_door, [#(7375, 1), #(7378, 2)])
     as "today's order"
+  Nil
 }
 
 pub fn a_run_limited_to_some_quests_takes_up_no_other_test() -> Nil {
@@ -4887,11 +4887,14 @@ pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
   assert quest_plan.offered(sources:, log: lab_log(told: []), quest_id: quest)
     == Error(quest_plan.Declined(quest, 8))
     as "the quest before is not done"
-  assert quest_plan.offered(
-      sources: quest_plan_support.in_zone(sources:, zone: 35),
-      log: done,
-      quest_id: quest,
+  // The bot stands in WorldZone 35; the family's zones stay the Enclave's.
+  let assert Some(family) = sources.zone_family as "the sources have a family"
+  let away =
+    quest_plan.Sources(
+      ..sources,
+      zone_family: Some(quest_plan.Family(..family, zone: 35)),
     )
+  assert quest_plan.offered(sources: away, log: done, quest_id: quest)
     == Error(quest_plan.Declined(quest, 11))
     as "the call rings in another zone"
   assert quest_plan.offered(sources: at([]), log: done, quest_id: quest)

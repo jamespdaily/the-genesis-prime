@@ -11923,7 +11923,7 @@ fn warned_fight(on_route on_route: Bool, warned warned: Bool) -> Warned {
 }
 
 /// The metres between two places.
-fn metres(from: #(Float, Float), to: #(Float, Float)) -> Float {
+pub fn metres(from: #(Float, Float), to: #(Float, Float)) -> Float {
   let assert Ok(length) =
     float.square_root(
       { to.0 -. from.0 }
@@ -11997,14 +11997,6 @@ fn door_confirmed(nth: Int) -> List(Frame) {
   [confirmed_press(client_cast_id: nth, spell4_id: 64_956)]
 }
 
-/// The quest of each 0x35D the bot sent, with whether it was by communicator.
-fn turned_in(run run: PeerRun) -> List(#(Int, Int)) {
-  list.map(sent_of(run:, id: quest_turn_in.message_id), fn(frame) {
-    let assert Ok(turned) = quest_turn_in.decode(frame.body) as "0x35D decodes"
-    #(turned.quest_id, turned.by_communicator)
-  })
-}
-
 /// Whether a movement command among these messages names the WorldLocation2 row's place on
 /// the ground.
 fn stepped_onto(sent sent: List(Frame), location location: Int) -> Bool {
@@ -12072,7 +12064,7 @@ pub fn a_door_that_moves_nobody_sets_one_quest_aside_by_name_test() -> Nil {
     as string.inspect(played.aside)
   let assert [aside] = played.aside
   assert string.contains(aside.reason, "36236") as aside.reason
-  assert turned_in(run:) == [#(7378, 0)] as "the run goes on"
+  assert turn_ins(run:) == [#(7378, 0)] as "the run goes on"
 }
 
 pub fn away_from_the_leg_a_quest_is_called_in_or_carried_back_test() -> Nil {
@@ -12129,7 +12121,7 @@ pub fn away_from_the_leg_a_quest_is_called_in_or_carried_back_test() -> Nil {
       },
     )
   let assert Played(_) = run.ended as string.inspect(run.ended)
-  assert turned_in(run:) == [#(7375, 1), #(7376, 1), #(7384, 1), #(7378, 0)]
+  assert turn_ins(run:) == [#(7375, 1), #(7376, 1), #(7384, 1), #(7378, 0)]
   let assert [_, _, _, on_the_ground] =
     positions_of(run:, which: fn(frame) {
       frame.message_id == quest_turn_in.message_id
@@ -12219,6 +12211,26 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
   // The bot dies in the lab at a talk of 3170 to Creature2 10334 and takes the server's
   // offer. Wake Here brings it back with no 0xAD; a Holocrypt moves it to the ground.
   let own = exile_unit()
+  // Creature2 10334 stands on the ground, or in the lab alone, as the bot's world has it. The
+  // door into the lab is open to a character that completed 7375.
+  let standing = fn(sources: quest_plan.Sources, spawned: List(Int)) {
+    quest_plan.Sources(
+      ..sources,
+      zone_family: option.map(sources.zone_family, fn(family) {
+        quest_plan.Family(..family, spawned: set.from_list(spawned))
+      }),
+    )
+  }
+  let sources_in = fn(world_id) {
+    case world_id {
+      1833 ->
+        quest_plan.Sources(
+          ..standing(malgrave(), []),
+          doors: quest_plan_support.doors_standing(lab: [10_334]),
+        )
+      _ -> standing(malgrave(), [10_334])
+    }
+  }
   list.each([False, True], fn(holocrypt) {
     let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
     let reads = process.new_subject()
@@ -12226,24 +12238,15 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
     let #(run, stood) =
       route_run_moved(
         peer:,
-        entry: ready_entry([quest_plan_support.told(quest: 3170, state: 1)]),
-        sources: quest_plan.Sources(
-          ..malgrave(),
-          zone_family: option.map(malgrave().zone_family, fn(family) {
-            quest_plan.Family(..family, spawned: set.from_list([10_334]))
-          }),
-        ),
+        entry: ready_entry([
+          quest_plan_support.told(quest: 7375, state: 3),
+          quest_plan_support.told(quest: 3170, state: 1),
+        ]),
+        sources: standing(malgrave(), [10_334]),
         turn: quests_only,
         moved: fn(world_id) {
           option.map(the_same_leg(world_id), fn(onward) {
-            bot_state.Onward(..onward, sources: {
-              quest_plan.Sources(
-                ..onward.sources,
-                zone_family: option.map(onward.sources.zone_family, fn(family) {
-                  quest_plan.Family(..family, spawned: set.from_list([10_334]))
-                }),
-              )
-            })
+            bot_state.Onward(..onward, sources: sources_in(world_id))
           })
         },
         watching: unwatched(),

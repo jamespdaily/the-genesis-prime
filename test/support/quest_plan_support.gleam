@@ -520,12 +520,18 @@ pub const lab_stands = [36_606, 36_265, 35_924, 35_925, 35_926, 35_927, 35_928]
 
 /// The doors of the stored exits and pads, with `ground_stands` and `lab_stands`.
 pub fn lab_doors() -> doors.Doors {
+  doors_standing(lab: lab_stands)
+}
+
+/// The doors of the stored exits and pads, with `ground_stands` and these creatures in the
+/// lab.
+pub fn doors_standing(lab lab: List(Int)) -> doors.Doors {
   doors.of(
     exits: stored_exits(),
     pads: stored_pads(),
     stands: dict.from_list([
       #(1061, set.from_list(ground_stands)),
-      #(1833, set.from_list(lab_stands)),
+      #(1833, set.from_list(lab)),
     ]),
     legs: route_bot.door_legs(),
   )

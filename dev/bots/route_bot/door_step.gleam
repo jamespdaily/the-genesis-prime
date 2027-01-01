@@ -55,10 +55,9 @@ const off_pad_metres = 3.0
 /// as does every other way of not moving: no unit stands, no answer, a refused press, a yes
 /// that moves nobody (`zone_exit.StepsUndone`).
 pub fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  let began = list.length(bot.chunks)
-  let #(bot, moved) = tried(bot, press_through(_, creature:), left: 1)
+  let #(bot, moved) = taken(bot, press_through(_, creature:), left: 1)
   case moved {
-    Ok(Nil) -> Ok(hearing.heard_since(bot:, began:))
+    Ok(Nil) -> Ok(bot)
     Error(halt) -> {
       use <- bool.lazy_guard(when: !bot_state.is_dead(bot:), return: fn() {
         Ok(exit_tried(bot))
@@ -66,7 +65,7 @@ pub fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
       dying.answered_up_to_the_limit(
         bot:,
         died: AtExit,
-        halt: hearing.heard_by_halt(halt:, began:),
+        halt:,
         at_the_limit: exit_tried,
       )
     }
@@ -80,12 +79,10 @@ pub fn through(
   door door: Door,
   action action: quest_plan.Action,
 ) -> Result(Bot, Halt) {
-  let began = list.length(bot.chunks)
-  let #(bot, moved) = tried(bot, by(_, door:), left: door_tries)
+  let #(bot, moved) = taken(bot, by(_, door:), left: door_tries)
   case moved {
-    Ok(Nil) -> Ok(hearing.heard_since(bot:, began:))
+    Ok(Nil) -> Ok(bot)
     Error(halt) -> {
-      let halt = hearing.heard_by_halt(halt:, began:)
       use <- bool.lazy_guard(when: bot_state.is_dead(bot:), return: fn() {
         let quest_id = option.map(quest_plan.named(action:), fn(at) { at.0 })
         let died = OnStep(quest_id:)
@@ -110,12 +107,10 @@ pub fn through(
 /// Takes the way back to a leg's world, which a hunt or a ride needs: a run that cannot
 /// stops.
 pub fn back(bot: Bot, door door: Door) -> Result(Bot, Halt) {
-  let began = list.length(bot.chunks)
-  let #(bot, moved) = tried(bot, by(_, door:), left: door_tries)
+  let #(bot, moved) = taken(bot, by(_, door:), left: door_tries)
   case moved {
-    Ok(Nil) -> Ok(hearing.heard_since(bot:, began:))
+    Ok(Nil) -> Ok(bot)
     Error(halt) -> {
-      let halt = hearing.heard_by_halt(halt:, began:)
       use <- bool.lazy_guard(when: bot_state.is_dead(bot:), return: fn() {
         dying.answer_the_death(bot:, died: OnStep(quest_id: None), halt:)
       })
@@ -137,6 +132,20 @@ fn why(halt: Halt) -> String {
 /// The bot holds no unit as used: it takes no slot's work through a door.
 fn freed(bot: Bot) -> Bot {
   Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
+}
+
+/// `tried`, with what it read folded into the log of the bot and of the halt.
+fn taken(
+  bot: Bot,
+  way: fn(Bot) -> Result(Bot, Halt),
+  left left: Int,
+) -> #(Bot, Result(Nil, Halt)) {
+  let began = list.length(bot.chunks)
+  let #(bot, moved) = tried(bot, way, left:)
+  #(
+    hearing.heard_since(bot:, began:),
+    result.map_error(moved, hearing.heard_by_halt(_, began:)),
+  )
 }
 
 /// Tries the way until the bot reads a move, `left` times at most and no more once its unit
