@@ -2502,7 +2502,7 @@ pub fn a_cannon_is_pressed_with_the_spell_of_a_player_under_no_effect_test() -> 
   ])
   assert quest_plan.way_of(tables:, creature: 24_298)
     == Ok(Way(creature: 24_298, cast_ms: 3000))
-  assert plan_in(
+  assert quest_plan_support.plan_at(
       sources: quest_plan_support.sources_over(tables:),
       quest: 5604,
       slot: 0,
@@ -2521,12 +2521,12 @@ pub fn a_kill_goal_of_a_friendly_creature_with_a_press_is_that_press_test() -> N
     quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
   }
   let tanks = fn(tables) {
-    plan_in(sources: dominion(tables), quest: 5583, slot: 0)
+    quest_plan_support.plan_at(sources: dominion(tables), quest: 5583, slot: 0)
   }
   assert tanks(fixture_tables.shared())
     == PressOneOf(5583, 0, [Way(24_255, 1000), Way(24_452, 1000)])
     as "a friendly creature with a press is pressed"
-  assert plan_in(
+  assert quest_plan_support.plan_at(
       sources: quest_plan_support.zone_sources_over(
         tables: fixture_tables.shared(),
         spawned: set.new(),
@@ -3592,22 +3592,6 @@ fn slot_plan(
   let assert [objective, ..] = list.drop(quest.objectives, slot)
     as "the quest has the slot"
   quest_plan.slot_action(sources:, quest_id:, slot:, objective:, stored: 0)
-}
-
-/// `plan_at` over these sources.
-fn plan_in(
-  sources sources: quest_plan.Sources,
-  quest quest: Int,
-  slot slot: Int,
-) -> Action {
-  quest_plan.next(
-    sources:,
-    log: quest_plan_support.heard(frames: quest_plan_support.holding_at(
-      quest:,
-      slot:,
-      progress: 0,
-    )),
-  )
 }
 
 /// The action for a held quest whose slots before `slot` are done.

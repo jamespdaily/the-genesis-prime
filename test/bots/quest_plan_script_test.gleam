@@ -38,26 +38,12 @@ import support/planted_table.{Integer}
 import support/quest_plan_support
 import tools/owned_test
 
-/// The action for a quest whose slots before `slot` are done and whose `slot` is open.
-fn plan_at(
-  sources sources: Sources,
-  quest quest: Int,
-  slot slot: Int,
-) -> Action {
-  quest_plan.next(
-    sources:,
-    log: quest_plan_support.heard(frames: quest_plan_support.holding_at(
-      quest:,
-      slot:,
-      progress: 0,
-    )),
-  )
-}
-
 pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_test() -> Nil {
   use <- owned_test.run(60_000)
   let sources = quest_plan_support.sources()
-  let at = fn(quest, slot) { plan_at(sources:, quest:, slot:) }
+  let at = fn(quest, slot) {
+    quest_plan_support.plan_at(sources:, quest:, slot:)
+  }
   assert at(3781, 0) == AwaitUpdate(StandIn(quest_id: 3781, slot: 0))
     as "a stand-in is credited by the server whatever the player does: the bot waits for it"
   assert at(7025, 3) == AwaitUpdate(StandIn(quest_id: 7025, slot: 3))
@@ -77,7 +63,7 @@ pub fn a_type_5_or_32_slot_gets_the_action_its_script_class_has_on_the_server_te
   assert at(1805, 1)
     == Stop(NoVirtualWay(quest_id: 1805, slot: 1, class: virtual_pane.NoPane))
     as "a type 32 slot no creature links and no pane lists is a stop naming its virtual-pane reason: it has no reward pane"
-  assert plan_at(
+  assert quest_plan_support.plan_at(
       sources: quest_plan_support.counting(sources:, panes: [4485]),
       quest: 3486,
       slot: 1,
@@ -113,7 +99,7 @@ fn list_held(sources sources: Sources) -> Nil {
 }
 
 fn at_held(sources: Sources, quest: Int, slot: Int) -> Action {
-  plan_at(sources:, quest:, slot:)
+  quest_plan_support.plan_at(sources:, quest:, slot:)
 }
 
 fn a_kill_script_with_no_creature_in_its_pane_is_a_stop() -> Nil {
@@ -123,7 +109,7 @@ fn a_kill_script_with_no_creature_in_its_pane_is_a_stop() -> Nil {
     id: 15_996,
     with: [#("targetGroupIdRewardPane", Integer(0))],
     body: fn(tables) {
-      assert plan_at(
+      assert quest_plan_support.plan_at(
           sources: quest_plan_support.sources_over(tables:),
           quest: 3170,
           slot: 1,
@@ -143,7 +129,7 @@ fn a_place_script_with_no_marker_is_a_stop() -> Nil {
     id: 7778,
     with: [#("worldId", Integer(0))],
     body: fn(tables) {
-      assert plan_at(
+      assert quest_plan_support.plan_at(
           sources: quest_plan_support.sources_over(tables:),
           quest: 3667,
           slot: 0,
@@ -163,7 +149,7 @@ pub fn a_goal_a_spell_advances_is_pressed_at_the_creature_that_casts_it_test() -
   // 42), which add one to slot 0 of each quest.
   let sources = quest_plan_support.sources()
   list.each([5593, 5595], fn(quest) {
-    assert plan_at(sources:, quest:, slot: 0)
+    assert quest_plan_support.plan_at(sources:, quest:, slot: 0)
       == PressOneOf(quest, 0, [Way(creature: 24_251, cast_ms: 2000)])
       as { "the mine is pressed for quest " <> int.to_string(quest) }
   })
