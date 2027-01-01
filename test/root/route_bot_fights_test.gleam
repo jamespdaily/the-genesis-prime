@@ -10,7 +10,6 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
 import gleam/string
 import support/already_there
 import support/client_tables
@@ -173,16 +172,5 @@ pub fn a_press_held_for_the_end_of_a_recharge_gets_its_answer_test() -> Nil {
 
 /// What the run's frames tell of the units.
 fn heard(fought: route_bot_support.Fought) -> tutorial_bot.Units {
-  tutorial_bot.hear(
-    units: tutorial_bot.Units(
-      creatures: dict.new(),
-      others: dict.new(),
-      spent: set.new(),
-      dead: set.new(),
-      deaths: dict.new(),
-      fighting: set.new(),
-      factions: dict.new(),
-    ),
-    frames: fought.frames,
-  )
+  tutorial_bot.hear(units: tutorial_bot.no_units(), frames: fought.frames)
 }

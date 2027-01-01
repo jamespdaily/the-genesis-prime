@@ -111,7 +111,14 @@ fn tutorial_rows() -> List(Row) {
     Row("slay_since", ClassA, [2, 0, 0, 0, 0, 0]),
     Row("killed_by_the_killer", ClassA, [0, 0, 0, 0, 0, 1]),
     Row("fight_by_turns", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("pressed_in_turn", ClassB(["fight_bot.press_once"]), [1, 0, 0, 0, 0, 1]),
+    Row("pressed_in_turn", ClassB(["fight_bot.press_through_a_hold"]), [
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+    ]),
     Row("with_bar", ClassB(["waited_out_since"]), [1, 0, 0, 0, 0, 0]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("ready_to_strike", ClassA, [1, 0, 0, 0, 0, 0]),
@@ -127,13 +134,14 @@ fn tutorial_rows() -> List(Row) {
 }
 
 /// The fight bot's two decisions after a press (8 and 9), the one press a route's turn shares
-/// with them, the wait over the frames they read and the waits that `tutorial_bot` shares
+/// with them and its wait for a held press, the wait over the frames they read and the waits that `tutorial_bot` shares
 /// with them: `waited_out` asks the silence, and
 /// `waited` is the one that raises where the wait ran out.
 fn fight_rows() -> List(Row) {
   [
     Row("presses_at_most", ClassB(["waited_for_frames"]), no_counts),
     Row("press_once", ClassB(["waited_for_frames"]), no_counts),
+    Row("press_through_a_hold", ClassB(["press_once"]), no_counts),
     Row("waited_for_frames", ClassB(["waited"]), no_counts),
     Row("waited", ClassB(["waited_out"]), no_counts),
     Row("waited_out", ClassB(["silence.next"]), no_counts),

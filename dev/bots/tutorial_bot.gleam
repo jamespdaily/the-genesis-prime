@@ -736,7 +736,7 @@ pub type Units {
 }
 
 /// Nothing heard of any unit.
-fn no_units() -> Units {
+pub fn no_units() -> Units {
   Units(
     creatures: dict.new(),
     others: dict.new(),
