@@ -26,7 +26,8 @@
 ////   at its respawn, as a corpse does (the effect's removal is the client's 0x355,
 ////   `opcode.0x355`; the respawn time is the kind's, `death.creature_respawn`).
 
-import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId}
+import genesis_prime/data/table/id.{Creature2Id, Spell4EffectsId, Spell4Id}
+import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/step/step
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
@@ -100,6 +101,8 @@ fn strike_of(
 }
 
 const no_luck = strike_record_support.rolls
+
+const ship = MapId(world_id: 3460, instance: 0)
 
 pub fn a_hit_that_leaves_health_sends_the_new_health_and_no_death_test() -> Nil {
   use <- owned_test.run(5000)
@@ -849,4 +852,41 @@ pub fn a_wounded_creature_stands_and_leashes_back_to_its_wounded_health_test() -
 
 fn hurt_beast() -> Life {
   after_blows(body: beast(), damages: [18]).0
+}
+
+pub fn the_same_blow_rolls_the_same_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A creature keeps no random state: the rolls of a creature's blow on it come from the
+  // blow's own key, so the same blow is answered the same.
+  let body = beast()
+  let outcome = fn(cast_id) {
+    let strike =
+      Strike(
+        ..strike_of(damage: 18, rolls: no_luck, cast_id:),
+        from: step.Creature(map: ship, incarnation: 1, unit_id: 30, life: 1),
+        striker: strike_tell.CreatureStriker(
+          unit_id: 30,
+          spell4_id: Spell4Id(5649),
+        ),
+        offence: Offence(
+          ..strike_record_support.offence,
+          crit_chance: 0.5,
+          blows: [
+            Blow(
+              spell4_effects_id: 1,
+              damage_type: 3,
+              damage: Worked(18),
+              delay_ms: 0,
+              threat_multiplier: 1.0,
+            ),
+          ],
+        ),
+      )
+    creature_life.struck(life: creature_life.new(body:), body:, strike:).answer.outcome
+  }
+  let casts = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  let first = list.map(casts, outcome)
+  assert list.map(casts, outcome) == first
+  assert list.length(list.unique(first)) > 1
+    as "the key drives the rolls: at a crit chance of a half, twelve blows are not all alike"
 }

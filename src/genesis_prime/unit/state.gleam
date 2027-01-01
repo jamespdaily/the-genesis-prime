@@ -84,10 +84,14 @@ pub type Visit {
 }
 
 /// The throw that runs on the player (genesis_prime/unit/movement/step_on): the cast it
-/// came by, the sources of the property changes the cast holds and the monotonic time it
-/// began.
+/// came by, the property changes the cast still holds, each by its source with the
+/// monotonic time it ends, the next to end first, and the monotonic time the throw began.
 pub type Throw {
-  Throw(cast_id: Int, sources: List(unit_properties.Source), began_ms: Int)
+  Throw(
+    cast_id: Int,
+    holds: List(#(Int, unit_properties.Source)),
+    began_ms: Int,
+  )
 }
 
 /// A player's unit in the world: the one process's state, which is one stay.

@@ -492,6 +492,7 @@ pub fn said(taken taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
         Ok(creature_news_support.name_of(news))
       creature.Relay(..)
       | creature.Snapshot(..)
+      | creature.AnswerCreature(..)
       | creature.Expired(..)
       | creature.Slain(..)
       | creature.KillShared(..) -> Error(Nil)

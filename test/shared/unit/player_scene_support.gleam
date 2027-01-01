@@ -758,6 +758,7 @@ fn told_name(told told: map_message.Told) -> String {
     | map_message.Expired(..)
     | map_message.Slain(..)
     | map_message.KillShared(..)
+    | map_message.AnswerCreature(..)
     | map_message.DuelYielded(..) -> "TellMap"
   }
 }

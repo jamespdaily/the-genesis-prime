@@ -664,6 +664,17 @@ pub type Outgoing {
   /// strike, the credit for a kill or a fight tell (`map_message.Relay`). News of the
   /// creature's unit is no relay: it goes as a snapshot or a broadcast.
   Relay(unit_id: Int, life: Int, to: UnitAddress, payload: map_message.Payload)
+  /// To the creature's map: the answer of this creature, a brought unit of `unit_id` and
+  /// `life`, to the blow of the creature `to_unit_id` of life `to_life`
+  /// (`map_message.AnswerCreature`).
+  AnswerCreature(
+    unit_id: Int,
+    life: Int,
+    to_unit_id: Int,
+    to_life: Int,
+    spell4_id: Spell4Id,
+    answered: Answered,
+  )
   /// To the creature's map: the creature of `unit_id` and `life` lay dead or despawned
   /// until its corpse timer and stops now; the map starts the creature's next life
   /// under the same unit id when it ends (`map_message.Expired`).
@@ -840,7 +851,7 @@ pub fn notice_wanted(state state: State, now_ms now_ms: Int) -> Option(Int) {
   wanted_notice(
     state:,
     fighter: fighter_of(state:),
-    viewers: set.from_list(dict.keys(state.viewers)),
+    viewers: takeable(state:),
     now_ms:,
   )
 }
@@ -2533,19 +2544,48 @@ fn controls_ended_with(
   #(state, list.append(carried(state:, effects:), resumed))
 }
 
-/// The answer to a strike, relayed through the map to the unit the strike named as its
-/// sender: the map delivers it only while that unit is in its run. A strike with no player
-/// striker has no unit to answer, and no answer: no creature strikes a creature.
+/// The answer to a strike. A player's strike is answered through the map to the unit it
+/// named as its sender, which the map delivers only while that unit is in its run. A
+/// creature's blow, which only a unit an event defends is struck by, is answered to the map,
+/// which passes it to that creature (`map_message.AnswerCreature`). A strike that names
+/// neither sender has no one to answer.
 fn answer_to(
   state state: State,
   tell tell: StrikeTell,
   answered answered: Answered,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
-  case strike_tell.player_sender(tell:) {
-    Ok(address) -> [
+  case strike_tell.player_sender(tell:), tell.striker, tell.from {
+    Ok(address), _, _ -> [
       relayed(state:, to: address, payload: map_message.Struck(answered:)),
     ]
-    Error(Nil) -> []
+    Error(Nil),
+      CreatureStriker(spell4_id:, ..),
+      step.Creature(unit_id:, life:, ..)
+    -> [
+      to_the_map(
+        state:,
+        message: AnswerCreature(
+          unit_id: state.settings.creature.unit_id,
+          life: state.settings.creature.life,
+          to_unit_id: unit_id,
+          to_life: life,
+          spell4_id:,
+          answered:,
+        ),
+      ),
+    ]
+    Error(Nil), _, _ -> []
+  }
+}
+
+/// Whom the fight may take for a foe: the viewers, and the brought units of the ring the
+/// creature started with, which an event has it go for. Those are no viewers, and the ring's
+/// one sighting of each does, since they never move.
+fn takeable(state state: State) -> Set(UnitAddress) {
+  use seen, member <- list.fold(state.settings.creature.ring, viewers(state:))
+  case unit_address.brought_unit(address: member.by) {
+    Ok(_) -> set.insert(seen, member.by)
+    Error(Nil) -> seen
   }
 }
 
@@ -2592,7 +2632,7 @@ fn fought_breaking(
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing))), Option(Spell4Id)) {
   let fighter = fighter_of(state:)
-  let viewers = set.from_list(dict.keys(state.viewers))
+  let viewers = takeable(state:)
   let #(fight, effects) =
     creature_fight.step(
       state: state.fight,
@@ -3165,6 +3205,22 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
       map_message.Slain(unit_id:, life:, shared:)
     KillShared(life:, credit:, hits:, fights:) ->
       map_message.KillShared(life:, credit:, hits:, fights:)
+    AnswerCreature(
+      unit_id:,
+      life:,
+      to_unit_id:,
+      to_life:,
+      spell4_id:,
+      answered:,
+    ) ->
+      map_message.AnswerCreature(
+        unit_id:,
+        life:,
+        to_unit_id:,
+        to_life:,
+        spell4_id:,
+        answered:,
+      )
   }
 }
 

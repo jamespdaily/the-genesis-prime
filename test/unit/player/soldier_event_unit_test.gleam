@@ -11,7 +11,10 @@ import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective as character_objective
 import genesis_prime/character/quest/quest_log
+import genesis_prime/data/message/soldier_event_mode.{InitialDelay}
 import genesis_prime/data/message/soldier_event_result.{Success}
+import genesis_prime/data/message/soldier_event_status
+import genesis_prime/data/message/soldier_event_unit.{SoldierEventUnit}
 import genesis_prime/data/table/id.{PathSoldierEventId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/message as map_message
@@ -24,6 +27,7 @@ import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/list
 import gleam/option.{None}
+import gleam/result
 import support/dungeon_scene_support as scene
 import support/quest_support
 import support/soldier_event_support as support
@@ -157,4 +161,45 @@ pub fn a_win_tells_the_character_the_quest_and_goal_test() -> Nil {
         with: None,
       ),
     ]
+}
+
+pub fn the_status_lists_each_defended_unit_with_value_0_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = settings()
+  let #(_, outs) =
+    viewers.map_sent(
+      entered: support.holding(support.logged(settings.tables, 4978, [0])),
+      unit_settings: settings,
+      now: world_entry_support.now(),
+      notice: map_message.SoldierEvent(
+        map_message.SoldierStatus(
+          event_id: PathSoldierEventId(293),
+          event_unit_id: 5,
+          mode: InitialDelay,
+          wave_index: 0,
+          boss: False,
+          stage_ms: 0,
+          since_start_ms: 0,
+          units: [61, 62],
+        ),
+      ),
+    )
+  let assert [status] =
+    list.filter_map(outs, fn(sent) {
+      case sent {
+        out.Write(frame)
+          if frame.message_id == soldier_event_status.message_id
+        ->
+          soldier_event_status.decode(frame.body)
+          |> result.replace_error(Nil)
+        _ -> Error(Nil)
+      }
+    })
+    as "the player is sent one status"
+  assert status.units
+    == [
+      SoldierEventUnit(unit_id: 61, value: 0),
+      SoldierEventUnit(unit_id: 62, value: 0),
+    ]
+  assert status.defend_health_max == 0 && status.auxiliary_health_max == 0
 }

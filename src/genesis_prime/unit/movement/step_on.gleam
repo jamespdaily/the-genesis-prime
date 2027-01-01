@@ -6,8 +6,10 @@
 //// pad.walked: Thrown ─▶ begin ─▶ 0x7ff  the creature's cast, its primary target the player
 ////                                0x7f4  the player, with the throw and the changes
 ////                                0x93a  each change (gravity, speed, slow fall)
-////                                a timer for the changes' time
-//// the timer ─▶ due ─▶ 0x7fe, and 0x93a with the values as before
+////                                a timer for the first change to end
+//// the timer ─▶ due ─▶ 0x93a with the values of the changes that end as before
+////                       ├ a change still runs: a timer for it
+////                       └ none: 0x7fe
 //// ```
 ////
 //// - **The messages** are a creature's cast of the player (`Spell4Effects.209254`,
@@ -17,6 +19,8 @@
 ////   meets no cast of the player's own and two throws have two ids.
 //// - **A throw ends the one that runs** before its own changes begin, so two never halve
 ////   gravity twice.
+//// - **Each change ends at its own time** (a jump pad's slow fall before its gravity and
+////   speed), and one timer serves them in turn.
 //// - **A rider is thrown too**, as bezgelor does and the client flies the unit it rides
 ////   (`0x1405d6c10`). Nobody is thrown within 2.5 s of the last throw's start: bezgelor's own
 ////   guess.
@@ -27,7 +31,7 @@
 //// |---|---|---|
 //// | The last throw began under 2.5 s ago | Nobody is thrown, and the player steps off and back | `begin` |
 //// | The timer fires and no throw runs | Nothing | `due` |
-//// | The player dies in the air | The throw ends at its time all the same | `due` |
+//// | The player dies in the air | Each change ends at its time all the same | `due` |
 
 import genesis_prime/data/gap
 import genesis_prime/data/world/cave_pads.{type StepOn}
@@ -42,9 +46,9 @@ import genesis_prime/unit/sight/properties as connection_properties
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/pair
 
 /// The least time between the starts of two throws, in milliseconds: bezgelor's choice, a
 /// guess.
@@ -126,12 +130,15 @@ pub fn begin(
         modifier:,
       )
     })
-  let running =
-    unit_state.Throw(
-      cast_id:,
-      sources: list.map(changes, pair.first),
-      began_ms: now.monotonic_ms,
-    )
+  let holds =
+    list.map(throw.changes, fn(change) {
+      #(
+        now.monotonic_ms + change.lasts_ms,
+        unit_properties.Source(cast_id:, effect_id: change.effect_id),
+      )
+    })
+    |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
+  let running = unit_state.Throw(cast_id:, holds:, began_ms: now.monotonic_ms)
   #(
     unit_state.State(..changed, throws: number, throw: Some(running)),
     list.flatten([
@@ -141,25 +148,71 @@ pub fn begin(
         out.Write(cast_frame.went_frame(go:)),
       ],
       list.flatten(told),
-      [out.StartTimer(timer:, after_ms: throw.lasts_ms)],
+      next_end(holds:, now:),
     ]),
   )
 }
 
-/// The timer fired: the throw that runs ends.
+/// The timer fired: the changes that end next give their values back, and with the last of
+/// them the throw ends.
 pub fn due(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
   now now: Now,
 ) -> #(unit_state.State, List(Out)) {
   case entered.throw {
-    Some(running) -> ended(entered:, unit_settings:, now:, throw: running)
-    None -> #(entered, [])
+    Some(unit_state.Throw(holds: [#(end_ms, _), ..], ..) as running) -> {
+      let #(over, left) =
+        list.split_while(running.holds, fn(held) { held.0 == end_ms })
+      use <- bool.lazy_guard(list.is_empty(left), fn() {
+        ended(entered:, unit_settings:, now:, throw: running)
+      })
+      let #(entered, restored) =
+        given_back(entered:, unit_settings:, now:, holds: over)
+      let running = unit_state.Throw(..running, holds: left)
+      #(
+        unit_state.State(..entered, throw: Some(running)),
+        list.append(restored, next_end(holds: left, now:)),
+      )
+    }
+    Some(unit_state.Throw(holds: [], ..)) | None -> #(entered, [])
   }
 }
 
+/// The timer for the change of `holds` that ends first, if any change is held.
+fn next_end(
+  holds holds: List(#(Int, unit_properties.Source)),
+  now now: Now,
+) -> List(Out) {
+  case holds {
+    [#(end_ms, _), ..] -> [
+      out.StartTimer(timer:, after_ms: int.max(end_ms - now.monotonic_ms, 0)),
+    ]
+    [] -> []
+  }
+}
+
+/// The values the changes `holds` held, given back.
+fn given_back(
+  entered entered: unit_state.State,
+  unit_settings unit_settings: UnitSettings,
+  now now: Now,
+  holds holds: List(#(Int, unit_properties.Source)),
+) -> #(unit_state.State, List(Out)) {
+  let #(entered, restored) =
+    list.map_fold(holds, entered, fn(entered, held) {
+      connection_properties.ended(
+        entered:,
+        unit_settings:,
+        now:,
+        source: held.1,
+      )
+    })
+  #(entered, list.flatten(restored))
+}
+
 /// The end of the running throw: its cast finished for the player's client (0x7fe), and the
-/// values its changes held given back.
+/// values its changes still held given back.
 fn ended(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
@@ -167,12 +220,10 @@ fn ended(
   throw throw: unit_state.Throw,
 ) -> #(unit_state.State, List(Out)) {
   let #(entered, restored) =
-    list.map_fold(throw.sources, entered, fn(entered, source) {
-      connection_properties.ended(entered:, unit_settings:, now:, source:)
-    })
+    given_back(entered:, unit_settings:, now:, holds: throw.holds)
   #(unit_state.State(..entered, throw: None), [
     out.Write(cast_frame.finished_frame(cast_id: throw.cast_id)),
-    ..list.flatten(restored)
+    ..restored
   ])
 }
 
@@ -201,11 +252,23 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Jumpshrooms",
-      missing: "Only the four Jumpshrooms throw: the other units that throw or speed up a player who steps on them are not served.",
+      missing: "Only the four Jumpshrooms and the jump pad of the crashed ships throw: the other units that throw or speed up a player who steps on them are not served.",
     ),
     gap.Entry(
       area: "Jumpshrooms",
       missing: "The server serves no fall damage, so the throw's spell that protects from it is not cast.",
+    ),
+    gap.Entry(
+      area: "Jump pads",
+      missing: "How high a jump pad of the crashed ships throws is not settled: the client's launch gives 45 m at full gravity and 90 m at half.",
+    ),
+    gap.Entry(
+      area: "Jump pads",
+      missing: "Which spell a jump pad throws with and its sphere of 4.6 m are bezgelor's and not the client's.",
+    ),
+    gap.Entry(
+      area: "Jump pads",
+      missing: "The server serves no fall damage, so the pad's spell that takes falling damage away (Spell4 41888) is not cast.",
     ),
   ]
 }
