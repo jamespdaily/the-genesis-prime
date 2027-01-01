@@ -32,6 +32,7 @@ import support/fixture_tables
 import support/map_player_support
 import support/map_spawn_support as spawns
 import support/owned_key
+import support/place_support
 import support/public_event_support
 import support/soldier_event_support as support
 import tools/owned_test
@@ -71,6 +72,38 @@ fn standing(event: Event) -> State {
       events: [],
     )
   spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
+}
+
+/// The same map with the starter, spawn 1, as a static object, as Creature2 20727 stands.
+fn standing_object(event: Event) -> State {
+  let state =
+    map_support.on_tables_with_objects(
+      tables: support.tables(base: fixture_tables.shared(), events: [event]),
+      spawns: [],
+      objects: [
+        spawn_support.holoring(
+          number: 1,
+          place: place_support.at(
+            world_id: 3460,
+            world_zone_id: spawn_support.warfare_woods,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+          ),
+        ),
+      ],
+      kinds: spawns.default_kinds(),
+      events: [],
+    )
+  spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
+}
+
+pub fn a_press_of_a_starter_that_is_a_static_object_starts_its_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state = entered(standing_object(holdout(at: [5.0])), 1, 0.0)
+  let #(_, wave) = first_wave(state)
+  assert list.length(spawns.starts(wave)) == 1
+    as "the press starts the event, whose wave brings its creature"
 }
 
 /// An Exile in the map at `x`, its client ready.

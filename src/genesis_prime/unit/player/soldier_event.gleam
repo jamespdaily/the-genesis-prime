@@ -32,6 +32,7 @@ import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/sight/frames as connection_frames
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import gleam/bool
 import gleam/list
 
 /// The tell of a press at the unit `target`, whose spawn is `starter`: for each event it
@@ -43,6 +44,10 @@ pub fn pressed(
   target target: target_group.Unit,
   starter starter: SpawnId,
 ) -> List(Out) {
+  use <- bool.guard(
+    when: !soldier_event.is_starter(tables:, creature_id: target.creature_id),
+    return: [],
+  )
   let view = entered.copies.quests.view
   use quest_id <- list.flat_map(quest_view.active_ids(view:))
   let quest =

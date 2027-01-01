@@ -124,7 +124,9 @@ pub type Fight {
 /// first ability. The player kills one attacker at a time, pressing at the pace of
 /// `fight_plan.killer`, each press striking once, while every attacker of the wave that
 /// still lives strikes at its attack's pace. Health and shield do not come back, the shield
-/// takes no blow and nothing is dodged: each leaves the player weaker than the game does.
+/// takes no blow and nothing is dodged: each leaves the player weaker than the game does. A
+/// wave comes only once the last one is dead, which the game does not wait for past
+/// `maxTimeBetweenWaves`: that leaves the player better off than the game does.
 pub fn won_alone(
   tables tables: table_store.Tables,
   content content: table_store.Key,

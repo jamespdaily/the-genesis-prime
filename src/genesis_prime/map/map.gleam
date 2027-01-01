@@ -2531,6 +2531,43 @@ fn stays_away(state state: State, spawn spawn: SpawnId) -> Bool {
   || held_back(state:, events: state.events, spawn:)
 }
 
+/// What the spawn rows say of a unit a player can use, a creature or a static object.
+type StoredUnit {
+  StoredUnit(
+    creature_id: Creature2Id,
+    faction_id: Int,
+    index: Int,
+    place: Place,
+  )
+}
+
+/// The stored unit of the spawn, which the world holds among its objects or its creatures.
+fn stored_unit(
+  state state: State,
+  spawn spawn: SpawnId,
+) -> Result(StoredUnit, Nil) {
+  case
+    dict.get(state.settings.spawns.objects, spawn),
+    dict.get(state.settings.spawns.by_id, spawn)
+  {
+    Ok(object), _ ->
+      Ok(StoredUnit(
+        creature_id: object.creature_id,
+        faction_id: object.faction_id,
+        index: object.checklist_index,
+        place: object.place,
+      ))
+    Error(Nil), Ok(creature) ->
+      Ok(StoredUnit(
+        creature_id: creature.creature_id,
+        faction_id: creature.faction_id,
+        index: creature.checklist_index,
+        place: creature.place,
+      ))
+    Error(Nil), Error(Nil) -> Error(Nil)
+  }
+}
+
 /// A player of this run of the map finished a use of the stored unit at `spawn`, a creature
 /// or an object: the events are told of it. The player may have left since.
 fn used_in_copy(
@@ -2545,18 +2582,8 @@ fn used_in_copy(
       map: state.settings.map,
       incarnation: state.settings.incarnation,
     )
-  let stored = case
-    dict.get(state.settings.spawns.objects, spawn),
-    dict.get(state.settings.spawns.by_id, spawn)
-  {
-    Ok(object), _ ->
-      Ok(#(object.creature_id, object.faction_id, object.checklist_index))
-    Error(Nil), Ok(creature) ->
-      Ok(#(creature.creature_id, creature.faction_id, creature.checklist_index))
-    Error(Nil), Error(Nil) -> Error(Nil)
-  }
-  case ran_here, stored {
-    True, Ok(#(creature_id, faction_id, index)) -> {
+  case ran_here, stored_unit(state:, spawn:) {
+    True, Ok(StoredUnit(creature_id:, faction_id:, index:, place: _)) -> {
       let unit =
         target_unit(
           settings: state.settings,
@@ -3268,12 +3295,12 @@ fn soldier_pressed(
       event_id:,
     ))
     use unit_id <- result.try(dict.get(state.unit_of_spawn, starter))
-    use spawn <- result.map(dict.get(state.settings.spawns.by_id, starter))
+    use unit <- result.map(stored_unit(state:, spawn: starter))
     soldier.Pressed(
       player: from,
       event:,
       starter_unit_id: unit_id,
-      centre: spawn.place,
+      centre: unit.place,
     )
   }
   case found {
@@ -3376,8 +3403,12 @@ fn soldier_carried_out(
         ])
         False -> #(state, [])
       }
+    // An attacker of the same wave that was refused has ended the event.
     soldier.Bring(key:, attacker:) ->
-      soldier_brought(state:, key:, attacker:, now_ms:)
+      case soldier.runs_on(runs: state.soldiers, key:) {
+        True -> soldier_brought(state:, key:, attacker:, now_ms:)
+        False -> #(state, [])
+      }
     soldier.Retire(key:) ->
       case dict.get(state.soldier_spawns, key) {
         Ok(spawn) -> #(

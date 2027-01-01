@@ -17,7 +17,8 @@
 -- creature's Creature2 range (a guess): 9 for 4023, 13 and 14 for 4853, 12 for 4978.
 --
 -- Gap: bezgelor's delays for single attackers of Algoroc's holdouts are dropped, so the last wave of quest 4023 and of both holdouts of quest 4853 comes 5 s after it is announced
--- Gap: the waves and the pause of the holdout of Algoroc's quest 4978 are guesses of this server
+-- Gap: the waves, their points and the pause of the holdout of Algoroc's quest 4978 are guesses of this server
+-- Gap: the levels of the attackers of Algoroc's holdouts (quests 4023, 4853 and 4978) are guesses of this server, taken from the quest's level
 
 insert into content.soldier_event (event_id, starter_creature_id, pause_ms, source)
 values

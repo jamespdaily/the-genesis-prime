@@ -89,7 +89,7 @@ const holdout = 0
 
 /// The events of the rows, or each row that does not hold to the client's rows: an event of
 /// a holdout the client has, started by a creature it has, with attackers in each of its
-/// waves and in no other.
+/// waves and in no other, all in one world.
 pub fn select(
   events events: List(EventRow),
   attackers attackers: List(AttackerRow),
@@ -144,6 +144,13 @@ fn event_of(
     return: Error(refused(
       "an attacker's wave index is none of its PathSoldierEventWave rows",
     )),
+  )
+  use <- bool.guard(
+    when: list.length(
+      list.unique(list.map(attackers, fn(one) { one.world_id })),
+    )
+      > 1,
+    return: Error(refused("its attackers stand in more than one world")),
   )
   use waves <- result.try(
     list.try_map(indexes, fn(index) {

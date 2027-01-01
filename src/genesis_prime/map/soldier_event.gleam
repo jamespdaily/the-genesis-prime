@@ -552,6 +552,11 @@ pub fn participates(
   list.any(runs.runs, fn(run) { is_of(run, key) && takes_part(run, player) })
 }
 
+/// Whether the event the brought creature is of still runs.
+pub fn runs_on(runs runs: Runs, key key: Key) -> Bool {
+  list.any(runs.runs, is_of(_, key))
+}
+
 /// What the rule leaves out, for the coverage measure.
 pub fn gaps() -> List(gap.Entry) {
   let area = "Soldier events"
@@ -567,6 +572,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area:,
       missing: "A holdout's attackers play no scenery and speak no lines",
+    ),
+    gap.Entry(
+      area:,
+      missing: "A lost holdout can be started again at once and as often as the player likes, a choice of this server, and each attacker killed pays in full",
+    ),
+    gap.Entry(
+      area:,
+      missing: "That one player of the quest's level wins each holdout is not shown by a fight",
     ),
   ]
 }

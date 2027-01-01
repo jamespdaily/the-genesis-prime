@@ -158,15 +158,23 @@ pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
     database:,
     sql: "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (4, 17748, 5000, 'server_choice');",
   )
+  // Event 92 has the waves 1, 2 and 3: here the last one comes in another world.
+  content_support.change(
+    database:,
+    sql: "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (92, 18341, 5000, 'server_choice'); insert into soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source) values (92, 1, 17974, 9, 51, 21, 0, 0, 0, false, 'server_choice'), (92, 2, 17974, 9, 51, 21, 0, 0, 0, false, 'server_choice'), (92, 3, 17974, 9, 22, 1, 0, 0, 0, false, 'server_choice');",
+  )
   let #(result, _) = content_support.load(database:)
   let assert Error(content.Refused(refusals:)) = result
     as "the load refuses the row"
   assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
     |> list.unique
-    == [#("soldier_event", refusal.RowId(4))]
+    == [
+      #("soldier_event", refusal.RowId(4)),
+      #("soldier_event", refusal.RowId(92)),
+    ]
 }
 
-pub fn one_player_of_the_quests_level_can_win_every_event_test() -> Nil {
+pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   let #(key, tables) = loaded()
@@ -182,9 +190,9 @@ pub fn one_player_of_the_quests_level_can_win_every_event_test() -> Nil {
       )
     })
   }
-  // The measure's player, with no gear and one strike a press, is weaker than any in the
-  // game and loses the recorded events too, which players won. So the guessed event is held
-  // to them: for each class it takes no larger a share of the player's time and health than
+  // The measure's player, with no gear and one strike a press, loses the recorded events
+  // too, which players won. So it shows no win: the guessed event is held to the recorded
+  // ones, and for each class it takes no larger a share of the player's time and health than
   // the hardest recorded one does.
   let recorded = fights([92, 97, 98])
   let within = fn(guess: support.Fight, share: fn(support.Fight) -> Float) {
