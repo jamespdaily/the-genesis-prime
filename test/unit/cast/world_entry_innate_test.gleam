@@ -9,6 +9,9 @@
 ////   and reason 49 adds it; an entry of the book holds four action sets and tier 1
 ////   is the first. The bag index is the server's choice, the one after the
 ////   abilities, 3.
+//// - Spell4.description: each class has one spell named "On Start" (46707, 58450, 75261,
+////   52081, 70634, 69704, of Spell4Base 30683, 37934, 51530, 34305, 47601, 46810), which
+////   the client never casts and which stands from each join beside the innate passive.
 //// - `Class.spell4IdInnateAbilityPassive00`: Warrior 44926, Engineer 45000 and
 ////   Stalker 45057 have a slot-0 passive, whose Spell4Base is 29035, 29076 and
 ////   29131; the client never casts it, so the server starts it at each join.
@@ -247,11 +250,76 @@ pub fn the_action_set_keeps_the_three_bar_abilities_and_0x19f_names_slot_0_test(
   })
 }
 
-pub fn the_entry_always_asks_for_the_standing_spells_and_the_wanted_list_holds_the_classs_passive_if_any_test() -> Nil {
+/// A class's id, its "On Start" Spell4 and that spell's Spell4Base.
+fn start_passives() -> List(#(Int, Int, Int)) {
+  [
+    #(1, 46_707, 30_683),
+    #(2, 58_450, 37_934),
+    #(3, 75_261, 51_530),
+    #(4, 52_081, 34_305),
+    #(5, 70_634, 47_601),
+    #(7, 69_704, 46_810),
+  ]
+}
+
+pub fn each_class_enters_the_world_with_its_start_passive_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let plans = spell_plan.pressable_plans(tables:)
+  list.each(start_passives(), fn(row) {
+    let #(class_id, spell4_id, _) = row
+    let why = "class " <> int.to_string(class_id)
+    // A map change enters the character again, so this is its join too.
+    let #(_, entered) =
+      world_entry_support.entry(
+        tables:,
+        character: world_entry_support.character(
+          class: class_id,
+          faction: 166,
+          level: 1,
+        ),
+      )
+    let wanted = casting.wanted_of(entered:, tables:, plans:).standing
+    let caster = cast_support.caster()
+    let stand = fn(state) {
+      cast.standing_changed(
+        cast: state,
+        caster:,
+        wanted:,
+        now: cast_support.at(ms: 1000),
+      )
+    }
+    let #(state, started) = stand(entered.cast)
+    assert list.count(cast_support.started_in(effects: started), fn(start) {
+        start.spell4_id == spell4_id
+      })
+      == 1
+      as { why <> " starts its start passive once" }
+    let #(state, _) =
+      cast_support.answered_as(
+        caster:,
+        state:,
+        effects: started,
+        at: 1000,
+        struck: [],
+        rolls: [],
+      )
+    let #(state, _) =
+      cast.died(cast: state, caster:, now: cast_support.at(ms: 2000))
+    let #(_, again) = stand(state)
+    assert again == []
+      as { why <> " still holds it after a death, so nothing starts again" }
+  })
+}
+
+pub fn the_entry_always_asks_for_the_standing_spells_and_the_wanted_list_holds_the_classs_passives_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   list.each(classes(), fn(class) {
     let #(class_id, _, _, passive) = class
+    let assert Ok(#(_, _, start)) =
+      list.find(start_passives(), fn(row) { row.0 == class_id })
+      as "each class has a start passive"
     let #(_, entered) =
       world_entry_support.entry(
         tables: client_tables.shared(),
@@ -262,18 +330,22 @@ pub fn the_entry_always_asks_for_the_standing_spells_and_the_wanted_list_holds_t
         ),
       )
     let #(wanted, warnings) =
-      casting.standing_wanted(entered:, plans: cast_support.real_plans())
+      casting.standing_wanted(
+        entered:,
+        tables: client_tables.shared(),
+        plans: cast_support.real_plans(),
+      )
     assert list.map(wanted, fn(standing) { standing.spell.spell4_base_id.value })
       == case passive {
-        Some(base) -> [base]
-        None -> []
+        Some(base) -> [base, start]
+        None -> [start]
       }
-      as "the list the start works from holds the class's slot-0 passive, if any"
+      as "the list the start works from holds the class's slot-0 passive, if any, then its start passive"
     assert warnings == []
   })
 }
 
-pub fn a_class_with_no_innate_is_sent_neither_the_innates_item_nor_0x19f_and_wants_no_standing_spell_test() -> Nil {
+pub fn a_class_with_no_innate_is_sent_neither_the_innates_item_nor_0x19f_and_wants_only_its_start_passive_test() -> Nil {
   use <- owned_test.run(60_000)
   // No client Class row lacks an innate (spell4IdInnateAbilityActive00 is not 0
   // in all six), so the Engineer's row is edited to have none: the test's subject.
@@ -303,14 +375,20 @@ pub fn a_class_with_no_innate_is_sent_neither_the_innates_item_nor_0x19f_and_wan
         as "0x19f is sent only with an innate to point the button at"
       assert entered.loadout.innate == None
       let #(wanted, warnings) =
-        casting.standing_wanted(entered:, plans: spell_plan.plans(tables))
-      assert wanted == [] && warnings == []
-        as "a class with no passive and no worn spell wants nothing"
+        casting.standing_wanted(
+          entered:,
+          tables:,
+          plans: spell_plan.plans(tables),
+        )
+      assert list.map(wanted, fn(standing) { standing.spell.spell4_id.value })
+        == [58_450]
+        && warnings == []
+        as "a class with no innate passive wants its start passive alone"
       let #(state, written) =
         cast.standing_changed(
           cast: entered.cast,
           caster: cast_support.caster(),
-          wanted:,
+          wanted: [],
           now: cast_support.at(ms: 1000),
         )
       assert state == entered.cast && written == []
@@ -328,15 +406,25 @@ pub fn the_wanted_list_holds_the_innate_passive_of_the_loadout_and_leaves_out_a_
       tables: fixture_tables.shared(),
       character: world_entry_support.character(class: 2, faction: 166, level: 1),
     )
+  let tables = fixture_tables.shared()
   let passive = cast_support.child(spell4_id: 45_000, base: 29_076)
-  let plans = cast_support.plans_of([passive])
-  let #(wanted, warnings) = casting.standing_wanted(entered:, plans:)
-  assert wanted == [cast_state.Standing(spell: passive, from: None)]
-    as "the loadout's passive is wanted, as the plan of its Spell4Base"
+  let start = cast_support.child(spell4_id: 58_450, base: 37_934)
+  let plans = cast_support.plans_of([passive, start])
+  let #(wanted, warnings) = casting.standing_wanted(entered:, tables:, plans:)
+  assert wanted
+    == [
+      cast_state.Standing(spell: passive, from: None),
+      cast_state.Standing(spell: start, from: None),
+    ]
+    as "the loadout's passive and the class's start passive are wanted, each as the plan of its Spell4Base"
   assert warnings == []
   let #(wanted, warnings) =
-    casting.standing_wanted(entered:, plans: dict.delete(plans, 29_076))
-  assert wanted == []
+    casting.standing_wanted(
+      entered:,
+      tables:,
+      plans: dict.delete(plans, 29_076),
+    )
+  assert wanted == [cast_state.Standing(spell: start, from: None)]
     as "a base the plans lack is not in the list, so the rule never sees it"
   assert warnings
     == [
@@ -391,34 +479,34 @@ pub fn the_wanted_list_holds_the_amp_spells_of_set_0_in_id_order_after_the_worn_
   }
   [
     #(
-      "set 0 holds the chain 770 to 772 and 863 (7 of 7 power, which the check accepts), stored out of order: the innate passive, the worn spell, then the AMPs' in id order",
+      "set 0 holds the chain 770 to 772 and 863 (7 of 7 power, which the check accepts), stored out of order: the innate and start passives, the worn spell, then the AMPs' in id order",
       entered_of(5, [#(0, 863), #(0, 772), #(0, 771), #(0, 770)]),
-      [45_057, 82_325, 56_845, 56_846, 56_847, 59_436],
+      [45_057, 70_634, 82_325, 56_845, 56_846, 56_847, 59_436],
       [],
     ),
     #(
       "AMP 440's spell is left out of the plans, though its list passes the check (447 to 449 give the 3 power in tier 0 that 440's tier 1 needs): not in the list, named for the warning",
       entered_of(3, [#(0, 447), #(0, 448), #(0, 449), #(0, 440)]),
-      [82_325, 59_198, 59_199, 59_200],
+      [75_261, 82_325, 59_198, 59_199, 59_200],
       [41_594],
     ),
     #(
       "only the active set stands: a list in set 2 that the check accepts adds nothing",
       entered_of(5, [#(2, 770)]),
-      [45_057, 82_325],
+      [45_057, 70_634, 82_325],
       [],
     ),
-    #("no AMP adds nothing", entered_of(5, []), [45_057, 82_325], []),
+    #("no AMP adds nothing", entered_of(5, []), [45_057, 70_634, 82_325], []),
     #(
       "a stored list holding an AMP with no EldanAugmentation row (60000) is dropped whole at entry, not wanted",
       entered_of(5, [#(0, 770), #(0, 60_000)]),
-      [45_057, 82_325],
+      [45_057, 70_634, 82_325],
       [],
     ),
     #(
       "a stored list holding an AMP of another class (220 is class 7's, the player is class 5) is dropped whole at entry",
       entered_of(5, [#(0, 220), #(0, 770)]),
-      [45_057, 82_325],
+      [45_057, 70_634, 82_325],
       [],
     ),
   ]
@@ -503,13 +591,19 @@ pub fn the_wanted_list_carries_each_worn_items_level_and_a_level_scaled_item_car
     )
   let passive = cast_support.child(spell4_id: 45_000, base: 29_076)
   let #(innate, _) =
-    casting.standing_wanted(entered:, plans: cast_support.plans_of([passive]))
-  assert list.map(innate, fn(standing) { standing.from }) == [None]
-    as "the innate passive is pressed from no item"
+    casting.standing_wanted(
+      entered:,
+      tables:,
+      plans: cast_support.plans_of([passive]),
+    )
+  assert list.map(innate, fn(standing) { standing.from }) == [None, None]
+    as "the innate and start passives are pressed from no item"
 }
 
 /// The frames the entry's standing spells write, their go answered, for a character of the
-/// class at level 10 who holds these AMPs (set, EldanAugmentation id).
+/// class at level 10 who holds these AMPs (set, EldanAugmentation id). The class's start
+/// passive is left out of them: the bytes pinned below are the innate passive's and the
+/// AMPs', and `each_class_enters_the_world_with_its_start_passive_test` covers its start.
 fn standing_frames(
   class_id class_id: Int,
   amps amps: List(#(Int, Int)),
@@ -540,12 +634,15 @@ fn standing_frames(
     )
   let wanted =
     casting.wanted_of(entered:, tables:, plans: cast_support.real_plans())
+  let start_ids = list.map(start_passives(), fn(row) { row.1 })
   let caster = cast_support.caster()
   let #(state, effects) =
     cast.standing_changed(
       cast: cast_state.new(),
       caster:,
-      wanted: wanted.standing,
+      wanted: list.filter(wanted.standing, fn(standing) {
+        !list.contains(start_ids, standing.spell.spell4_id.value)
+      }),
       now: cast_support.at(ms: 1000),
     )
   let #(_, effects) =

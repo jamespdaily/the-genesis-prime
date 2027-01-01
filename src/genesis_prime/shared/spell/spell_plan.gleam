@@ -86,6 +86,7 @@ import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/cast_bar_kind
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/equip_spell
@@ -3689,7 +3690,7 @@ fn string_of(chain: List(Int)) -> String {
   string.join(list.map(chain, int.to_string), " -> ")
 }
 
-/// Every class's level-1 abilities and slot-0 innate spells as trees, by
+/// Every class's level-1 abilities, slot-0 innate spells and start passive as trees, by
 /// Spell4BaseId, as the load keeps them.
 pub type Plans =
   Dict(Int, Spell)
@@ -3715,7 +3716,7 @@ const plans_key: table_store.DerivedKey(PlanSet) =
 
 /// The plans as a value the tables' load builds once, under the tables' key
 /// (genesis_prime/data/table/loader/store `derived`): a plan for the Spell4BaseId of
-/// each class's level-1 ability and of each class's innate active and passive spell.
+/// each class's level-1 ability, innate active and passive spell and start passive.
 /// A missing row, a cost not read or a cycle fails the load. `area_checked` is what a
 /// later ability's spells must also pass (`Checker`).
 pub fn derivation(
@@ -4270,7 +4271,8 @@ fn left_out_unexplained(fact fact: String) -> PlanRefusal {
   PlanRefusal(outcome: LeavesOut, basis: Unexplained(fact:))
 }
 
-/// The plans of every level-1 ability and innate, which fail the load on any error, of
+/// The plans of every level-1 ability and innate and of each class's start passive
+/// (genesis_prime/shared/spell/class_start), which fail the load on any error, of
 /// every later class ability (`loadout.later_rows`: no prerequisite, or one an AMP gates), and
 /// of every worn item's equip spell
 /// (`equip_spell.roots`): each of those a row `refusal_of` says leaves out is left out of its plans
@@ -4309,7 +4311,7 @@ fn plan_all(
   )
   use plans <- result.try(
     list.try_fold(
-      list.append(abilities, innates),
+      list.flatten([abilities, innates, class_start.spell4_ids()]),
       dict.new(),
       fn(plans, spell4_id) {
         use spell <- result.map(ability_alone(tables:, sources:, spell4_id:))
@@ -8425,16 +8427,25 @@ fn proc_place_refusal(
 }
 
 /// The reading of a Proc row whose spell has its row, with its condition and its gates; a
-/// filter naming a Spell4, Spell4Base or spell group the tables lack leaves the row out.
+/// filter naming a Spell4, Spell4Base or spell group the tables lack leaves the row out. An
+/// apply prerequisite that asks the action bar alone is the row's holder gate, asked at each
+/// event (`bar_gate_of`).
 fn proc_read_with_gates(
   tables tables: table_store.Tables,
   sources sources: Sources,
   effect effect: spell4_effects.Spell4Effects,
   reading reading: ProcReading,
 ) -> Result(RowReading, PlanError) {
+  let #(effect, holder_gate) = case bar_gate_of(tables:, effect:, reading:) {
+    Ok(bar_gate) -> #(
+      spell4_effects.Spell4Effects(..effect, prerequisite_id_caster_apply: 0),
+      bar_gate,
+    )
+    Error(Nil) -> #(effect, reading.holder_gate)
+  }
   use condition <- result.try(caster_condition_of(tables:, effect:))
   use event_gate <- result.try(proc_gate_of(tables:, id: reading.event_gate))
-  use holder_gate <- result.try(proc_gate_of(tables:, id: reading.holder_gate))
+  use holder_gate <- result.try(proc_gate_of(tables:, id: holder_gate))
   let applied =
     Applied(ReadProc(reading:, condition:, event_gate:, holder_gate:))
   case reading.filter {
@@ -8460,6 +8471,35 @@ fn proc_read_with_gates(
         False -> Ok(LeftOut(why: ProcFilterNamesNoGroup(group_id: named)))
       }
     AnySpell -> Ok(applied)
+  }
+}
+
+/// The apply prerequisite of a Proc row that lasts until removed, has no holder gate of its
+/// own and asks for abilities on the action bar alone (type 221). A standing spell starts once,
+/// at the entry, and a change of the bar does not start it again, so a check at its start would
+/// hold the bar of that moment for as long as the player stays. A guess: the client reads no
+/// Proc row (`Spell4Effects.effectType.14`).
+fn bar_gate_of(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+  reading reading: ProcReading,
+) -> Result(Int, Nil) {
+  use <- bool.guard(
+    when: reading.holder_gate != 0
+      || !lasts.is_until_removed(lasting_row_of(effect:).lasts),
+    return: Error(Nil),
+  )
+  use row <- result.try(prerequisite_table.get(
+    tables:,
+    id: PrerequisiteId(effect.prerequisite_id_caster_apply),
+  ))
+  case prerequisite.condition_types(row:) {
+    [] -> Error(Nil)
+    types ->
+      case list.all(types, fn(type_id) { type_id == 221 }) {
+        True -> Ok(effect.prerequisite_id_caster_apply)
+        False -> Error(Nil)
+      }
   }
 }
 

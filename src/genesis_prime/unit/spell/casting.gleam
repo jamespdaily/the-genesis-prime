@@ -98,6 +98,7 @@ import genesis_prime/shared/item/item_property
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/craft_spell
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/innate
@@ -1497,29 +1498,45 @@ pub fn with_cast(
   unit_state.State(..entered, cast:)
 }
 
-/// The spell the player's standing casts should hold from the loadout's innate passive, as
-/// its plan with no item, and a warning when the plans lack its Spell4Base, which leaves it out
-/// of the list. The warning is also written at each regear, not only at a join; it cannot be
-/// reached, since the load fails without a plan for every class's passive.
+/// The spells the player's standing casts should hold for its class: the loadout's innate
+/// passive, then the class's start passive (genesis_prime/shared/spell/class_start), each as
+/// its plan with no item. A warning for one whose Spell4Base the plans lack, which leaves it
+/// out of the list. The warning is also written at each regear, not only at a join; it cannot
+/// be reached, since the load fails without a plan for every class's passives.
 pub fn standing_wanted(
   entered entered: unit_state.State,
+  tables tables: table_store.Tables,
   plans plans: spell_plan.Plans,
 ) -> #(List(cast_state.Standing), List(cast_state.Effect)) {
-  case entered.loadout.innate {
-    Some(innate.Innate(passive: Some(passive), ..)) ->
-      case spell_plan.in_plans(plans:, base: passive.spell4_base_id) {
-        Ok(spell) -> #([cast_state.Standing(spell:, from: None)], [])
-        Error(Nil) -> #([], [
-          cast_state.Log(
-            level: LogWarning,
-            text: "the innate passive with Spell4Base "
-              <> int.to_string(passive.spell4_base_id.value)
-              <> " is in no plan, so it is not started",
-          ),
-        ])
-      }
-    Some(innate.Innate(passive: None, ..)) | None -> #([], [])
+  let innate = case entered.loadout.innate {
+    Some(innate.Innate(passive: Some(passive), ..)) -> [
+      #("innate passive", passive),
+    ]
+    Some(innate.Innate(passive: None, ..)) | None -> []
   }
+  let start = case
+    class_start.passive(tables:, class_id: entered.identity.class_id.value)
+  {
+    Ok(passive) -> [#("start passive", passive)]
+    Error(Nil) -> []
+  }
+  let #(wanted, warnings) =
+    list.append(innate, start)
+    |> list.map(fn(held) {
+      let #(name, passive) = held
+      spell_plan.in_plans(plans:, base: passive.spell4_base_id)
+      |> result.map(cast_state.Standing(spell: _, from: None))
+      |> result.replace_error(cast_state.Log(
+        level: LogWarning,
+        text: "the "
+          <> name
+          <> " with Spell4Base "
+          <> int.to_string(passive.spell4_base_id.value)
+          <> " is in no plan, so it is not started",
+      ))
+    })
+    |> result.partition
+  #(list.reverse(wanted), list.reverse(warnings))
 }
 
 /// The spells the worn items put on the player, each as its plan from `equip_plans`
@@ -1663,7 +1680,7 @@ fn worn_pressed_from(
 }
 
 /// What the player's standing casts should be: the spells in the order they start, the
-/// warnings the innate passive's lookup gives, and the Spell4 ids of the spells of the worn
+/// warnings the class passives' lookup gives, and the Spell4 ids of the spells of the worn
 /// items, their runes and sets, and the AMPs that the plans leave out.
 pub type Wanted {
   Wanted(
@@ -1673,8 +1690,8 @@ pub type Wanted {
   )
 }
 
-/// The player's standing casts: the innate passive first, then the spells of the worn items,
-/// their runes and their rune sets, then the spells of the AMPs the active set holds in AMP
+/// The player's standing casts: the class's innate and start passives first, then the spells
+/// of the worn items, their runes and their rune sets, then the spells of the AMPs the active set holds in AMP
 /// id order (`standing_wanted`, `worn_wanted`, `amp_wanted`), with one spell in each stack
 /// group of a rune or set spell (`one_per_rune_group`).
 pub fn wanted_of(
@@ -1682,7 +1699,7 @@ pub fn wanted_of(
   tables tables: table_store.Tables,
   plans plans: spell_plan.Plans,
 ) -> Wanted {
-  let #(innate, warnings) = standing_wanted(entered:, plans:)
+  let #(class, warnings) = standing_wanted(entered:, tables:, plans:)
   let equip_plans = spell_plan.standing_plans(tables)
   let #(worn, worn_left_out) =
     worn_wanted(gear: entered.copies.gear, tables:, equip_plans:)
@@ -1692,7 +1709,7 @@ pub fn wanted_of(
     licence_wanted(entered:, licence_plans: spell_plan.licence_plans(tables))
   Wanted(
     standing: one_per_rune_group(
-      standing: list.flatten([innate, worn, amps, licence]),
+      standing: list.flatten([class, worn, amps, licence]),
       gear: entered.copies.gear,
       equip_plans:,
     ),

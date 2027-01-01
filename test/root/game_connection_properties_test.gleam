@@ -266,7 +266,7 @@ pub fn a_viewer_arriving_while_the_buff_lasts_is_created_with_the_value_in_its_0
   let assert [PeerNews(news: Appeared(unit: mid_buff, ..), ..)] =
     support.snapshot_items(at_1400)
   let assert [gate_cast] =
-    support.without_the_sprint_cast(unit: mid_buff).tail.casts
+    support.without_the_entry_casts(unit: mid_buff).tail.casts
     as "Gate's cast holds a node on the player"
   assert gate_cast.spell4_id == 34_355
   assert gate_cast.targets

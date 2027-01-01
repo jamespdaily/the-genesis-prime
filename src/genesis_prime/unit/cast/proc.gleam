@@ -87,12 +87,12 @@
 //// - **A unit that leaves the caster's sight** takes its nodes with it on the client
 ////   (`0x1404550d0`), so the rule drops them too and a lingering cast left with no node
 ////   ends with its 0x7fe (`unit_removed`).
-//// - **A standing spell** (the innate passive, then the spells of worn items, their runes
+//// - **A standing spell** (the class's innate and start passives, then the spells of worn items, their runes
 ////   and rune sets, and AMPs) is a cast the client never makes:
 ////   `cast.standing_changed` starts it at each join with a 0x7ff and no 0x7fd, as `Passive`, which starts no global
 ////   cooldown, is never the current cast, opens no threshold and runs no check of the
 ////   caster. Its go runs as any cast's, and the cast lingers with no 0x7fe, even when
-////   no node of it lives, for the whole stay. The three passives hold caster condition
+////   no node of it lives, for the whole stay. The three innate passives hold caster condition
 ////   row 4 (mask 0: alive or dead) and propertyFlags 0x100 (the cast stays when its
 ////   caster is removed), so a death leaves it with its nodes and modifiers
 ////   (`Class.spell4IdInnateAbilityPassive00`, `Spell4.spell4ConditionsIdCaster`;
@@ -170,7 +170,7 @@
 //// | the caster's connection ends, a key held | its timers and the hold end with it; the map's `Gone` removes the unit from each viewer, which finishes its casts first |
 //// | the caster dies with casts live | each ends with its timers cancelled and 0x7fe to the caster and the map; the hold and every other timer end, but the standing spells' casts and their endless children's, with their nodes, modifiers and pending children (`cast.died`) |
 //// | a standing spell stops standing | its cast ends with its 0x7fe, live or lingering, and its modifiers, procs and pending children end with it, then its endless children unless the same spell still stands (`cast.standing_changed`) |
-//// | the innate passive's plan is missing | a warning and no cast: the plans hold every class's passive, or the load fails (`connection/casting.standing_wanted`) |
+//// | an innate or start passive's plan is missing | a warning and no cast: the plans hold every class's passive, or the load fails (`connection/casting.standing_wanted`) |
 //// | a timer fires after its cast ended | a go finds no live cast and does nothing; the cast's end cancels its go timers |
 //// | a timer fires in a status that holds no player in the world | dropped; the world is left already |
 //// | the answer of a store ask comes after a timer's due time | the timer is taken after the answer: the go and finish are late by the ask, never lost |

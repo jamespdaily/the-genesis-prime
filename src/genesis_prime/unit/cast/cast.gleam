@@ -5930,7 +5930,7 @@ fn dropped_while_waiting(cast cast: State) -> State {
 }
 
 /// The player's standing spells become the wanted ones, in the order given: the spells a
-/// source holds for the player while it lasts, the innate passive first, then the spells of
+/// source holds for the player while it lasts, the class's innate and start passives first, then the spells of
 /// the worn items, their runes and rune sets, then those of the AMPs the player holds, which
 /// come from no item. A standing cast is told by its spell and what it is pressed from
 /// (`Standing`), so the same spell at another level is another cast.
