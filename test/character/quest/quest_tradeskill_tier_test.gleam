@@ -15,7 +15,6 @@
 
 import genesis_prime/character/character.{type State, State}
 import genesis_prime/character/character_settings.{type Rules}
-import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/tradeskill/tradeskill_book.{Learned}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -29,6 +28,7 @@ import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/platform/store/store.{HeldTradeskill}
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/quest_row
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -104,7 +104,7 @@ fn behind_tier(
     let quest_id = quest2.id(target).value
     use <- bool.guard(
       !list.contains(
-        quest_rules.allowed_factions(quest: target),
+        quest_row.allowed_factions(quest: target),
         driver.player_faction,
       ),
       Error(Nil),
