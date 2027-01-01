@@ -714,6 +714,28 @@ pub fn a_step_on_row_of_an_unknown_creature_or_spell_is_refused_test() -> Nil {
   })
 }
 
+pub fn a_quest_row_a_throw_cannot_apply_is_refused_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  assert !refused(tables:, creature_id: dust_devil, spell4_id: 39_913)
+    as "the client's rows are taken"
+  // #(case, a column of Spell4Effects 90480 changed)
+  [
+    #("it adds nothing", "dataBits02", 0),
+    #("a column the client does not read for the type", "dataBits03", 1),
+    #("it waits a delay", "delayTime", 1000),
+    #("it asks the caster's state", "prerequisiteIdCasterApply", 14_656),
+  ]
+  |> list.each(fn(row) {
+    let #(name, column, value) = row
+    use changed <- fixture_tables.changes(edits: [
+      #("Spell4Effects", 90_480, [#(column, Integer(value))]),
+    ])
+    assert refused(tables: changed, creature_id: dust_devil, spell4_id: 39_913)
+      as name
+  })
+}
+
 pub fn a_jumpshroom_is_sent_as_type_32_with_health_test() -> Nil {
   use <- owned_test.run(60_000)
   let row =

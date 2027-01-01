@@ -202,5 +202,5 @@ pub fn walked(
   to to: Place,
 ) -> Option(pad.Carry) {
   let at = movement.placed(state: entered.movement, place: _)
-  pad.walked(entered:, pads:, from: at(from), to: at(to))
+  pad.walked(entered:, pads:, from: at(from), to: at(to), now_ms: 0)
 }
