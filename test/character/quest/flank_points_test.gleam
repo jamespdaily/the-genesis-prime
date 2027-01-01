@@ -13,10 +13,14 @@
 ////   set in the goal) and type 43 (the goal is open).
 //// - The reach past the hit radius, 4 m, is bezgelor's value, taken as this server's guess.
 
+import bots/game_client
+import character/world_entry_support
+import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective.{
   type Advanced, Advanced, SendProgress,
 }
 import genesis_prime/character/quest/quest_log.{type QuestLog}
+import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
@@ -26,13 +30,23 @@ import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite.{Subject}
 import genesis_prime/shared/quest/quest_view
 import genesis_prime/shared/quest/visibility
+import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
+import genesis_prime/unit/intent/unit as intent_unit
+import genesis_prime/unit/movement/movement
+import genesis_prime/unit/movement/movement_step
+import genesis_prime/unit/out
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/shown.{ShownObject}
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import root/unit_take_support
 import shared/creature/spawn_support
 import shared/quest/prerequisite_support
 import support/facts_support
@@ -115,6 +129,19 @@ fn settled(
 ) -> Advanced {
   let picture =
     dict.from_list(list.index_map(units, fn(unit, number) { #(number, unit) }))
+  settled_on_facts(
+    log:,
+    tables:,
+    facts: unit_facts.Facts(..facts_support.at(picture:, now_ms: 0), place:),
+  )
+}
+
+/// The log settled for the facts of the player's unit.
+fn settled_on_facts(
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+  facts facts: unit_facts.Facts,
+) -> Advanced {
   objective.settle_on(
     log:,
     tables:,
@@ -122,7 +149,7 @@ fn settled(
     materials: [],
     tradeskills: [],
     zones: [],
-    facts: unit_facts.Facts(..facts_support.at(picture:, now_ms: 0), place:),
+    facts:,
     numbers: spawn_support.numbers,
     arrival_objectives: set.new(),
     scripts: objective.no_rows(),
@@ -187,6 +214,90 @@ pub fn a_flank_point_reached_on_foot_sets_its_own_bit_test() -> Nil {
         ),
       ]
       as { "quest " <> int.to_string(quest) <> ": the point's own bit is set" }
+  })
+}
+
+/// The facts the unit of a player holding the log tells the character when the player walks
+/// from 3 m beside the point to it (the unit's `Moved` event).
+fn walked_to(
+  point point: shown.Shown,
+  at position: #(Float, Float, Float),
+  log log: QuestLog,
+  tables tables: table_store.Tables,
+) -> unit_facts.Facts {
+  let #(x, y, z) = position
+  let entered = unit_take_support.entered()
+  let unit =
+    unit_state.State(
+      ..entered,
+      readiness: readiness.ClientReady,
+      movement: movement.entered(place: spot(grimvault, #(x +. 3.0, y, z))),
+      shown: dict.from_list([#(9, point)]),
+      copies: copies.Copies(
+        ..entered.copies,
+        quests: copy.Quests(view: quest_log.view(log:), held_buttons: set.new()),
+      ),
+    )
+  let #(_, outs, _) =
+    movement_step.take(
+      entered: unit,
+      unit_settings: UnitSettings(
+        ..unit_take_support.the_unit_settings(),
+        tables:,
+      ),
+      now: world_entry_support.now(),
+      movement: intent_unit.PlayerMoved(
+        moves: PlayerMovement(client_clock: 2000, commands: [
+          game_client.position_command(x:, y:, z:),
+        ]),
+      ),
+    )
+  let assert [facts] =
+    list.filter_map(outs, fn(effect) {
+      case effect {
+        out.ToCharacter(character_message.Event(
+          facts:,
+          event: character_message.Moved,
+          ..,
+        )) -> Ok(facts)
+        _ -> Error(Nil)
+      }
+    })
+    as "the move is told to the character once"
+  facts
+}
+
+pub fn a_walk_to_a_flank_point_carries_its_unit_and_counts_test() -> Nil {
+  // deadline: the fixture tables
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let cases = [
+    #(7664, dominion_point, 3, at_30706),
+    #(8054, exile_point, 2, at_32641),
+  ]
+  list.each(cases, fn(row) {
+    let #(quest, creature, index, position) = row
+    let log = tank_used(tables:, quest:)
+    let facts =
+      walked_to(
+        point: point(creature:, index:, at: position),
+        at: position,
+        log:,
+        tables:,
+      )
+    assert settled_on_facts(log:, tables:, facts:).effects
+      == [
+        SendProgress(
+          quest_id: quest,
+          objective_index: 1,
+          progress: int.bitwise_shift_left(1, index),
+        ),
+      ]
+      as {
+        "quest "
+        <> int.to_string(quest)
+        <> ": the move's facts hold the point, and it counts"
+      }
   })
 }
 

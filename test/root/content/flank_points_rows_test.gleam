@@ -10,9 +10,11 @@
 ////   in the goal.
 
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/quest2
 import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/spawn_id
 import genesis_prime/map/objective_spawn
@@ -21,16 +23,20 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/place_count
+import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/quest/quest_view
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
+import gleam/result
 import gleam/set
 import shared/creature/spawn_support
 import support/client_tables
 import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
+import support/quest_support
 import support/whole_data
 import support/world_content_support
 import tools/owned_test
@@ -75,6 +81,47 @@ pub fn the_type_10_goals_counted_by_place_are_these_two_test() -> Nil {
     |> list.map(fn(row) { row.id })
     == [14_042, 14_573]
     as "of the client's type 10 objectives with data 0, these two have a pane of units never offered and a direction"
+}
+
+pub fn every_quest_a_place_counts_has_its_units_read_test() -> Nil {
+  // deadline: the client's tables are read once for the run
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.with_content_tables()
+  let counted = place_count.counted_groups(tables:)
+  let quests =
+    list.filter_map(quest2.all(tables), fn(row) {
+      use quest <- result.try(
+        quest_row.quest_of(tables:, id: row.id) |> result.replace_error(Nil),
+      )
+      case
+        list.any(quest.objectives, fn(objective) {
+          dict.has_key(counted, objective.objective_id)
+        })
+      {
+        True -> Ok(quest)
+        False -> Error(Nil)
+      }
+    })
+  assert list.filter([7664, 8054], fn(id) {
+      list.any(quests, fn(quest) { quest.id == id })
+    })
+    == [7664, 8054]
+    as "the setup: Gates of Fire has a goal a place counts"
+  assert list.filter_map(quests, fn(quest) {
+      let row =
+        quest_support.accepted(
+          quest_id: quest.id,
+          progress: list.map(quest.objectives, fn(_) { 0 }),
+        )
+      let log = quest_support.log_of_on(rows: [row], tables:)
+      case quest_view.reads_units(view: quest_log.view(log:), tables:) {
+        True -> Error(Nil)
+        False -> Ok(quest.id)
+      }
+    })
+    == []
+    as "the move of a player with such a quest carries the units a place counts"
 }
 
 pub fn the_six_flank_points_of_a_side_hold_six_bits_test() -> Nil {
