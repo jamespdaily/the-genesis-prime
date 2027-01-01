@@ -28,14 +28,12 @@ import gleam/option
 import gleam/set
 import shared/quest/prerequisite_support
 import support/character_tables
-import support/client_tables
 import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
-import unitest
 
 /// The stands the migrations and the place files store, the world database's not among them.
 fn stored_stands() -> List(Row) {
@@ -65,9 +63,7 @@ const first_place = #(2443.707, -1036.674, 426.5148)
 
 pub fn each_caretaker_stands_once_at_its_place_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
-  let tables = client_tables.with_content_tables()
+  let tables = character_tables.shared()
   // A test's database lacks the world database, so its stand of the first Caretaker is put
   // in here: without it the receiver rule would stand a second creature for its quests.
   let world_row =

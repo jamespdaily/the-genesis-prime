@@ -683,7 +683,22 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       171 + 11 + 31 + 4 + 3 + 6,
       // + 12: the Memory Core Fragments of migration 0199.
       4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13 + 12,
-      17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19 + 2,
+      17_904
+        + 71
+        + 1
+        + 6
+        + 15
+        + 312
+        + 1
+        + 530
+        + 3
+        + 2
+        + 10
+        + 1
+        + 5
+        + 82
+        + 19
+        + 2,
       491 + 4 + 20,
       101,
       239 + 1,
@@ -966,9 +981,9 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
   ]
 }
 
-/// The quests whose giver (Creature2 26058 to 26060, and 30313) has no spawn in any world, in
-/// the world database or in a place file.
-const ungiven_quests = [5825, 6650]
+/// The quest whose giver (Creature2 30313) has no spawn in any world, in the world database or
+/// in a place file.
+const ungiven_quests = [6650]
 
 pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
   use <- owned_test.run(60_000)
