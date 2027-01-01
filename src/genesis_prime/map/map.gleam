@@ -368,7 +368,9 @@
 ////   player in a ring sees the creature, and its creature is Live or about to start.
 //// - **Hostile** is a faction level of 0 to 2 toward the player's faction, worked out
 ////   at load (genesis_prime/unit/creature/creature_life `Hostile`); a Neutral or Friendly
-////   creature has no ring.
+////   creature has no ring. An attacker of a Soldier event has one for each participant of its
+////   event whatever its faction, out to the leash (`RingReach`): its threat entry makes it
+////   Hostile to the client (`0x14045a950.threat_entry`).
 //// - **Only Live creatures are told.** A retiring, respawning, waiting or failed spawn's ring is
 ////   kept in `inside` and told when its creature starts: a respawn's in `CreatureStart.ring`,
 ////   read at the step that takes the creature's end (`ring_of`), so the creature aggroes every
@@ -6411,7 +6413,7 @@ fn routed(state state: State, spawn spawn: SpawnId) -> Bool {
   dict.has_key(state.settings.spawns.bounds, spawn)
 }
 
-/// The spawns hostile to the player's faction whose ring holds its place, found through the cell
+/// The spawns that take the player (`in_ring`) whose ring holds its place, found through the cell
 /// index for the stored spawns and by a scan of the run-only ones. A point spawn's ring is within
 /// the aggro range of the spawn's place, in three dimensions. A spawn that walks a route has the gate
 /// instead (the same predicate on the route's bound sphere, with `gate_pad` added), and the cell query takes the

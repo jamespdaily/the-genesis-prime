@@ -1516,7 +1516,7 @@ pub fn brought(
     spawn_source.Attacker, NonPlayer | spawn_source.Attacker, Turret ->
       Spawn(
         ..spawn,
-        combat: Combat(..spawn.combat, fights: attacks(checks:, spawn:)),
+        combat: Combat(..spawn.combat, fights: brought_fights(checks:, spawn:)),
       )
     spawn_source.Attacker, Destructible | spawn_source.Attacker, Harvest ->
       spawn
@@ -1524,7 +1524,7 @@ pub fn brought(
 }
 
 /// `combatant.attacker_fights` of the spawn's creature, with what the checks' kinds hold of it.
-fn attacks(checks checks: SummonChecks, spawn spawn: Spawn) -> Bool {
+fn brought_fights(checks checks: SummonChecks, spawn spawn: Spawn) -> Bool {
   let SummonChecks(catalog:, kinds:, ..) = checks
   let creature =
     row_of_spawned(tables: catalog.tables, creature_id: spawn.creature_id)
