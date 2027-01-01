@@ -20,6 +20,12 @@
 ////   Events 293 and 489 come from recordings, and the other Defend events are held to them.
 //// - The starters 28632 and 38707 stand at their goals' markers (WorldLocation2 22094 and
 ////   30783).
+//// - Quest 5826's goals: 8913, a use of Creature2 26268, then 8755, PathSoldierEvent 185
+////   (type 25), then 8838. Event 185's waves are PathSoldierEventWave 671 to 673. Its
+////   attackers' descriptions in the client name 5826's holdout: Creature2 25995 "x6 Waves",
+////   40827 "x2" and 26005 "Boss".
+//// - The Augmentation Core Terminal, 26268, stands at (2183.1, -999.3, 417.0). The floor the
+////   client's files give its platform is at -999.3 to -999.6 up to 12 m from it.
 //// - `test/fixture/siphon_floors.tsv`: the floors the client's files give at the place of each
 ////   unit of events 336 to 338, lowest first, made with
 ////   `scripts/data/dungeon_scan.py floors 51 x,z ...`. The lowest is the cave's.
@@ -28,7 +34,9 @@
 
 import character/world_entry_support
 import genesis_prime
+import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal
+import genesis_prime/data/message/soldier_event_result.{FailTimeOut, Success}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{type Creature2Id, PathSoldierEventId}
 import genesis_prime/data/table/loader/store as table_store
@@ -37,10 +45,14 @@ import genesis_prime/data/world/combatant
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/map/map
+import genesis_prime/map/message as map_message
 import genesis_prime/map/soldier_event as rule
 import genesis_prime/platform/address/map_id
 import genesis_prime/platform/address/spawn_source
-import genesis_prime/platform/step/step.{OwnEvent, Started}
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Started,
+}
 import genesis_prime/root/content/content
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/spawn as content_spawn
@@ -51,7 +63,9 @@ import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{StaticObject}
+import genesis_prime/shared/quest/quest_view
 import genesis_prime/unit/creature/creature
+import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/dict
 import gleam/float
@@ -70,9 +84,12 @@ import support/creature_news_support
 import support/database_support
 import support/dungeon_scene_support as scene
 import support/floor_list
+import support/map_player_support
 import support/map_spawn_support as spawns
 import support/owned_key
 import support/place_support
+import support/public_event_support
+import support/quest_support
 import support/soldier_event_support as support
 import support/world_content_support
 import tools/owned_test
@@ -112,6 +129,7 @@ const events = [
   #(162, 25, 25_039, Dominion),
   #(165, 25, 34_206, Dominion),
   #(173, 25, 34_207, Dominion),
+  #(185, 28, 26_268, Both),
   #(367, 44, 35_880, Both),
   #(365, 45, 36_126, Both),
   #(366, 45, 36_163, Both),
@@ -816,6 +834,177 @@ pub fn a_press_of_the_locked_cryo_pod_starts_its_event_test() -> Nil {
   assert list.any(spawns.timers(pressed), fn(timer) {
     timer.1 == held(tables, 451).first_ms
   })
+}
+
+/// The x and z of the Augmentation Core Terminal, where the world database stands it.
+const core_terminal = #(2183.146, 416.993)
+
+pub fn the_core_terminals_attackers_stand_on_its_platform_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let attackers =
+    list.flat_map(held(tables, 185).waves, fn(wave) { wave.attackers })
+  // "x6" probes, "x2" cohorts and the boss.
+  assert list.map(attackers, fn(one) { one.creature_id.value })
+    == list.flatten([
+      list.repeat(25_995, 6),
+      list.repeat(40_827, 2),
+      [26_005],
+    ])
+  list.each(attackers, fn(attacker) {
+    let name = "Creature2 " <> int.to_string(attacker.creature_id.value)
+    let y = start_place.y(attacker.place)
+    assert y >=. -999.65 && y <=. -999.25 as { name <> " on the floor" }
+    let dx = start_place.x(attacker.place) -. core_terminal.0
+    let dz = start_place.z(attacker.place) -. core_terminal.1
+    assert dx *. dx +. dz *. dz <=. 12.0 *. 12.0
+      as { name <> " within 12 m of the terminal" }
+  })
+}
+
+/// The map of event 185's press with an Exile in it: the starter's spawn is spawn 1.
+fn at_the_terminal(
+  key key: table_store.Key,
+  tables tables: table_store.Tables,
+) -> map.State {
+  let state =
+    map_support.on_tables_with_summons(
+      tables:,
+      spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
+      kinds: spawns.default_kinds(),
+      summons: content_spawn.summon_checks(key),
+    )
+  let state =
+    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
+  support.entered(state:, connection: 1, x: 0.0, faction_id: 167)
+}
+
+/// The news of the event's end among what the step told connection 1.
+fn end_told(
+  taken: QuietServiceStep(map_message.Outgoing),
+) -> List(map_message.Notice) {
+  list.filter(map_player_support.notices_to(taken:, connection: 1), fn(notice) {
+    case notice {
+      map_message.SoldierEvent(map_message.SoldierEnded(..)) -> True
+      _ -> False
+    }
+  })
+}
+
+/// The firing of the timer the step started to run for `after_ms`.
+fn fired(
+  state: map.State,
+  taken: QuietServiceStep(map_message.Outgoing),
+  after_ms: Int,
+  at_ms: Int,
+) -> #(map.State, QuietServiceStep(map_message.Outgoing)) {
+  let assert Ok(#(number, _)) =
+    list.find(spawns.timers(taken), fn(timer) { timer.1 == after_ms })
+    as "the step started the event's timer"
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
+  )
+}
+
+/// Every attacker the step brought killed by connection 1, and the step of the last kill.
+fn killed(
+  state: map.State,
+  wave: QuietServiceStep(map_message.Outgoing),
+  at_ms: Int,
+) -> #(map.State, QuietServiceStep(map_message.Outgoing)) {
+  let starts = spawns.starts(wave)
+  assert starts != [] as "the wave brings its attackers"
+  list.fold(starts, #(state, wave), fn(so_far, start) {
+    let assert spawn_source.OfEvent(summoned:, ..) = { start.1 }.spawn
+      as "an event's creature"
+    let SpawnId(number) = summoned.id
+    public_event_support.relay_kill(
+      state: so_far.0,
+      at_ms:,
+      spawn: number,
+      connection: 1,
+      creature_id: summoned.creature_id.value,
+      faction_id: 821,
+    )
+  })
+}
+
+pub fn the_press_counts_first_and_the_win_second_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(key, tables) = loaded()
+  let quest = quest_view.quest_of(tables:, quest_id: 5826)
+  // Goals 8913 (the press) and 8755 (the event).
+  let goals = fn(log) {
+    let done = fn(index) {
+      quest_view.objective_done(view: quest_log.view(log:), quest:, index:)
+    }
+    #(done(0), done(1))
+  }
+  let log = quest_support.logged(tables:, quest_id: 5826, done: [])
+  let #(_, outs) =
+    scene.used_object_over(
+      unit: support.holding(quest_log.view(log:)),
+      unit_settings: UnitSettings(
+        ..world_entry_support.unit_settings(),
+        tables:,
+      ),
+      creature_id: 26_268,
+    )
+  assert list.contains(outs, support.pressed(185, quest_log.view(log:)))
+    as "the press starts the event"
+  let pressed = support.counted(tables:, log:, outs:)
+  assert goals(pressed) == #(True, False) as "the press counts"
+
+  // The map takes the press at 10 s, and the first wave comes 3 s later.
+  let #(state, started) =
+    support.press_starter(
+      state: at_the_terminal(key:, tables:),
+      at_ms: 10_000,
+      connection: 1,
+      event_id: 185,
+    )
+  let #(state, first) = fired(state, started, 3000, 13_000)
+  // Each row: how the event ends, the news of it and whether 8755 counts.
+  let won = {
+    let #(state, cleared) = killed(state, first, 14_000)
+    let #(state, second) = fired(state, cleared, 5000, 19_000)
+    let #(state, cleared) = killed(state, second, 20_000)
+    let #(state, third) = fired(state, cleared, 5000, 25_000)
+    killed(state, third, 26_000).1
+  }
+  // The timer of the next wave, 90 s after the first, fires 210 s after the press.
+  let timed_out = fired(state, first, 90_000, 220_000).1
+  list.each(
+    [
+      #("won", won, Success, #(True, True)),
+      #("out of time", timed_out, FailTimeOut, #(True, False)),
+    ],
+    fn(row) {
+      let #(name, ending, result, counted) = row
+      let news =
+        map_message.SoldierEvent(map_message.SoldierEnded(
+          event_id: PathSoldierEventId(185),
+          result:,
+        ))
+      assert end_told(ending) == [news] as name
+      let #(_, outs) =
+        viewers.map_sent(
+          entered: support.holding(quest_log.view(log: pressed)),
+          unit_settings: UnitSettings(
+            ..world_entry_support.unit_settings(),
+            tables:,
+          ),
+          now: world_entry_support.now(),
+          notice: news,
+        )
+      assert goals(support.counted(tables:, log: pressed, outs:)) == counted
+        as name
+    },
+  )
 }
 
 /// An attacker of a stored event: its event, the event's starter, and its world and place.

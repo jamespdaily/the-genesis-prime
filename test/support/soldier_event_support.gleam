@@ -8,6 +8,9 @@
 //// ```
 
 import bots/fight_plan
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{
   Creature2Id, PathSoldierEventId, Spell4BaseId,
@@ -48,6 +51,7 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import map/map_support
+import support/character_rule_driver_support as driver
 import support/dungeon_content
 import support/dungeon_scene_support as scene
 import support/map_spawn_support as spawns
@@ -142,6 +146,36 @@ pub fn holding(quests: QuestView) -> unit_state.State {
       quests: copy.Quests(view: quests, held_buttons: set.new()),
     ),
   )
+}
+
+/// The log once the character has taken what these tells of its unit send it.
+pub fn counted(
+  tables tables: table_store.Tables,
+  log log: quest_log.QuestLog,
+  outs outs: List(out.Out),
+) -> quest_log.QuestLog {
+  let #(player, rules) = driver.a_player_in(tables:, level: 12, quests: [])
+  let held =
+    character.State(
+      ..player.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: player.character.buttons,
+      ),
+    )
+  list.fold(outs, held, fn(state, sent) {
+    case sent {
+      out.ToCharacter(message:) ->
+        character_rule.step(
+          state:,
+          rules:,
+          now: world_entry_support.now(),
+          message:,
+        ).0
+      _ -> state
+    }
+  }).quests
 }
 
 /// The tell of a press of the event by `holding`'s player, at the starter's spawn 5.
