@@ -72,6 +72,7 @@ import bots/route_bot/stops.{
 import bots/route_bot/turrets
 import bots/route_bot/waiting
 import bots/silence
+import bots/telegraph_step
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
@@ -90,6 +91,7 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/player_faction
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -145,6 +147,22 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Route bot",
       missing: "an ability refused for the caster's own cast condition (result 151, as Atomize and Dual Shock) is left alone for the rest of the fight: the bot is shown no effect that would meet it",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "walls and cliffs are not tested: a step out of a shape keeps the bot's height and can cross a wall, as its walk to a target does",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "only the step out of a shape is at a player's run: the walk to a target is still one move",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a shape's facing is worked out from the target's place when the bot first looks, since the bot does not keep the caster's rotation: a caster that turns during its cast is read wrong",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "over a real socket each slice of a wait is a quiet window of 500 ms, so the bot sees a warning late there",
     ),
     gap.Entry(
       area: "Route bot",
@@ -300,6 +318,15 @@ pub fn play_route(
   route route: Route,
 ) -> Result(Played, Stuck) {
   let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
+  let tables = env.sources.tables
+  let spell_sources = spell_plan.sources_of(tables:)
+  let new_telegraphs =
+    telegraph_step.new(source: fn(spell4_id) {
+      telegraph_step.spec_of(tables:, sources: spell_sources, spell4_id:)
+    })
+  // The clock is the runtime's own, which starts below zero: no time stands at 0.
+  let telegraphs =
+    telegraph_step.Telegraphs(..new_telegraphs, read_ms: env.now())
   let started = fn(bot: Bot) {
     roam(
       Bot(
@@ -319,6 +346,8 @@ pub fn play_route(
           exit_tried: False,
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
+          telegraphs:,
+          stepped_ms: env.now() - telegraph_step.reaction_ms,
         )),
       ),
     )

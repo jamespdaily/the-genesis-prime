@@ -2347,7 +2347,7 @@ fn stands_in(
 /// The action of a type 5 slot by the class of script the server gives it
 /// (`objective.script_of`, from the server's own sets, so the plan plays the slot by the
 /// rule that counts it): a held slot is a stop; a use of the creature that links it; the
-/// visit of its marker for a place script; the kill or the use of a creature of its reward
+/// visit of its first place for a place script; the kill or the use of a creature of its reward
 /// pane for a kill or a click script; the press of the tool at a pane unit for a tool script.
 /// A stand-in has its wait before this is asked (`slot_action`). A
 /// slot the server completes by a named action (a spell effect or an item) has no action
@@ -2369,7 +2369,11 @@ fn scripted_action(
     objective.UsedByCreature ->
       linked_use(tables:, quest_id:, slot:, unhandled:)
     objective.PlaceScript ->
-      first_marker(tables:, objective_id: row.objective_id)
+      first_place(
+        tables:,
+        stored_places: sources.scripts.rows.stored_places,
+        objective_id: row.objective_id,
+      )
       |> result.map(Visit(quest_id:, slot:, place: _))
       |> result.unwrap(or: unhandled)
     objective.KillScript ->

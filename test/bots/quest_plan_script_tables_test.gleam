@@ -497,7 +497,7 @@ fn virtual_stop_holds(
 }
 
 /// Whether the slot has a way the server counts, by the rows alone: a stand-in the settles
-/// credit, a place script with a marker a unit can be placed at, a kill or click script
+/// credit, a place script with a marker or a stored place a unit can be placed at, a kill or click script
 /// whose reward pane lists a creature, or a slot a creature links.
 fn has_a_way(
   tables tables: table_store.Tables,
@@ -533,12 +533,19 @@ fn has_a_way(
         )
       {
         Ok(row) ->
-          list.any(place_objective.markers(tables:, objective: row), fn(marker) {
-            case start_place.of_row(row: marker) {
-              Ok(_) -> True
-              Error(Nil) -> False
-            }
-          })
+          list.any(
+            place_objective.places_of(
+              tables:,
+              stored: scripts.rows.stored_places,
+              objective: row,
+            ),
+            fn(location) {
+              case start_place.of_row(row: location) {
+                Ok(_) -> True
+                Error(Nil) -> False
+              }
+            },
+          )
         Error(..) -> False
       }
     objective.KillScript | objective.ClickScript | objective.ToolScript ->

@@ -42,7 +42,7 @@ pub const most_losses = 3
 pub const answer_wait_ms = 10_000
 
 /// How far from the starter the bot stays, well inside the 80 m the server drops a player at.
-const hold_metres = 40.0
+pub const hold_metres = 40.0
 
 type Point =
   #(Float, Float, Float)

@@ -150,7 +150,7 @@ pub fn check(rows rows: Rows, tables tables: store.Tables) -> Checked {
 }
 
 /// The objectives the tables other than `table` hold.
-fn held_elsewhere(rows rows: Rows, table table: String) -> Set(Int) {
+pub fn held_elsewhere(rows rows: Rows, table table: String) -> Set(Int) {
   tables()
   |> list.filter(fn(other) { other != table })
   |> list.flat_map(fn(other) { ids(rows:, table: other) })

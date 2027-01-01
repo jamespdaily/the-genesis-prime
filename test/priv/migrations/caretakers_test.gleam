@@ -180,7 +180,12 @@ pub fn deepfreeze_containment_counts_outside_the_dome_test() -> Nil {
     content_place_goal_marker.rows(content_support.connect(database:))
     as "the stored places read"
   let assert Ok(stored) =
-    place_goal_marker.select(rows:, tables:, exit_goals: set.new())
+    place_goal_marker.select(
+      rows:,
+      tables:,
+      exit_goals: set.new(),
+      elsewhere: set.new(),
+    )
     as "the load takes every stored place"
   let middle = collect.circle_of(tables:, circle_id: 27_002)
   // #(who stands there, metres from the middle, whether the goal counts)

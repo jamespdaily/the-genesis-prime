@@ -7,17 +7,28 @@
 //// - `QuestObjective.flags`: 9092 and 9097 have flags 3, so they stay closed until the goals
 ////   before them are done; 12769 has flags 3 and 12982 has 43.
 
+import genesis_prime/character/quest/arrival_objective
+import genesis_prime/character/quest/click_objective
+import genesis_prime/character/quest/held_objective
+import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective.{SendProgress}
+import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
+import genesis_prime/root/content/objective_set
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/set
+import gleam/string
 import shared/creature/spawn_support
+import support/content_support
+import support/database_support
+import support/exo_lab_support
 import support/fixture_tables
 import support/quest_plan_support
 import support/quest_support
@@ -200,6 +211,94 @@ pub fn a_place_goal_does_not_count_at_another_goals_stored_place_test() -> Nil {
       zones: [],
     )
     == []
+}
+
+pub fn zins_goals_count_in_the_centre_hall_and_the_north_room_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let scripts = exo_lab_support.scripts(database:, tables:)
+  // WorldLocation2 29595, radius 83, holds the centre hall, and 29596, radius 66, the north
+  // room, where Kevo's own place lies in both circles. The goals are the first two of quests
+  // 7376 and 7377 (13896 and 13897, 13669 and 13898).
+  list.each([7376, 7377], fn(quest_id) {
+    // #(what, the goals done before, where the player stands, the goals that count)
+    [
+      #("at the landing neither counts", [], exo_lab_support.landing, []),
+      #("in the hall the first", [], exo_lab_support.hall, [0]),
+      #(
+        "a quest accepted inside the north room counts both at the accept",
+        [],
+        exo_lab_support.north_room,
+        [0, 1],
+      ),
+      #("in the north room the second", [0], exo_lab_support.north_room, [1]),
+      #("the second waits for the first", [], exo_lab_support.hall, [0]),
+    ]
+    |> list.each(fn(row) {
+      let #(what, before, location, counted) = row
+      let settled =
+        exo_lab_support.settled(
+          log: quest_support.logged(tables:, quest_id:, done: before),
+          tables:,
+          scripts:,
+          location:,
+        )
+      assert list.filter_map(settled.effects, fn(effect) {
+          case effect {
+            SendProgress(objective_index:, ..) -> Ok(objective_index)
+            _ -> Error(Nil)
+          }
+        })
+        == counted
+        as { "Quest2 " <> int.to_string(quest_id) <> ": " <> what }
+    })
+  })
+}
+
+pub fn a_stored_place_takes_no_goal_another_table_holds_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let assert Ok(rows) =
+    objective_set.rows(db: content_support.connect(database:))
+    as "the rows of the five tables read"
+  let elsewhere =
+    objective_set.held_elsewhere(rows:, table: place_goal_marker.table)
+  let refusal_of = fn(tables, goal) {
+    let assert Error([refusal]) =
+      place_goal_marker.select(
+        rows: [place_goal_marker.Row(goal, 29_595)],
+        tables:,
+        exit_goals: set.new(),
+        elsewhere:,
+      )
+      as { "a refusal for " <> int.to_string(goal) }
+    refusal.rule
+  }
+  [
+    kill_objective.table,
+    click_objective.table,
+    tool_objective.table,
+    arrival_objective.table,
+    held_objective.table,
+  ]
+  |> list.each(fn(table) {
+    let assert [goal, ..] = objective_set.ids(rows:, table:) as table
+    assert string.contains(
+      refusal_of(tables, goal),
+      "another table of goals holds it",
+    )
+      as table
+  })
+  // Spell4Effects 89873 names objective 4849 (quest 3769), a visible, required, unlinked
+  // type 5.
+  assert string.contains(
+    refusal_of(tables, 4849),
+    "a spell effect or an item names it",
+  )
 }
 
 pub fn the_goal_to_come_back_stays_closed_on_the_way_in_test() -> Nil {

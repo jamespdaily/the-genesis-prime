@@ -86,6 +86,7 @@ import genesis_prime/data/message/spell_effect_damage.{SpellEffectDamage}
 import genesis_prime/data/message/spell_effect_info.{SpellEffectInfo}
 import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go.{SpellGo}
+import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
@@ -826,6 +827,8 @@ type Watching {
     heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
     /// Runs at each move of the run's clock, with the milliseconds it moved.
     passing: fn(Int) -> Nil,
+    /// The time the run reads, 0 for a run that moves none.
+    now: fn() -> Int,
   )
 }
 
@@ -840,6 +843,7 @@ fn unwatched() -> Watching {
     places: dict.new(),
     heard: fn(_, _) { Nil },
     passing: fn(_) { Nil },
+    now: fn() { 0 },
   )
 }
 
@@ -982,6 +986,7 @@ fn run_playing_over_peer(
       },
       places: watching.places,
       heard: watching.heard,
+      now: watching.now,
     )
   let ended = case socket_failure.rescued(fn() { playing(env) }) {
     Ok(Ok(played)) -> Played(played)
@@ -5786,17 +5791,7 @@ const place_x = 3000.0
 
 /// The x of each position the message moves to, none for a message that is no 0x637.
 fn moved_xs(frame: Frame) -> List(Float) {
-  case player_movement.decode(frame.body) {
-    Ok(report) if frame.message_id == 0x0637 ->
-      list.filter_map(report.commands, fn(command) {
-        case command {
-          movement_command.Position(UnitPositionCommand(x: bits, ..)) ->
-            float32.bits(bits) |> result.try(float32.value)
-          _ -> Error(Nil)
-        }
-      })
-    _ -> []
-  }
+  list.map(moved_places(frame), fn(at) { at.0 })
 }
 
 /// Whether the messages include a move (0x637) to a position at `x`.
@@ -11619,4 +11614,243 @@ pub fn a_press_that_starts_nothing_is_reported_test() -> Nil {
     asides_of(run:)
     as "the goal is set aside as not started"
   assert string.contains(reason, "20727") as reason
+}
+
+/// The bot's Extermination (Spell4 46006), a circle of 3.5 metres on the player that strikes
+/// from 1000 to 3000 ms after its start.
+const extermination = 46_006
+
+/// What a fight under a warning gave: the run, and each place the bot moved to with the time
+/// it did, those before the first press apart.
+type Warned {
+  Warned(
+    run: PeerRun,
+    stand: #(Float, Float),
+    steps: List(#(Int, #(Float, Float))),
+    warned_at: Int,
+  )
+}
+
+/// The (x, z) of each position the message moves to.
+fn moved_places(frame: Frame) -> List(#(Float, Float)) {
+  case player_movement.decode(frame.body) {
+    Ok(report) if frame.message_id == 0x0637 ->
+      list.filter_map(report.commands, fn(command) {
+        case command {
+          movement_command.Position(UnitPositionCommand(x:, z:, ..)) -> {
+            use x <- result.try(float32.bits(x) |> result.try(float32.value))
+            use z <- result.map(float32.bits(z) |> result.try(float32.value))
+            #(x, z)
+          }
+          _ -> Error(Nil)
+        }
+      })
+    _ -> []
+  }
+}
+
+/// A 0x7ff of the Battle Beast's Extermination on the player at `at`.
+fn warning_of(at at: #(Float, Float)) -> Frame {
+  let place =
+    SpellPosition(
+      x: float32.to_bits(at.0),
+      y: float32.to_bits(0.0),
+      z: float32.to_bits(at.1),
+    )
+  message_support.encoded_frame(
+    spell_started.message_id,
+    spell_started.encode(
+      SpellStarted(
+        ..started(
+          cast_id: 91,
+          spell4_id: extermination,
+          root: extermination,
+          caster: 0x2001,
+        ),
+        primary_target_unit_id: player,
+        initial_positions: [
+          SpellInitialPosition(
+            unit_id: player,
+            target_flags: 2,
+            position: place,
+            yaw: float32.to_bits(0.0),
+            anchor_unit_id: 0,
+          ),
+        ],
+      ),
+    ),
+  )
+}
+
+/// A fight with one Battle Beast, on a route or as a slay of the tutorial's play, whose first
+/// press is answered with a warning when `warned` says so. The beast dies at the first press
+/// made 3500 ms or more into the run's clock.
+fn warned_fight(on_route on_route: Bool, warned warned: Bool) -> Warned {
+  let clock = process.new_subject()
+  process.send(clock, 0)
+  let taken = fn() {
+    let assert Ok(time) =
+      already_there.look(clock, because: "the run left its clock here")
+    time
+  }
+  let now = fn() {
+    let time = taken()
+    process.send(clock, time)
+    time
+  }
+  let pressed = process.new_subject()
+  let moves = process.new_subject()
+  let told_at = process.new_subject()
+  let watching =
+    Watching(
+      ..raw_socket(),
+      passing: fn(ms) { process.send(clock, taken() + ms) },
+      now:,
+    )
+  let moved = fn() {
+    already_there.drained(
+      from: moves,
+      because: "the run told its moves in this process",
+    )
+  }
+  let answer = fn(sent: List(Frame)) {
+    list.flat_map(sent, fn(frame) {
+      list.each(moved_places(frame), fn(at) {
+        process.send(moves, #(now(), at))
+      })
+      case frame.message_id {
+        0x009A -> {
+          let nth = count(of: pressed)
+          process.send(pressed, Nil)
+          let answered = [
+            confirmed_press(
+              client_cast_id: cast_id_of(frame),
+              spell4_id: 58_832,
+            ),
+            go_of(cast_id: 90, units: [0x2001]),
+          ]
+          let dead = case now() >= 3500 {
+            True -> [death(unit_id: 0x2001, dead: 1)]
+            False -> []
+          }
+          let warning = case nth, warned {
+            0, True -> {
+              let so_far = moved()
+              list.each(so_far, process.send(moves, _))
+              let assert Ok(#(_, stand)) = list.last(so_far)
+                as "the bot stood before it pressed"
+              process.send(told_at, #(now(), list.length(so_far), stand))
+              [warning_of(at: stand)]
+            }
+            _, _ -> []
+          }
+          list.flatten([answered, warning, dead])
+        }
+        _ -> []
+      }
+    })
+  }
+  let run = case on_route {
+    True ->
+      hunting_run_watching(
+        level: 3,
+        bag: tutorial_bot_support.medic_bag,
+        beasts: 1,
+        hunts: 1,
+        presses: 20,
+        watching:,
+        answer:,
+      ).0
+    False -> {
+      let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+      pongs(peer:, presses: 20)
+      let entry =
+        list.append(
+          tutorial_bot_support.entry_with(
+            quest_id: 10_513,
+            bag: tutorial_bot_support.medic_bag,
+          ),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2001,
+            creature_id: battle_beast,
+          ),
+        )
+      run_playing_over_peer(
+        spawns: None,
+        peer:,
+        sources: wilds_sources([battle_beast]),
+        watching:,
+        answer:,
+        playing: fn(env) {
+          tutorial_bot.play_slay(
+            game: peer.game,
+            have: <<>>,
+            entry:,
+            env:,
+            route_start: tutorial_bot_support.route_start,
+            start_zone: tutorial_bot_support.start_zone(),
+            creatures: [battle_beast],
+            kills: 1,
+          )
+        },
+      )
+    }
+  }
+  let all = moved()
+  case
+    already_there.drained(
+      from: told_at,
+      because: "the warning was told in this process",
+    )
+  {
+    [#(warned_at, before, stand)] ->
+      Warned(run:, stand:, steps: list.drop(all, before), warned_at:)
+    _ -> Warned(run:, stand: #(0.0, 0.0), steps: [], warned_at: 0)
+  }
+}
+
+/// The metres between two places.
+fn metres(from: #(Float, Float), to: #(Float, Float)) -> Float {
+  let assert Ok(length) =
+    float.square_root(
+      { to.0 -. from.0 }
+      *. { to.0 -. from.0 }
+      +. { to.1 -. from.1 }
+      *. { to.1 -. from.1 },
+    )
+  length
+}
+
+pub fn the_bot_never_walks_faster_than_a_player_runs_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let fight = warned_fight(on_route: True, warned: True)
+  assert list.length(fight.steps) >= 2
+    as "the bot walks out of the circle in more than one step"
+  let #(_, slow) =
+    list.fold(
+      fight.steps,
+      #(#(fight.warned_at, fight.stand), []),
+      fn(held, step) {
+        let #(#(before_ms, before), slow) = held
+        #(step, [#(step.0 - before_ms, metres(before, step.1)), ..slow])
+      },
+    )
+  // The message holds a place in 32-bit floats, 0.5 mm apart this far from the origin, so a
+  // length read back from it is out by up to a millimetre.
+  assert list.all(slow, fn(step) { step.0 >= 250 && step.1 <=. 2.001 })
+    as string.inspect(slow)
+  let assert Ok(#(_, last)) = list.last(fight.steps)
+  assert metres(fight.stand, last) >=. 5.2
+    as "the bot ends outside the circle, with its hit radius and the margin"
+}
+
+pub fn a_bot_off_a_route_sends_what_it_sent_before_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let quiet = warned_fight(on_route: False, warned: False)
+  let warned = warned_fight(on_route: False, warned: True)
+  assert warned.run.sent == quiet.run.sent as "the same bytes"
+  assert warned.run.advances == quiet.run.advances as "the same waits"
+  let on_route = warned_fight(on_route: True, warned: True)
+  assert list.length(on_route.steps) >= 2
+    as "the same warning moves a bot on a route"
 }

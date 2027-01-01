@@ -13,6 +13,7 @@ import bots/route_bot/report.{
   TypedLevel, Walked,
 }
 import bots/route_bot/stops
+import bots/telegraph_step
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/table/id.{Quest2Id}
@@ -479,6 +480,41 @@ pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named
   assert string.contains(
     words,
     "Creatures left out:\n  Creature2 58265: no player can target it",
+  )
+    as words
+}
+
+pub fn the_report_counts_the_strikes_left_hit_and_without_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let came = fn(spell4_id, came) { report.Telegraph(spell4_id:, came:) }
+  let told =
+    gathered([
+      heard(entry()),
+      came(46_006, telegraph_step.LeftIt),
+      came(46_006, telegraph_step.HitIt),
+      came(51_993, telegraph_step.LeftIt),
+      came(46_006, telegraph_step.LeftIt),
+      came(46_006, telegraph_step.NoTimeFor),
+      came(46_006, telegraph_step.HitIt),
+      came(46_006, telegraph_step.LeftIt),
+      came(5, telegraph_step.NotRead),
+      report.Fought(ms: 40_000, dealt: 1000, taken: 1500),
+      report.Fought(ms: 20_000, dealt: 2000, taken: 0),
+    ])
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: told,
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  assert string.contains(
+    words,
+    "Telegraphs by spell:\n  Spell4 5: not read, 1 cast\n  Spell4 46006: left 3, hit 2, no time 1\n  Spell4 51993: left 1, hit 0, no time 0\n  all spells: left 4, hit 2, no time 1",
+  )
+    as words
+  assert string.contains(
+    words,
+    "Fights:\n  time in the turns of fights: 60000 ms\n  damage dealt: 3000, 3000 a fight minute\n  damage taken: 1500, 1500 a fight minute",
   )
     as words
 }

@@ -41,7 +41,6 @@
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
-import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective.{
   type Advanced, type Effect, Advanced, CompleteByServer, ReleaseUnit,
   SendProgress, SendState,
@@ -70,6 +69,8 @@ import shared/creature/spawn_support
 import support/character_tables
 import support/client_tables
 import support/content_support
+import support/database_support
+import support/exo_lab_support
 import support/fixture_tables
 import support/place_support
 import support/planted_table.{Integer}
@@ -951,16 +952,20 @@ pub fn the_spell_advanced_set_names_every_type_42_and_item_objective_test() -> N
     as "53 are advanced by a spell effect"
 }
 
-/// The script tables the migrated database holds: the kill and click tables' rows.
-fn script_rows() -> objective.ScriptRows {
+/// The script tables the migrated database holds: the kill, click and tool tables' rows
+/// and the stored places.
+fn script_rows(tables tables: table_store.Tables) -> objective.ScriptRows {
+  let database = database_support.new_database(on: database_support.shared())
   objective.ScriptRows(
-    kills: content_support.objective_ids(table: kill_objective.table),
-    clicks: content_support.objective_ids(table: click_objective.table),
-    tools: content_support.objective_ids(table: tool_objective.table),
-    virtual_panes: set.new(),
-    uncountable_hidden: set.new(),
-    stored_places: dict.new(),
-    touches: [],
+    ..exo_lab_support.scripts(database:, tables:),
+    clicks: content_support.objective_ids_in(
+      database:,
+      table: click_objective.table,
+    ),
+    tools: content_support.objective_ids_in(
+      database:,
+      table: tool_objective.table,
+    ),
   )
 }
 
@@ -1040,18 +1045,20 @@ fn done_after(
   )
 }
 
-/// The place at the first marker row of the objective's row, or the same place a long way
-/// off in its world.
+/// The place at the first of the objective's places (`place_objective.places_of`), or the
+/// same place a long way off in its world.
 fn first_marker(
   tables tables: table_store.Tables,
+  stored stored: dict.Dict(Int, List(Int)),
   objective_id objective_id: Int,
   far far: Bool,
 ) -> Place {
   let assert Ok(row) =
     quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
     as "the objective's row"
-  let assert [location, ..] = place_objective.markers(tables:, objective: row)
-    as "an objective with a marker has a marker row"
+  let assert [location, ..] =
+    place_objective.places_of(tables:, stored:, objective: row)
+    as "a place script has a marker or a stored place"
   place_support.at(
     world_id: location.world_id,
     world_zone_id: location.world_zone_id,
@@ -1071,7 +1078,7 @@ pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_comp
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
-  let rows = script_rows()
+  let rows = script_rows(tables:)
   let none = set.new()
   let scripted =
     list.map(quest_support.type_5_places(tables:), fn(place) {
@@ -1093,9 +1100,21 @@ pub fn every_place_script_completes_at_its_marker_and_no_spell_advanced_one_comp
       let id = { place.2 }.objective_id
       let is_held = set.contains(held, id)
       let at_marker = fn() {
-        first_marker(tables:, objective_id: id, far: False)
+        first_marker(
+          tables:,
+          stored: rows.stored_places,
+          objective_id: id,
+          far: False,
+        )
       }
-      let far_away = fn() { first_marker(tables:, objective_id: id, far: True) }
+      let far_away = fn() {
+        first_marker(
+          tables:,
+          stored: rows.stored_places,
+          objective_id: id,
+          far: True,
+        )
+      }
       let problem = case class, is_held {
         objective.PlaceScript, False ->
           case
@@ -1173,7 +1192,7 @@ pub fn every_marked_stand_in_completes_on_accept_and_every_held_one_stays_open_t
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
-  let rows = script_rows()
+  let rows = script_rows(tables:)
   let wrong =
     list.filter_map(quest_support.type_5_places(tables:), fn(place) {
       let id = { place.2 }.objective_id
@@ -1242,7 +1261,7 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
-  let rows = script_rows()
+  let rows = script_rows(tables:)
   let places = quest_support.type_5_places(tables:)
   assert list.length(places) == 1498
     as "1556 QuestObjective rows of type 5, 58 of them in no quest, the others in one quest each"
@@ -1260,14 +1279,14 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
       #(objective.NamedAction, 64),
-      #(objective.PlaceScript, 72),
+      #(objective.PlaceScript, 74),
       #(objective.KillScript, 10),
       #(objective.ClickScript, 6),
       #(objective.ToolScript, 20),
       #(objective.StandInOnAccept, 394),
-      #(objective.StandInWithQuest, 606),
+      #(objective.StandInWithQuest, 604),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 66 a spell or an item names, 72 places, 10 kills, 6 clicks, 18 tools (14 of migration 0067 and 4 that a spell advances), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 606 that wait for the quest (87 hidden, 519 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 64 a spell or an item names, 74 places (72 of the arrival table and Zin's two with stored places), 10 kills, 6 clicks, 20 tools (14 of migration 0067, 4 that a spell advances and 2 of migration 0206), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 604 that wait for the quest (87 hidden, 517 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146
@@ -1669,7 +1688,7 @@ pub fn the_four_equip_and_buy_quests_still_complete_on_accept_test() -> Nil {
   let tables = character_tables.shared()
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
-  let rows = script_rows()
+  let rows = script_rows(tables:)
   // (quest, objective, why its real rule cannot fire): the two items need a prerequisite of
   // type 19 (a tradeskill tier) that the server does not read, so wearing them is refused
   // with 144; the two vendors have no `vendor` rows, so nothing is bought from them. Each
@@ -1750,7 +1769,7 @@ pub fn the_eight_cast_quests_still_complete_on_accept_over_every_client_quest_te
   let tables = client_tables.shared()
   let arrivals = arrival_ids()
   let held = content_support.objective_ids(table: held_objective.table)
-  let rows = script_rows()
+  let rows = script_rows(tables:)
   let cases = [
     #(10_037, 19_138),
     #(10_069, 19_168),

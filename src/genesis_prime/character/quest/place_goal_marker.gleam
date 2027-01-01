@@ -1,9 +1,11 @@
-//// The places stored for a quest goal to reach a place (type 22) beside its own markers, as
-//// the content load checks them: a goal the client gives no marker, or one whose marker a
-//// player cannot be at when the goal is judged.
+//// The places stored for a quest goal beside its own markers, as the content load checks
+//// them. The goal is one to reach a place (type 22) that the client gives no marker, or whose
+//// marker a player cannot be at when the goal is judged; or a scripted one (type 5) that the
+//// server counts when the player reaches the place.
 ////
 //// ```
-//// content.load: rows ─▶ select(rows, tables, exit_goals) ─▶ Dict(goal, places) | refusals
+//// content.load: rows ─▶ select(rows, tables, exit_goals, elsewhere)
+////                         ─▶ Dict(goal, places) | refusals
 ////                         └─▶ ScriptRows.stored_places ─▶ place_objective.places_of
 //// ```
 ////
@@ -12,11 +14,14 @@
 //// | Point | What happens |
 //// |---|---|
 //// | the goal has no QuestObjective row, or no Quest2 lists it | the load stops, naming the row |
-//// | the goal is not type 22, or its count is above 1 | the load stops, naming the row |
+//// | the goal is neither type 22 nor a visible, required, unlinked type 5, or its count is above 1 | the load stops, naming the row |
+//// | a spell effect or an item names the type 5 goal: a cast counts it | the load stops, naming the row |
+//// | the kill, click, tool, arrival or held table holds the goal | the load stops, naming the row |
 //// | a zone_exit row counts the goal: its yes would count it twice over | the load stops, naming the row |
 //// | the place has no WorldLocation2 row in a world | the load stops, naming the row |
 //// | the same goal and place twice | the load stops, naming the row |
 
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_row
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
@@ -24,6 +29,7 @@ import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
@@ -48,7 +54,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "34 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
+      missing: "32 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
     ),
   ]
 }
@@ -59,11 +65,12 @@ pub type Row {
 }
 
 /// The places of each goal, in the rows' order, or every row the load refuses. `exit_goals`
-/// are the goals a zone_exit row counts.
+/// are the goals a zone_exit row counts, and `elsewhere` those another table of goals holds.
 pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
   exit_goals exit_goals: Set(Int),
+  elsewhere elsewhere: Set(Int),
 ) -> Result(Dict(Int, List(Int)), List(Refusal)) {
   let listed = case rows {
     [] -> dict.new()
@@ -83,6 +90,10 @@ pub fn select(
           ),
           case set.contains(exit_goals, row.objective_id) {
             True -> ["a zone_exit row counts the goal"]
+            False -> []
+          },
+          case set.contains(elsewhere, row.objective_id) {
+            True -> ["another table of goals holds it"]
             False -> []
           },
           place_broken(tables:, location_id: row.world_location2_id),
@@ -122,18 +133,34 @@ pub fn select(
 
 /// What is wrong with a goal a row names, at a place a quest lists it.
 fn goal_broken(
-  _tables: table_store.Tables,
-  _quest: quest_row.Quest,
-  _index: Int,
-  objective: quest_row.Objective,
+  tables: table_store.Tables,
+  quest: quest_row.Quest,
+  index: Int,
+  listed_objective: quest_row.Objective,
 ) -> List(String) {
   list.flatten([
-    case objective.kind == objective_kind.ReachPlace {
+    case listed_objective.kind == objective_kind.ReachPlace {
       True -> []
-      False -> ["the goal is not one to reach a place (type 22)"]
+      False ->
+        list.append(
+          objective.visible_script_broken(
+            tables:,
+            quest_id: quest.id,
+            index:,
+            objective: listed_objective,
+          ),
+          case objective_action.named(tables:, quest_id: quest.id, index:) {
+            True -> [
+              "a spell effect or an item names it, so a cast counts it, not a place",
+            ]
+            False -> []
+          },
+        )
     },
-    case objective.count > 1 {
-      True -> ["the goal counts " <> int.to_string(objective.count) <> " times"]
+    case listed_objective.count > 1 {
+      True -> [
+        "the goal counts " <> int.to_string(listed_objective.count) <> " times",
+      ]
       False -> []
     },
   ])
