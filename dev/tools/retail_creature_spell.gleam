@@ -38,7 +38,8 @@
 ////   the deprecated spell is left out. The `[DEPRECATED]` and `[DEPRECATE]` variants are
 ////   not auto-attacks: no retail page lists them.
 //// - **Any other listed spell is a special** when the load's own check of a special
-////   (`creature_special.refusal_of`) passes.
+////   (`creature_special.cast_refusal_of`) passes; a child or a parent of `parent_spell` is
+////   checked as its parent, and stored as the page lists it.
 //// - **One tier of a family is kept:** the lowest `tierIndex` listed of a Spell4Base.
 //// - **A special's cooldown is its Spell4 row's `spellCoolDown` where that is above 0**
 ////   (marked `client`), else the server's guess of 10,000 ms (marked `server_choice`).
@@ -50,7 +51,6 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/spell4
-import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_auto_attack
 import genesis_prime/shared/creature/creature_special
 import genesis_prime/shared/spell/spell_plan
@@ -90,9 +90,11 @@ pub fn source_name(source source: CooldownSource) -> String {
 /// A special's cooldown in milliseconds and the rule that gave it: the Spell4 row's own
 /// `spellCoolDown` where it is above 0, else the guess.
 pub fn cooldown_of(row row: spell4.Spell4) -> #(Int, CooldownSource) {
-  let given = row.spell_cool_down
-  use <- bool.guard(when: given > 0, return: #(given, Client))
-  #(special_cooldown_ms, ServerChoice)
+  let source = case row.spell_cool_down > 0 {
+    True -> Client
+    False -> ServerChoice
+  }
+  #(creature_special.cooldown_of(row:, otherwise: special_cooldown_ms), source)
 }
 
 /// Where creatures with a spawn stand: how many spawns a creature has in one area of one
@@ -623,8 +625,7 @@ fn special_loads(
       cooldown_ms: cooldown_of(row: listed.row).0,
     )
   case
-    creature_special.refusal_of(
-      reading: creature_attack.Ordinary,
+    creature_special.cast_refusal_of(
       row:,
       tables: context.tables,
       sources: context.sources,

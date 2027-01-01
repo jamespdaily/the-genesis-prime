@@ -334,12 +334,7 @@ fn cast_refusals(
       let sources = spell_plan.sources_of(tables:)
       #(
         list.filter_map(special_rows, fn(row) {
-          creature_special.refusal_of(
-            row:,
-            tables:,
-            sources:,
-            reading: creature_attack.Ordinary,
-          )
+          creature_special.cast_refusal_of(row:, tables:, sources:)
           |> result.map(fn(rule) { #(row, rule) })
         }),
         boss_ability.refusals(
@@ -398,6 +393,7 @@ fn kinds_of(
                 specials: creature_special.refs_of(
                   rows: special_rows,
                   creature_id:,
+                  tables:,
                 ),
               ),
               auto_attack_rows:,
@@ -522,6 +518,7 @@ fn kind_of_row(
     specials: creature_special.refs_of(
       rows: special_rows,
       creature_id: row.creature_id,
+      tables:,
     ),
   )
 }
