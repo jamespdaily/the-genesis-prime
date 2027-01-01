@@ -20,8 +20,8 @@ import genesis_prime/map/message.{
   type SoldierNews, SoldierDeath, SoldierEnded, SoldierNextWave, SoldierStatus,
 }
 import genesis_prime/map/soldier_event.{
-  type Effect, type Input, type Key, type Runs, Bring, Died, Due, Hitter, Killed,
-  Left, Log, Lost, Moved, Pressed, Rering, Retire, Revived, Tell,
+  type Effect, type Input, type Key, type Runs, Bring, Died, Due, FoeDied,
+  Hitter, Killed, Left, Log, Lost, Moved, Pressed, Rering, Retire, Revived, Tell,
 } as rule
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import gleam/list
@@ -106,7 +106,7 @@ fn told(effects: List(Effect)) -> List(#(UnitAddress, SoldierNews)) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Tell(to:, news:) -> Ok(#(to, news))
-      Bring(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
+      Bring(..) | FoeDied(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -115,7 +115,7 @@ fn brought(effects: List(Effect)) -> List(Key) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Bring(key:, ..) -> Ok(key)
-      Tell(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
+      Tell(..) | FoeDied(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -124,7 +124,7 @@ fn retired(effects: List(Effect)) -> List(Key) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Retire(key:) -> Ok(key)
-      Tell(..) | Bring(..) | Rering(..) | Log(..) -> Error(Nil)
+      Tell(..) | Bring(..) | FoeDied(..) | Rering(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -133,7 +133,7 @@ fn rerung(effects: List(Effect)) -> List(UnitAddress) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Rering(player:) -> Ok(player)
-      Tell(..) | Bring(..) | Retire(..) | Log(..) -> Error(Nil)
+      Tell(..) | Bring(..) | FoeDied(..) | Retire(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -160,6 +160,7 @@ fn status(
     boss: False,
     stage_ms:,
     since_start_ms:,
+    units: [],
   )
 }
 
@@ -239,13 +240,14 @@ pub fn repeated_wave_indexes_are_one_wave_test() -> Nil {
   }
   let assert Ok([event]) =
     soldier_event.select(
-      events: [EventRow(92, 17_748, 5000)],
+      events: [EventRow(92, 17_748, 5000, "players")],
       attackers: [
         row(1, 17_974),
         row(1, 17_975),
         row(2, 17_977),
         row(3, 17_976),
       ],
+      defended: [],
       tables: fixture_tables.shared(),
     )
   let #(runs, first) = first_wave(event)

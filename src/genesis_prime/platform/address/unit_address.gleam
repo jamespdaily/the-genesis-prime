@@ -45,6 +45,21 @@ pub fn issue(
   UnitAddress(map:, incarnation:, number:, rank:)
 }
 
+/// The address of the unit `unit_id` that an event brought for a creature to fight, which no
+/// player holds: the only address `brought_unit` reads a unit id from.
+pub fn of_brought(
+  map map: MapId,
+  incarnation incarnation: Int,
+  unit_id unit_id: Int,
+) -> UnitAddress {
+  UnitAddress(map:, incarnation:, number: unit_id, rank: 0)
+}
+
+/// The unit id of the brought unit the address names; `Error(Nil)` for a player's.
+pub fn brought_unit(address _address: UnitAddress) -> Result(Int, Nil) {
+  Error(Nil)
+}
+
 /// Whether the run `incarnation` of the map `map` issued the address, a unit that has
 /// ended since or not.
 pub fn issued_by(

@@ -399,6 +399,7 @@ pub fn a_patroller_that_is_held_thrown_or_killed_stands_where_it_is_test() -> Ni
       | creature.Relay(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..) -> True
     }
   })

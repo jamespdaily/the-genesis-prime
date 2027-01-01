@@ -1518,8 +1518,10 @@ pub fn brought(
         ..spawn,
         combat: Combat(..spawn.combat, fights: brought_fights(checks:, spawn:)),
       )
-    spawn_source.Attacker, Destructible | spawn_source.Attacker, Harvest ->
-      spawn
+    spawn_source.Attacker, Destructible
+    | spawn_source.Attacker, Harvest
+    | spawn_source.Defended(..), _
+    -> spawn
   }
 }
 

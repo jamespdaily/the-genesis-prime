@@ -345,15 +345,18 @@ pub fn a_logout_of_the_last_player_clears_the_event_test() -> Nil {
   let #(_, again) = press(state, 30_000, 2)
   assert list.contains(
     map_player_support.notices_to(taken: again, connection: 2),
-    map_message.SoldierEvent(SoldierStatus(
-      event_id: PathSoldierEventId(event_id),
-      event_unit_id: starter_unit_id,
-      mode: InitialDelay,
-      wave_index: 1,
-      boss: False,
-      stage_ms: 0,
-      since_start_ms: 0,
-    )),
+    map_message.SoldierEvent(
+      SoldierStatus(
+        event_id: PathSoldierEventId(event_id),
+        event_unit_id: starter_unit_id,
+        mode: InitialDelay,
+        wave_index: 1,
+        boss: False,
+        stage_ms: 0,
+        since_start_ms: 0,
+        units: [],
+      ),
+    ),
   )
     as "the next press starts the event anew"
 }

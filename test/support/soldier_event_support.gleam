@@ -14,7 +14,7 @@ import genesis_prime/data/table/id.{
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event
 import genesis_prime/data/world/soldier_event.{
-  type Attacker, type Event, type Wave, Attacker, Event, Wave,
+  type Attacker, type Event, type Wave, Attacker, Event, Players, Wave,
 }
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/platform/address/spawn_source
@@ -60,6 +60,8 @@ pub fn event(
     longest_gap_ms: row.max_time_between_waves,
     limit_ms: row.max_event_time,
     waves:,
+    attacks: Players,
+    defended: [],
   )
 }
 

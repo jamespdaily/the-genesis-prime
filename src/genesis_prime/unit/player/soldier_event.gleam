@@ -146,6 +146,7 @@ fn frame_of(news news: SoldierNews) -> Frame {
       boss:,
       stage_ms:,
       since_start_ms:,
+      units: _,
     ) ->
       Frame(
         message_id: soldier_event_status.message_id,

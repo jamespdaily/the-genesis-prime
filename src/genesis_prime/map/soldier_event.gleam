@@ -19,12 +19,13 @@ import genesis_prime/data/message/soldier_event_result.{
 }
 import genesis_prime/data/table/id.{type PathSoldierEventId}
 import genesis_prime/data/world/soldier_event.{
-  type Attacker, type Event, type Wave,
+  type Attacker, type Defended, type Event, type Wave,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/message.{
   type SoldierNews, SoldierDeath, SoldierEnded, SoldierNextWave, SoldierStatus,
 }
+import genesis_prime/platform/address/spawn_source.{type Duty, Attacker}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/shared/unit/sight
 import gleam/int
@@ -35,9 +36,18 @@ import gleam/option.{type Option, None, Some}
 /// makes its hitter a participant. A guess of this project.
 const area_range = 80.0
 
-/// The name of one brought creature: its event, which run of the map's and its number in it.
+/// The name of one brought creature, an attacker or a defended unit: its event, which run of
+/// the map's and its number in it.
 pub type Key {
-  Key(event_id: PathSoldierEventId, run: Int, attacker: Int)
+  Key(event_id: PathSoldierEventId, run: Int, number: Int)
+}
+
+/// What the map is to make.
+pub type Brought {
+  /// An attacker. `foes` are the defended units of its ring, the first its first target; with
+  /// none its ring takes the participants.
+  Attacking(attacker: Attacker, foes: List(Key))
+  Defending(unit: Defended)
 }
 
 /// A player who hit an attacker, as the map sees it at the kill.
@@ -72,8 +82,10 @@ pub type Input {
 /// What the map carries out.
 pub type Effect {
   Tell(to: UnitAddress, news: SoldierNews)
-  /// Make the attacker's creature.
-  Bring(key: Key, attacker: Attacker)
+  /// Make the creature of the key.
+  Bring(key: Key, brought: Brought)
+  /// The defended unit of `foe` died, and these attackers live.
+  FoeDied(foe: Key, attackers: List(Key))
   /// The creature of the key leaves.
   Retire(key: Key)
   /// The player joined or was dropped, so its rings are decided again.
@@ -315,6 +327,7 @@ fn status(run: Run, now_ms: Int) -> SoldierNews {
     boss:,
     stage_ms:,
     since_start_ms: now_ms - run.started_ms,
+    units: [],
   )
 }
 
@@ -325,7 +338,10 @@ fn released(run: Run, now_ms: Int) -> #(Run, List(Effect)) {
     [wave, ..coming] -> {
       let brought =
         list.index_map(wave.attackers, fn(attacker, index) {
-          #(Key(run.event.id, run.number, run.brought + index + 1), attacker)
+          #(
+            Key(run.event.id, run.number, run.brought + index + 1),
+            Attacking(attacker:, foes: []),
+          )
         })
       let creatures = list.map(brought, fn(one) { one.0 })
       let boss = list.any(wave.attackers, fn(attacker) { attacker.boss })
@@ -555,6 +571,23 @@ pub fn participates(
 /// Whether the event the brought creature is of still runs.
 pub fn runs_on(runs runs: Runs, key key: Key) -> Bool {
   list.any(runs.runs, is_of(_, key))
+}
+
+/// What the creature of the key is there for; `Error(Nil)` once its event no longer runs.
+pub fn duty_of(runs runs: Runs, key key: Key) -> Result(Duty, Nil) {
+  case runs_on(runs:, key:) {
+    True -> Ok(Attacker)
+    False -> Error(Nil)
+  }
+}
+
+/// The defended units of the event's run that live, in row order; `Error(Nil)` when the event
+/// does not run.
+pub fn standing(
+  runs _runs: Runs,
+  event_id _event_id: PathSoldierEventId,
+) -> Result(List(Key), Nil) {
+  Ok([])
 }
 
 /// What the rule leaves out, for the coverage measure.

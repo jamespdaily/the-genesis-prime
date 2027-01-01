@@ -382,6 +382,7 @@ fn fights_told(
       | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
+      | creature.AnswerCreature(..)
       | creature.Expired(..)
       | creature.Slain(..)
       | creature.KillShared(..)
@@ -444,6 +445,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
         "PushedOff" <> to
       creature.Snapshot(..) -> "Snapshot" <> to
       creature.Expired(..) -> "Expired" <> to
+      creature.AnswerCreature(..) -> "AnswerCreature" <> to
       creature.Slain(..) -> "Slain" <> to
       creature.KillShared(..) -> "KillShared" <> to
     }
@@ -3115,6 +3117,7 @@ fn landed_in(
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Broadcast(..) -> []
     }
@@ -3496,6 +3499,7 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Broadcast(..) -> []
     }
@@ -4979,6 +4983,7 @@ fn answers_of(
       | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
+      | creature.AnswerCreature(..)
       | creature.Expired(..)
       | creature.Slain(..)
       | creature.KillShared(..)

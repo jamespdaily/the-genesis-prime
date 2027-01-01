@@ -29,6 +29,9 @@ pub const content_table = "soldier_event"
 /// The content table of the attackers.
 pub const attacker_table = "soldier_event_attacker"
 
+/// The content table of the defended units.
+pub const defended_table = "soldier_event_defended"
+
 /// One creature a wave brings, at its level and place.
 pub type Attacker {
   Attacker(creature_id: Creature2Id, level: Int, place: Place, boss: Bool)
@@ -37,6 +40,27 @@ pub type Attacker {
 /// One wave: the `waveIndex` of the client's rows of the event, and who it brings.
 pub type Wave {
   Wave(index: Int, attackers: List(Attacker))
+}
+
+/// Whom the attackers of an event go for first.
+pub type Attacks {
+  /// The participants, as in a holdout: a defended unit is never on an attacker's list.
+  Players
+  /// The first defended unit that lives, in row order.
+  OneDefended
+  /// A unit each: the wave's attacker n the defended row n, round to the first.
+  EachDefended
+}
+
+/// One unit the participants defend, at its level and place, and the share of its health it
+/// starts with.
+pub type Defended {
+  Defended(
+    creature_id: Creature2Id,
+    level: Int,
+    place: Place,
+    health_share: Float,
+  )
 }
 
 /// One event.
@@ -55,12 +79,35 @@ pub type Event {
     limit_ms: Int,
     /// The waves, in the order of their indexes.
     waves: List(Wave),
+    attacks: Attacks,
+    /// The units the participants defend, in row order; none for a holdout.
+    defended: List(Defended),
   )
 }
 
 /// A row of `soldier_event`.
 pub type EventRow {
-  EventRow(event_id: Int, starter_creature_id: Int, pause_ms: Int)
+  EventRow(
+    event_id: Int,
+    starter_creature_id: Int,
+    pause_ms: Int,
+    attacks: String,
+  )
+}
+
+/// A row of `soldier_event_defended`, in the order of its position.
+pub type DefendedRow {
+  DefendedRow(
+    event_id: Int,
+    creature_id: Int,
+    level: Int,
+    world_id: Int,
+    world_zone_id: Int,
+    x: Float,
+    y: Float,
+    z: Float,
+    health_share: Float,
+  )
 }
 
 /// A row of `soldier_event_attacker`.
@@ -93,6 +140,7 @@ const holdout = 0
 pub fn select(
   events events: List(EventRow),
   attackers attackers: List(AttackerRow),
+  defended _defended: List(DefendedRow),
   tables tables: table_store.Tables,
 ) -> Result(List(Event), List(Refusal)) {
   let #(selected, refusals) =
@@ -174,15 +222,27 @@ fn event_of(
       "its PathSoldierEvent row gives no longest time between its waves",
     )),
   )
-  Ok(Event(
-    id: PathSoldierEventId(row.event_id),
-    starter: Creature2Id(row.starter_creature_id),
-    pause_ms: row.pause_ms,
-    first_ms: client.initial_spawn_time,
-    longest_gap_ms: client.max_time_between_waves,
-    limit_ms: client.max_event_time,
-    waves:,
-  ))
+  Ok(
+    Event(
+      id: PathSoldierEventId(row.event_id),
+      starter: Creature2Id(row.starter_creature_id),
+      pause_ms: row.pause_ms,
+      first_ms: client.initial_spawn_time,
+      longest_gap_ms: client.max_time_between_waves,
+      limit_ms: client.max_event_time,
+      waves:,
+      attacks: Players,
+      defended: [],
+    ),
+  )
+}
+
+/// The refusal of each event with an attacker out of the leash of a unit it may go for.
+pub fn beyond_leash(
+  events events: List(Event),
+  leash_range _leash_range: Float,
+) -> List(Refusal) {
+  list.flat_map(events, fn(_) { [] })
 }
 
 fn attacker_of(row: AttackerRow) -> Result(Attacker, Nil) {

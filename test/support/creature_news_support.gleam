@@ -139,6 +139,7 @@ pub fn snapshot_burst(
       creature.Snapshot(burst:, ..) -> burst
       creature.Broadcast(..)
       | creature.Relay(..)
+      | creature.AnswerCreature(..)
       | creature.Expired(..)
       | creature.Slain(..)
       | creature.KillShared(..) -> []
@@ -158,6 +159,8 @@ pub fn said_to_the_map(
         name_of(news) <> " to all"
       creature.Snapshot(by:, ..) ->
         "snapshot for " <> int.to_string(unit_address.rank(address: by))
+      creature.AnswerCreature(to_unit_id:, ..) ->
+        "answer to creature " <> int.to_string(to_unit_id)
       creature.Slain(unit_id:, life:, ..) ->
         "slain " <> int.to_string(unit_id) <> " of life " <> int.to_string(life)
       creature.KillShared(life:, credit:, ..) ->
@@ -309,7 +312,10 @@ pub fn relayed_to(
           True -> [map_message.Tell(payload:)]
           False -> []
         }
-      creature.Expired(..) | creature.Slain(..) | creature.KillShared(..) -> []
+      creature.AnswerCreature(..)
+      | creature.Expired(..)
+      | creature.Slain(..)
+      | creature.KillShared(..) -> []
     }
   })
 }

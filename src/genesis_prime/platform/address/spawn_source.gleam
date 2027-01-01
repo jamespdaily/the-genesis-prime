@@ -47,8 +47,11 @@ pub type Summoned {
 
 /// What a creature that an event brings is there for.
 pub type Duty {
-  /// It attacks the event's participants.
+  /// It attacks the event's participants, or the units they defend.
   Attacker
+  /// The participants defend it: it fights no one, and it starts at `health_share` of its
+  /// health.
+  Defended(health_share: Float)
 }
 
 /// The spawn a creature is started at.

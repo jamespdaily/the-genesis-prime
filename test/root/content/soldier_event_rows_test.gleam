@@ -446,8 +446,11 @@ pub fn two_flares_of_one_quest_run_one_event_for_a_player_test() -> Nil {
   assert list.filter(second, fn(effect) {
       case effect {
         rule.Log(..) -> False
-        rule.Tell(..) | rule.Bring(..) | rule.Retire(..) | rule.Rering(..) ->
-          True
+        rule.Tell(..)
+        | rule.Bring(..)
+        | rule.FoeDied(..)
+        | rule.Retire(..)
+        | rule.Rering(..) -> True
       }
     })
     == []
@@ -458,7 +461,11 @@ pub fn two_flares_of_one_quest_run_one_event_for_a_player_test() -> Nil {
 fn brings(effect: rule.Effect) -> Bool {
   case effect {
     rule.Bring(..) -> True
-    rule.Tell(..) | rule.Retire(..) | rule.Rering(..) | rule.Log(..) -> False
+    rule.Tell(..)
+    | rule.FoeDied(..)
+    | rule.Retire(..)
+    | rule.Rering(..)
+    | rule.Log(..) -> False
   }
 }
 

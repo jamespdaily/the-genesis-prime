@@ -664,6 +664,17 @@ pub type Outgoing {
   /// strike, the credit for a kill or a fight tell (`map_message.Relay`). News of the
   /// creature's unit is no relay: it goes as a snapshot or a broadcast.
   Relay(unit_id: Int, life: Int, to: UnitAddress, payload: map_message.Payload)
+  /// To the creature's map: the answer of this creature, a brought unit of `unit_id` and
+  /// `life`, to the blow of the creature `to_unit_id` of life `to_life`
+  /// (`map_message.AnswerCreature`).
+  AnswerCreature(
+    unit_id: Int,
+    life: Int,
+    to_unit_id: Int,
+    to_life: Int,
+    spell4_id: Spell4Id,
+    answered: Answered,
+  )
   /// To the creature's map: the creature of `unit_id` and `life` lay dead or despawned
   /// until its corpse timer and stops now; the map starts the creature's next life
   /// under the same unit id when it ends (`map_message.Expired`).
@@ -3165,6 +3176,22 @@ pub fn told_to_map(outgoing outgoing: Outgoing) -> map_message.Told {
       map_message.Slain(unit_id:, life:, shared:)
     KillShared(life:, credit:, hits:, fights:) ->
       map_message.KillShared(life:, credit:, hits:, fights:)
+    AnswerCreature(
+      unit_id:,
+      life:,
+      to_unit_id:,
+      to_life:,
+      spell4_id:,
+      answered:,
+    ) ->
+      map_message.AnswerCreature(
+        unit_id:,
+        life:,
+        to_unit_id:,
+        to_life:,
+        spell4_id:,
+        answered:,
+      )
   }
 }
 

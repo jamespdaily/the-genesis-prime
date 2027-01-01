@@ -499,7 +499,7 @@ fn read(
     content_zone_exit.rows(db)
     |> result.map_error(query_failed(zone_exit.table)),
   )
-  use #(soldier_rows, attacker_rows) <- result.try(
+  use #(soldier_rows, attacker_rows, defended_rows) <- result.try(
     content_soldier_event.rows(db:)
     |> result.map_error(query_failed(soldier_event.content_table)),
   )
@@ -802,6 +802,7 @@ fn read(
     soldier_event.select(
       events: soldier_rows,
       attackers: attacker_rows,
+      defended: defended_rows,
       tables:,
     )
   let soldier_refusals = case soldiers, summons {

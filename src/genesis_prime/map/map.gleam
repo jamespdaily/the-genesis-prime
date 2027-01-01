@@ -1544,6 +1544,23 @@ fn told_by(
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
     map_message.Slain(unit_id:, life:, shared:) ->
       killed(state:, unit_id:, life:, shared:, now_ms:)
+    map_message.AnswerCreature(
+      unit_id:,
+      life:,
+      to_unit_id:,
+      to_life:,
+      spell4_id:,
+      answered:,
+    ) ->
+      blow_answered(
+        state:,
+        unit_id:,
+        life:,
+        to_unit_id:,
+        to_life:,
+        spell4_id:,
+        answered:,
+      )
     map_message.KillShared(life:, credit:, hits:, fights:) ->
       kill_shared(state:, life:, credit:, hits:, fights:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
@@ -2357,6 +2374,19 @@ fn relayed(
     )
     Error(CreatureEnded) | Error(DestinationRefused) -> #(state, Effects([]))
   }
+}
+
+/// A defended unit's answer to an attacker's blow.
+fn blow_answered(
+  state state: State,
+  unit_id _unit_id: Int,
+  life _life: Int,
+  to_unit_id _to_unit_id: Int,
+  to_life _to_life: Int,
+  spell4_id _spell4_id: id.Spell4Id,
+  answered _answered: strike_tell.Answered,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  #(state, Effects([]))
 }
 
 /// A creature's death with the players that hit it: each player the kill is owed to
@@ -3413,12 +3443,14 @@ fn soldier_carried_out(
         ])
         False -> #(state, [])
       }
-    // An attacker of the same wave that was refused has ended the event.
-    soldier.Bring(key:, attacker:) ->
-      case soldier.runs_on(runs: state.soldiers, key:) {
-        True -> soldier_brought(state:, key:, attacker:, now_ms:)
-        False -> #(state, [])
+    // A creature brought before this one that was refused has ended the event.
+    soldier.Bring(key:, brought:) ->
+      case brought, soldier.runs_on(runs: state.soldiers, key:) {
+        soldier.Attacking(attacker:, ..), True ->
+          soldier_brought(state:, key:, attacker:, now_ms:)
+        soldier.Defending(..), _ | _, False -> #(state, [])
       }
+    soldier.FoeDied(..) -> #(state, [])
     soldier.Retire(key:) ->
       case dict.get(state.soldier_spawns, key) {
         Ok(spawn) -> #(
