@@ -108,15 +108,17 @@
 ////                                                            and the mark on the first state landed (strike_tell `Interrupted`)
 //// ```
 ////
-//// A boss's kit cast can start child casts (`creature_combat.Go.starts`), one level deep, and turn
-//// the boss (`Go.turn`):
+//// A kit cast (a boss's, or an ordinary creature's through a parent, `parent_spell`) can start
+//// child casts (`creature_combat.Go.starts`), and a child its own, two levels deep, and can turn
+//// the creature (`Go.turn`):
 ////
 //// ```
 //// a go of the parent, its delay past (else a `Waiting` child and its CastEnds timer):
 ////                                                         one child on the boss, one on each unit the go
 ////                                                         selected that passes its facing gate, or one at
 ////                                                         the parent's target (`ChildTarget`)
-////                                                         ─0x7ff(own cast id, root and parent the parent's Spell4)─▶
+////                                                         ─0x7ff(own cast id, the parent's Spell4, and the
+////                                                            first spell of the chain as root)──────────▶
 ////                                                         a second open round beside the parent's, with its
 ////                                                            own gos, strike deadlines, 0x7f4 and 0x7fe
 //// a go of the same phase as an earlier one (a delayed state row): its states land on the units
@@ -126,7 +128,8 @@
 //// ```
 ////
 //// - **A child is the parent's alone.** It starts no cooldown and no attack tick: the parent
-////   closes without it, and it runs on.
+////   closes without it, and it runs on. A broken parent takes every cast below it
+////   (`Round.ancestors`).
 //// - **A child with a cast time and a cast bar holds the boss** (`child_holds`) from its
 ////   parent's go until it goes off or is dropped: he walks nowhere, starts no attack and does
 ////   not turn after his target. Any other child holds up nothing.
