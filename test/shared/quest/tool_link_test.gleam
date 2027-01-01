@@ -33,6 +33,7 @@ import genesis_prime/shared/quest/tool_link.{
   ByAdvance, ByCastGroup, ByOnlyName, Link, SeveralAdvance, SeveralMatch,
   SeveralNameNoneMatches,
 }
+import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/dict
 import gleam/int
@@ -197,6 +198,29 @@ fn cases() -> List(Case) {
       link: Error(SeveralMatch),
     ),
     Case(
+      why: "a goal with no pane takes a spell cast on the caster: 31895 and 32369 (\"Q5877 and Q5888\", Spell4TargetMechanics 4, targetType 1) name quest 5888, and 31895 is cast on the caster",
+      edits: [],
+      quest: 5888,
+      pane: 0,
+      link: Ok(Link(spell4_id: 31_895, rule: ByOnlyName)),
+    ),
+    Case(
+      why: "32369 made a spell cast on the caster too (target mechanic 1): two such spells name quest 5888",
+      edits: [
+        #("Spell4Base", 18_596, [#("spell4TargetMechanicId", Integer(1))]),
+      ],
+      quest: 5888,
+      pane: 0,
+      link: Error(SeveralNameNoneMatches),
+    ),
+    Case(
+      why: "a goal with a pane keeps both spells: neither has the pane 4196 as its cast group",
+      edits: [],
+      quest: 5888,
+      pane: 4196,
+      link: Error(SeveralNameNoneMatches),
+    ),
+    Case(
       why: "no spell of the tables names quest 6591",
       edits: [],
       quest: 6591,
@@ -246,7 +270,21 @@ fn shipped() -> List(#(Int, Int, Int, tool_link.Rule)) {
     #(13_480, 6650, 39_690, ByAdvance),
     #(8753, 5825, 31_748, ByAdvance),
     #(13_987, 7782, 41_170, ByCastGroup),
+    #(9215, 5887, 31_895, ByOnlyName),
+    #(9219, 5888, 31_895, ByOnlyName),
   ]
+}
+
+/// The spell of the extractor robot (`shipped`), the one tool spell cast on the caster.
+const caster_spell = 31_895
+
+/// The spells that name a row's quest besides its link, each one a goal with no pane cannot
+/// take: Spell4 32369 ("Q5877 and Q5888", Spell4TargetMechanics 4, targetType 1) takes a unit.
+fn also_named(objective_id objective_id: Int) -> List(Int) {
+  case objective_id {
+    9219 -> [32_369]
+    _ -> []
+  }
 }
 
 pub fn the_link_of_each_shipped_tool_row_is_the_spell_measured_test() -> Nil {
@@ -290,14 +328,15 @@ pub fn the_link_of_each_shipped_tool_row_is_the_spell_measured_test() -> Nil {
           as { name <> ": a row of the spell advances the goal" }
       }
       ByOnlyName -> {
-        assert tool_link.naming(tables:, quest_id:) == [spell4_id]
+        assert tool_link.naming(tables:, quest_id:)
+          == [spell4_id, ..also_named(objective_id:)]
           as {
             name
             <> ": the description of spell "
             <> int.to_string(spell4_id)
             <> " names quest "
             <> int.to_string(quest_id)
-            <> " and no other spell but a cast objective's does"
+            <> " and no other spell the goal can take, but a cast objective's, does"
           }
       }
     }
@@ -345,8 +384,18 @@ pub fn the_tool_spells_are_planned_aimed_test() -> Nil {
     list.map(shipped(), fn(row) { row.2 })
     |> list.unique
     |> list.sort(int.compare)
-  assert list.length(spells) == 17 as "the 19 rows use 17 spells"
-  list.each(spells, fn(spell4_id) { aimed(shortcuts:, spell4_id:) })
+  assert list.length(spells) == 18 as "the 21 rows use 18 spells"
+  list.each(spells, fn(spell4_id) {
+    case spell4_id == caster_spell {
+      // Spell4TargetMechanics 1 has targetType 0, the caster.
+      True -> {
+        assert shortcut_spell.press_target(shortcuts:, spell4_id:)
+          == Ok(target_mechanic.OnTheCaster)
+          as "spell 31895 is planned as cast on the caster"
+      }
+      False -> aimed(shortcuts:, spell4_id:)
+    }
+  })
   assert list.all(spells, fn(spell4_id) {
     list.contains(tool_objective.candidate_spells(tables:), spell4_id)
   })

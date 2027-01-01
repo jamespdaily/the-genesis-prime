@@ -10,14 +10,12 @@
 //// - QuestObjective 13147, a type 22 goal at WorldLocation2 27002, radius 1, inside a closed
 ////   dome; WorldLocation2 19382 has the same middle and a radius of 50.
 
-import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/world/start_place
 import genesis_prime/map/objective_spawn
-import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/visibility
@@ -175,18 +173,7 @@ pub fn a_caretaker_is_shown_only_after_its_quest_test() -> Nil {
 pub fn deepfreeze_containment_counts_outside_the_dome_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
-  let database = database_support.new_database(on: database_support.shared())
-  let assert Ok(rows) =
-    content_place_goal_marker.rows(content_support.connect(database:))
-    as "the stored places read"
-  let assert Ok(stored) =
-    place_goal_marker.select(
-      rows:,
-      tables:,
-      exit_goals: set.new(),
-      elsewhere: set.new(),
-    )
-    as "the load takes every stored place"
+  let stored = content_support.stored_goal_places(tables:)
   let middle = collect.circle_of(tables:, circle_id: 27_002)
   // #(who stands there, metres from the middle, whether the goal counts)
   list.each(

@@ -1403,7 +1403,7 @@ fn event_summoned(
 /// a place where no spawn of their group stands, where reaching the place counts nothing.
 fn log_place_objectives(
   tables tables: store.Tables,
-  stored stored: dict.Dict(Int, List(Int)),
+  stored stored: dict.Dict(Int, List(place_objective.StoredPlace)),
   standings standings: List(unit_standing.Standing),
 ) -> Nil {
   log_objective_ids(

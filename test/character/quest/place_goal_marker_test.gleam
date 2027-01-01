@@ -23,6 +23,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import gleam/string
 import shared/creature/spawn_support
@@ -36,7 +37,7 @@ import tools/owned_test
 
 const unix_ms = 1_745_526_400_000
 
-fn stored_places() -> dict.Dict(Int, List(Int)) {
+fn stored_places() -> dict.Dict(Int, List(place_objective.StoredPlace)) {
   dict.from_list([
     #(8489, [20_522]),
     #(8609, [20_521]),
@@ -49,6 +50,12 @@ fn stored_places() -> dict.Dict(Int, List(Int)) {
     #(12_971, [26_552]),
     #(12_974, [26_555]),
   ])
+  |> dict.map_values(fn(_, ids) {
+    list.map(ids, place_objective.StoredPlace(
+      world_location2_id: _,
+      reach: None,
+    ))
+  })
 }
 
 /// The index of the goal among the quest's objectives.
@@ -270,7 +277,13 @@ pub fn a_stored_place_takes_no_goal_another_table_holds_test() -> Nil {
   let refusal_of = fn(tables, goal) {
     let assert Error([refusal]) =
       place_goal_marker.select(
-        rows: [place_goal_marker.Row(goal, 29_595)],
+        rows: [
+          place_goal_marker.Row(
+            objective_id: goal,
+            world_location2_id: 29_595,
+            reach: None,
+          ),
+        ],
         tables:,
         exit_goals: set.new(),
         elsewhere:,

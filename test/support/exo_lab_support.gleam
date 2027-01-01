@@ -6,10 +6,8 @@
 
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective.{type Advanced}
-import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/shared/quest/quest_view
 import gleam/set
 import shared/creature/spawn_support
@@ -28,24 +26,13 @@ pub fn scripts(
   database database: String,
   tables tables: table_store.Tables,
 ) -> objective.ScriptRows {
-  let assert Ok(rows) =
-    content_place_goal_marker.rows(content_support.connect(database:))
-    as "the stored places read"
-  let assert Ok(stored_places) =
-    place_goal_marker.select(
-      rows:,
-      tables:,
-      exit_goals: set.new(),
-      elsewhere: set.new(),
-    )
-    as "the load takes every stored place"
   objective.ScriptRows(
     ..objective.no_rows(),
     kills: content_support.objective_ids_in(
       database:,
       table: kill_objective.table,
     ),
-    stored_places:,
+    stored_places: content_support.stored_goal_places_in(database:, tables:),
   )
 }
 
