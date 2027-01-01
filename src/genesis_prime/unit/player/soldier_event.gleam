@@ -13,6 +13,7 @@ import genesis_prime/data/message/soldier_event_end.{SoldierEventEnd}
 import genesis_prime/data/message/soldier_event_next_wave.{SoldierEventNextWave}
 import genesis_prime/data/message/soldier_event_result.{Success}
 import genesis_prime/data/message/soldier_event_status.{SoldierEventStatus}
+import genesis_prime/data/message/soldier_event_unit.{SoldierEventUnit}
 import genesis_prime/data/table/id.{
   type Creature2Id, type PathSoldierEventId, PathSoldierEventId,
 }
@@ -146,14 +147,17 @@ fn frame_of(news news: SoldierNews) -> Frame {
       boss:,
       stage_ms:,
       since_start_ms:,
+      units:,
     ) ->
       Frame(
         message_id: soldier_event_status.message_id,
         body: bit_stream.must(
           SoldierEventStatus(
             event_id:,
-            // A holdout lists no unit and has no health bar (opcode.0x67b.fields).
-            units: [],
+            // A listed unit of value 0 is one to defend, whose health the client shows. A
+            // holdout lists none, and no Defend event has a greatest health to show
+            // (opcode.0x67b.health_and_units).
+            units: list.map(units, SoldierEventUnit(_, value: 0)),
             event_unit_id:,
             boss: connection_frames.bit(boss),
             mode:,

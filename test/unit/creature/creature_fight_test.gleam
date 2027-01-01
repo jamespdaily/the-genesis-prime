@@ -382,6 +382,7 @@ fn fights_told(
       | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
+      | creature.AnswerCreature(..)
       | creature.Expired(..)
       | creature.Slain(..)
       | creature.KillShared(..)
@@ -435,6 +436,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
           strike_tell.Returning -> "Refused(Returning)" <> to
           strike_tell.Despawned -> "Refused(Despawned)" <> to
           strike_tell.NotDueling -> "Refused(NotDueling)" <> to
+          strike_tell.Defended -> "Refused(Defended)" <> to
         }
       creature.Relay(payload: map_message.Struck(..), ..) -> "Deflected" <> to
       creature.Relay(payload: map_message.KillCredit(..), ..) ->
@@ -444,6 +446,7 @@ fn said(taken: QuietServiceStep(creature.Outgoing)) -> List(String) {
         "PushedOff" <> to
       creature.Snapshot(..) -> "Snapshot" <> to
       creature.Expired(..) -> "Expired" <> to
+      creature.AnswerCreature(..) -> "AnswerCreature" <> to
       creature.Slain(..) -> "Slain" <> to
       creature.KillShared(..) -> "KillShared" <> to
     }
@@ -3115,6 +3118,7 @@ fn landed_in(
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Broadcast(..) -> []
     }
@@ -3496,6 +3500,7 @@ fn armor_taken(taken: QuietServiceStep(creature.Outgoing)) -> List(Int) {
       | creature.Snapshot(..)
       | creature.Expired(..)
       | creature.Slain(..)
+      | creature.AnswerCreature(..)
       | creature.KillShared(..)
       | creature.Broadcast(..) -> []
     }
@@ -4979,6 +4984,7 @@ fn answers_of(
       | creature.Relay(payload: map_message.Gathered(..), ..)
       | creature.Relay(payload: map_message.PushedOff(..), ..)
       | creature.Snapshot(..)
+      | creature.AnswerCreature(..)
       | creature.Expired(..)
       | creature.Slain(..)
       | creature.KillShared(..)
@@ -14631,4 +14637,326 @@ pub fn the_hits_end_with_the_fight_and_an_unseen_later_hitter_is_dropped_test() 
       message: creature.Despawn(delay_ms: 0, went_at_ms: 5000),
     )
   assert hit_numbers(despawned) == [] as "a despawn clears the hits"
+}
+
+// A Defend event: blows between a creature and a creature, and an attacker whose ring holds
+// the units its event defends. The order of the ring, the turn to a player who hurts the
+// attacker and the leash from the defended unit are this server's choices from the
+// recordings of events 293 and 489; the aggro threat of 1 and the leash range of 55 are
+// migration 0010's.
+
+/// A blow of the creature of unit 30, life 1, with its attack Spell4 5649, that no crit
+/// makes more.
+fn creature_blow(cast_id cast_id: Int, damage damage: Int) -> creature.Message {
+  creature.Strike(tell: Strike(
+    key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: unit),
+    from: step.Creature(map: ship, incarnation: 1, unit_id: 30, life: 1),
+    striker: CreatureStriker(unit_id: 30, spell4_id: Spell4Id(5649)),
+    offence: Offence(..strike_record_support.offence, blows: [
+      Blow(
+        spell4_effects_id: 184_741,
+        damage_type: 3,
+        damage: Worked(damage),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]),
+    controls: [],
+    gates: [],
+    stack: None,
+  ))
+}
+
+/// What the step answers a creature's blow, as the map is told it.
+fn blow_answers(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(creature.Outgoing) {
+  list.filter(creature_news_support.to_the_map(taken), fn(sent) {
+    case sent {
+      creature.AnswerCreature(..) -> True
+      creature.Snapshot(..)
+      | creature.Broadcast(..)
+      | creature.Relay(..)
+      | creature.Expired(..)
+      | creature.Slain(..)
+      | creature.KillShared(..) -> False
+    }
+  })
+}
+
+pub fn a_creature_struck_by_a_creature_answers_by_the_hit_rule_test() -> Nil {
+  use <- owned_test.run(5000)
+  let blow = creature_blow(cast_id: 1, damage: 18)
+  let #(_, landed) =
+    tell_raw(state: beast(viewers: [2]), at_ms: 100, message: blow)
+  let assert [
+    creature.AnswerCreature(
+      unit_id: 7,
+      life: 3,
+      to_unit_id: 30,
+      to_life: 1,
+      spell4_id: Spell4Id(5649),
+      answered: Answered(key: Key(cast_id: 1, ..), outcome: Landed(..)),
+    ),
+  ] = blow_answers(landed)
+    as "the blow lands, and the answer names the striker's unit and life"
+  assert list.contains(
+    creature_news_support.said_to_the_map(landed),
+    "0x937(34) to all",
+  )
+    as "52 - 18"
+
+  let killing = creature_blow(cast_id: 2, damage: 1_000_000)
+  let #(dead, killed) =
+    tell_raw(state: beast(viewers: [2]), at_ms: 100, message: killing)
+  let order =
+    list.filter_map(creature_news_support.to_the_map(killed), fn(sent) {
+      case sent {
+        creature.Slain(..) -> Ok("slain")
+        creature.AnswerCreature(..) -> Ok("answer")
+        creature.Snapshot(..)
+        | creature.Broadcast(..)
+        | creature.Relay(..)
+        | creature.Expired(..)
+        | creature.KillShared(..) -> Error(Nil)
+      }
+    })
+  assert order == ["slain", "answer"]
+    as "the death leaves before the answer of the blow that killed"
+  let #(_, refused) =
+    tell_raw(
+      state: dead,
+      at_ms: 200,
+      message: creature_blow(cast_id: 3, damage: 18),
+    )
+  let assert [
+    creature.AnswerCreature(
+      answered: Answered(outcome: Refused(why: strike_tell.Dead), ..),
+      ..,
+    ),
+  ] = blow_answers(refused)
+    as "a dead unit refuses the blow as dead"
+
+  let #(_, guarded) =
+    tell_raw(state: guarded_turret(viewers: [2]).0, at_ms: 100, message: blow)
+  let assert [
+    creature.AnswerCreature(answered: Answered(outcome: Immune(..), ..), ..),
+  ] = blow_answers(guarded)
+    as "a guarded unit answers the blow Immune"
+  Nil
+}
+
+pub fn an_immune_answer_closes_the_attackers_round_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, key) = struck_once()
+  let #(_, answered) =
+    tell(
+      state:,
+      at_ms: 1600,
+      message: creature.StrikeAnswered(answered: Answered(
+        key:,
+        outcome: Immune(
+          controls: [],
+          armor_removed: 0,
+          gates_passed: [],
+          stack: None,
+        ),
+      )),
+    )
+  assert said(answered) == ["0x7f4 to 2", "0x7fe to 2"]
+  let assert [CastWent(go:), CastFinished(..)] = news_to(answered, 2)
+  assert go.targets == [] as "the go struck nobody"
+}
+
+/// The defended unit of `unit_id`, `x` along the world's x axis, as a ring names it.
+fn defended_member(unit_id unit_id: Int, x x: Float) -> step.RingMember {
+  step.RingMember(
+    by: unit_address.of_brought(map: ship, incarnation: 1, unit_id:),
+    unit_id:,
+    place: map_spawn_support.at(x),
+    seq: 0,
+    hit_radius: place_support.player_hit_radius,
+  )
+}
+
+/// An attacker at x = 0 that these players see, started with this ring: its state and the
+/// step of its start.
+fn attacker_of(
+  spawn spawn: Spawn,
+  viewers viewers: List(Int),
+  ring ring: List(step.RingMember),
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  let #(state, taken) =
+    started_raw(
+      source: spawn_source.Stored(id: SpawnId(1)),
+      spawn:,
+      kind: beast_kind(),
+      viewers:,
+      ring:,
+      armor: creature_combat.NoArmor,
+    )
+  #(state, creature_news_support.at_each_player(state:, taken:))
+}
+
+fn at_zero() -> Spawn {
+  spawn_support.battle_beast(number: 1, x: 0.0)
+}
+
+pub fn an_attacker_takes_its_ring_in_the_order_it_is_given_test() -> Nil {
+  use <- owned_test.run(5000)
+  list.each(
+    [
+      #(
+        "the defended units, the later row's unit id first",
+        [defended_member(60, 5.0), defended_member(50, 5.0)],
+        60,
+      ),
+      #("players", [ring_member(2), ring_member(5)], 20),
+    ],
+    fn(row) {
+      let #(_, started) =
+        attacker_of(spawn: at_zero(), viewers: [2, 5], ring: row.1)
+      assert names_target(taken: started, unit_id: row.2, to: 2) as row.0
+    },
+  )
+}
+
+pub fn a_players_blow_turns_an_attacker_from_a_defended_unit_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A shield of 100 that takes half of each blow: a blow of 1 takes no health.
+  let spawn = at_zero()
+  let spawn =
+    Spawn(
+      ..spawn,
+      bases: spawn.bases
+        |> list.key_set(unit_properties.shield_capacity_max, 100.0)
+        |> list.key_set(unit_properties.shield_mitigation_max, 0.5),
+    )
+  list.each(
+    [
+      #("a blow that takes health", 10, True),
+      #("a blow the shield takes whole", 1, False),
+    ],
+    fn(row) {
+      let #(name, damage, turns) = row
+      let #(state, started) =
+        attacker_of(spawn:, viewers: [2], ring: [defended_member(60, 5.0)])
+      assert names_target(taken: started, unit_id: 60, to: 2) as name
+      let #(_, struck) =
+        tell(
+          state:,
+          at_ms: 100,
+          message: strike_of(number: 2, cast_id: 1, blows: [#(1, damage, 1.0)]),
+        )
+      assert names_target(taken: struck, unit_id: 20, to: 2) == turns as name
+    },
+  )
+}
+
+pub fn an_attacker_without_its_player_goes_back_to_a_defended_unit_test() -> Nil {
+  use <- owned_test.run(5000)
+  let player = map_support.address(number: 2)
+  list.each(
+    [
+      #("the player dies", creature.PlayerDied(by: player)),
+      #(
+        "the player leaves",
+        creature.Unseen(by: player, generation: generation.first()),
+      ),
+    ],
+    fn(row) {
+      let #(state, _) =
+        attacker_of(spawn: at_zero(), viewers: [2, 5], ring: [
+          defended_member(60, 5.0),
+        ])
+      let #(state, struck) =
+        tell(
+          state:,
+          at_ms: 100,
+          message: strike_of(number: 2, cast_id: 1, blows: [#(1, 10, 1.0)]),
+        )
+      assert names_target(taken: struck, unit_id: 20, to: 5) as row.0
+      let #(_, gone) = tell(state:, at_ms: 200, message: row.1)
+      assert names_target(taken: gone, unit_id: 60, to: 5) as row.0
+    },
+  )
+}
+
+pub fn an_attacker_keeps_its_unit_while_that_lives_test() -> Nil {
+  use <- owned_test.run(5000)
+  let #(state, started) =
+    attacker_of(spawn: at_zero(), viewers: [2], ring: [
+      defended_member(60, 5.0),
+      defended_member(50, 5.0),
+      defended_member(40, 5.0),
+    ])
+  assert names_target(taken: started, unit_id: 60, to: 2)
+  let #(state, other) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: creature.PlayerDied(by: defended_member(40, 5.0).by),
+    )
+  assert !names_target(taken: other, unit_id: 50, to: 2)
+    as "another unit's death leaves it on its own"
+  let #(_, own) =
+    tell(
+      state:,
+      at_ms: 200,
+      message: creature.PlayerDied(by: defended_member(60, 5.0).by),
+    )
+  assert names_target(taken: own, unit_id: 50, to: 2)
+    as "its own unit's death sends it to the one that lives"
+}
+
+pub fn an_attacker_leashes_from_the_unit_it_was_given_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The defended unit stands at x = 36 and the attacker's own place is at x = 0.
+  let #(state, started) =
+    attacker_of(spawn: at_zero(), viewers: [2], ring: [
+      defended_member(60, 36.0),
+    ])
+  let #(state, struck) =
+    tell(
+      state:,
+      at_ms: 100,
+      message: strike_of(number: 2, cast_id: 1, blows: [#(1, 10, 1.0)]),
+    )
+  assert names_target(taken: struck, unit_id: 20, to: 2)
+  let #(state, _) =
+    tell(state:, at_ms: 200, message: moved(number: 2, x: 94.0, seq: 2))
+  // Every attack tick up to 10.5 s: by then the attacker is at x = 90.
+  let #(state, last, told) =
+    list.fold(
+      [1500, 3000, 4500, 6000, 7500, 9000, 10_500],
+      #(state, started, []),
+      fn(so_far, at_ms) {
+        let #(state, taken) =
+          fire(state: so_far.0, at_ms:, timer: timer_for(so_far.1, 1500))
+        #(state, taken, list.append(so_far.2, fights_told(taken)))
+      },
+    )
+  assert stands_at(state:, at_ms: 10_500) == 90.0
+  assert list.all(told, fn(one) {
+      case one.1 {
+        Attacks(..) -> one.0 == 2
+        _ -> False
+      }
+    })
+    && told != []
+    as "54 m from the defended unit and 90 m from its own place, it still fights"
+  let #(state, chased) =
+    tell(state:, at_ms: 11_000, message: moved(number: 2, x: 200.0, seq: 3))
+  assert x_of(creature_path.end(path: path_sent(chased))) == 91.0
+    as "its circle is 55 m round the defended unit"
+  let #(state, leashed) =
+    fire(state:, at_ms: 12_000, timer: timer_for(last, 1500))
+  assert list.contains(fights_told(leashed), #(2, Released(unit_id: unit)))
+  let assert Running(to:, ..) = path_sent(leashed)
+  assert x_of(to) == 0.0 as "it walks home to its own place"
+  let #(state, _) =
+    tell(state:, at_ms: 13_000, message: approached(number: 2, x: 3.0, seq: 4))
+  let #(_, home) = fire(state:, at_ms: 21_100, timer: timer_for(leashed, 9100))
+  assert names_target(taken: home, unit_id: 60, to: 2)
+    as "home, it takes the defended unit, not the player beside it"
 }

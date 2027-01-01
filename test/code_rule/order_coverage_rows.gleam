@@ -687,6 +687,14 @@ fn map_message_rows() -> List(Row) {
     ),
     Row(
       module: map_message,
+      type_name: "Told",
+      variants: ["AnswerCreature"],
+      cover: Order(
+        "map/soldier_event_map_test.a_blow_or_an_answer_after_the_end_changes_nothing_test",
+      ),
+    ),
+    Row(
+      module: map_message,
       type_name: "CharacterTold",
       variants: ["ClaimChair"],
       cover: Order(

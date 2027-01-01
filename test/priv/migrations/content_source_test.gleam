@@ -160,6 +160,10 @@ pub fn a_server_choice_row_is_stored_with_only_its_source_test() -> Nil {
       "insert into soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source) values (92, 1, 17974, 9, 51, 21, 0, 0, 0, false, 'server_choice')",
     ),
     Row(
+      "soldier_event_defended",
+      "insert into soldier_event_defended (event_id, position, creature_id, level, world_id, world_zone_id, x, y, z, source) values (92, 1, 33385, 9, 51, 21, 0, 0, 0, 'server_choice')",
+    ),
+    Row(
       "creature_auto_attack",
       "insert into creature_auto_attack (creature_id, spell4_id, order_index, source) values (1, 2, 0, 'retail_record')",
     ),

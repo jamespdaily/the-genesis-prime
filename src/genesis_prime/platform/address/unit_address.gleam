@@ -18,7 +18,8 @@
 //// - **The rank.** `rank` is the order a creature breaks ties among players by
 ////   (`compare`): the number of the connection the unit was issued for, so a creature
 ////   picks as it did when it named connections. A server's choice, since the client
-////   holds no rule for it; it is the one key the address holds of a connection.
+////   holds no rule for it; it is the one key the address holds of a connection. A unit
+////   an event brought (`of_brought`) is no player's and ranks before every one.
 
 import genesis_prime/platform/address/map_id.{type MapId}
 import gleam/dict.{type Dict}
@@ -43,6 +44,28 @@ pub fn issue(
   rank rank: Int,
 ) -> UnitAddress {
   UnitAddress(map:, incarnation:, number:, rank:)
+}
+
+/// The rank of a brought unit's address, below every connection's.
+const brought_rank = -1
+
+/// The address of the unit `unit_id` that an event brought for a creature to fight, which no
+/// player holds: the only address `brought_unit` reads a unit id from. It ranks before every
+/// player's, and among brought units the lower unit id comes first.
+pub fn of_brought(
+  map map: MapId,
+  incarnation incarnation: Int,
+  unit_id unit_id: Int,
+) -> UnitAddress {
+  UnitAddress(map:, incarnation:, number: unit_id, rank: brought_rank)
+}
+
+/// The unit id of the brought unit the address names; `Error(Nil)` for a player's.
+pub fn brought_unit(address address: UnitAddress) -> Result(Int, Nil) {
+  case address.rank == brought_rank {
+    True -> Ok(address.number)
+    False -> Error(Nil)
+  }
 }
 
 /// Whether the run `incarnation` of the map `map` issued the address, a unit that has
