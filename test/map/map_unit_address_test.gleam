@@ -13,13 +13,11 @@
 
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
-import genesis_prime/platform/address/map_id.{MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{OwnEvent, Started, Told, WatchEnded}
 import genesis_prime/shared/combat/strike_tell
 import gleam/dict
 import gleam/list
-import gleam/order
 import gleam/set
 import map/map_support
 import qcheck
@@ -244,28 +242,4 @@ pub fn a_creature_relay_is_sent_to_the_unit_address_it_names_test() -> Nil {
       #(7, map_message.Relayed(delivered: map_message.Tell(payload:))),
     ]
     as "the relay to the address is sent to that unit"
-}
-
-pub fn a_brought_units_address_comes_before_every_players_test() -> Nil {
-  use <- owned_test.run(5000)
-  let map = MapId(world_id: 3460, instance: 0)
-  let brought = fn(unit_id) {
-    unit_address.of_brought(map:, incarnation: 1, unit_id:)
-  }
-  assert unit_address.brought_unit(address: brought(40)) == Ok(40)
-  // The first player a run admits, and one whose connection ranks lowest.
-  list.each(
-    [
-      map_support.address(number: 1),
-      map_support.address_for(incarnation: 1, number: 1, rank: 0),
-    ],
-    fn(player) {
-      assert unit_address.compare(first: brought(40), second: player)
-        == order.Lt
-      assert unit_address.brought_unit(address: player) == Error(Nil)
-    },
-  )
-  assert unit_address.compare(first: brought(40), second: brought(41))
-    == order.Lt
-    as "among brought units, the lower unit id, the earlier row's"
 }

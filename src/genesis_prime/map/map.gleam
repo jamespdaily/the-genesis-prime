@@ -3564,29 +3564,42 @@ fn blow_passed_on(
   to to: UnitAddress,
   payload payload: Payload,
 ) -> List(Effect(ServiceEffect(Outgoing))) {
-  let target =
-    spawn_of_unit(state:, unit_id: to_unit_id)
-    |> result.try(dict.get(state.spawns, _))
-    |> result.try(fn(found) { running_creature(spawn_state: found) })
-  case payload, target {
-    map_message.Fight(told: strike_tell.Attacks(tell:)), Ok(#(_, to_life)) ->
+  case payload {
+    map_message.Fight(told: strike_tell.Attacks(tell:)) ->
       case
-        a_blow_between(state:, attacker: #(unit_id, life), defended: #(
-          to_unit_id,
-          to_life,
-        ))
+        spawn_of_unit(state:, unit_id: to_unit_id)
+        |> result.try(dict.get(state.spawns, _))
+        |> result.try(fn(found) { running_creature(spawn_state: found) })
       {
-        True -> [
-          tell_creature(
-            state:,
-            unit_id: to_unit_id,
-            life: to_life,
-            message: ToldCreature(by: to, payload: map_message.Strike(tell:)),
-          ),
-        ]
-        False -> []
+        Ok(#(_, to_life)) ->
+          case
+            a_blow_between(state:, attacker: #(unit_id, life), defended: #(
+              to_unit_id,
+              to_life,
+            ))
+          {
+            True -> [
+              tell_creature(
+                state:,
+                unit_id: to_unit_id,
+                life: to_life,
+                message: ToldCreature(
+                  by: to,
+                  payload: map_message.Strike(tell:),
+                ),
+              ),
+            ]
+            False -> []
+          }
+        Error(Nil) -> []
       }
-    _, _ -> []
+    map_message.Fight(told: strike_tell.Threatened(..))
+    | map_message.Fight(told: strike_tell.Released(..))
+    | map_message.Fight(told: strike_tell.Unlisted(..))
+    | map_message.Struck(..)
+    | map_message.KillCredit(..)
+    | map_message.Gathered(..)
+    | map_message.PushedOff(..) -> []
   }
 }
 

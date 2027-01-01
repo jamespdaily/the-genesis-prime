@@ -82,9 +82,14 @@ fn holdout_of(attackers: List(#(Int, Float))) -> Event {
 }
 
 fn standing(event: Event) -> State {
+  standing_with([event])
+}
+
+/// The map of the starter's spawn, with the events `events` stored.
+fn standing_with(events: List(Event)) -> State {
   let state =
     map_support.on_tables_with_summons(
-      tables: support.tables(base: fixture_tables.shared(), events: [event]),
+      tables: support.tables(base: fixture_tables.shared(), events:),
       spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
       kinds: spawns.default_kinds(),
       summons: spawn_support.summon_checks_with_the_skeledroids_hostile(),
@@ -479,15 +484,7 @@ fn started_by(
 }
 
 fn raid(events events: List(Event)) -> Raid {
-  let state =
-    map_support.on_tables_with_summons(
-      tables: support.tables(base: fixture_tables.shared(), events:),
-      spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
-      kinds: spawns.default_kinds(),
-      summons: spawn_support.summon_checks_with_the_skeledroids_hostile(),
-    )
-  let state =
-    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
+  let state = standing_with(events)
   let state = entered(entered(state, 1, 0.0), 2, 1.0)
   let #(state, pressed) = press_of(state, pressed_ms, 1, defence_id)
   let #(state, wave) = fired(state, pressed, raid_ms - pressed_ms, raid_ms)
