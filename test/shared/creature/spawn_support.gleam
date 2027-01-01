@@ -1253,6 +1253,7 @@ fn put_worlds(
   more_ids more_ids: List(SpawnId),
 ) -> Nil {
   dungeon_content.put(key:)
+  dungeon_content.put_no_flight_paths(key:)
   content_game_number.put(key:, numbers:)
   manifest.put(key:, manifest: option.None)
   content_spawn.put_summon_checks(key:, checks: summon_checks())

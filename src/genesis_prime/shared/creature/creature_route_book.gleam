@@ -8,8 +8,9 @@
 //// ```
 ////
 //// - **A spline's nodes** are its Spline2Node rows in ordinal order, the ordinal read as the unsigned
-////   32 bits the client sorts by; rows with an equal ordinal keep the table's row order, and ids and
-////   gaps do not matter (`Spline2Node.ordinal`, `LoadWorldSplines` `0x140633380`).
+////   32 bits the client sorts by; rows with an equal ordinal keep the order of their records in the
+////   table's file (`node_rows`), and ids and gaps do not matter (`Spline2Node.ordinal`,
+////   `LoadWorldSplines` `0x140633380`).
 //// - **Nodes whose spline has no Spline2 row** are left out, as the client's load leaves them out.
 //// - **The mode walked** is the row's data mode by the route's join (`walked_mode`): an open one-way route walks back
 ////   and forth, a closed one walks round, modes 9 to 15 are refused, every other mode is its own.
@@ -37,7 +38,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/order
 import gleam/result
-import gleam/set
 
 /// How far a spawn may stand from the travelled node of its route that it starts at: the data's own rounding is
 /// below 0.01 and every routed spawn of the world database is within 1 unit, so a spawn farther is not on its route.
@@ -214,8 +214,35 @@ pub fn spawn_ids(book book: RouteBook) -> List(Int) {
   dict.keys(book.routes)
 }
 
-/// The nodes of a spline in ordinal order (unsigned, ties in row order), as
-/// `creature_route` takes them.
+/// The Spline2Node rows of the splines `of` picks, in the order of their records in the table's file,
+/// which is not their id order. The client reads the records in that order and sorts each spline's by
+/// ordinal with a stable sort (`0x140633380`), so this is the order nodes of one ordinal are walked in.
+pub fn node_rows(
+  tables tables: table_store.Tables,
+  of spline: fn(Int) -> Bool,
+) -> List(Spline2Node) {
+  let entry = spline2_node.entry()
+  spline2_node.all(tables)
+  |> list.filter(fn(row) { spline(row.spline_id) })
+  // Every row of the table has a place: the entry keeps the order.
+  |> list.filter_map(fn(row) {
+    table_store.place(entry:, tables:, id: row.id)
+    |> result.map(fn(place) { #(place, row) })
+  })
+  |> list.sort(fn(first, second) { int.compare(first.0, second.0) })
+  |> list.map(fn(held) { held.1 })
+}
+
+/// The node rows of each spline, by its id, each spline's in the order the rows come in.
+pub fn nodes_by_spline(
+  rows rows: List(Spline2Node),
+) -> Dict(Int, List(Spline2Node)) {
+  // `list.group` gives each group in the reverse of the order it reads.
+  list.group(list.reverse(rows), by: fn(row) { row.spline_id })
+}
+
+/// The nodes of a spline in ordinal order (unsigned, ties in the order the rows come in, which is
+/// the file's when they come from `node_rows`), as `creature_route` takes them.
 pub fn ordered_nodes(
   rows rows: List(Spline2Node),
 ) -> List(creature_route.Node) {
@@ -296,7 +323,7 @@ fn unsigned(number: Int) -> Int {
 }
 
 /// The book of these spawn routes over these tables' rows, or every route that is refused. `places` holds the place
-/// each spawn stands at; only the nodes of the splines the routes name are read.
+/// each spawn stands at, and `nodes` the rows of the splines the routes name (`node_rows`).
 pub fn build(
   routes routes: List(SpawnRoute),
   places places: Dict(Int, creature_route.Vector),
@@ -304,21 +331,7 @@ pub fn build(
   nodes nodes: List(Spline2Node),
 ) -> Result(RouteBook, List(Refusal)) {
   let by_spline = dict.from_list(list.map(splines, fn(row) { #(row.id, row) }))
-  let named =
-    set.from_list(list.map(routes, fn(spawn_route) { spawn_route.spline_id }))
-  let nodes_of =
-    list.fold(list.reverse(nodes), dict.new(), fn(held, row) {
-      case
-        dict.has_key(by_spline, row.spline_id)
-        && set.contains(named, row.spline_id)
-      {
-        False -> held
-        True ->
-          dict.upsert(held, row.spline_id, fn(rows) {
-            [row, ..option.unwrap(rows, [])]
-          })
-      }
-    })
+  let nodes_of = nodes_by_spline(rows: nodes)
   let #(book, refused) =
     list.fold(routes, #(dict.new(), []), fn(so_far, spawn_route) {
       let #(book, refused) = so_far

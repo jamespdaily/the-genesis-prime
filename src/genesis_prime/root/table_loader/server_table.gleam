@@ -522,7 +522,8 @@ pub fn entries() -> List(store.Entry) {
 /// - Tutorial: the category of each row a zone's welcome names
 ///   (genesis_prime/shared/player/zone_welcome).
 /// - Spline2 and Spline2Node: the splines the route book is built from, read once at the load
-///   (genesis_prime/shared/creature/creature_route_book); the book is what play reads, so the
+///   (genesis_prime/shared/creature/creature_route_book) and the flight book
+///   (genesis_prime/shared/flight/flight_book); the books are what play reads, so the
 ///   380,576 node rows are not held for the life of the VM.
 /// - StoreDisplayInfo: the display an item store tile names, which the load checks
 ///   (genesis_prime/character/item_store/store_catalog). Kept apart so that a recording's

@@ -19856,10 +19856,9 @@ grade = "sure"
 name = "SplineNodeOrdinalLess"
 
 ["0x140633380"]
-statement = "Loads the world's splines: makes one spline per Spline2 row (its id and type), then reads every Spline2Node row with a non-zero splineId whose Spline2 row exists (other rows are dropped), groups them by spline, sorts each group by ordinal (0x140633370; a stable list sort, so equal ordinals keep table order) and adds the nodes in that order, keeping position, facing, eventId, frameTime, fovy and delay."
-proof = "Saved C 0x140633380.c (8eb22adb6de47956) lines 132-143 (0x1407a2bb0 with the row's words 1 and 2), 221-245 (the node row's word 1 looked up in the spline map, appended only when found), 263 (0x140634490, a list merge sort with comparator 0x140633370). Listing 0x1406338da mov esi, [rax+0x28] (eventId); 0x1406338dd..0x1406338e7 position words 0xc, 0x10, 0x14; 0x1406338f4 movss xmm9, [rax+0x30] (delay); 0x1406338fa movss xmm7, [rax+0x34] (fovy); 0x1406338ff movss xmm6, [rax+0x2c] (frameTime); 0x140633908 movups xmm8, [rax+0x18] (facing); stored at rbp-0x70, -0x6c, -0x58, -0x80, -0x68 with rbp = rsp+0x100 (0x14063338b lea rbp, [rsp-0x10]; 0x140633390 sub rsp, 0x110), so node 0x50 frameTime, 0x54 fovy, 0x58 eventId, 0x68 delay, 0x40 facing, 0 position, copied whole by 0x1407a7140."
-grade = "fairly sure"
-gap = "That the list sort is stable is inferred from its form (a 64-bin list merge sort); 3 route splines have equal ordinals, so their order rests on it. Not run."
+statement = "Loads the world's splines: makes one spline per Spline2 row of the world (its id and type), then reads every Spline2Node row with a non-zero splineId whose spline was made, in the order of the records in the table's file, groups them by spline and sorts each group by ordinal, smallest first, unsigned. Rows with an equal ordinal keep the file's order; ids play no part. The file is not in id order. It keeps each node's position, facing, eventId, frameTime, fovy and delay."
+proof = "Order: the loop counts an index up from 0 and asks the table for the record at it (0x140633764 mov edx, r12d; 0x14063376a call of slot 0x20, GameTableRecordByIndex 0x1407c11b0: record block + index x record size), and adds each to its group's end (0x1406337f0 to 0x140633802). The sort 0x140634490 is a list merge sort; its merge 0x1401589f0 takes from the later list only when that is smaller (0x140158a33 test al, al), so it is stable. Run (flights-decoded-scripts/load.py): the whole function on the real Spline2.tbl and Spline2Node.tbl for worlds 1221 (13 splines) and 51 (2,202 splines): every spline's nodes come out in file order; 8 of them differ from id order, 7624, 7694 and 7696 among them. 7624's node ids in the client's order: 262879, 262881, 262888, 262890, 262892, 262893, 262880, 262882, 262889, 262883 to 262887; 7694's: 263796, 263797, 263799, 263801, 263798, 263800, 263802, 263807, 263803 to 263806. Fields: 0x1406338da mov esi, [rax + 0x28] to 0x140633908."
+grade = "sure"
 name = "LoadWorldSplines"
 
 ["Spline2Node.frameTime"]
@@ -19873,8 +19872,8 @@ proof = "movement_command.kind_5.timing (emulated with delays 2, 3, 0, 4 on the 
 grade = "sure"
 
 ["Spline2Node.ordinal"]
-statement = "The node's place in its spline: the client sorts by ordinal, smallest first; gaps do not matter and the ids' order is not used. The second node in that order is where the route's parameter 0 is."
-proof = "0x140633373 cmp [rcx+0x8], edx (SplineNodeOrdinalLess) and LoadWorldSplines 0x140633380. Rows (scratch spline_measure.py): of the 3,303 route splines 3,258 start at ordinal 0 and 45 elsewhere, 137 have gaps, 3 repeat an ordinal, and in 135 the id order differs from the ordinal order."
+statement = "The node's place in its spline: the client sorts by ordinal, smallest first, and leaves nodes of equal ordinal in the order of the table's file; gaps do not matter and ids are not used. The second node in that order is where the route's parameter 0 is. 23 splines repeat an ordinal; in 16 of them the file's order is not the ids': 2374, 2383, 4031, 4789, 4991, 7117, 7459, 7580, 7583, 7606, 7624, 7694, 7696, 10734, 14061 and 20764. In 7624 and 7694 every ordinal is 0."
+proof = "0x140633373 cmp [rcx + 0x8], edx (SplineNodeOrdinalLess); LoadWorldSplines 0x140633380, run. Counts: all 380,576 records of Spline2Node.tbl in file order; the ids go down at 4,206 places. Of the 3,303 route splines 3,258 start at ordinal 0 and 45 elsewhere, 137 have gaps, 3 repeat an ordinal (scratch spline_measure.py)."
 grade = "sure"
 
 ["0x14079ab20"]

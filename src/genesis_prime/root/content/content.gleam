@@ -137,6 +137,9 @@
 ////   the client would not show, a tile or offer that names a missing row, or a price the
 ////   client cannot be sent is refused. An offer the server cannot hand over is left out and
 ////   counted in the log.
+//// - **The flight paths** (genesis_prime/root/content/flight_path) are paired from the client's
+////   splines and put with the other terms; a route with no path is named in the log and refuses
+////   nothing at start.
 //// - **Content-only tables.** The faction, outfit and world tables the selection
 ////   reads are read beside the server's own tables on the caller's heap
 ////   (`server_table.load_content_tables`: the creature tables are read where they
@@ -198,6 +201,7 @@ import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/creature_special as content_creature_special
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/event_walks
+import genesis_prime/root/content/flight_path as content_flight_path
 import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
@@ -225,6 +229,7 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/flight/flight_book
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/player/zone_welcome
@@ -894,6 +899,12 @@ fn read(
         Ok(book) -> content_spawn_route.put(key:, book:)
         Error(..) -> Nil
       }
+      let flights = content_flight_path.put(key:, tables:)
+      runtime.log(
+        step.LogInfo,
+        flight_book.describe(book: flights),
+        step.no_one,
+      )
       manifest.put(
         key:,
         manifest: option.map(import_before, fn(held) {

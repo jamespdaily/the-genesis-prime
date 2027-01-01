@@ -59,6 +59,7 @@ const key: store.TableKey(Spline2Node) = store.TableKey("Spline2Node")
 /// The entry that loads the Spline2Node table.
 pub fn entry() -> store.Entry {
   store.entry(key:, schema:, decode: decode_record, id: row_id)
+  |> store.keeping_file_order
 }
 
 /// The row of the Spline2Node table with the id, or an error when it has none.
