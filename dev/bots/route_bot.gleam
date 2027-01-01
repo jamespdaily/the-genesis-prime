@@ -55,8 +55,9 @@ pub const top_level = 50
 /// The most kills a start zone's hunt makes: a guess.
 const start_zone_kills = 200
 
-/// The most kills a hunt makes at one level elsewhere: a guess.
-const level_kills = 100
+/// The most kills a hunt makes at one level elsewhere: a guess above the about 311 that level
+/// 49 takes, so it ends only a hunt that brings no level.
+const level_kills = 500
 
 /// How far below and above the bot's level its prey may be.
 const prey_below = 2
