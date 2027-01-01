@@ -218,13 +218,21 @@ fn added(measured: Measured) -> List(creature_spawn.Spawn) {
   |> dict.values
 }
 
+/// Every unit of the creature the selection starts.
+fn units_of(
+  selection: spawn.Selection,
+  creature: Int,
+) -> List(creature_spawn.Spawn) {
+  dict.values(started(selection))
+  |> list.filter(fn(one) { one.creature_id.value == creature })
+}
+
 /// The units of the creature that start, each as its x, y, z to 0.1 m and its yaw to 0.001.
 fn stands_of(
   measured: Measured,
   creature: Int,
 ) -> List(#(Float, Float, Float, Float)) {
-  dict.values(started(measured.standing))
-  |> list.filter(fn(one) { one.creature_id.value == creature })
+  units_of(measured.standing, creature)
   |> list.map(fn(one) {
     #(
       float.to_precision(start_place.x(one.place), 1),
@@ -279,15 +287,6 @@ pub fn the_stored_standing_creatures_are_these_test() -> Nil {
       int.compare(a.0, b.0)
     })
     as "the creature, its world and how many units start only as standing"
-}
-
-/// Every unit of the creature the selection starts.
-fn units_of(
-  selection: spawn.Selection,
-  creature: Int,
-) -> List(creature_spawn.Spawn) {
-  dict.values(started(selection))
-  |> list.filter(fn(one) { one.creature_id.value == creature })
 }
 
 pub fn the_quest_people_of_the_open_worlds_start_test() -> Nil {
