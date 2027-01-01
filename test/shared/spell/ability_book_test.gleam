@@ -134,10 +134,10 @@ pub fn a_row_with_a_prerequisite_or_above_the_level_is_never_in_the_bag_test() -
   assert values(bases: ability_book.bag(loadout: set, level: 50))
     == [
       18_309, 37_968, 38_017, 30_828, 7575, 22_919, 25_520, 18_359, 19_778,
-      37_245, 39_339, 18_578, 36_860, 23_169, 18_547, 35_146, 21_806, 18_572,
-      30_896,
+      37_245, 39_339, 18_578, 18_580, 36_860, 23_169, 18_547, 35_146, 21_806,
+      18_572, 30_896,
     ]
-    as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row whose prerequisite is no AMP condition; the fixture's SpellLevel 948 (level 9, Spell4 57248, base 36860, no prerequisite), 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite), 928, 932 and 937 (level 16, each gated by a type 227 AMP condition, Prerequisite 24580, 24539 and 24564) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
+    as "the Warrior's bag at level 50 holds 37245 once, from SpellLevel 929, and nothing from the row whose prerequisite is no AMP condition; the fixture's SpellLevel 945 (level 9, Spell4 32353, base 18580, no prerequisite), 948 (level 9, Spell4 57248, base 36860, no prerequisite), 938 (level 10, Spell4 38787, base 23169, no prerequisite), 931 (level 14, Spell4 32320, base 18547, no prerequisite), 928, 932 and 937 (level 16, each gated by a type 227 AMP condition, Prerequisite 24580, 24539 and 24564) and 922 (level 24, Spell4 46935, base 30896, no prerequisite) are the last rows the Warrior's bag holds"
   assert values(bases: ability_book.granted(
       loadout: set,
       from_level: 1,

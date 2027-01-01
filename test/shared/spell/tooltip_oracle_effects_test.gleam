@@ -1570,11 +1570,15 @@ pub fn every_sc_and_cost_token_matches_the_stack_count_after_cap_plus_one_casts_
   // the press's primary target (the client stores the picked target at InitCast 0x14053d1f0
   // +0x158). Its child Spell4.79220 marks the creature it strikes (`cast_proc_test` shows the
   // node on the creature), so the cast leaves no hold on the caster and the token is left out.
-  assert oracle.compared_count(outcomes: stacks) == 24
-  // The spells the drive reads nothing for: thirteen whose cast leaves no hold of their group on
+  // Six more: the start passives are planned (`class_start`), and their trees hold Spell4.54378
+  // and 54379 (Warrior, base 30683), 69557 and 70521 (Engineer, 37934), 69706 (Spellslinger,
+  // 46810) and 70635 (Stalker, 47601), each with one stack as its token says.
+  assert oracle.compared_count(outcomes: stacks) == 30
+  // The spells the drive reads nothing for: fifteen whose cast leaves no hold of their group on
   // the caster (some hold another spell's, such as 41869's, which holds 77116's casts of group
   // 1770; 41869 is asked under two bases), and Spell Surge 47273, whose press the plain caster
-  // is refused 151 for (Prerequisite 29484 wants 25 Spell Power).
+  // is refused 151 for (Prerequisite 29484 wants 25 Spell Power). Two of them are under a start
+  // passive, 77119 (Engineer) and 78231 (Esper), whose only row is of type 55, not read.
   assert list.filter_map(differences, left_out_of)
     == [
       #(
@@ -1623,11 +1627,19 @@ pub fn every_sc_and_cost_token_matches_the_stack_count_after_cap_plus_one_casts_
         "the spell's cast leaves no hold of its stack group on the caster",
       ),
       #(
+        "spell=77119.sc",
+        "the spell's cast leaves no hold of its stack group on the caster",
+      ),
+      #(
         "spell=41869.sc",
         "the spell's cast leaves no hold of its stack group on the caster",
       ),
       #(
         "spell=60796.sc",
+        "the spell's cast leaves no hold of its stack group on the caster",
+      ),
+      #(
+        "spell=78231.sc",
         "the spell's cast leaves no hold of its stack group on the caster",
       ),
     ]
