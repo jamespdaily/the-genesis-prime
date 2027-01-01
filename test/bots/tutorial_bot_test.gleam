@@ -63,6 +63,8 @@ import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete
+import genesis_prime/data/message/item_move.{type ItemMove, ItemMove}
+import genesis_prime/data/message/item_moved.{ItemMoved}
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/movement_command
@@ -8558,11 +8560,13 @@ pub fn the_reward_items_of_a_turn_in_are_deleted_test() -> Nil {
   use <- owned_test.run(60_000)
   // 10528 stands achieved beside its receiver (53532). The turn-in's answer adds an item to
   // the bag (0x111, location 1), which the bot deletes so that its bags do not fill; the
-  // abilities of the entry (location 4) stay.
+  // abilities of the entry (location 4) stay. The item (Item2 30459, hands of power level 3)
+  // is no better than the hands worn (13523, 15), so the bot has no reason to keep it.
   let #(run, _) =
     route_run(
       peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
       entry: ready_entry([
+        worn(index: 5, id: 13_523),
         quest_plan_support.told(quest: 10_528, state: 2),
         ..tutorial_bot_support.standing_beside_the_player(
           unit_id: 0x2200,
@@ -11043,19 +11047,27 @@ fn looted(index index: Int, id id: Int) -> Frame {
   )
 }
 
-/// A route that makes one hunt and ends. The first press kills the prey, and the bot's loot
-/// vacuum (0x1ad) is answered with `vacuumed`.
-fn hunt_then_vacuum(vacuumed vacuumed: List(Frame)) -> PeerRun {
+/// A route that makes one hunt and ends, of a character that wears `held`. The first press
+/// kills the prey, the bot's loot vacuum (0x1ad) is answered with `vacuumed` and a move of an
+/// item (0x182) with `moved`.
+fn hunt_then_vacuum(
+  held held: List(Frame),
+  vacuumed vacuumed: List(Frame),
+  moved moved: List(Frame),
+) -> PeerRun {
   let hunts = process.new_subject()
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   pongs(peer:, presses: 1)
   let #(run, _) =
     route_run(
       peer:,
-      entry: ready_entry(tutorial_bot_support.standing_at(
-        unit_id: 0x2400,
-        creature_id: 11_070,
-        x: 4600.65,
+      entry: ready_entry(list.append(
+        held,
+        tutorial_bot_support.standing_at(
+          unit_id: 0x2400,
+          creature_id: 11_070,
+          x: 4600.65,
+        ),
       )),
       sources: wilds_sources([]),
       turn: fn(_) {
@@ -11073,13 +11085,16 @@ fn hunt_then_vacuum(vacuumed vacuumed: List(Frame)) -> PeerRun {
           list.any(sent, fn(frame) {
             frame.message_id == loot_vacuum.message_id
           })
-        case vacuum, pressed_killer(sent) {
-          True, _ -> vacuumed
-          False, True -> [
+        let move =
+          list.any(sent, fn(frame) { frame.message_id == item_move.message_id })
+        case move, vacuum, pressed_killer(sent) {
+          True, _, _ -> moved
+          False, True, _ -> vacuumed
+          False, False, True -> [
             go_of(cast_id: 90, units: [0x2400]),
             death(unit_id: 0x2400, dead: 1),
           ]
-          False, False -> []
+          False, False, False -> []
         }
       },
     )
@@ -11125,9 +11140,12 @@ pub fn the_items_a_hunt_vacuums_are_deleted_test() -> Nil {
     #("money only", [money], []),
     #("an ability added at a level", [ability], []),
   ]
+  // No item of a row is better than what is worn: chest 76816 and feet 76813, each of power
+  // level 15, against 50874 (chest, 5) and 50830 (feet, 4); 8144 is no gear.
+  let held = [worn(index: 0, id: 76_816), worn(index: 4, id: 76_813)]
   list.each(rows, fn(row) {
     let #(label, vacuumed, deleted) = row
-    let run = hunt_then_vacuum(vacuumed:)
+    let run = hunt_then_vacuum(held:, vacuumed:, moved: [])
     let assert Played(_) = run.ended as { label <> ": the route ends" }
     assert list.length(sent_of(run:, id: loot_vacuum.message_id)) == 1
       as { label <> ": the hunt vacuumed its loot" }
@@ -11140,13 +11158,221 @@ pub fn a_quest_item_a_hunt_vacuums_is_kept_test() -> Nil {
   // Item2 6912 is of Item2Family 24, the client's quest items: an open quest may count it.
   // Item2 50874 of the same vacuum is not.
   let run =
-    hunt_then_vacuum(vacuumed: [
-      looted(index: 2, id: 6912),
-      looted(index: 3, id: 50_874),
-    ])
+    hunt_then_vacuum(
+      held: [],
+      vacuumed: [
+        looted(index: 2, id: 6912),
+        looted(index: 3, id: 50_874),
+      ],
+      moved: [],
+    )
   let assert Played(_) = run.ended as "the route ends"
   assert deleted_places(run:) == [ItemPlace(1, 3)]
     as "the quest item stays and the other item is deleted"
+}
+
+/// The 0x111 of an item the character wears at this bag index, as an entry tells it.
+fn worn(index index: Int, id id: Int) -> Frame {
+  loadout_support.added(item: loadout_support.item(location: 0, index:, id:))
+}
+
+/// The 0x569 that moves the item to the worn slot at this bag index.
+fn put_on(guid guid: Int, index index: Int) -> Frame {
+  message_support.encoded_frame(
+    item_moved.message_id,
+    item_moved.encode(ItemMoved(item_guid: guid, place: index)),
+  )
+}
+
+/// The moves (0x182) the run sent, in order.
+fn moves(run run: PeerRun) -> List(ItemMove) {
+  list.map(sent_of(run:, id: item_move.message_id), fn(frame) {
+    let assert Ok(moved) = item_move.decode(frame.body) as "0x182 decodes"
+    moved
+  })
+}
+
+pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 10528 stands achieved beside its receiver (53532) and the giver of 3480 (11061). The
+  // turn-in adds Item2 30459 (hands of power level 3) at bag index 3 of a character that wears
+  // no hands: the bot moves it to worn slot 5 before it accepts 3480, and deletes nothing.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 10_528, state: 2)],
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2200,
+            creature_id: 53_532,
+          ),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2300,
+            creature_id: 11_061,
+          ),
+        ]),
+      ),
+      sources: wilds_sources([11_061]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        let sent_id = fn(id) {
+          list.any(sent, fn(frame) { frame.message_id == id })
+        }
+        case
+          sent_id(item_move.message_id),
+          sent_id(quest_turn_in.message_id),
+          accepts(sent:)
+        {
+          True, _, _ -> [put_on(guid: 30_459, index: 5)]
+          False, True, _ -> [
+            loadout_support.added(item: loadout_support.item(
+              location: 1,
+              index: 3,
+              id: 30_459,
+            )),
+            quest_plan_support.told(quest: 10_528, state: 3),
+          ]
+          False, False, True -> [quest_plan_support.told(quest: 3480, state: 1)]
+          False, False, False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as "the route ends in a played run"
+  assert moves(run:) == [ItemMove(from: ItemPlace(1, 3), to: ItemPlace(0, 5))]
+  assert sent_among(run:, ids: [item_move.message_id, quest_accept.message_id])
+    == [item_move.message_id, quest_accept.message_id]
+    as "the reward is on before the next step"
+  assert deleted_places(run:) == []
+}
+
+pub fn a_hunt_keeps_the_better_item_it_vacuums_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 30459 (hands of power level 3), vacuumed by a character that wears no hands.
+  let run =
+    hunt_then_vacuum(held: [], vacuumed: [looted(index: 2, id: 30_459)], moved: [
+      put_on(guid: 30_459, index: 5),
+    ])
+  let assert Played(_) = run.ended as "the route ends"
+  assert moves(run:) == [ItemMove(from: ItemPlace(1, 2), to: ItemPlace(0, 5))]
+  assert deleted_places(run:) == []
+}
+
+pub fn full_bags_are_cleared_once_and_the_hand_in_is_sent_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 3480 stands achieved beside its receiver (11063), with Item2 50874 and the quest item
+  // 6912 in the bags. The server refuses the hand-in with code 27 (bags full) this many
+  // times, then takes it.
+  let rows = [
+    #("refused once", 1, []),
+    #("refused again", 2, [": refused with code 27: the bags are full"]),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, refusals, reasons) = row
+    let turned_in = process.new_subject()
+    let #(run, _) =
+      route_run(
+        peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+        entry: ready_entry(
+          list.flatten([
+            [
+              quest_plan_support.told(quest: 3480, state: 2),
+              loadout_support.added(item: loadout_support.item(
+                location: 1,
+                index: 0,
+                id: 50_874,
+              )),
+              loadout_support.added(item: loadout_support.item(
+                location: 1,
+                index: 1,
+                id: 6912,
+              )),
+            ],
+            tutorial_bot_support.standing_beside_the_player(
+              unit_id: 0x2300,
+              creature_id: 11_063,
+            ),
+          ]),
+        ),
+        sources: wilds_sources([11_061, 11_063]),
+        turn: quests_only,
+        watching: unwatched(),
+        answer: fn(sent) {
+          case
+            list.any(sent, fn(frame) {
+              frame.message_id == quest_turn_in.message_id
+            })
+          {
+            True -> {
+              let before = count(of: turned_in)
+              process.send(turned_in, Nil)
+              case before < refusals {
+                True -> [
+                  message_support.encoded_frame(
+                    generic_error.message_id,
+                    generic_error.encode(GenericError(code: 27)),
+                  ),
+                ]
+                False -> [quest_plan_support.told(quest: 3480, state: 3)]
+              }
+            }
+            False -> []
+          }
+        },
+      )
+    let assert Played(played) = run.ended as { label <> ": the route ends" }
+    assert sent_among(run:, ids: [
+        quest_turn_in.message_id,
+        item_delete.message_id,
+      ])
+      == [
+        quest_turn_in.message_id,
+        item_delete.message_id,
+        quest_turn_in.message_id,
+      ]
+      as label
+    assert deleted_places(run:) == [ItemPlace(1, 0)]
+      as { label <> ": the quest item stays" }
+    let aside =
+      list.map(played.aside, fn(aside) {
+        assert string.ends_with(
+          aside.reason,
+          ": refused with code 27: the bags are full",
+        )
+          as label
+        ": refused with code 27: the bags are full"
+      })
+    assert aside == reasons as label
+  })
+}
+
+pub fn a_play_that_is_not_on_a_route_wears_nothing_new_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The same reward as a route puts on (Item2 30459 for empty hands), in the tutorial's play.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(peer:, frames: [
+    loadout_support.added(item: loadout_support.item(
+      location: 1,
+      index: 3,
+      id: 30_459,
+    )),
+    quest_plan_support.told(quest: 4749, state: 3),
+  ])
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 4749,
+      entry: entry_beside(quest: 4749, state: 2, creature: 17_434, told: []),
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.state_of(log:, quest_id: 4749) == Some(quest_plan.Completed)
+      }),
+      answer: fn(_) { [] },
+    )
+  assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+    as "the quest is turned in"
+  assert moves(run:) == []
+  assert deleted_places(run:) == []
 }
 
 /// A route over Quest2 3480, which Creature2 11061 gives and 11063 receives. With the quest

@@ -48,29 +48,9 @@ pub fn chosen(
   faction_id faction_id: Int,
   level level: Int,
 ) -> List(Worn) {
-  case loadout.of(tables:, class_id: ClassId(class_id), faction_id:) {
+  case wearer_of(tables:, class_id:, race_id:, faction_id:, level:) {
     Error(Nil) -> []
-    Ok(held) -> {
-      let wearer =
-        wearer.of(
-          open_sets: limited_action_set.open_sets_of(opened: []),
-          tables:,
-          faction_id:,
-          level:,
-          race_id: RaceId(race_id),
-          class_id: ClassId(class_id),
-          // A Soldier (0) who is male (0), in no world and no zone: what the walk's own
-          // character is does not change which reward its class and level allow.
-          path: 0,
-          gender: 0,
-          world_id: 0,
-          zone: 0,
-          items: [],
-          tradeskills: [],
-          achievements: [],
-          loadout: held,
-          materials: [],
-        )
+    Ok(wearer) -> {
       let best =
         rewards(tables:, level:)
         |> list.group(fn(reward) { reward.bag_index })
@@ -78,11 +58,48 @@ pub fn chosen(
         |> list.filter_map(fn(slot) {
           slot
           |> list.sort(stronger)
-          |> list.find(fn(reward) { wearable(tables:, reward:, wearer:) })
+          |> list.find(fn(reward) {
+            wearable(tables:, item2_id: reward.item2_id, wearer:)
+          })
         })
       dressed(worn: [], rewards: best)
     }
   }
+}
+
+/// The walker's character as the equip check reads it, none for a class and faction with no
+/// CharacterCreation row.
+pub fn wearer_of(
+  tables tables: table_store.Tables,
+  class_id class_id: Int,
+  race_id race_id: Int,
+  faction_id faction_id: Int,
+  level level: Int,
+) -> Result(Wearer, Nil) {
+  use held <- result.map(loadout.of(
+    tables:,
+    class_id: ClassId(class_id),
+    faction_id:,
+  ))
+  wearer.of(
+    open_sets: limited_action_set.open_sets_of(opened: []),
+    tables:,
+    faction_id:,
+    level:,
+    race_id: RaceId(race_id),
+    class_id: ClassId(class_id),
+    // A Soldier (0) who is male (0), in no world and no zone: what the walk's own
+    // character is does not change which reward its class and level allow.
+    path: 0,
+    gender: 0,
+    world_id: 0,
+    zone: 0,
+    items: [],
+    tradeskills: [],
+    achievements: [],
+    loadout: held,
+    materials: [],
+  )
 }
 
 /// What is worn after the rewards are put over `worn`: at each bag index that a reward takes,
@@ -106,7 +123,7 @@ pub fn dressed(
 }
 
 /// The higher power level first, then the lower item id.
-fn stronger(a: Reward, b: Reward) -> order.Order {
+pub fn stronger(a: Reward, b: Reward) -> order.Order {
   int.compare(b.power_level, a.power_level)
   |> order.break_tie(int.compare(a.item2_id, b.item2_id))
 }
@@ -120,35 +137,45 @@ fn rewards(
   use row <- list.filter_map(quest2_reward.all(tables))
   let given = quest_reward_kind.given_item(quest_reward_kind.of_row(row))
   case given, quest2.get(tables:, id: Quest2Id(row.quest2_id)) {
-    Ok(item2_id), Ok(quest) if quest.con_level <= level -> {
-      let slot =
-        item_property.equipped_slot_flags(tables:, item2_id: item2_id.value)
-        |> result.replace_error(Nil)
-        |> result.try(item_property.equipped_slot_index)
-      case item2.get(tables:, id: item2_id), slot {
-        Ok(item), Ok(bag_index) if item.item_quality_id == quality ->
-          Ok(Reward(
-            bag_index:,
-            item2_id: item2_id.value,
-            power_level: item.power_level,
-          ))
+    Ok(item2_id), Ok(quest) if quest.con_level <= level ->
+      case
+        item2.get(tables:, id: item2_id),
+        ranked(tables:, item2_id: item2_id.value)
+      {
+        Ok(item), Ok(reward) if item.item_quality_id == quality -> Ok(reward)
         _, _ -> Error(Nil)
       }
-    }
     _, _ -> Error(Nil)
   }
 }
 
-/// Whether the server's equip check lets the wearer wear the reward's item.
-fn wearable(
+/// The item at the bag index it is equipped at, with its power level; none for an item with
+/// no row or no equipped slot.
+pub fn ranked(
   tables tables: table_store.Tables,
-  reward reward: Reward,
+  item2_id item2_id: Int,
+) -> Result(Reward, Nil) {
+  use item <- result.try(
+    item2.get(tables:, id: Item2Id(item2_id)) |> result.replace_error(Nil),
+  )
+  use bag_index <- result.map(
+    item_property.equipped_slot_flags(tables:, item2_id:)
+    |> result.replace_error(Nil)
+    |> result.try(item_property.equipped_slot_index),
+  )
+  Reward(bag_index:, item2_id:, power_level: item.power_level)
+}
+
+/// Whether the server's equip check lets the wearer wear the item.
+pub fn wearable(
+  tables tables: table_store.Tables,
+  item2_id item2_id: Int,
   wearer wearer: Wearer,
 ) -> Bool {
   case
     equip_requirement.check(
       tables:,
-      item2_id: Item2Id(reward.item2_id),
+      item2_id: Item2Id(item2_id),
       crafted: None,
       wearer:,
     )

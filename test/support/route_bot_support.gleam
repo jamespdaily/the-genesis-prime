@@ -434,6 +434,24 @@ pub fn fight_with(
   fight fight: Fight,
   changed changed: fn(bot_state.Env) -> bot_state.Env,
 ) -> Fought {
+  played_once(
+    world:,
+    fight:,
+    holding: fn(_, _) { Nil },
+    first: bot_state.HuntOne(creatures: [fight.creature]),
+    changed:,
+  )
+}
+
+/// `fight_with` for a character that `holding` gives more to before its entry, whose route
+/// takes the one turn `first` and ends.
+pub fn played_once(
+  world world: World,
+  fight fight: Fight,
+  holding holding: fn(pog.Connection, Int) -> Nil,
+  first first: bot_state.Turn,
+  changed changed: fn(bot_state.Env) -> bot_state.Env,
+) -> Fought {
   let started = world.started
   let settings = started.settings
   let assert Ok(creation) =
@@ -474,6 +492,7 @@ pub fn fight_with(
       #(game, character_id)
     }
   }
+  holding(pool, character_id)
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
@@ -513,7 +532,7 @@ pub fn fight_with(
           {
             [] -> {
               process.send(turned, Nil)
-              bot_state.HuntOne(creatures: [fight.creature])
+              first
             }
             [_, ..] -> {
               process.send(turned, Nil)
