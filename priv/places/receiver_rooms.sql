@@ -4,6 +4,9 @@
 -- row of `content.zone_exit`. The Exiles' receiver (61412), their two levers and Illium's
 -- door into the reception (62188) are stands of the world database.
 --
+-- Written by hand: the world database has none of the four, and no stand near theirs.
+-- compared with spawn.tsv e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002
+--
 -- Each door stands on its prop of the client's map (`active_prop_id`), turned as the prop's
 -- own door is: half a circle from the prop, as the captured 62188 and 62159 stand on theirs.
 -- Their places are the map's and match bezgelor's; the display is the one the model of each
