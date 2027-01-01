@@ -205,13 +205,15 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
         }
         #(
           attacker.creature_id.value,
-          attackable,
+          // A player's area picks it too, which is all that reaches a creature the client
+          // refuses as a target.
+          attackable && built.combat.area_pickable,
           built.combat.fights && hostile,
         )
       })
     })
   assert list.filter(built, fn(one) { !one.1 }) == []
-    as "the goal's side can strike every attacker"
+    as "an area of the goal's side can strike every attacker"
   assert list.filter(built, fn(one) { !one.2 })
     |> list.map(fn(one) { one.0 })
     |> list.unique
