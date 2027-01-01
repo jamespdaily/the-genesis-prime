@@ -44,11 +44,12 @@ const devils = [
   #(2026.269, -680.5833, 3175.767),
 ]
 
-/// A spot between the two dust devils, over 5 m from each.
-const between = #(2021.3, -680.3, 3178.5)
+/// A spot as far from the one dust devil as from the other, over 11 m.
+const between = #(2016.4, -680.3, 3169.8)
 
-/// A spot beside them that a move from the kills to `between` passes, clear of both.
-const beside = #(2021.3, -680.3, 3150.0)
+/// A spot 30 m further from both. The ways from the kills to it and from it to `between` pass
+/// each dust devil at over 11 m.
+const beside = #(2001.8, -680.3, 3143.6)
 
 /// Where the test stands the eight creatures of the kill goal, 40 m apart.
 fn kill_stands() -> List(#(Float, Float, Float)) {

@@ -305,6 +305,35 @@ fn board(
   x x: Float,
   at_ms at_ms: Int,
 ) -> #(unit_state.State, List(Out)) {
+  moved_in_frame(unit:, unit_id:, x:, y: 0.0, z: 0.0, at_ms:)
+}
+
+/// The unit after the client's move off its platform to `to`.
+fn step_off(
+  unit unit: unit_state.State,
+  to to: Place,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
+  moved_in_frame(
+    unit:,
+    unit_id: 0,
+    x: start_place.x(to),
+    y: start_place.y(to),
+    z: start_place.z(to),
+    at_ms:,
+  )
+}
+
+/// The unit after the client names the platform `unit_id`, 0 for the world, and a position
+/// in its frame.
+fn moved_in_frame(
+  unit unit: unit_state.State,
+  unit_id unit_id: Int,
+  x x: Float,
+  y y: Float,
+  z z: Float,
+  at_ms at_ms: Int,
+) -> #(unit_state.State, List(Out)) {
   take(
     unit:,
     at_ms:,
@@ -313,7 +342,7 @@ fn board(
         movement: intent_unit.PlayerMoved(
           moves: PlayerMovement(client_clock: 2000 + at_ms, commands: [
             movement_command.Platform(MovementPlatform(unit_id:)),
-            game_client.position_command(x:, y: 0.0, z: 0.0),
+            game_client.position_command(x:, y:, z:),
           ]),
         ),
       ),
@@ -1002,7 +1031,8 @@ pub fn a_step_off_a_platform_throws_nobody_test() -> Nil {
       x: 0.0,
       at_ms: 0,
     )
-  let #(off, outs) = walk(unit: aboard, to: at(-40.0), at_ms: 4000)
+  // The client names the platform 0 with its first place in the world's frame.
+  let #(off, outs) = step_off(unit: aboard, to: at(-40.0), at_ms: 4000)
   assert starts(outs) == [] as "the ride went round the dust devil"
   assert advances(outs) == [] as "and no ride of it is counted"
   let #(_, outs) = walk(unit: off, to: at(0.0), at_ms: 8000)
