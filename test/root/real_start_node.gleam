@@ -20,6 +20,8 @@ import bots/bot_frames
 import bots/game_client
 import bots/login_client.{Ports}
 import bots/quest_plan
+import bots/route_bot/bot_state
+import bots/route_bot/stops
 import bots/row_data
 import bots/silence
 import bots/tutorial_bot
@@ -149,7 +151,7 @@ fn play(
       game:,
       have:,
       entry:,
-      env: tutorial_bot.Env(
+      env: bot_state.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
         now: fn() { driven_time.now(time:).monotonic_ms },
         rows: row_data.rows(tables:, settings:),
@@ -168,6 +170,7 @@ fn play(
         silence: silence.Final,
         heard: fn(_, _) { Nil },
         respawn_waited: fn(_, _) { Nil },
+        told: fn(_) { Nil },
       ),
       route_start: 10_513,
       start_zone:,
@@ -184,7 +187,7 @@ fn play(
           process.sleep_forever()
         }
         Error(tutorial_bot.RunStopped(stop:)) ->
-          panic as { "the bot stopped: " <> tutorial_bot.describe(stop:) }
+          panic as { "the bot stopped: " <> stops.describe(stop:) }
       }
     Error(stuck) ->
       panic as { "the bot is stuck in " <> tutorial_bot.describe_stuck(stuck:) }

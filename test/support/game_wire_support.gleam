@@ -52,9 +52,11 @@ import genesis_prime/root/content/creature_drop as content_creature_drop
 import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
 import genesis_prime/root/content/vendor as content_vendor
@@ -1088,6 +1090,10 @@ pub fn with_database_filled(
           loaded_spawns: content_spawn.loaded_spawns(key:),
           bind_places: content_spawn.bind_places(key:),
           cave_pads: content_cave_entrance.pads(key:),
+          script_rows: objective.ScriptRows(
+            ..settings.game.settings().script_rows,
+            touches: content_standing_creature.touch_goals(key:),
+          ),
         )
       }),
       world: server.World(..settings.world, spawns: key),
@@ -1363,8 +1369,9 @@ pub fn game_adjusted(
   }
 }
 
-/// The settings with the kill, click and tool objectives the load put under their spawn key,
-/// as the server reads them: with none, a use or a kill counts no scripted objective (type 5).
+/// The settings with the kill, click and tool objectives and the stored places the load put
+/// under their spawn key, as the server reads them: with none, a use or a kill counts no
+/// scripted objective (type 5), and a goal with no marker counts nowhere.
 pub fn with_script_rows(settings settings: server.Settings) -> server.Settings {
   let rows = script_rows(key: settings.world.spawns)
   server.Settings(
@@ -1385,6 +1392,8 @@ fn script_rows(key key: table_store.Key) -> objective.ScriptRows {
       key:,
       table: objective.uncountable_hidden_table,
     ),
+    stored_places: content_place_goal_marker.places(key:),
+    touches: content_standing_creature.touch_goals(key:),
   )
 }
 

@@ -121,6 +121,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/world
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/checklist_index
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
@@ -456,6 +457,10 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the Canimid of migration 0191, whose other stands of this world are
         // static objects
         + 1
+        // the Defend starter of migration 0201
+        + 1
+        // the quest people of migration 0203's standing_creature rows
+        + 8
         + placed_started_in(22)
         + stands_started_in(22)
         + 40
@@ -472,6 +477,11 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // Acolyte Maros of migration 0195, whose two other stands are static objects of
         // world 22
         + 1
+        // the rows of the creatures migration 0199's standing_creature rows name, which the
+        // load starts though Friendly to both: 13 stored or placed, and 33183's stand
+        + 14
+        // the quest people of migration 0203's standing_creature rows
+        + 51
         + 8
         + 13
         + 180
@@ -494,6 +504,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + placed_started_in(1061)
         + stands_started_in(1061)
         + 39
+        // the quest people of migration 0203's standing_creature rows, Creature2 58989 twice:
+        // this database holds no place's row, so it stands at two goals' markers
+        + 12
         + 856
         // the rows captured at a health of 0
         + 86
@@ -656,8 +669,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5459, 0, 0]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one; and 3 for the Calmwater chanters of migration 0184, which the load starts for their creature set and this selection, which reads no sets, leaves out), no service link, and no row dead"
+    == [5460, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one; and 3 for the Calmwater chanters of migration 0184, which the load starts for their creature set and this selection, which reads no sets, leaves out; and 1 for the stand of Creature2 33183 of migration 0199, which the load starts as a standing creature and this selection, which is given none, leaves out), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -675,8 +688,26 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
       171 + 11 + 31 + 4 + 3 + 6,
-      4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13,
-      17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19 + 2,
+      // + 12: the Memory Core Fragments of migration 0199.
+      4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13 + 12,
+      17_904
+        + 71
+        + 1
+        + 6
+        + 15
+        + 312
+        + 1
+        + 530
+        + 3
+        + 2
+        + 10
+        + 1
+        + 5
+        + 82
+        + 19
+        + 2
+        // + 4: the Caretakers of migration 0204.
+        + 4,
       491 + 4 + 20,
       101,
       239 + 1,
@@ -684,7 +715,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       44,
       1178 + 23 + 2 + 8 + 37 + 44 + 17,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (15 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 530 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148), and the 59 cargo crates of type 8 and the 2 recordings and 3 panels of type 10 of Fragment Zero's bonus goals (migration 0152), and the use objects of the optional goals of the four open dungeons (82 of type 10 and 19 of type 32, migration 0169), and the 20 lifts of Grimvault (type 11, migration 0186), and the 13 quest objects of type 8 and 19 of type 10 (migration 0191), and the 2 holdout starters of type 10 (migration 0195)"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (15 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 530 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148), and the 59 cargo crates of type 8 and the 2 recordings and 3 panels of type 10 of Fragment Zero's bonus goals (migration 0152), and the use objects of the optional goals of the four open dungeons (82 of type 10 and 19 of type 32, migration 0169), and the 20 lifts of Grimvault (type 11, migration 0186), and the 13 quest objects of type 8 and 19 of type 10 (migration 0191), and the 2 holdout starters of type 10 (migration 0195), and the 4 Caretakers of type 10 (migration 0204)"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -744,8 +775,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5459, 0, 0]
-    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, and the 3 Calmwater chanters, whose creature set it does not read, no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
+    == [5460, 0, 0]
+    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, and the 3 Calmwater chanters, whose creature set it does not read, and the stand of Creature2 33183, a standing creature this selection is given none of, no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })
@@ -930,10 +961,11 @@ pub fn every_bind_place_names_a_world_row_test() -> Nil {
 }
 
 /// The tool table's rows with what each needs of the world: its quest, the spell it is linked
-/// to and the number of stored spawn rows of the creatures in both the spell's cast group and
-/// the objective's pane (the pane alone where the cast group is 0), in the world of the
-/// objective's marker, that the rows of the issue's table name (`table_rows -- QuestObjective
-/// <id>`, `Spell4 <spell>`, `Spell4Base`, `TargetGroup`, `WorldLocation2`).
+/// to and the number of spawn rows, of the world database and the place files, of the
+/// creatures in both the spell's cast group and the objective's pane (the pane alone where the
+/// cast group is 0), in the world of the objective's marker, that the rows of the issue's table
+/// name (`table_rows -- QuestObjective <id>`, `Spell4 <spell>`, `Spell4Base`, `TargetGroup`,
+/// `WorldLocation2`).
 fn tool_units() -> List(#(Int, Int, Int, Int)) {
   [
     #(7367, 5041, 28_447, 82),
@@ -950,8 +982,21 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
     #(10_277, 6616, 34_275, 25),
     #(13_777, 7411, 39_937, 8),
     #(13_904, 5489, 40_527, 88),
+    #(13_544, 7402, 39_619, 113),
+    #(14_488, 8000, 41_780, 78),
+    #(13_480, 6650, 39_690, 65),
+    #(8753, 5825, 31_748, 16),
+    #(13_987, 7782, 41_170, 32),
   ]
 }
+
+/// The tool table's rows with no unit to stand: a spell cast on the caster and no reward pane,
+/// the extractor robot of quests 5887 and 5888 (`table_rows -- QuestObjective 9215 9219`).
+const rows_with_no_unit = [9215, 9219]
+
+/// The quest whose giver (Creature2 30313) has no spawn in any world, in the world database or
+/// in a place file.
+const ungiven_quests = [6650]
 
 pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -960,7 +1005,8 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
   use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
   let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw the variable"
-  let database = database_support.new_database(on: database_support.shared())
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(
       db: content_support.connect(database:),
@@ -971,8 +1017,18 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
   let rows = content_support.stored_spawns(database:)
   let table = content_support.objective_ids(table: tool_objective.table)
   assert list.sort(set.to_list(table), int.compare)
-    == list.sort(list.map(tool_units(), fn(row) { row.0 }), int.compare)
-    as "the tool table holds the 14 rows the units are counted for"
+    == list.sort(
+      list.append(list.map(tool_units(), fn(row) { row.0 }), rows_with_no_unit),
+      int.compare,
+    )
+    as "the tool table holds the 19 rows the units are counted for and the 2 with no unit"
+  list.each(rows_with_no_unit, fn(objective_id) {
+    let assert Ok(objective) =
+      quest_objective.get(tables:, id: QuestObjectiveId(objective_id))
+      as { int.to_string(objective_id) <> " is a row of the client's table" }
+    assert objective.target_group_id_reward_pane == 0
+      as { int.to_string(objective_id) <> " has no pane, so no unit to stand" }
+  })
   list.each(tool_units(), fn(expected) {
     let #(objective_id, quest_id, spell4_id, units) = expected
     let name = int.to_string(objective_id)
@@ -988,7 +1044,11 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
       )
       as { name <> "'s spell has a Spell4Base row" }
     let cast_group = base.target_group_id_cast_group
-    let pane = objective.target_group_id_reward_pane
+    // A type 14 row without a pane counts the group its data names.
+    let pane = case objective.type_, objective.target_group_id_reward_pane {
+      14, 0 -> objective.data
+      _, pane -> pane
+    }
     let in_group = fn(group, creature_id) {
       target_group.contains(
         tables:,
@@ -1034,17 +1094,62 @@ pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_coun
         list.contains(creature_quest.given_quest_ids(creature), quest_id)
       })
       |> list.map(fn(creature) { creature.id })
-    assert list.any(rows, fn(row) {
-      row.world_id == world_id && list.contains(givers, row.creature_id)
-    })
+    let given =
+      list.any(rows, fn(row) {
+        row.world_id == world_id && list.contains(givers, row.creature_id)
+      })
+    assert given == !list.contains(ungiven_quests, quest_id)
       as {
         name
         <> ": a giver of quest "
         <> int.to_string(quest_id)
         <> " has a stored spawn in world "
         <> int.to_string(world_id)
+        <> ", except for the quests named above"
       }
   })
+}
+
+pub fn the_surface_corruptions_hold_distinct_checklist_bits_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(envoy.get("GENESIS_WORLD_DATA") != Error(Nil))
+  let assert Ok(folder) = envoy.get("GENESIS_WORLD_DATA")
+    as "the guard saw the variable"
+  let database = database_support.new_database(on: database_support.shared())
+  let assert Ok(_) =
+    import_world_data.import_spawns(
+      db: content_support.connect(database:),
+      folder:,
+    )
+    as "the world database imports"
+  let tables = client_tables.shared()
+  // QuestObjective 13987 is a checklist of TargetGroup 4906, Creature2 39082 alone, counted
+  // by a 32-bit mask of the units' checklist indexes (`0x140611680`).
+  let corruptions =
+    list.filter(content_support.stored_spawns(database:), fn(row) {
+      row.creature_id == 39_082
+    })
+  assert list.length(corruptions) == 32
+    as "the world database stores 32 Surface Corruptions"
+  let assert Ok(creature) = creature2.get(tables:, id: Creature2Id(39_082))
+    as "Creature2 39082 is a row"
+  let indexes =
+    checklist_index.assign(
+      tables:,
+      candidates: list.map(corruptions, fn(row) {
+        checklist_index.Candidate(
+          spawn: row.id,
+          world_id: row.world_id,
+          unit: spawn.shown_unit(creature:, faction_id: row.faction_id),
+        )
+      }),
+    )
+  let bits = dict.values(indexes)
+  assert list.all(bits, fn(bit) { bit >= 0 && bit < 32 })
+    && set.size(set.from_list(bits)) == 32
+    as "each of the 32 holds a bit of its own in the 32 of the mask"
 }
 
 pub fn a_station_row_names_a_tradeskill_row_or_is_listed_as_a_gap_test() -> Nil {

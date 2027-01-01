@@ -5,7 +5,6 @@
 //// Quest2, QuestObjective, Creature2, ItemSpecial and Item2 tables, which each assert names.
 
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Faction2Id}
 import genesis_prime/data/table/loader/store.{type Tables}
@@ -13,6 +12,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate

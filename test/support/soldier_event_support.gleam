@@ -8,16 +8,25 @@
 //// ```
 
 import bots/fight_plan
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
+import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/id.{
   Creature2Id, PathSoldierEventId, Spell4BaseId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event
 import genesis_prime/data/world/soldier_event.{
-  type Attacker, type Event, type Wave, Attacker, Event, Wave,
+  type Attacker, type Event, type Wave, Attacker, Event, Players, Wave,
 }
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/map.{type State}
+import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Told,
+}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/soldier_event as content_soldier_event
@@ -28,18 +37,32 @@ import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/player/zone_exit
+import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/unit/copy
+import genesis_prime/unit/out
+import genesis_prime/unit/player/copies
+import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/spell/passed_in_value
+import genesis_prime/unit/state as unit_state
+import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
+import gleam/set
+import map/map_support
+import support/character_rule_driver_support as driver
 import support/dungeon_content
+import support/dungeon_scene_support as scene
+import support/map_spawn_support as spawns
 import support/owned_key
 import support/place_support
 import support/properties_support
+import support/quest_support
 import support/spell_tables
 
 /// An event with the times of its client row and the server's 5 s pause after a dead wave.
@@ -60,6 +83,8 @@ pub fn event(
     longest_gap_ms: row.max_time_between_waves,
     limit_ms: row.max_event_time,
     waves:,
+    attacks: Players,
+    defended: [],
   )
 }
 
@@ -94,6 +119,150 @@ pub fn tables(
   zone_exit.put(key:, exits: zone_exit.none())
   content_soldier_event.put(key:, events: soldier_event.indexed(events:))
   table_store.with_content(tables: base, key:)
+}
+
+/// The quests of a log with the quest accepted and these goals done.
+pub fn logged(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  done done: List(Int),
+) -> QuestView {
+  quest_log.view(log: quest_support.logged(tables:, quest_id:, done:))
+}
+
+/// A living player whose copy of the quests is this.
+pub fn holding(quests: QuestView) -> unit_state.State {
+  let unit =
+    scene.unit_at(
+      place: place_support.at(
+        world_id: 3460,
+        world_zone_id: 5967,
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+      ),
+      dead: False,
+    )
+  unit_state.State(
+    ..unit,
+    copies: copies.Copies(
+      ..unit.copies,
+      quests: copy.Quests(view: quests, held_buttons: set.new()),
+    ),
+  )
+}
+
+/// The firing, at `at_ms`, of the timer the step started to run for `after_ms`.
+pub fn fired(
+  state state: State,
+  taken taken: QuietServiceStep(map_message.Outgoing),
+  after_ms after_ms: Int,
+  at_ms at_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let assert Ok(#(number, _)) =
+    list.find(spawns.timers(taken), fn(timer) { timer.1 == after_ms })
+    as "the step started the event's timer"
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
+  )
+}
+
+/// The player's quest log once their unit is told the map's notice and the character has
+/// taken what the unit sends it, as a player of `level`.
+pub fn told_to_the_log(
+  tables tables: table_store.Tables,
+  level level: Int,
+  log log: QuestLog,
+  notice notice: map_message.Notice,
+) -> QuestLog {
+  let #(_, outs) =
+    viewers.map_sent(
+      entered: holding(quest_log.view(log:)),
+      unit_settings: UnitSettings(
+        ..world_entry_support.unit_settings(),
+        tables:,
+      ),
+      now: world_entry_support.now(),
+      notice:,
+    )
+  counted(tables:, level:, log:, outs:)
+}
+
+/// The log once the character has taken what these tells of its unit send it, as a player
+/// of `level`.
+pub fn counted(
+  tables tables: table_store.Tables,
+  level level: Int,
+  log log: QuestLog,
+  outs outs: List(out.Out),
+) -> QuestLog {
+  let #(player, rules) = driver.a_player_in(tables:, level:, quests: [])
+  let held =
+    character.State(
+      ..player.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: player.character.buttons,
+      ),
+    )
+  list.fold(outs, held, fn(state, sent) {
+    case sent {
+      out.ToCharacter(message:) ->
+        character_rule.step(
+          state:,
+          rules:,
+          now: world_entry_support.now(),
+          message:,
+        ).0
+      _ -> state
+    }
+  }).quests
+}
+
+/// The tell of a press of the event by `holding`'s player, at the starter's spawn 5.
+pub fn pressed(event_id: Int, quests: QuestView) -> out.Out {
+  unit_tell.to_the_map(told: map_message.SoldierPressed(
+    from: holding(quests).address,
+    event_id: PathSoldierEventId(event_id),
+    starter: SpawnId(5),
+  ))
+}
+
+/// A player of the faction in the map at `x`, its client ready.
+pub fn entered(
+  state state: State,
+  connection connection: Int,
+  x x: Float,
+  faction_id faction_id: Int,
+) -> State {
+  let #(state, _) =
+    spawns.join_of_faction(state:, at_ms: 6000, connection:, x:, faction_id:)
+  spawns.ready(state:, at_ms: 6000, connection:).0
+}
+
+/// The map's step when the connection's player presses the event's starter, spawn 1.
+pub fn press_starter(
+  state state: State,
+  at_ms at_ms: Int,
+  connection connection: Int,
+  event_id event_id: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(
+      Told(
+        message: map_message.Tells(map_message.SoldierPressed(
+          from: map_support.unit(state:, connection:),
+          event_id: PathSoldierEventId(event_id),
+          starter: SpawnId(1),
+        )),
+      ),
+    ),
+  )
 }
 
 /// Each class's first ability, the one a bot kills with (`fight_plan_test`): the class and
@@ -183,6 +352,28 @@ pub fn won_alone(
     damage_taken:,
     health:,
   )
+}
+
+/// The health the event's defended units start with, each as the load's checks make it.
+pub fn defended_health(
+  content content: table_store.Key,
+  event event: Event,
+) -> Float {
+  list.fold(event.defended, 0.0, fn(sum, unit) {
+    let assert Ok(built) =
+      spawn.brought(
+        checks: content_spawn.summon_checks(content),
+        summoned: spawn_source.Summoned(
+          id: SpawnId(-1),
+          creature_id: unit.creature_id,
+          level: Some(unit.level),
+          place: unit.place,
+        ),
+        duty: spawn_source.Defended(unit.health_share),
+      )
+      as "the load's checks take the defended unit"
+    sum +. int.to_float(built.max_health) *. unit.health_share
+  })
 }
 
 /// An attacker as the fight reads it: its health and what it strikes for a second.

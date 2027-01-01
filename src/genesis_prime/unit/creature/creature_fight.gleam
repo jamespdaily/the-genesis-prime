@@ -108,15 +108,17 @@
 ////                                                            and the mark on the first state landed (strike_tell `Interrupted`)
 //// ```
 ////
-//// A boss's kit cast can start child casts (`creature_combat.Go.starts`), one level deep, and turn
-//// the boss (`Go.turn`):
+//// A kit cast (a boss's, or an ordinary creature's through a parent, `parent_spell`) can start
+//// child casts (`creature_combat.Go.starts`), and a child its own, two levels deep, and can turn
+//// the creature (`Go.turn`):
 ////
 //// ```
 //// a go of the parent, its delay past (else a `Waiting` child and its CastEnds timer):
 ////                                                         one child on the boss, one on each unit the go
 ////                                                         selected that passes its facing gate, or one at
 ////                                                         the parent's target (`ChildTarget`)
-////                                                         ─0x7ff(own cast id, root and parent the parent's Spell4)─▶
+////                                                         ─0x7ff(own cast id, the parent's Spell4, and the
+////                                                            first spell of the chain as root)──────────▶
 ////                                                         a second open round beside the parent's, with its
 ////                                                            own gos, strike deadlines, 0x7f4 and 0x7fe
 //// a go of the same phase as an earlier one (a delayed state row): its states land on the units
@@ -126,7 +128,8 @@
 //// ```
 ////
 //// - **A child is the parent's alone.** It starts no cooldown and no attack tick: the parent
-////   closes without it, and it runs on.
+////   closes without it, and it runs on. A broken parent takes every cast below it
+////   (`Round.ancestors`).
 //// - **A child with a cast time and a cast bar holds the boss** (`child_holds`) from its
 ////   parent's go until it goes off or is dropped: he walks nowhere, starts no attack and does
 ////   not turn after his target. Any other child holds up nothing.
@@ -188,7 +191,9 @@
 ////   (`crowd_control.instance_id`). A round that ends with no go naming a state tells the struck
 ////   unit the ids of that strike and no others: a state the written go lists is not told.
 //// - **Aggro** comes only from a viewer, by `Approached` while Resting: the map
-////   sends it for a hostile creature (faction level 0 to 2) only. A Neutral creature
+////   sends it for a hostile creature (faction level 0 to 2), and for an attacker of a
+////   Soldier event to that event's participants whatever its faction
+////   (genesis_prime/map/map `RingReach`). Any other Neutral creature
 ////   (3 to 7) enters a fight only by a player's strike (`0x1403ad540`). Any threat
 ////   above 0 shows the creature hostile (`0x14045a950`). The map leaves a stealthed
 ////   player out of every ring (genesis_prime/map/map `StealthChanged`, a
@@ -452,13 +457,13 @@
 //// | death or the leash between a special's gos | the pending go's timer is cancelled and the cast finishes | `death_between_gos_ends_the_special_test`, `leash_between_gos_ends_the_special_test` |
 //// | the target or another fighter moves, is named or leaves, a state that held it ends, or a kill retargets, in a hold, a cast or the strikes of a charged round | the creature starts no path | `a_creature_in_its_hold_neither_chases_nor_strikes_test`, `a_specials_cone_faces_its_target_test`, `no_path_starts_while_a_charged_round_strikes_or_holds_test` |
 //// | a ready special whose reach the target is beyond | the creature closes to the special's reach, then casts it | `a_ready_special_closes_to_its_own_reach_test` |
-//// | C dies, leaves or leashes with child casts open or waiting | each open cast is finished once, each waiting child is dropped, late timers and answers do nothing | `a_boss_that_dies_or_leashes_ends_every_child_and_starts_no_waiting_one_test` |
-//// | a state or a throw takes hold while the parent charges | the parent and every open child but a field are broken (0x7f9, 0x7fe) and no waiting child but a field is cast | `a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test`, `no_state_stops_a_field_a_cast_started_test` |
+//// | C dies, leaves or leashes with child casts open or waiting | each open cast is finished once, each waiting child is dropped, late timers and answers do nothing | `a_boss_that_dies_or_leashes_ends_every_child_and_starts_no_waiting_one_test`, `a_chain_ends_with_its_creature_test` |
+//// | a state or a throw takes hold while the parent charges | the parent and every open child but a field are broken (0x7f9, 0x7fe) and no waiting child but a field is cast | `a_state_on_the_boss_breaks_its_charging_casts_and_drops_every_waiting_child_test`, `no_state_stops_a_field_a_cast_started_test`, `a_chain_ends_with_its_creature_test` |
 //// | a state takes hold after the parent closed | a child with a cast bar is broken, one with none runs on; no waiting child but a field is cast | the same tests |
 //// | a child that is no field falls due while C holds a state | it is never cast | the same tests |
 //// | a state takes hold after the parent closed, the child that holds C waiting or charging | it is dropped or broken, the hold ends and C acts at its next tick | `a_stun_after_pin_closed_drops_or_breaks_big_bang_test` |
 //// | a child's strike is never answered, or answered after its cast ended | the go leaves the player out at the deadline; the late answer and the old timer do nothing | `children_open_at_once_each_keep_their_own_timers_and_answers_test` |
-//// | a viewer arrives during a child cast or a turn | it is sent the parent and each open child, and the turn with its start | `a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test` |
+//// | a viewer arrives during a child cast or a turn | it is sent the parent and each open child, and the turn with its start | `a_viewer_that_arrives_during_a_child_cast_or_a_turn_is_sent_it_test`, `a_viewer_who_comes_during_the_second_child_is_told_of_it_test` |
 //// | the tick strikes: the creature has several auto-attacks | it strikes the first, then each next in turn, then the first again, each waiting the attack interval | `a_creature_strikes_its_auto_attacks_in_turn_test`, `each_auto_attack_waits_the_attack_interval_test` |
 //// | the tick finds the attack refused by a state, or a special is cast between the auto-attacks | nothing is struck and the turn stays | `a_refused_auto_attack_does_not_advance_the_turn_test`, `a_special_between_autos_leaves_the_turn_unchanged_test` |
 //// | a new fight begins | the turn is the first auto-attack | `a_new_fight_opens_with_the_lead_auto_attack_test` |
@@ -598,7 +603,8 @@ import gleam/set.{type Set}
 ///   (genesis_prime/shared/creature/creature_ground_path); none keeps their straight lines.
 /// - `patrols`: its spawn has a route (genesis_prime/shared/creature/creature_route), so its leash circle is
 ///   centred where it was first hit and not at `home` (`State.leash_centre`); every other creature leashes
-///   around `home`, as it always did.
+///   around `home`, but an event's attacker of defended units, which leashes around the first
+///   unit it was given.
 /// An attack that is `Charged` is a charge.
 pub type Fighter {
   Fighter(
@@ -660,9 +666,10 @@ pub type Threat {
 }
 
 /// One open cast of the creature: the number of its cast (`cast_state.cast_id`, the 0x7ff,
-/// 0x7f4 and 0x7fe of the round name it), the Spell4 it casts and, for a child, the Spell4 of
-/// the cast that started it (the attack of the round is found by these ids in the fighter each
-/// time, `round_attack`, so a property change between gos works the strike out again), what
+/// 0x7f4 and 0x7fe of the round name it), the Spell4 it casts and, for a child, the casts
+/// above it, the first one first and its parent last (the attack of the round is
+/// found by these ids in the fighter each time, `round_attack`, so a property change between
+/// gos works the strike out again), what
 /// the cast fixed when it started, how far it has got, the gos it has reached whose 0x7f4 is
 /// not written yet, and the units the go of each phase selected, on which a later go of that
 /// phase and the children of the go fall. `hold_dropped`: the child that held the creature was
@@ -671,7 +678,7 @@ pub type Round {
   Round(
     cast_id: Int,
     spell4_id: Spell4Id,
-    parent: Option(Spell4Id),
+    ancestors: List(Ancestor),
     start: Start,
     stage: Stage,
     go_rounds: List(GoRound),
@@ -681,9 +688,20 @@ pub type Round {
 }
 
 /// A child cast that is not due yet: the generation of the `CastEnds` timer it waits for, the
-/// Spell4 of the cast that started it, its own, and what it is cast on.
+/// casts above it (`Round.ancestors`), its own Spell4, and what it is cast on.
 pub type Waiting {
-  Waiting(ends: Int, parent: Spell4Id, spell4_id: Spell4Id, on: ChildTarget)
+  Waiting(
+    ends: Int,
+    ancestors: List(Ancestor),
+    spell4_id: Spell4Id,
+    on: ChildTarget,
+  )
+}
+
+/// A cast above a child: its number, which tells it from an earlier cast of the same spell
+/// whose child still runs, and its Spell4.
+pub type Ancestor {
+  Ancestor(cast_id: Int, spell4_id: Spell4Id)
 }
 
 /// What a child is cast on.
@@ -1406,17 +1424,35 @@ fn stepped(
       let state =
         list.fold(members, state, fn(state, member) { entered(state:, member:) })
       case alive {
-        True ->
-          aggro(
-            state:,
-            fighter:,
-            viewers:,
-            players: near_viewers(state:, viewers:),
-            now_ms:,
-          )
+        True -> {
+          let #(state, foes) = at_start(state:, members:, viewers:)
+          aggro(state:, fighter:, viewers:, players: foes, now_ms:)
+        }
         False -> #(state, [])
       }
     }
+  }
+}
+
+/// Whom a creature aggroes of the ring it starts with, the first its target. A ring of
+/// brought units is an event's, which gives them in the order the creature is to go for
+/// them, and it leashes from the first of them. Any other ring is the players', taken in the
+/// order of their addresses.
+fn at_start(
+  state state: State,
+  members members: List(RingMember),
+  viewers viewers: Set(UnitAddress),
+) -> #(State, List(UnitAddress)) {
+  case members {
+    [first, ..] ->
+      case unit_address.brought_unit(address: first.by) {
+        Ok(_) -> #(
+          State(..state, leash_centre: first.place),
+          list.map(members, fn(member) { member.by }),
+        )
+        Error(Nil) -> #(state, near_viewers(state:, viewers:))
+      }
+    [] -> #(state, near_viewers(state:, viewers:))
   }
 }
 
@@ -2015,7 +2051,7 @@ fn opened_news(
   round round: Round,
   place place: Place,
 ) -> List(News) {
-  let Round(cast_id:, spell4_id:, parent:, start:, ..) = round
+  let Round(cast_id:, spell4_id:, ancestors:, start:, ..) = round
   let started =
     unit_news.CastStarted(start: cast_frame.creature_started(
       cast_id:,
@@ -2024,7 +2060,7 @@ fn opened_news(
       target_unit_id: target_unit_of(fighter:, start:),
       place:,
       opening: start.opening,
-      parent:,
+      ancestors: list.map(ancestors, fn(above) { above.spell4_id }),
     ))
   case start.target {
     Some(CastSpot(placed:, unit:)) -> [
@@ -2400,7 +2436,7 @@ fn struck_at(
             None -> Threat(unit_id:, amount: threat)
           }
         })
-      let #(top, top_entry) = top_of(entries)
+      let #(top, top_entry) = turned_to(target:, entries:)
       let state =
         State(
           ..state,
@@ -2420,6 +2456,20 @@ fn struck_at(
       }
       #(state, list.append(named, told))
     }
+  }
+}
+
+/// The entry a creature takes as its target when its list changed: the top of its list, except that a
+/// brought unit is left only for more threat than it has, so a blow that takes no health
+/// does not send an attacker on to another unit.
+fn turned_to(
+  target target: UnitAddress,
+  entries entries: Dict(UnitAddress, Threat),
+) -> #(UnitAddress, Threat) {
+  let #(top, entry) = top_of(entries)
+  case unit_address.brought_unit(address: target), dict.get(entries, target) {
+    Ok(_), Ok(held) if entry.amount <=. held.amount -> #(target, held)
+    _, _ -> #(top, entry)
   }
 }
 
@@ -2508,8 +2558,8 @@ fn released(
   }
 }
 
-/// A fight left with these entries: its top entry is the target, named in 0x908
-/// when it changed, and the creature chases it; the naming and the chase are given
+/// A fight left with these entries: its target is the top entry, or the brought unit it has
+/// while that lives (`turned_to`), named in 0x908 when it changed, and the creature chases it; the naming and the chase are given
 /// apart, so the release goes between them.
 fn retargeted(
   state state: State,
@@ -2519,7 +2569,7 @@ fn retargeted(
 ) -> #(State, List(Effect), List(Effect)) {
   let assert Fighting(target:, ..) as fighting = state.status
     as "a fight is retargeted only while Fighting"
-  let #(top, top_entry) = top_of(entries)
+  let #(top, top_entry) = turned_to(target:, entries:)
   let state =
     State(..state, status: Fighting(..fighting, threat: entries, target: top))
   let named = case top == target {
@@ -2636,8 +2686,7 @@ fn leash_centre_of(
   here here: Place,
 ) -> Place {
   case fighter.patrols, state.status {
-    False, _ -> fighter.home
-    True, Fighting(..) -> state.leash_centre
+    False, _ | True, Fighting(..) -> state.leash_centre
     True, Resting | True, Returning(..) -> here
   }
 }
@@ -2812,7 +2861,7 @@ fn strikes(
     Round(
       cast_id:,
       spell4_id:,
-      parent: None,
+      ancestors: [],
       start:,
       stage: Striking,
       go_rounds: [entry],
@@ -2828,15 +2877,17 @@ fn strikes(
     list.flatten([
       [
         ToViewers(
-          unit_news.CastStarted(start: cast_frame.creature_started(
-            cast_id:,
-            spell4_id: spell4_id.value,
-            caster_unit_id: fighter.unit_id,
-            target_unit_id: sighting.unit_id,
-            place: here,
-            opening: start.opening,
-            parent: None,
-          )),
+          unit_news.CastStarted(
+            start: cast_frame.creature_started(
+              cast_id:,
+              spell4_id: spell4_id.value,
+              caster_unit_id: fighter.unit_id,
+              target_unit_id: sighting.unit_id,
+              place: here,
+              opening: start.opening,
+              ancestors: [],
+            ),
+          ),
         ),
       ],
       list.map(struck, fn(found) {
@@ -3046,8 +3097,8 @@ fn answer_of(
         killed,
       )
     }
-    strike_tell.Immune(..) ->
-      panic as "a player is never guarded: only a creature answers Immune"
+    // A player is never guarded; a unit an event defends answers so while its guard holds.
+    strike_tell.Immune(..) -> #([], False, False)
     strike_tell.Deflected(..) -> #(
       [cast_state.Deflected(unit_id:)],
       False,
@@ -3058,6 +3109,8 @@ fn answer_of(
     strike_tell.Refused(why: strike_tell.Returning) -> #([], True, False)
     strike_tell.Refused(why: strike_tell.NotDueling) ->
       panic as "a creature is in no duel: only a duel opponent is told so"
+    strike_tell.Refused(why: strike_tell.Defended) ->
+      panic as "a defended unit takes a creature's strike: only a player is told so"
   }
 }
 
@@ -3170,7 +3223,7 @@ fn charges(
       fighter:,
       attack:,
       cast_id:,
-      parent: None,
+      ancestors: [],
       aim: aim_of(state:, fighter:, target:, here:),
       target: Some(cast_target_of(unit: target, sighting:)),
       here:,
@@ -3212,7 +3265,7 @@ fn cast_opened(
   fighter fighter: Fighter,
   attack attack: Attack,
   cast_id cast_id: Int,
-  parent parent: Option(Spell4Id),
+  ancestors ancestors: List(Ancestor),
   aim aim: area.Pose,
   target target: Option(CastTarget),
   here here: Place,
@@ -3235,7 +3288,7 @@ fn cast_opened(
     Round(
       cast_id:,
       spell4_id: attack.spell4_id,
-      parent:,
+      ancestors:,
       start: Start(aim:, target:, opening:),
       stage: Charging(ends:, go: 0, started_ms: now_ms),
       go_rounds: [],
@@ -3370,10 +3423,10 @@ fn cast_ends(
           open_child(
             state: State(..state, status: Fighting(..fighting, waiting:)),
             fighter:,
-            parent: due.parent,
-            attack: child_attack(
+            ancestors: due.ancestors,
+            attack: chain_attack(
               fighter:,
-              parent: due.parent,
+              ancestors: due.ancestors,
               spell4_id: due.spell4_id,
             ),
             on: due.on,
@@ -3541,7 +3594,10 @@ fn started(
   viewers viewers: Set(UnitAddress),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect)) {
-  let parent = round.spell4_id
+  let ancestors =
+    list.append(round.ancestors, [
+      Ancestor(cast_id: round.cast_id, spell4_id: round.spell4_id),
+    ])
   let casts =
     list.flat_map(children, fn(child) {
       case child.on {
@@ -3564,7 +3620,7 @@ fn started(
           open_child(
             state:,
             fighter:,
-            parent:,
+            ancestors:,
             attack: child.attack,
             on:,
             viewers:,
@@ -3573,7 +3629,7 @@ fn started(
         after_ms, Fighting(waiting:, ..) as fighting -> {
           let #(state, ends) = generation(state)
           let due =
-            Waiting(ends:, parent:, spell4_id: child.attack.spell4_id, on:)
+            Waiting(ends:, ancestors:, spell4_id: child.attack.spell4_id, on:)
           #(
             State(
               ..state,
@@ -3618,7 +3674,7 @@ fn at_parents_target(
 fn open_child(
   state state: State,
   fighter fighter: Fighter,
-  parent parent: Spell4Id,
+  ancestors ancestors: List(Ancestor),
   attack attack: Attack,
   on on: ChildTarget,
   viewers viewers: Set(UnitAddress),
@@ -3662,7 +3718,7 @@ fn open_child(
               fighter:,
               attack:,
               cast_id:,
-              parent: Some(parent),
+              ancestors:,
               aim: area.pose_of(place: here),
               target: cast_target,
               here:,
@@ -4251,22 +4307,34 @@ fn attack_named(
   }
 }
 
-/// The attack of an open round: a child's is the one the gos of its parent's attack start.
+/// The attack of an open round (`chain_attack`).
 fn round_attack(fighter fighter: Fighter, round round: Round) -> Attack {
-  case round.parent {
-    None -> attack_named(fighter:, spell4_id: round.spell4_id)
-    Some(parent) -> child_attack(fighter:, parent:, spell4_id: round.spell4_id)
+  chain_attack(fighter:, ancestors: round.ancestors, spell4_id: round.spell4_id)
+}
+
+/// The attack of the spell `spell4_id` cast below `ancestors`: with none, the fighter's own;
+/// else the child reached from the first one's attack through the children each one's gos
+/// start.
+fn chain_attack(
+  fighter fighter: Fighter,
+  ancestors ancestors: List(Ancestor),
+  spell4_id spell4_id: Spell4Id,
+) -> Attack {
+  case ancestors {
+    [] -> attack_named(fighter:, spell4_id:)
+    [first, ..below] ->
+      list.fold(
+        list.append(list.map(below, fn(above) { above.spell4_id }), [spell4_id]),
+        attack_named(fighter:, spell4_id: first.spell4_id),
+        child_attack,
+      )
   }
 }
 
 /// The child that casts `spell4_id` among those the attack `parent` starts.
-fn child_attack(
-  fighter fighter: Fighter,
-  parent parent: Spell4Id,
-  spell4_id spell4_id: Spell4Id,
-) -> Attack {
+fn child_attack(parent: Attack, spell4_id: Spell4Id) -> Attack {
   let assert Ok(child) =
-    creature_combat.gos_of(cast: attack_named(fighter:, spell4_id: parent).cast)
+    creature_combat.gos_of(cast: parent.cast)
     |> list.flat_map(fn(go) { go.starts })
     |> list.find(fn(child) { child.attack.spell4_id == spell4_id })
     as "a child round names a child its parent starts"
@@ -4485,9 +4553,9 @@ fn child_holds(state state: State, fighter fighter: Fighter) -> Bool {
         }
       })
       || list.any(waiting, fn(child) {
-        shows_a_cast(child_attack(
+        shows_a_cast(chain_attack(
           fighter:,
-          parent: child.parent,
+          ancestors: child.ancestors,
           spell4_id: child.spell4_id,
         ))
       })
@@ -5012,7 +5080,7 @@ fn charge_broken(
       // A field the creature cast itself, still before its first go: the one kind of round
       // beside its casts with no parent.
       let unstarted_field = fn(round: Round) {
-        round.parent == None
+        round.ancestors == []
         && case round.stage {
           Charging(go:, ..) -> go == 0
           Finishing(..) | Striking -> False
@@ -5022,16 +5090,23 @@ fn charge_broken(
         Some(round) -> charging(round)
         None -> False
       }
+      // Every cast below the attack's broken one, a child's child too. A child of an earlier
+      // cast of the same spell is not below it.
       let parent_broken = fn(child: Round) {
-        main_broken
-        && child.parent == option.map(main, fn(round) { round.spell4_id })
-        && option.is_none(field_of(round_attack(fighter:, round: child)))
+        case main, main_broken {
+          Some(main), True ->
+            list.any(child.ancestors, fn(above) {
+              above.cast_id == main.cast_id
+            })
+            && option.is_none(field_of(round_attack(fighter:, round: child)))
+          _, _ -> False
+        }
       }
       let #(fields_waiting, dropped) =
         list.partition(waiting, fn(child) {
-          child_attack(
+          chain_attack(
             fighter:,
-            parent: child.parent,
+            ancestors: child.ancestors,
             spell4_id: child.spell4_id,
           )
           |> field_of

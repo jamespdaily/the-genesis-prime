@@ -132,7 +132,9 @@ import genesis_prime/data/world/spawn_id.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
-import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
+import genesis_prime/platform/address/spawn_source.{
+  type Duty, type Summoned, Summoned,
+}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -275,7 +277,7 @@ pub fn values_of(
       run_speed: run_speed_of(run_land:, value:),
     )
   }
-  // Each child a go of the attack starts is worked from the effects kept under its Spell4.
+  // Each child below the attack is worked from the effects kept under its Spell4.
   let with_children = fn(attack: Attack, effects: List(AttackEffect)) {
     let attack = worked(attack, effects)
     use <- bool.guard(when: dict.is_empty(child_effects), return: attack)
@@ -692,6 +694,8 @@ pub type SpawnError {
   /// (genesis_prime/shared/spell/spell_plan `spell_alone`); the special's own check refuses such a
   /// row at the load, so this is the plan failing for a spell it read before.
   SpecialNotPlanned(creature_id: Creature2Id, spell4_id: Int, error: PlanError)
+  /// A special of the creature's kind, or a child of one, has no plan.
+  SpecialWithNoPlan(creature_id: Creature2Id, spell4_id: Int)
 }
 
 /// The client's rule a creature's row fails (`0x140485790`).
@@ -736,8 +740,9 @@ type Catalog {
     special_plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
     kill_named: Set(Int),
     /// The Creature2 rows an objective needs to stand, whatever their faction: those the
-    /// dungeons' events name (`dungeon_event.standing_creatures`) and those the creature_set
-    /// table gives a set, which a goal tests.
+    /// dungeons' events name (`dungeon_event.standing_creatures`), those the creature_set
+    /// table gives a set, which a goal tests, and those of the standing_creature table
+    /// (genesis_prime/character/quest/standing_creature).
     objective_named: Set(Int),
     /// The captured healths of the rows the load was given (`captures_of`).
     captures: Dict(#(Int, Int), #(Int, Int)),
@@ -770,6 +775,7 @@ pub fn select(
     kinds:,
     factions:,
     sets: creature_set.none(),
+    standing_creatures: set.new(),
     vendor_creatures:,
     bound_of: no_bound,
     grounds: dict.new(),
@@ -786,11 +792,13 @@ pub fn select_routed(
   kinds kinds: Kinds,
   factions factions: Factions,
   sets sets: Sets,
+  standing_creatures standing_creatures: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Selection {
-  let catalog = catalog(tables:, kinds:, kills:, rows:, sets:)
+  let catalog =
+    catalog(tables:, kinds:, kills:, rows:, sets:, standing_creatures:)
   let #(_shared, judged_by_checks) =
     list.map_fold(rows, nothing_shared(), fn(shared, row) {
       judge_row(
@@ -1034,11 +1042,13 @@ pub fn plan_routed(
   kinds kinds: Kinds,
   factions factions: Factions,
   sets sets: Sets,
+  standing_creatures standing_creatures: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
   bound_of bound_of: fn(SpawnId, Place) -> Option(RouteBound),
   grounds grounds: Dict(Int, Ground),
 ) -> Plan {
-  let catalog = catalog(tables:, kinds:, kills:, rows:, sets:)
+  let catalog =
+    catalog(tables:, kinds:, kills:, rows:, sets:, standing_creatures:)
   let #(cache, candidates, refusals, unseen) =
     list.fold(rows, #(dict.new(), [], [], dict.new()), fn(so_far, row) {
       let #(cache, candidates, refusals, unseen) = so_far
@@ -1448,12 +1458,26 @@ pub fn summon_checks(
       kills:,
       rows: [],
       sets: creature_set.none(),
+      standing_creatures: set.new(),
     ),
     formulas:,
     kinds:,
     factions:,
     vendor_creatures:,
   )
+}
+
+/// Whether the load planned the special, or the child, `spell4_id` by this reading, as the
+/// load of a creature's special asks it: `SpecialWithNoPlan` where it did not. Only a test asks
+/// it here, for a spell no load leaves without a plan.
+pub fn planned_special(
+  checks checks: SummonChecks,
+  creature_id creature_id: Creature2Id,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(Nil, SpawnError) {
+  plan_of(catalog: checks.catalog, creature_id:, spell4_id:, reading:)
+  |> result.replace(Nil)
 }
 
 /// Why a summon makes no spawn.
@@ -1498,6 +1522,68 @@ pub fn summoned(
       Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
     Error(Nil) -> Ok(spawn)
   }
+}
+
+/// The run-only spawn of a creature that a Soldier event brings. An event's attacker is checked as
+/// `summoned` checks, and takes part in combat by `combatant.attacker_fights`; a destructible
+/// or a harvest node fights no one by its unit type (`load_checks`), which no event changes. A
+/// unit an event's players defend is checked as `called` checks, so one Friendly to both
+/// sides stands, and is made by `defended_unit`. The map, the creature's start and the load's
+/// check all build it here, so the three hold the same spawn.
+pub fn brought(
+  checks checks: SummonChecks,
+  summoned wanted: Summoned,
+  duty duty: Duty,
+) -> Result(Spawn, SummonRefusal) {
+  case duty {
+    spawn_source.Attacker -> {
+      use spawn <- result.map(summoned(checks:, summoned: wanted))
+      case spawn.unit_type {
+        NonPlayer | Turret ->
+          Spawn(
+            ..spawn,
+            combat: Combat(
+              ..spawn.combat,
+              fights: brought_fights(checks:, spawn:),
+            ),
+          )
+        Destructible | Harvest -> spawn
+      }
+    }
+    spawn_source.Defended(health_share:) ->
+      called(checks:, summoned: wanted)
+      |> result.map(defended_unit(_, health_share))
+  }
+}
+
+/// A unit an event's players defend: it fights no one, no player can attack it or catch it in
+/// an area, and it stands with its share of its health, one point at the least.
+fn defended_unit(spawn: Spawn, health_share: Float) -> Spawn {
+  let health =
+    int.max(1, float.round(int.to_float(spawn.max_health) *. health_share))
+  Spawn(
+    ..spawn,
+    health:,
+    combat: Combat(
+      ..creature_combat.without_fight(spawn.combat),
+      attackable: Attackable(exile: False, dominion: False),
+      area_pickable: False,
+    ),
+  )
+}
+
+/// `combatant.attacker_fights` of the spawn's creature, with what the checks' kinds hold of it.
+fn brought_fights(checks checks: SummonChecks, spawn spawn: Spawn) -> Bool {
+  let SummonChecks(catalog:, kinds:, ..) = checks
+  let creature =
+    row_of_spawned(tables: catalog.tables, creature_id: spawn.creature_id)
+  combatant.attacker_fights(
+    kill_named: catalog.kill_named,
+    has_attack_row: creature_kind.has_row(kinds:, creature2_id: creature.id),
+    no_strike: creature_kind.never_strikes(kinds:, creature2_id: creature.id),
+    gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
+    creature:,
+  )
 }
 
 /// The run-only spawn of a player's call for a creature (a guild perk's summon): checked as
@@ -1815,13 +1901,15 @@ fn catalog(
   kills kills: Set(Int),
   rows rows: List(Row),
   sets sets: Sets,
+  standing_creatures standing_creatures: Set(Int),
 ) -> Catalog {
   let lookups =
     Catalog(
       healths: dict.new(),
       objective_named: dict.keys(sets.by_creature)
         |> set.from_list
-        |> set.union(dungeon_event.standing_creatures(tables:)),
+        |> set.union(dungeon_event.standing_creatures(tables:))
+        |> set.union(standing_creatures),
       tables:,
       captures: captures_of(tables:, rows:),
       overrides: overrides(rows: creature2_override_properties.all(tables)),
@@ -1864,7 +1952,7 @@ type SpecialKey =
 type SpecialPlan {
   SpecialPlan(
     spell: Spell,
-    /// The children a boss's spell starts (`creature_attack.proxies`).
+    /// The children a kit's spell starts (`creature_attack.proxies`).
     proxies: List(creature_attack.Proxy),
     /// The spells a unit must not be under to be struck, and how long a selected one stays
     /// under this spell (`creature_attack.leaves_out`, `holds_ms`).
@@ -1909,22 +1997,46 @@ fn special_plans(
         })
         |> dict.from_list
       }
-      let parents = planned(keys)
-      // A boss's spell has a plan for each child it starts, by the same reading.
-      let children =
-        dict.to_list(parents)
-        |> list.flat_map(fn(entry) {
-          let #(#(_, reading), plan) = entry
-          result.map(plan, fn(plan) {
-            list.map(plan.proxies, fn(proxy) { #(proxy.spell4_id, reading) })
-          })
-          |> result.unwrap([])
-        })
-        |> list.unique
-        |> list.filter(fn(key) { !dict.has_key(parents, key) })
-      dict.merge(parents, planned(children))
+      with_child_plans(plans: planned(keys), planned:)
     }
   }
+}
+
+/// `plans` with a plan for each child its spells start, and each child of those, by the same
+/// reading.
+fn with_child_plans(
+  plans plans: Dict(SpecialKey, Result(SpecialPlan, PlanError)),
+  planned planned: fn(List(SpecialKey)) ->
+    Dict(SpecialKey, Result(SpecialPlan, PlanError)),
+) -> Dict(SpecialKey, Result(SpecialPlan, PlanError)) {
+  let children =
+    dict.to_list(plans)
+    |> list.flat_map(fn(entry) {
+      let #(#(_, reading), plan) = entry
+      result.map(plan, fn(plan) {
+        list.map(plan.proxies, fn(proxy) { #(proxy.spell4_id, reading) })
+      })
+      |> result.unwrap([])
+    })
+    |> list.unique
+    |> list.filter(fn(key) { !dict.has_key(plans, key) })
+  case children {
+    [] -> plans
+    [_, ..] ->
+      with_child_plans(plans: dict.merge(plans, planned(children)), planned:)
+  }
+}
+
+/// The plan of the special, or the child, `spell4_id` by this reading: `SpecialWithNoPlan`
+/// where the load made none.
+fn plan_of(
+  catalog catalog: Catalog,
+  creature_id creature_id: Creature2Id,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(Result(SpecialPlan, PlanError), SpawnError) {
+  dict.get(catalog.special_plans, #(spell4_id, reading))
+  |> result.replace_error(SpecialWithNoPlan(creature_id:, spell4_id:))
 }
 
 fn special_plan(
@@ -2390,11 +2502,12 @@ fn attack_of(
     AutoAttack -> spell.cast_time <= 0
     Special(..) -> False
   }
-  let planned = case role {
-    AutoAttack -> Error(Nil)
+  use planned <- result.try(case role {
+    AutoAttack -> Ok(Error(Nil))
     Special(reading:) ->
-      dict.get(catalog.special_plans, #(spell4_id.value, reading))
-  }
+      plan_of(catalog:, creature_id:, spell4_id: spell4_id.value, reading:)
+      |> result.map(Ok)
+  })
   let plan = case planned {
     Ok(Ok(plan)) -> Some(plan)
     Ok(Error(_)) | Error(Nil) -> None
@@ -2575,9 +2688,9 @@ fn attack_of(
     attack:,
     scaling: creature_scaling,
     effects: attack_effects,
-    // A child starts none of its own (`creature_attack.ChildStartsChild`).
-    children: list.map(children, fn(child) {
-      #({ child.1 }.attack.spell4_id.value, { child.1 }.effects)
+    children: list.flat_map(children, fn(child) {
+      let #(_, built) = child
+      [#(built.attack.spell4_id.value, built.effects), ..built.children]
     }),
   ))
 }
@@ -2659,7 +2772,7 @@ fn field_unit_of(
 
 /// An attack as `attack_of` builds it: the creature's damage scaling and the attack's damage
 /// effects, from which a property change works its blows out again, and the damage effects of
-/// each child it starts, by the child's Spell4 id.
+/// each child below it, by the child's Spell4 id.
 type Built {
   Built(
     attack: Attack,
@@ -2742,7 +2855,7 @@ fn timeline_of(
           held + delay.delay_ms + delay.duration_ms
         })
       let faces = case role {
-        Special(reading: creature_attack.BossKit(..)) -> True
+        Special(reading: creature_attack.Kit(..)) -> True
         Special(reading: creature_attack.Ordinary) | AutoAttack -> False
       }
       let #(gos, later) =
@@ -4262,6 +4375,12 @@ fn describe_left_out(reason: LeftOut) -> String {
 /// and the message the start stops with.
 pub fn describe(error error: SpawnError) -> String {
   case error {
+    SpecialWithNoPlan(creature_id: Creature2Id(creature_id), spell4_id:) ->
+      "the special Spell4 "
+      <> int.to_string(spell4_id)
+      <> " of Creature2 "
+      <> int.to_string(creature_id)
+      <> ", or a child of one, has no plan"
     NoCreatureRow(creature_id: Creature2Id(creature_id)) ->
       "Creature2 " <> int.to_string(creature_id) <> " has no row"
     NotLoadedByTheClient(creature_id: Creature2Id(creature_id), rule:) ->

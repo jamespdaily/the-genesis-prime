@@ -81,8 +81,8 @@
 ////   and then `TalkedTo`, which the connection counts (genesis_prime/character/quest/objective); a
 ////   creature that also offers a quest opens one dialog. Its dead, Hostile and reach checks
 ////   are the same.
-//// - **A unit an open talk goal of the player's event holds** (`event_talk`, which its unit marks
-////   from the goals it is told of) is answered with the dialog and then `TellTalk`, whatever its
+//// - **A unit an open talk goal of the player's event holds, or whose talk starts a Soldier event**
+////   (`event_talk`, which its unit marks from the open goals) is answered with the dialog and then `TellTalk`, whatever its
 ////   row gives and with no quest to show. The dialog goes first: once the goal is closed the client
 ////   ignores 0x0357 (`opcode.0x357.order`). With no response to show the client ends the talk at
 ////   once (`opcode.0x357.no_response`).
@@ -226,8 +226,8 @@ pub type Effect {
   /// whose bit for the unit is clear): the connection counts the talk
   /// (genesis_prime/character/quest/objective), after the dialog is opened.
   TalkedTo(target: Unit, checklist_index: Int)
-  /// The player talked to a unit that an open talk goal of its event holds: the connection
-  /// tells its map, after the dialog is opened.
+  /// The player talked to a unit that an open talk goal of its event holds, or whose talk
+  /// starts a Soldier event: the connection tells its map, after the dialog is opened.
   TellTalk(unit_id: Int)
   /// Write 0x090B with the vendor's stock, which opens its window, then 0x00BC with the
   /// player's buyback list, which the connection holds.
@@ -928,7 +928,7 @@ fn taxi_declined(
 }
 
 /// The unit the player talked to, whether an open objective counts the talk, and whether an open
-/// talk goal of its event holds the unit.
+/// talk goal of its event holds the unit or the talk starts a Soldier event.
 type Talked {
   Talked(target: Unit, checklist_index: Int, counted: Bool, event_talk: Bool)
 }

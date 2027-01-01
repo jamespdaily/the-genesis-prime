@@ -7,6 +7,9 @@
 ////   (`Creature2.questAnimStateId`, Prerequisite type 43); of the 380, 47 have the pane group
 ////   0, 11 have a pane that lists no creature (7 type 9, 3 type 11, 1 type 3) and 322 have a
 ////   pane that lists a creature.
+//// - 15 of the 47 are hidden (flag 8) and required, so each is done with its quest and no
+////   stop: QuestObjective 13426, 13839 to 13842, 14698, 16145, 16147, 16508, 16574, 18061,
+////   18062, 18168, 18170 and 19001. No spell effect advances one of them.
 //// - Quest 3486, objective 4485 (its slot 1): type 32, virtual item 206, count 5, pane group
 ////   4985 = Creature2 11924 and 11925 (Crystal Guardian, creation type 0). Jabbithole (retail
 ////   record, 2017): "Collect Loftite Crystal Fragments outside Exo-Lab 729 by jumping into
@@ -25,10 +28,9 @@
 //// Skipped where `GENESIS_NO_CLIENT=1`.
 
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/virtual_pane.{
-  type Class, type Slot, Counted, NamedByCast, NoPane, NoPaneCreatureStands,
-  PaneListsNoCreature, Stopped,
+  type Class, type Slot, Counted, DoneWithTheQuest, NamedByCast, NoPane,
+  NoPaneCreatureStands, PaneListsNoCreature, Stopped,
 }
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
@@ -38,6 +40,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
 import gleam/int
@@ -54,6 +57,12 @@ import unitest
 type Found {
   Found(quest_id: Int, index: Int, objective_id: Int, pane: Int)
 }
+
+/// The hidden required unlinked slots with no reward pane.
+const done_with_their_quest = [
+  13_426, 13_839, 13_840, 13_841, 13_842, 14_698, 16_145, 16_147, 16_508, 16_574,
+  18_061, 18_062, 18_168, 18_170, 19_001,
+]
 
 /// Every type 32 slot of the quests' objectives, each with whether a Creature2 row links it.
 fn type_32_slots(tables tables: table_store.Tables) -> List(#(Found, Bool)) {
@@ -126,7 +135,12 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   // follows from its pane and from whether a spell effect advances it.
   let everyone = quest_plan_support.everyone_spawned(tables:)
   let given =
-    virtual_pane.counted(tables:, standing: everyone, sets: creature_set.none())
+    virtual_pane.counted(
+      tables:,
+      standing: everyone,
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
   assert list.length(given) == 380
     as "the rule classes each of the 380 slots, no more and no fewer"
   let no_pane = list.filter(slots, fn(slot) { slot.pane == 0 })
@@ -165,15 +179,25 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
     )
   }
   list.each(no_pane, fn(slot) {
-    assert class_in(slots: given, found: slot)
-      == Ok(
-        Stopped(case named(slot) {
-          True -> NamedByCast
-          False -> NoPane
-        }),
-      )
-      as "a slot with no pane group is stopped for it (or for the cast that advances it)"
+    let expected = case
+      list.contains(done_with_their_quest, slot.objective_id),
+      named(slot)
+    {
+      True, _ -> DoneWithTheQuest
+      False, True -> Stopped(NamedByCast)
+      False, False -> Stopped(NoPane)
+    }
+    assert class_in(slots: given, found: slot) == Ok(expected)
+      as "a slot with no pane group is done with its quest when it is hidden and required, and else stopped for it (or for the cast that advances it)"
   })
+  let done_with =
+    list.filter(no_pane, fn(slot) {
+      list.contains(done_with_their_quest, slot.objective_id)
+    })
+  assert list.length(done_with) == 15
+    as "15 of the slots with no pane group are done with their quest"
+  assert !list.any(done_with, named)
+    as "no spell effect advances one of them: none has a source"
   list.each(lists_none, fn(slot) {
     assert class_in(slots: given, found: slot)
       == Ok(
@@ -225,6 +249,7 @@ pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_w
         tables:,
         standing: set.new(),
         sets: creature_set.none(),
+        touched: set.new(),
       ),
       found: slot_1,
     )
@@ -235,6 +260,7 @@ pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_w
         tables:,
         standing: set.from_list([11_925]),
         sets: creature_set.none(),
+        touched: set.new(),
       ),
       found: slot_1,
     )
@@ -272,7 +298,12 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
     fn(planted) {
       let standing = set.from_list(planted.1)
       let given =
-        virtual_pane.counted(tables:, standing:, sets: creature_set.none())
+        virtual_pane.counted(
+          tables:,
+          standing:,
+          sets: creature_set.none(),
+          touched: set.new(),
+        )
       let counted_found =
         list.filter(slots, fn(slot) {
           class_in(slots: given, found: slot) == Ok(Counted)
@@ -311,13 +342,14 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
         let siblings =
           list.filter(slots, fn(other) { other.quest_id == slot.quest_id })
         assert list.all(siblings, fn(other) {
-          class_in(slots: given, found: other) == Ok(Counted)
+          let class = class_in(slots: given, found: other)
+          class == Ok(Counted) || class == Ok(DoneWithTheQuest)
         })
           as {
             planted.0
             <> ": every unlinked type 32 slot of quest "
             <> int.to_string(slot.quest_id)
-            <> " is counted with slot "
+            <> " is counted, or done with the quest, with slot "
             <> int.to_string(slot.objective_id)
           }
       })
@@ -339,6 +371,7 @@ pub fn a_kill_of_each_creature_the_retail_pages_name_counts_for_xenophobia_test(
         tables:,
         standing: set.from_list(named),
         sets:,
+        touched: set.new(),
       )),
     )
   list.each([#(7896, 14_171), #(8040, 14_538)], fn(goal) {
@@ -387,12 +420,18 @@ pub fn the_goals_whose_pane_lists_no_creature_are_opened_only_by_a_set_row_test(
   assert list.length(lists_none) == 11
     as "11 slots have a pane that lists no creature"
   let without =
-    virtual_pane.counted(tables:, standing: everyone, sets: creature_set.none())
+    virtual_pane.counted(
+      tables:,
+      standing: everyone,
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
   list.each(lists_none, fn(slot) {
     assert class_in(slots: without, found: slot) != Ok(Counted)
       as "with no set row none of them is counted"
   })
-  let with_rows = virtual_pane.counted(tables:, standing: everyone, sets:)
+  let with_rows =
+    virtual_pane.counted(tables:, standing: everyone, sets:, touched: set.new())
   let #(opened, kept) =
     list.partition(lists_none, fn(slot) {
       class_in(slots: with_rows, found: slot) == Ok(Counted)

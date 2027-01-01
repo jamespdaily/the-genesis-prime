@@ -1,9 +1,11 @@
-//// The exits of the start zones and the capital ships: the objects of Northern Wilds,
-//// Everstar Grove, Crimson Isle and Levian Bay, and the ships of Thayd, Illium, Wilderrun
-//// and Malgrave, that ask the player yes or no and take it to another zone. The client's
-//// rows hold the question (`ClientSideInteraction.interactionType` 4) and no place the yes
-//// leads to, so each landing is a row of the `zone_exit` content table with its source; a
-//// later exit is a new row.
+//// The exits of the start zones, the capital ships and the crashed ships' Departments: the
+//// objects of Northern Wilds, Everstar Grove, Crimson Isle and Levian Bay, the ships of Thayd,
+//// Illium, Wilderrun and Malgrave, and the Departments' consoles of Western Grimvault, that
+//// ask the player yes or no (`ClientSideInteraction.interactionType` 4) and take it to
+//// another place; and the Unstable Ground of Flamedancer Enclave (Creature2 36236), whose
+//// press asks nothing. The client's rows hold no place a press leads to, so each landing is a
+//// row of the `zone_exit` content table with its source; a later exit is a new row. "The
+//// yes" below is the press where no question is asked.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Exits | refusals (the load stops)
@@ -16,6 +18,9 @@
 //// - **A row** is the exit's Creature2, the WorldLocation2 row it lands at and the
 ////   QuestObjective its yes counts, or none. A ship's names none: a goal that asks for its
 ////   zone counts the arrival.
+//// - **The yes counts the row's objective**: a type 5 or 12 one by the creature's link to it,
+////   and a place goal (type 22) with no marker, which no arrival completes, by the row
+////   (`objective.counts`).
 //// - **Who may press** is the press's to judge: the activate column's prerequisite, and
 ////   `Creature2.prerequisiteIdAnimState` (`objective_link.of`). A yes to a ship's warning
 ////   spell, for a player below its level, travels too.
@@ -34,7 +39,7 @@
 ////
 //// | What goes wrong | What happens | Where |
 //// |---|---|---|
-//// | A row's creature has no Creature2 row, or no activate spell that asks yes or no | The load stops, naming the row | `select` |
+//// | A row's creature has no Creature2 row, or no activate spell that asks yes or no, or nothing | The load stops, naming the row | `select` |
 //// | A row's landing has no WorldLocation2 row in a world | The load stops, naming the row | `select` |
 //// | A row's objective is in no quest, or its reward pane does not list the creature | The load stops, naming the row | `select` |
 //// | A creature with no row | No landing | `landing` |
@@ -58,6 +63,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -70,6 +76,9 @@ pub const table = "zone_exit"
 
 /// The `ClientSideInteraction.interactionType` of the yes-or-no question.
 const yes_or_no = 4
+
+/// No `ClientSideInteraction`: the spell asks the player nothing. No row of the table has it.
+const no_interaction = 0
 
 /// One row of the zone_exit table as the load reads it.
 pub type Row {
@@ -85,9 +94,9 @@ type Step {
   Step(quest_id: Int, index: Int)
 }
 
-/// Where one exit lands, and the steps it waits on.
+/// Where one exit lands, the objective its yes counts, and the steps it waits on.
 type Exit {
-  Exit(place: Place, steps: List(Step))
+  Exit(place: Place, goal: Option(Int), steps: List(Step))
 }
 
 /// The exits of a load, by their creature.
@@ -135,12 +144,12 @@ fn exit_of_row(
   tables tables: table_store.Tables,
   listed listed: Listed,
 ) -> Result(Exit, List(String)) {
-  let creature_broken = case asks_yes_or_no(tables:, id: row.creature_id) {
+  let creature_broken = case presses_to_leave(tables:, id: row.creature_id) {
     True -> []
     False -> [
       "Creature2 "
       <> int.to_string(row.creature_id)
-      <> " has no yes-or-no activate spell",
+      <> " has no activate spell that asks yes or no, or nothing",
     ]
   }
   let landing =
@@ -156,7 +165,7 @@ fn exit_of_row(
     Some(objective_id) -> steps_of(row:, objective_id:, tables:, listed:)
   }
   case creature_broken, landing, steps {
-    [], Ok(place), Ok(steps) -> Ok(Exit(place:, steps:))
+    [], Ok(place), Ok(steps) -> Ok(Exit(place:, goal: row.objective_id, steps:))
     broken, _, _ ->
       Error(
         list.flatten([
@@ -168,18 +177,21 @@ fn exit_of_row(
   }
 }
 
-/// Whether one of the creature's activate spells asks yes or no.
-fn asks_yes_or_no(tables tables: table_store.Tables, id id: Int) -> Bool {
+/// Whether one of the creature's activate spells asks yes or no, or asks nothing: the yes,
+/// or the press, is then all the player does to leave.
+fn presses_to_leave(tables tables: table_store.Tables, id id: Int) -> Bool {
   case creature2.get(tables:, id: Creature2Id(id)) {
     Error(Nil) -> False
     Ok(row) ->
       list.any(activate.creature_of(row:).columns, fn(column) {
-        interaction_type(tables:, spell4_id: column.spell4_id) == Ok(yes_or_no)
+        let asked = interaction_type(tables:, spell4_id: column.spell4_id)
+        asked == Ok(yes_or_no) || asked == Ok(no_interaction)
       })
   }
 }
 
-/// The `interactionType` of the interaction the spell's base names.
+/// The `interactionType` of the interaction the spell's base names, `no_interaction` for a
+/// base that names none.
 fn interaction_type(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -189,10 +201,9 @@ fn interaction_type(
     tables:,
     id: spell4.spell4_base_id_base_spell(spell),
   ))
-  use interaction <- result.map(client_side_interaction.get(
-    tables:,
-    id: spell4_base.client_side_interaction_id(base),
-  ))
+  let named = spell4_base.client_side_interaction_id(base)
+  use <- bool.guard(named.value == 0, Ok(no_interaction))
+  use interaction <- result.map(client_side_interaction.get(tables:, id: named))
   interaction.interaction_type
 }
 
@@ -277,6 +288,16 @@ pub fn is_exit(
   result.is_ok(exit_of(tables:, creature_id:))
 }
 
+/// The QuestObjective the yes at the creature counts, if it is an exit whose row names one.
+pub fn goal(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Option(Int) {
+  exit_of(tables:, creature_id:)
+  |> option.from_result
+  |> option.then(fn(exit) { exit.goal })
+}
+
 /// The landing of an exit for the player's log, asked before the use is counted.
 pub fn landing(
   tables tables: table_store.Tables,
@@ -320,6 +341,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Zone exits",
       missing: "an exit of a later zone, or a ship of the Northern Wastes (Creature2 67489 and 67501), whose landing is not known has no row, so its yes moves nobody",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "where the consoles of the crashed ships' Departments lead: the client's rows name no landing, and which console leads to which place is bezgelor's",
+    ),
+    gap.Entry(
+      area: "Zone exits",
+      missing: "that a goal to find a place with no marker (QuestObjective 14634, Department 5150) counts at the yes at its console and not on the landing inside, a guess of the server",
     ),
     gap.Entry(
       area: "Zone exits",

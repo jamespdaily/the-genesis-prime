@@ -12,13 +12,18 @@
 ////   inner radius 3, Discharge a cone of 1 to 15.
 //// - The creatures' aggro ring is the server's `aggro_range` of 10 metres.
 
+import bots/aside_kind
 import bots/fight_plan.{Plan, Press}
+import bots/route_bot/stops
 import bots/row_data
-import bots/tutorial_bot
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/class
+import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{ClassId, Creature2DifficultyId, Spell4BaseId}
+import genesis_prime/data/table/id.{
+  ClassId, Creature2DifficultyId, Creature2Id, Spell4BaseId,
+}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/class_resource
@@ -28,6 +33,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
@@ -180,6 +186,27 @@ pub fn a_shape_with_an_inner_radius_is_never_stood_inside_test() -> Nil {
     let Plan(killer: Press(..) as killer, ..) = planned(class:, aggro: 0.0)
     assert killer.stand_metres >=. nearest as { class <> ": " <> why }
     assert killer.reach_metres.0 >=. nearest as { class <> ": " <> why }
+  })
+}
+
+pub fn a_tap_abilitys_recharge_starts_when_its_tap_window_closes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client starts a tap ability's cooldowns when its threshold's timer runs out
+  // (`opcode.0x816`). Each row: the Spell4Base and how long after the press it is ready again.
+  let cases = [
+    #(
+      37_968,
+      12_000,
+      "Rampage, Spell4 58524: thresholdTime 4000 and spellCoolDown 8000",
+    ),
+    #(18_309, 0, "Relentless Strikes, Spell4 32078: no spellCoolDown"),
+  ]
+  list.each(cases, fn(row) {
+    let #(base, recharge_ms, why) = row
+    let assert Ok(held) =
+      fight_plan.slotted(bag_index: 0, base:, rows: rows(aggro: 10.0))
+      as why
+    assert held.recharge_ms == recharge_ms as why
   })
 }
 
@@ -441,18 +468,17 @@ pub fn a_creature_for_a_group_sets_the_quest_aside_before_the_first_press_test()
       )
       as "the fixture holds the difficulty row"
     let stop =
-      tutorial_bot.group_stop(
+      stops.group_stop(
         creature_id: 7,
         strength: fight_plan.strength_of(difficulty:),
       )
     let name = "Creature2Difficulty " <> int.to_string(id)
     case players {
       Some(players) -> {
-        assert stop
-          == Some(tutorial_bot.GroupCreature(creature_id: 7, players:))
+        assert stop == Some(stops.GroupCreature(creature_id: 7, players:))
           as name
         let assert Some(stop) = stop
-        assert option.is_some(tutorial_bot.sets_quest_aside(stop:))
+        assert option.is_some(stops.sets_quest_aside(stop:))
           as { name <> " sets the quest aside and the run goes on" }
       }
       None -> {
@@ -567,6 +593,8 @@ pub fn each_fight_state_presses_the_first_matching_ability_test() -> Nil {
       now_ms: -5000,
       ready_ms: dict.new(),
       metres: 8.0,
+      held: [],
+      barred: set.new(),
     )
   let low = fight_plan.Seen(..seen, health: 40)
   let recharging = fn(seen: fight_plan.Seen, bases: List(Int)) {
@@ -749,6 +777,8 @@ pub fn a_strike_of_two_areas_is_not_pressed_from_the_gap_between_them_test() -> 
       now_ms: 0,
       ready_ms: dict.new(),
       metres: 0.0,
+      held: [],
+      barred: set.new(),
     )
   let rows = [
     #(2.0, Some(38_201), "in the near area"),
@@ -761,5 +791,238 @@ pub fn a_strike_of_two_areas_is_not_pressed_from_the_gap_between_them_test() -> 
       |> option.map(fn(held) { held.spell4_base_id })
       == expected
       as why
+  })
+}
+
+fn creature(id: Int) -> creature2.Creature2 {
+  let assert Ok(row) =
+    creature2.get(tables: fixture_tables.shared(), id: Creature2Id(id))
+    as "the fixture holds the creature"
+  row
+}
+
+pub fn a_creature_a_player_cannot_target_is_never_hunted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The health of 58265 and 34600 is their retail pages' and 52863's the world database's
+  // (spawn 51152).
+  let rows = [
+    #(
+      "the Ultraform Reaper, uiFlags 0x4000 (`0x14055b0e0`)",
+      58_265,
+      135_244,
+      Error(fight_plan.NotTargetable),
+    ),
+    #(
+      "the Firestorm Scout, a lying body (uiFlags 0x100)",
+      29_903,
+      922,
+      Error(fight_plan.LyingBody),
+    ),
+    #(
+      "a Target Dummy, whose health no bot takes",
+      34_600,
+      100_000_248,
+      Error(fight_plan.OutOfReach),
+    ),
+    #("the Grimrock Pummeler", 52_863, 23_982, Ok(Nil)),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, id, health, expected) = row
+    assert fight_plan.may_be_fought(
+        creature: creature(id),
+        health: Some(health),
+        damage_a_second: fight_plan.damage_a_second_guess,
+      )
+      == expected
+      as name
+  })
+}
+
+pub fn a_quest_whose_only_creature_cannot_be_targeted_is_set_aside_with_its_reason_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let left = [#(58_265, fight_plan.NotTargetable)]
+  assert fight_plan.fightable(tables:, creatures: [58_265]) == Error(left)
+    as "no creature of the slay can be targeted"
+  assert fight_plan.fightable(tables:, creatures: [58_265, 52_863])
+    == Ok([52_863])
+    as "another creature of the slay is fought"
+  let stop = stops.NoCreatureToFight(left:)
+  assert stops.sets_quest_aside(stop:) == Some(aside_kind.NothingToFight)
+  assert stops.describe(stop:)
+    == "no creature to fight: Creature2 58265 no player can target"
+}
+
+/// A Grimrock Devastator (52841) and a Grimrock Pummeler (52863) of the traced run: their
+/// damage a second on the bot, the median of its fights, and the health of their spawns
+/// 51120 and 51152.
+fn devastator(health health: Int) -> fight_plan.Attacker {
+  fight_plan.Attacker(unit_id: 8, damage_a_second: 1455, health:)
+}
+
+fn pummeler(health health: Int) -> fight_plan.Attacker {
+  fight_plan.Attacker(unit_id: 7, damage_a_second: 972, health:)
+}
+
+pub fn the_attacker_that_costs_the_most_health_is_struck_first_test() -> Nil {
+  use <- owned_test.run(5000)
+  let rows = [
+    #("one attacker", [pummeler(health: 23_982)], Some(7)),
+    #(
+      "the counted creature nearly dead",
+      [devastator(health: 34_125), pummeler(health: 2000)],
+      Some(7),
+    ),
+    #(
+      "a strong one beside a weak one: more damage a second for its health",
+      [pummeler(health: 23_982), devastator(health: 34_125)],
+      Some(8),
+    ),
+    #("none", [], None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, attackers, expected) = row
+    assert fight_plan.next_struck(attackers) == expected as name
+  })
+}
+
+pub fn the_outermost_enemy_round_a_counted_creature_is_drawn_first_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Public event 142's places: the Warbot (31792) and the five Contractors (31895) round it.
+  // The bot stands `10.5` metres from the Warbot along x, and the ring is the server's 10.
+  let warbot = #(1, #(-7958.679, -941.2162, -1340.321))
+  let contractors = [
+    #(2, #(-7947.0019, -941.2162, -1340.0488)),
+    #(3, #(-7952.5297, -941.2162, -1332.4403)),
+    #(4, #(-7961.474, -941.1321, -1335.3465)),
+    #(5, #(-7961.474, -941.2162, -1344.751)),
+    #(6, #(-7952.5297, -941.2162, -1347.6572)),
+  ]
+  let stand = #(-7948.179, -941.2162, -1340.321)
+  let middle = #(1, #(0.0, 0.0, 0.0))
+  let rows = [
+    #(
+      "five round one: of the three whose ring holds the stand, the farthest from it",
+      warbot,
+      contractors,
+      stand,
+      Some(2),
+    ),
+    #("none in reach", warbot, contractors, #(-7930.0, -941.2, -1340.3), None),
+    #(
+      "two at equal distance: the lower unit",
+      middle,
+      [#(9, #(0.0, 0.0, 5.0)), #(3, #(0.0, 0.0, -5.0))],
+      #(5.0, 0.0, 0.0),
+      Some(3),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, counted, others, stand, expected) = row
+    assert fight_plan.drawn_first(
+        counted:,
+        others:,
+        stand:,
+        ring_metres: aggro_range_metres,
+      )
+      |> option.map(fn(drawn) { drawn.0 })
+      == expected
+      as name
+  })
+}
+
+pub fn a_fight_goes_on_while_the_units_health_falls_test() -> Nil {
+  use <- owned_test.run(5000)
+  // Unit 1848 of the traced run, a Target Dummy, lost health at every blow and did not die.
+  let turns = fn(count, health_at) {
+    list.repeat(Nil, count)
+    |> list.index_map(fn(_, turn) {
+      fight_plan.Struck(health: health_at(turn + 1), ms: 1000)
+    })
+  }
+  let rows = [
+    #(
+      "falls slowly past 200 turns",
+      30_000,
+      turns(250, fn(turn) { 30_000 - 100 * turn }),
+      Ok(Nil),
+    ),
+    #(
+      "stands still",
+      30_000,
+      turns(60, fn(_) { 30_000 }),
+      Error(fight_plan.HealthStood),
+    ),
+    #(
+      "rises again",
+      30_000,
+      turns(60, fn(turn) {
+        case turn <= 10 {
+          True -> 30_000 - 1000 * turn
+          False -> 25_000
+        }
+      }),
+      Error(fight_plan.HealthStood),
+    ),
+    #(
+      "a refused press is no turn",
+      30_000,
+      list.repeat(fight_plan.Refused, 500),
+      Ok(Nil),
+    ),
+    #(
+      "a Target Dummy, whose health falls at every blow",
+      100_000_248,
+      turns(60, fn(turn) { 100_000_248 - 300 * turn }),
+      Error(fight_plan.TooSlow),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, health, turned, expected) = row
+    let ended =
+      list.try_fold(turned, fight_plan.progress_from(health:), fn(held, turned) {
+        fight_plan.progressed(held:, turned:)
+      })
+      |> result.replace(Nil)
+    assert ended == expected as name
+  })
+}
+
+pub fn a_held_state_is_waited_out_and_an_ability_refused_for_its_caster_is_left_alone_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The level 9 Medic's bar. A Stun masks every ability whose Spell4.casterCCConditions names
+  // it; Paralytic Surge 26543 is the first strike with a recharge, Fissure 26038 the next.
+  let #(bar, _) = bar_at(class_id: 4, level: 9)
+  let seen =
+    fight_plan.Seen(
+      health: 100,
+      most: 100,
+      pools: fight_plan.Pools(slots: dict.new(), vitals: [], focus: 1000.0),
+      now_ms: 0,
+      ready_ms: dict.new(),
+      metres: 8.0,
+      held: [],
+      barred: set.new(),
+    )
+  let rows = [
+    #(
+      "stunned: wait",
+      fight_plan.Seen(..seen, held: [
+        crowd_control_state.Stun,
+      ]),
+      None,
+    ),
+    #(
+      "refused for its caster condition (result 151): the next ability",
+      fight_plan.Seen(..seen, barred: set.from_list([26_543])),
+      Some(26_038),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, seen, expected) = row
+    assert fight_plan.turn(bar:, seen:)
+      |> option.map(fn(held) { held.spell4_base_id })
+      == expected
+      as name
   })
 }

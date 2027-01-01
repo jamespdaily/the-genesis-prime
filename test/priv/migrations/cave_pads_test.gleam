@@ -18,7 +18,7 @@ import data/world/terrain_support
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  Creature2Id, PublicEventId, Quest2Id, QuestObjectiveId, WorldZoneId,
+  Creature2Id, PublicEventId, Quest2Id, QuestObjectiveId, RaceId, WorldZoneId,
 }
 import genesis_prime/data/table/public_event
 import genesis_prime/data/table/quest2
@@ -40,7 +40,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string
 import support/client_tables
 import support/collect_placement_support
@@ -127,6 +127,25 @@ const teleporter_pairs = [
   #(40_998, 40_996),
   // The door of Exo-Lab 71 on Everstar Grove's hillside and the lab's exit marker.
   #(21_761, 21_763),
+  // The pads of the quests of levels 8 to 17 and of the three sim cores.
+  #(18_545, 20_522),
+  #(18_762, 20_521),
+  #(19_426, 20_523),
+  #(24_937, 24_938),
+  #(24_935, 24_936),
+  #(25_080, 25_081),
+  #(25_082, 25_083),
+  #(25_084, 25_464),
+  #(25_763, 25_764),
+  #(41_154, 38_357),
+  #(16_051, 16_000),
+  #(25_326, 26_540),
+  #(25_383, 26_552),
+  #(25_453, 26_555),
+  #(38_355, 38_356),
+  #(41_717, 41_718),
+  // The pad of the Strange Glade and the exit marker of the Luminai complex.
+  #(32_354, 32_360),
 ]
 
 /// The Nursery hall's two rows, each stored one way: the Crumbling Floor (40798) leads into
@@ -155,22 +174,27 @@ fn landing_of(rows: List(#(Int, Int)), from from: Int) -> Int {
   to
 }
 
-/// Every pair, both ways, and the hall's two rows.
+/// The teleporter pod at the landing of Exo-Lab XC42 (29589) carries back to the floor in
+/// Flamedancer Enclave (32715), and nothing carries a player onto it.
+const one_way_rows = [#(29_589, 32_715)]
+
+/// Every pair, both ways, the hall's two rows and the rows that lead one way.
 fn every_teleporter_row() -> List(#(Int, Int)) {
   list.flat_map(teleporter_pairs, fn(pair) { [pair, #(pair.1, pair.0)] })
   |> list.append(hall_rows)
+  |> list.append(one_way_rows)
   |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
 }
 
 pub fn the_stored_teleporter_pads_lead_to_each_other_test() -> Nil {
   use <- owned_test.run(30_000)
   assert teleporter_rows() == every_teleporter_row()
-    as "each pair both ways, and the Nursery hall's two rows"
+    as "each pair both ways, the Nursery hall's two rows and Exo-Lab XC42's one"
 }
 
-// The Core is a world of its own (WorldLocation2 33753 is in World 1982), so its pair is
-// the one that changes the map.
-pub fn only_the_pads_of_the_core_lead_between_two_worlds_test() -> Nil {
+// The Core and Exo-Lab XC42 are worlds of their own (WorldLocation2 33753 is in World 1982,
+// 29589 in World 1833), so their pads are the ones that change the map.
+pub fn only_the_pads_of_the_core_and_exo_lab_xc42_lead_between_two_worlds_test() -> Nil {
   use <- owned_test.run(30_000)
   let rows = teleporter_rows()
   assert list.length(rows) == list.length(every_teleporter_row())
@@ -178,7 +202,42 @@ pub fn only_the_pads_of_the_core_lead_between_two_worlds_test() -> Nil {
   assert list.filter(rows, fn(row) {
       marker(row.0).world_id != marker(row.1).world_id
     })
-    == [#(33_436, 33_753), #(33_753, 33_436)]
+    == [#(29_589, 32_715), #(33_436, 33_753), #(33_753, 33_436)]
+}
+
+pub fn a_player_who_lands_in_the_lab_stays_until_a_step_off_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let tables = fixture_tables.shared()
+  let pads = pad_support.stored_teleporters()
+  let player = portal_support.player(level: 45)
+  let landing = quest_plan_support.place_of(29_589)
+  // No race starts in World 1833, so its Holocrypt is the place the player entered at.
+  assert start_place.holocrypt(
+      tables:,
+      faction_id: 167,
+      race_id: RaceId(1),
+      world_id: 1833,
+    )
+    == Error(Nil)
+  let near = fn(x) { pad_support.off(place: landing, x:, y: 0.0, z: 0.0) }
+  // #(what, from, to, what carries the player)
+  [
+    #("the first move after the landing", landing, near(0.5), None),
+    #("a login on the pad", near(0.5), near(1.0), None),
+    #("back from the Holocrypt, at the entry place", landing, landing, None),
+    #("a step off the pad", landing, near(5.0), None),
+    #(
+      "and on again",
+      near(5.0),
+      landing,
+      Some(pad.ToAnotherMap(place: quest_plan_support.place_of(32_715))),
+    ),
+  ]
+  |> list.each(fn(row) {
+    let #(what, from, to, carried) = row
+    assert pad_support.walked(entered: player, pads:, from:, to:) == carried
+      as what
+  })
 }
 
 pub fn a_pad_of_the_core_lands_at_its_rooms_exit_marker_test() -> Nil {
@@ -255,7 +314,7 @@ pub fn no_landing_is_within_reach_of_another_pad_test() -> Nil {
       list.filter(pads.by_place, fn(other) { other.pad != teleporter.landing })
     let from =
       pad_support.off(place: teleporter.landing, x: 1000.0, y: 0.0, z: 0.0)
-    assert pad.walked(
+    assert pad_support.walked(
         entered: player,
         pads: Pads(..pads, by_place: others),
         from:,

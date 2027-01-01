@@ -7,10 +7,10 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/login_client
 import bots/quest_plan
+import bots/route_bot/bot_state
 import bots/row_data
 import bots/silence
 import bots/socket_read
-import bots/tutorial_bot
 import genesis_prime/character/chat/chat
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/float32
@@ -130,7 +130,7 @@ pub fn fight_rows() -> fight_plan.Rows {
 }
 
 /// The bot's environment over the fixture's rows, which moves no clock and reads nothing.
-pub fn env(spawns spawns: Option(Set(Int))) -> tutorial_bot.Env {
+pub fn env(spawns spawns: Option(Set(Int))) -> bot_state.Env {
   env_with(
     spawns:,
     sources: quest_plan_support.sources(),
@@ -145,8 +145,8 @@ pub fn env_with(
   sources sources: quest_plan.Sources,
   advance advance: fn(Int) -> Nil,
   reading reading: fn(Game, BitArray) -> #(List(Frame), BitArray),
-) -> tutorial_bot.Env {
-  tutorial_bot.Env(
+) -> bot_state.Env {
+  bot_state.Env(
     advance:,
     now: fn() { 0 },
     rows: fight_rows(),
@@ -158,6 +158,7 @@ pub fn env_with(
     silence: silence.Final,
     heard: fn(_, _) { Nil },
     respawn_waited: fn(_, _) { Nil },
+    told: fn(_) { Nil },
   )
 }
 

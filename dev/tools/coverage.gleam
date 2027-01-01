@@ -108,6 +108,7 @@
 import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
+import genesis_prime/character/quest/standing_creature
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/client_folder
 import genesis_prime/data/content/refusal
@@ -120,6 +121,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell_level
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_rows
+import genesis_prime/data/world/touch_goal
 import genesis_prime/platform/store/worker
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
@@ -129,6 +131,7 @@ import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/vendor as content_vendor
 import genesis_prime/root/table_loader/table
 import genesis_prime/shared/combat/rating
@@ -1024,11 +1027,40 @@ pub fn virtual_pane_coverage(
 ) -> String {
   use rows <- over_stored_spawns(pool:, what: "virtual-item measure")
   use sets <- over_stored_sets(tables:, pool:, what: "virtual-item")
+  use touched <- over_stored_touches(tables:, pool:)
   virtual_class.render(slots: virtual_pane.counted(
     tables:,
     standing: content_spawn.standing(rows),
     sets:,
+    touched:,
   ))
+}
+
+/// `render` over the touch goals of the play database's standing_creature rows, or why the
+/// rows cannot be read.
+fn over_stored_touches(
+  tables tables: store.Tables,
+  pool pool: play_row.Pool,
+  render render: fn(Set(Int)) -> String,
+) -> String {
+  play_row.report(
+    pool:,
+    what: "virtual-item",
+    reads: "read the standing creatures",
+    tables: "standing_creature table",
+    row: fn(db) {
+      content_standing_creature.rows(db)
+      |> result.map(fn(rows) { render(touched_goals(rows:, tables:)) })
+    },
+  )
+}
+
+/// The QuestObjective ids of the touch goals of the rows.
+fn touched_goals(
+  rows rows: List(standing_creature.Row),
+  tables tables: store.Tables,
+) -> Set(Int) {
+  touch_goal.objectives(goals: standing_creature.touch_goals(rows:, tables:))
 }
 
 /// The coverage of the play database's spawns, a line for each world, or why it
@@ -1064,14 +1096,33 @@ pub fn spawn_coverage(
               "The spawn coverage needs creature factions the load takes: "
               <> string.join(list.map(refusals, refusal.describe), "; ")
             Ok(formulas), Ok(Ok(factions)) ->
-              case objective_set.rows(db), content_vendor.vendor_rows(db) {
-                Error(error), _ ->
+              case
+                objective_set.rows(db),
+                content_vendor.vendor_rows(db),
+                content_standing_creature.rows(db)
+                |> result.map(fn(standing_rows) {
+                  #(
+                    standing_creature.select(rows: standing_rows, tables:),
+                    touched_goals(rows: standing_rows, tables:),
+                  )
+                })
+              {
+                Error(error), _, _ ->
                   "The spawn coverage needs the objective tables: "
                   <> worker.describe_query_error(error)
-                _, Error(error) ->
+                _, Error(error), _ ->
                   "The spawn coverage needs the vendor table: "
                   <> worker.describe_query_error(error)
-                Ok(objective_rows), Ok(vendor_rows) -> {
+                _, _, Error(error) ->
+                  "The spawn coverage needs the standing_creature table: "
+                  <> worker.describe_query_error(error)
+                _, _, Ok(#(Error(refusals), _)) ->
+                  "The spawn coverage needs standing creatures the load takes: "
+                  <> string.join(list.map(refusals, refusal.describe), "; ")
+                Ok(objective_rows),
+                  Ok(vendor_rows),
+                  Ok(#(Ok(standing_creatures), touched))
+                -> {
                   let objectives =
                     objective_set.check(rows: objective_rows, tables:)
                   spawn_coverage_kinds(
@@ -1082,6 +1133,8 @@ pub fn spawn_coverage(
                     objectives:,
                     factions:,
                     formulas:,
+                    standing_creatures:,
+                    touched:,
                     vendor_creatures: set.from_list(
                       list.map(vendor_rows, fn(row) {
                         Creature2Id(row.creature_id)
@@ -1106,6 +1159,8 @@ fn spawn_coverage_kinds(
   objectives objectives: objective_set.Checked,
   factions factions: creature_faction.Factions,
   formulas formulas: rating.Formulas,
+  standing_creatures standing_creatures: Set(Int),
+  touched touched: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> String {
   let kills =
@@ -1153,6 +1208,8 @@ fn spawn_coverage_kinds(
             strikers:,
             by_name:,
             lacking: names.lacking,
+            standing_creatures:,
+            touched:,
             vendor_creatures:,
           )
       }
@@ -1226,6 +1283,8 @@ fn spawn_coverage_text(
   strikers strikers: List(String),
   by_name by_name: Set(Int),
   lacking lacking: List(#(Int, Int)),
+  standing_creatures standing_creatures: Set(Int),
+  touched touched: Set(Int),
   vendor_creatures vendor_creatures: Set(Creature2Id),
 ) -> String {
   let selection =
@@ -1237,6 +1296,7 @@ fn spawn_coverage_text(
       kinds:,
       factions:,
       sets:,
+      standing_creatures:,
       vendor_creatures:,
       bound_of: spawn.no_bound,
       grounds: dict.new(),
@@ -1255,6 +1315,7 @@ fn spawn_coverage_text(
           stored: content_spawn.standing(rows),
           started: spawn.started_creatures(selection:),
           sets:,
+          touched:,
         ),
       ],
       ["", "Bind creatures and the service-link gap:"],

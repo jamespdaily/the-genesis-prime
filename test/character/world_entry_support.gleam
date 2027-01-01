@@ -2040,6 +2040,54 @@ pub fn entry_at_played_holding_standings(
   #(effects, played, entered)
 }
 
+/// The effects of the play of a character who stands at `place` and holds these quest rows,
+/// on a server whose content tables for quest goals are `scripts`.
+pub fn entry_with_scripts(
+  tables tables: table_store.Tables,
+  character character: Character,
+  quests quests: List(QuestRow),
+  place place: Place,
+  scripts scripts: objective.ScriptRows,
+) -> List(world_entry.Effect) {
+  let character = Character(..character, place: Some(place))
+  let assert #(_, world_entry.Join(state:, ..)) =
+    loaded_answer(
+      tables:,
+      character:,
+      items: novice_items(character:),
+      currencies: [],
+      reputations: [],
+      unset: [],
+      saved_health: None,
+      saved_experience: None,
+      quests:,
+      action_sets: limited_action_set.rows(saved: limited_action_set.none()),
+      schematics: [],
+      visibility: dict.new(),
+      spawns: spawn_id.LoadedSpawns(ids: set.new(), beaconed: set.new()),
+      reward_tracks: [],
+      bind_point_id: 0,
+      account_currencies: [],
+      tradeskills: [],
+      achievements: [],
+      titles: [],
+      materials: [],
+      friendships: [],
+    )
+    as "the store holds the character, its place and its level's row"
+  played_in(joined_with_scripts(
+    state:,
+    tables:,
+    character:,
+    place:,
+    now: now(),
+    address: 2,
+    realm_id: 1,
+    buildings: [],
+    scripts:,
+  )).effects
+}
+
 /// What the rule makes of the map's answer to a join of the character on these tables
 /// when the store holds these items and quest rows for it, made at `now`: the answer
 /// the map gives a character of a created class and faction, which holds no health or
@@ -2287,6 +2335,31 @@ pub fn joined_state_building(
   realm_id realm_id: Int,
   buildings buildings: List(UnitCreatePlug),
 ) -> world_entry.Joined {
+  joined_with_scripts(
+    state:,
+    tables:,
+    character:,
+    place:,
+    now:,
+    address:,
+    realm_id:,
+    buildings:,
+    scripts: objective.no_rows(),
+  )
+}
+
+/// `joined_state_building` on a server whose content tables for quest goals are `scripts`.
+fn joined_with_scripts(
+  state state: world_entry.State,
+  tables tables: table_store.Tables,
+  character character: Character,
+  place place: Place,
+  now now: Now,
+  address address: Int,
+  realm_id realm_id: Int,
+  buildings buildings: List(UnitCreatePlug),
+  scripts scripts: objective.ScriptRows,
+) -> world_entry.Joined {
   let unit =
     unit_support.novice_unit(tables:, character:, place:, unit_id: 1, body: [])
   let assert Ok(joined) =
@@ -2305,7 +2378,7 @@ pub fn joined_state_building(
       numbers: spawn_support.numbers,
       chain: tutorial_support.none(),
       arrival_objectives: set.new(),
-      scripts: objective.no_rows(),
+      scripts:,
       held_objectives: set.new(),
       tables:,
       given_entitlements: given_entitlements(),
@@ -2674,6 +2747,7 @@ pub fn unit_settings() -> UnitSettings {
     zone_welcomes: zone_welcome_support.none(),
     projector_landings: projector_support.landings(),
     cave_pads: pad_support.none(),
+    touch_goals: [],
     plot_arrival: skyplot_place(),
     server_proxies: server_proxy_support.none(),
     visibility: dict.new(),

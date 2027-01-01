@@ -12,7 +12,11 @@
 ////   4987, 4485), type 32, virtual item 206, count 5, reward pane TargetGroup 4985 = Creature2
 ////   11924 and 11925 (the fixture holds only 11925, creation type 0).
 //// - Quest 9161: objectives 16574 (slot 1) and 18168 (slot 3) are type 32 with pane 0, and no
-////   creature links them.
+////   creature links them. Both are hidden (flags 264), so each is done with the quest; the
+////   edit to flags 256 makes one visible, which leaves it a slot with no pane.
+//// - Quest 7380: objective 13678 (slot 0, type 32, count 12) has the reward pane 4447, which
+////   lists Creature2 35916 through a sub-group; 13839 to 13842 (slots 1 to 4) are hidden type
+////   32 slots of the same virtual item with no pane.
 //// - Quest 3741: objective 4813 (type 32, virtual item 363) is linked by a creature row, so
 ////   the rule leaves it to the use.
 //// - Quest 5444: objective 8010 (slot 1) is type 5 with the pane 2451, a type 11 union of
@@ -31,17 +35,24 @@
 ////   type 32 slot (`Item2.questObjectiveActivationRequired.type_32`), so the item does not stop
 ////   the slot.
 
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/virtual_pane.{
-  type Class, Counted, NamedByCast, NoPane, NoPaneCreatureStands, NotFought,
-  PaneListsNoCreature, QuestHasAStoppedSlot, Stopped,
+  type Class, ByTouch, Counted, DoneWithTheQuest, NamedByCast, NoPane,
+  NoPaneCreatureStands, NotFought, PaneListsNoCreature, QuestHasAStoppedSlot,
+  Stopped,
 }
+import genesis_prime/data/table/id.{Creature2DifficultyId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/creature/creature_set.{type Sets, Sets}
+import genesis_prime/shared/quest/objective_event
 import gleam/dict
 import gleam/list
+import gleam/result
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
+import support/quest_support
+import support/touch_support
 import tools/owned_test
 
 /// One scene: the edits to the fixture's rows, the Creature2 ids that stand, the slot looked
@@ -65,6 +76,11 @@ fn pane_of(
   #("QuestObjective", objective, [#("targetGroupIdRewardPane", Integer(group))])
 }
 
+/// The edit that shows a hidden slot of flags 264 to the player.
+fn visible(objective objective: Int) -> #(String, Int, List(#(String, Cell))) {
+  #("QuestObjective", objective, [#("flags", Integer(256))])
+}
+
 /// The class `virtual_pane.counted` gives the slot of the quest, or Error(Nil) when the slot is
 /// not listed.
 fn class_of(
@@ -75,7 +91,12 @@ fn class_of(
   objective_id objective_id: Int,
 ) -> Result(Class, Nil) {
   let found =
-    virtual_pane.counted(tables:, standing: set.from_list(standing), sets:)
+    virtual_pane.counted(
+      tables:,
+      standing: set.from_list(standing),
+      sets:,
+      touched: set.new(),
+    )
     |> list.find(fn(slot) {
       slot.quest_id == quest_id && slot.objective_id == objective_id
     })
@@ -259,19 +280,41 @@ pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of
     ),
     Scene(
       name: "quest 9161: a slot with a pane and a standing creature stops with the quest's other slot",
-      edits: [pane_of(objective: 16_574, group: 4985)],
+      edits: [
+        pane_of(objective: 16_574, group: 4985),
+        visible(objective: 18_168),
+      ],
       standing: [crystal_guardian],
       quest_id: 9161,
       objective_id: 16_574,
       class: Ok(Stopped(QuestHasAStoppedSlot)),
     ),
     Scene(
-      name: "quest 9161: the other slot has no pane",
-      edits: [pane_of(objective: 16_574, group: 4985)],
+      name: "quest 9161: the other slot, visible, has no pane",
+      edits: [
+        pane_of(objective: 16_574, group: 4985),
+        visible(objective: 18_168),
+      ],
       standing: [crystal_guardian],
       quest_id: 9161,
       objective_id: 18_168,
       class: Ok(Stopped(NoPane)),
+    ),
+    Scene(
+      name: "quest 9161: a hidden slot with no pane is done with the quest",
+      edits: [pane_of(objective: 16_574, group: 4985)],
+      standing: [crystal_guardian],
+      quest_id: 9161,
+      objective_id: 18_168,
+      class: Ok(DoneWithTheQuest),
+    ),
+    Scene(
+      name: "quest 9161: a slot beside one done with the quest counts",
+      edits: [pane_of(objective: 16_574, group: 4985)],
+      standing: [crystal_guardian],
+      quest_id: 9161,
+      objective_id: 16_574,
+      class: Ok(Counted),
     ),
     Scene(
       name: "quest 9161: a slot whose pane lists a creature that does not stand stops with its own reason",
@@ -330,4 +373,68 @@ pub fn an_unlinked_type_32_slot_counts_by_its_pane_only_where_every_such_slot_of
       == scene.class
       as scene.name
   })
+}
+
+pub fn the_scrolls_of_quest_7380_count_beside_its_four_hidden_goals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let scroll_seller = 35_916
+  let slots =
+    virtual_pane.counted(
+      tables:,
+      standing: set.from_list([scroll_seller]),
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
+  let rows =
+    objective.ScriptRows(
+      ..objective.no_rows(),
+      virtual_panes: virtual_pane.objectives(slots:),
+    )
+  let killed =
+    objective.advance(
+      reused: set.new(),
+      log: quest_support.fresh(quest_id: 7380),
+      tables:,
+      event: objective_event.Killed(
+        target: quest_support.unit_of(creature: scroll_seller),
+        checklist_index: -1,
+        difficulty: Creature2DifficultyId(0),
+        hostile: False,
+      ),
+      now_ms: 0,
+      scripts: rows,
+    )
+  assert killed.effects
+    == [
+      objective.SendProgress(quest_id: 7380, objective_index: 0, progress: 1),
+    ]
+    as "13678: a kill of a creature of pane 4447 is a scroll"
+  list.each([13_839, 13_840, 13_841, 13_842], fn(objective_id) {
+    assert class_of(
+        tables:,
+        standing: [scroll_seller],
+        sets: creature_set.none(),
+        quest_id: 7380,
+        objective_id:,
+      )
+      == Ok(DoneWithTheQuest)
+      as "a hidden slot with no pane is done with the quest, not stopped"
+  })
+}
+
+pub fn a_goal_a_move_counts_needs_no_pane_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let class = fn(touched) {
+    virtual_pane.counted(
+      tables: fixture_tables.shared(),
+      standing: set.new(),
+      sets: Sets(by_creature: dict.new()),
+      touched: set.from_list(touched),
+    )
+    |> list.find(fn(slot) { slot.objective_id == touch_support.objective })
+    |> result.map(fn(slot) { slot.class })
+  }
+  assert class([touch_support.objective]) == Ok(ByTouch)
+  assert class([]) == Ok(Stopped(NoPane)) as "18016 has no reward pane"
 }

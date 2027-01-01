@@ -246,7 +246,7 @@ fn quest_objectives() -> EngineDeclaration {
     partial: [
       Missing(
         type_number: 10,
-        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); the 37 rows with data 0, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress; "
+        reason: "the client does not name the world event that counts a unit of a type 10 objective, so a use or a kill of a unit of the TargetGroup its data names sets the unit's bit as a guess (10 rows); the 37 rows with data 0, which name no unit, and the 5 rows whose data names no TargetGroup row count nothing, since only the server sets their progress: 6 of them, hidden and with no marker, no reward pane and no creature link (7805, 10516, 13432, 14169, 14170, 14311), are completed by the server once their quest's other required objectives are done, which is a server choice; "
           <> objective.short_group_gap(),
         fact_key: "QuestObjective.type.10",
       ),
@@ -277,7 +277,7 @@ fn quest_objectives() -> EngineDeclaration {
       ),
       Missing(
         type_number: 32,
-        reason: "a use of a creature linked to the objective by its row (a finished activate cast, or a use with no activate spell) counts one, which is a guess; 293 of the 709 rows have a linked creature, and the 416 others have no source; the 12 linked creatures whose Collect click sends 0x14f are not counted, and a linked creature with no stored spawn is not placed",
+        reason: "a use of a creature linked to the objective by its row (a finished activate cast, or a use with no activate spell) counts one, which is a guess; 293 of the 709 rows have a linked creature, and the 416 others have no source: 15 of them, hidden and with no marker and no reward pane, are completed by the server once their quest's other required objectives are done, which is a server choice; the 12 linked creatures whose Collect click sends 0x14f are not counted, and a linked creature with no stored spawn is not placed",
         fact_key: "QuestObjective.type.32.sources",
       ),
       Missing(

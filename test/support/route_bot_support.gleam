@@ -18,6 +18,7 @@ import bots/bot_measure
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot.{type Leg}
+import bots/route_bot/bot_state
 import bots/route_bot/report
 import bots/row_data
 import bots/tutorial_bot
@@ -113,7 +114,7 @@ type Route {
     sources: quest_plan.Sources,
     family: quest_plan.Family,
     tell: fn(report.Note) -> Nil,
-    stood: fn(tutorial_bot.Standing) -> Nil,
+    stood: fn(bot_state.Standing) -> Nil,
     started_ms: Int,
     now: Subject(Now),
   )
@@ -293,7 +294,7 @@ pub fn play(
   world world: World,
   play play: Play,
   tell tell: fn(report.Note) -> Nil,
-  stood stood: fn(tutorial_bot.Standing) -> Nil,
+  stood stood: fn(bot_state.Standing) -> Nil,
 ) -> report.Ending {
   let started_ms = runtime.monotonic_ms()
   let settings = world.started.settings
@@ -341,7 +342,7 @@ pub fn play(
       game: entered.game,
       have: entered.have,
       entry: entered.entry,
-      env: tutorial_bot.Env(
+      env: bot_state.Env(
         ..quest_walk_support.env(
           world:,
           rows: row_data.rows(tables: world.tables, settings:),
@@ -363,10 +364,22 @@ pub fn play(
         respawn_waited: fn(creature_ids, ms) {
           tell(report.Waited(creature_ids:, ms:))
         },
+        told: fn(told) {
+          tell(case told {
+            bot_state.Fell(died:, level:, strikers:) ->
+              report.Fell(died:, level:, strikers:)
+            bot_state.LeftAlone(creature_id:, why:) ->
+              report.LeftAlone(creature_id:, why:)
+            bot_state.Telegraph(spell4_id:, came:) ->
+              report.Telegraph(spell4_id:, came:)
+            bot_state.Fought(ms:, dealt:, taken:) ->
+              report.Fought(ms:, dealt:, taken:)
+          })
+        },
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
-      route: tutorial_bot.Route(
+      route: bot_state.Route(
         turn: fn(standing) { turn(route, standing) },
         moved: fn(world_id) { moved(route, world_id) },
         left: fn(refusals, aside) { left(route, refusals, aside) },
@@ -376,14 +389,22 @@ pub fn play(
   ended(route, played)
 }
 
-/// One fight of a route bot: a Medic of the CharacterCreation row, made by the create request
-/// with its Novice set, its level typed and put at the place, which hunts the creature once.
-/// `number` names its account, 1 for jim's.
+/// What a fight's character wears: the Novice set of its creation, or the gear of its level, as
+/// a prepared leg's character does.
+pub type Outfit {
+  NoviceSet
+  LevelGear
+}
+
+/// One fight of a route bot: a character of the CharacterCreation row in its outfit, its level
+/// typed and put at the place, which hunts the creature once. `number` names its account, 1 for
+/// jim's.
 pub type Fight {
   Fight(
     number: Int,
     name: String,
     creation_id: Int,
+    outfit: Outfit,
     level: Int,
     world_id: Int,
     world_zone_id: Int,
@@ -403,6 +424,16 @@ pub type Fought {
 
 /// Plays the fight through `tutorial_bot.play_route`, so the bot plays as on a route.
 pub fn fight(world world: World, fight fight: Fight) -> Fought {
+  fight_with(world:, fight:, changed: fn(env) { env })
+}
+
+/// The same fight with the bot's environment changed: what the bot reads and does is the
+/// caller's to alter, and the server is as it is.
+pub fn fight_with(
+  world world: World,
+  fight fight: Fight,
+  changed changed: fn(bot_state.Env) -> bot_state.Env,
+) -> Fought {
   let started = world.started
   let settings = started.settings
   let assert Ok(creation) =
@@ -420,6 +451,101 @@ pub fn fight(world world: World, fight fight: Fight) -> Fought {
     )
   let assert Ok(setup) = row_data.setup(tables: world.tables, settings:, row:)
     as "the tables hold the creation's start"
+  let pool = pog.named_connection(settings.pool.pool_name)
+  let #(game, character_id) = case fight.outfit {
+    NoviceSet -> novice(world:, fight:, creation:, pool:)
+    LevelGear -> {
+      let #(game, character_id, _) =
+        quest_walk_support.made_ready(
+          world:,
+          character: quest_walk_support.Character(
+            number: fight.number,
+            name: fight.name,
+            class_id: creation.class_id,
+            path: 1,
+            level: fight.level,
+            faction_id: creation.faction_id,
+            race_id: creation.race_id,
+            world_id: fight.world_id,
+            world_zone_id: fight.world_zone_id,
+            position: fight.position,
+          ),
+        )
+      #(game, character_id)
+    }
+  }
+  game_wire_support.send_play(game:, character_id:)
+  let #(entry, have) =
+    game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let heard = process.new_subject()
+  let turned = process.new_subject()
+  let played =
+    tutorial_bot.play_route(
+      game:,
+      have:,
+      entry:,
+      env: changed(
+        quest_walk_support.env(
+          world:,
+          rows: row_data.rows(tables: world.tables, settings:),
+          sources: setup.sources,
+          spawns: spawned(world, fight.world_id),
+          places: places(world, fight.world_id),
+          settled: fn(unit_id) {
+            character_support.creature_settled(
+              settings:,
+              world_id: fight.world_id,
+              unit_id:,
+            )
+          },
+          heard: fn(frames, _) { process.send(heard, frames) },
+        ),
+      ),
+      start_zone: fight.world_zone_id,
+      begin: tutorial_bot.Prepared(level: fight.level),
+      route: bot_state.Route(
+        turn: fn(_) {
+          case
+            already_there.drained(
+              from: turned,
+              because: "this process took the turns it sent",
+            )
+          {
+            [] -> {
+              process.send(turned, Nil)
+              bot_state.HuntOne(creatures: [fight.creature])
+            }
+            [_, ..] -> {
+              process.send(turned, Nil)
+              bot_state.EndRoute
+            }
+          }
+        },
+        moved: fn(_) { None },
+        left: fn(_, _) { Nil },
+      ),
+    )
+  game_client.close(game:)
+  Fought(
+    own: game_client.unit_create_player_in(frames: entry).unit_id,
+    frames: already_there.drained(
+      from: heard,
+      because: "the run's own process told each read it took",
+    )
+      |> list.flatten,
+    played:,
+  )
+}
+
+/// A new character made by the create request with its Novice set, its level typed and moved to
+/// the fight's place: its connection, not yet in the world, and its character id.
+fn novice(
+  world world: World,
+  fight fight: Fight,
+  creation creation: creation_table.CharacterCreation,
+  pool pool: pog.Connection,
+) -> #(game_client.Game, Int) {
+  let started = world.started
   let account = case fight.number {
     1 -> login_support.insert_jim(started)
     number ->
@@ -439,15 +565,15 @@ pub fn fight(world world: World, fight fight: Fight) -> Fought {
     game:,
     body: character_support.create_request_of_row(
       fight.name,
-      creation_id: fight.creation_id,
-      labels: row_data.labels(row:),
-      values: [1, 1],
+      creation_id: creation.id,
+      // A look of no label, as `created` asks it.
+      labels: [],
+      values: [],
     ),
   )
   let made = game_wire_support.created_result(game)
   assert made.result == create_result.CreateOk
     as "opcode.0xdc: a valid request is created"
-  let pool = pog.named_connection(settings.pool.pool_name)
   let assert Ok(_) =
     pog.query("update character set level = $2 where character_id = $1")
     |> pog.parameter(pog.int(made.character_id))
@@ -461,65 +587,7 @@ pub fn fight(world world: World, fight fight: Fight) -> Fought {
     world_zone_id: fight.world_zone_id,
     position: fight.position,
   )
-  game_wire_support.send_play(game:, character_id: made.character_id)
-  let #(entry, have) =
-    game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
-  let heard = process.new_subject()
-  let turned = process.new_subject()
-  let played =
-    tutorial_bot.play_route(
-      game:,
-      have:,
-      entry:,
-      env: quest_walk_support.env(
-        world:,
-        rows: row_data.rows(tables: world.tables, settings:),
-        sources: setup.sources,
-        spawns: spawned(world, fight.world_id),
-        places: places(world, fight.world_id),
-        settled: fn(unit_id) {
-          character_support.creature_settled(
-            settings:,
-            world_id: fight.world_id,
-            unit_id:,
-          )
-        },
-        heard: fn(frames, _) { process.send(heard, frames) },
-      ),
-      start_zone: fight.world_zone_id,
-      begin: tutorial_bot.Prepared(level: fight.level),
-      route: tutorial_bot.Route(
-        turn: fn(_) {
-          case
-            already_there.drained(
-              from: turned,
-              because: "this process took the turns it sent",
-            )
-          {
-            [] -> {
-              process.send(turned, Nil)
-              tutorial_bot.HuntOne(creatures: [fight.creature])
-            }
-            [_, ..] -> {
-              process.send(turned, Nil)
-              tutorial_bot.EndRoute
-            }
-          }
-        },
-        moved: fn(_) { None },
-        left: fn(_, _) { Nil },
-      ),
-    )
-  game_client.close(game:)
-  Fought(
-    own: game_client.unit_create_player_in(frames: entry).unit_id,
-    frames: already_there.drained(
-      from: heard,
-      because: "the run's own process told each read it took",
-    )
-      |> list.flatten,
-    played:,
-  )
+  #(game, made.character_id)
 }
 
 /// How the run ended, with the last leg's quests told.
@@ -792,7 +860,7 @@ fn giver_place(
 
 /// Where the server's move takes the route: on in the leg's exit's landing, when the world
 /// is that leg's.
-fn moved(route: Route, world_id: Int) -> Option(tutorial_bot.Onward) {
+fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
   case held(route.now).leg.exit {
     Some(exit) if exit.lands_in.world == world_id -> {
       let to = exit.lands_in
@@ -835,10 +903,7 @@ fn left(
 }
 
 /// What the leg's exit is for this bot: none for a leg with no exit.
-fn exit_now(
-  leg: Leg,
-  standing: tutorial_bot.Standing,
-) -> Option(report.Unused) {
+fn exit_now(leg: Leg, standing: bot_state.Standing) -> Option(report.Unused) {
   option.map(leg.exit, fn(exit) {
     case
       standing.exit_tried,
@@ -852,7 +917,7 @@ fn exit_now(
 }
 
 /// The rule's facts at this turn, and its order as the bot carries it out.
-fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
+fn turn(route: Route, standing: bot_state.Standing) -> bot_state.Turn {
   route.stood(standing)
   let world = route.world
   let leg = held(route.now).leg
@@ -868,6 +933,7 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       tables: world.tables,
       faction_id: route.creation.faction_id,
       level: standing.level,
+      damage_a_second: standing.damage_a_second,
     )
   let order =
     route_bot.next(
@@ -891,11 +957,11 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       limits: route.play.limits,
     )
   case order {
-    route_bot.Quest -> tutorial_bot.PlayQuest
-    route_bot.Hunt -> tutorial_bot.HuntOne(creatures: prey)
+    route_bot.Quest -> bot_state.PlayQuest
+    route_bot.Hunt -> bot_state.HuntOne(creatures: prey)
     route_bot.Travel(to: _, grant:) if grant > 0 -> {
       route.tell(report.Stood(report.Granted(credits: grant)))
-      tutorial_bot.AskCredits(total: standing.credits + grant)
+      bot_state.AskCredits(total: standing.credits + grant)
     }
     route_bot.Travel(to:, grant: _) -> {
       let how =
@@ -903,10 +969,10 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       sent_on(route, to, how)
       travel(route, standing, from: leg, to:)
     }
-    route_bot.Leave(by:) -> tutorial_bot.LeaveBy(creature: by.creature)
+    route_bot.Leave(by:) -> bot_state.LeaveBy(creature: by.creature)
     route_bot.Stop(reason:) -> {
       hold(route.now, fn(now) { Now(..now, reason: Some(reason)) })
-      tutorial_bot.EndRoute
+      bot_state.EndRoute
     }
   }
 }
@@ -915,15 +981,15 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
 /// stand-in.
 fn travel(
   route: Route,
-  standing: tutorial_bot.Standing,
+  standing: bot_state.Standing,
   from from: Leg,
   to to: Leg,
-) -> tutorial_bot.Turn {
+) -> bot_state.Turn {
   let world = route.world
   let assert Some(node_id) = to.node as "a leg of the route has a taxi node"
   let onward = onward_to(route, to)
   case to.fare > 0 {
-    True -> tutorial_bot.RideTo(node_id:, onward:)
+    True -> bot_state.RideTo(node_id:, onward:)
     False -> {
       let place = node_place(world.tables, node_id)
       let assert Ok(metres) =
@@ -940,14 +1006,14 @@ fn travel(
           metres:,
         )),
       )
-      tutorial_bot.WalkTo(place:, onward:)
+      bot_state.WalkTo(place:, onward:)
     }
   }
 }
 
 /// The leg's zone, with what the bot loads for it.
-fn onward_to(route: Route, to: Leg) -> tutorial_bot.Onward {
-  tutorial_bot.Onward(
+fn onward_to(route: Route, to: Leg) -> bot_state.Onward {
+  bot_state.Onward(
     zone: to.zone,
     sources: leg_sources(route, to),
     spawns: Some(spawned(route.world, to.world)),

@@ -41,10 +41,18 @@ pub type Event {
     hostile: Bool,
   )
   Cast(spell4_id: Spell4Id, target: Option(CastTarget))
+  /// The player moved through a creature of a touch goal
+  /// (genesis_prime/data/world/touch_goal), which only such a goal counts.
+  Touched(target: target_group.Unit, unit: SpawnedUnit)
 }
 
 /// The unit a cast was at: as the client's group test reads it, and as the object that a
-/// cast objective counts once.
+/// cast objective counts once, with the unit's checklist index: the bit it stands for in a
+/// checklist objective's mask.
 pub type CastTarget {
-  CastTarget(unit: target_group.Unit, ref: SpawnedUnit)
+  CastTarget(
+    unit: target_group.Unit,
+    ref: SpawnedUnit,
+    checklist_index: Int,
+  )
 }

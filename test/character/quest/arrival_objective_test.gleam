@@ -416,6 +416,7 @@ fn is_at_marker(
 ) -> Bool {
   place_objective.at_marker(
     tables:,
+    stored: dict.new(),
     objective_id:,
     place: place_support.at(
       world_id: spawn.world_id,

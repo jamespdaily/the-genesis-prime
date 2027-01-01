@@ -19,6 +19,8 @@
 ////   5 above their pads.
 //// - **On a Jumpshroom** is within a sphere round a point above the unit, the middle of its
 ////   cap, sizes by creature from the step_on_spell table (bezgelor's).
+//// - **On a ship's jump pad** is within its sphere, or aboard it: the pad is a platform, and
+////   the client names the platform a player stands on.
 //// - **It fires on the step in.** A player who arrives on the other end's pad is already on
 ////   it, so it moves nobody until the player walks off and back. Off is past the same 4 m:
 ////   this server's own guess, where bezgelor waits for 2 m more.
@@ -49,7 +51,7 @@
 //// | A second move onto a pad arrives before the client took the first | The client's moves are dropped until it has, so no step is seen | `in_world_move` |
 //// | A player lands on the other end's pad | Nothing: only a step from off a pad fires | `walked` |
 //// | The player dies between a step onto a pad to another world and the move | Nobody is moved, and the landing is dropped | `departures.due` |
-//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw or whose changes do not last one time, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
+//// | A Jumpshroom's row names a creature or a spell the client lacks, a spell with no throw, with no property change or with one that lasts no time, or a change the server cannot read | The load stops, naming the row | `select_step_ons` |
 //// | The player steps onto a pad to another world while the save of their camp is retried | The move is dropped, and they step off and on again | `character/travel_step` |
 
 import genesis_prime/data/content/refusal
@@ -75,6 +77,7 @@ import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/player_life
+import genesis_prime/unit/movement/movement
 import genesis_prime/unit/movement/portal
 import genesis_prime/unit/sight/shown
 import genesis_prime/unit/state as unit_state
@@ -214,15 +217,14 @@ fn step_on_of(
       change_of(tables:, spell4_id: row.spell4_id, effect:, refused:)
     }),
   )
-  // One timer ends every change of a throw.
-  use lasts_ms <- result.try(
-    case list.unique(list.map(changes, fn(effect) { effect.duration_time })) {
-      [lasts_ms] if lasts_ms > 0 -> Ok(lasts_ms)
-      _ ->
-        Error(refused(
-          "Spell4 " <> spell <> " does not change properties for one time",
-        ))
-    },
+  use <- bool.guard(
+    list.is_empty(changes)
+      || list.any(changes, fn(effect) { effect.duration_time == 0 }),
+    Error(refused(
+      "Spell4 "
+      <> spell
+      <> " changes no property, or one of its changes lasts no time",
+    )),
   )
   let id_of = fn(effect: spell4_effects.Spell4Effects) {
     Spell4EffectsId(effect.id)
@@ -239,7 +241,6 @@ fn step_on_of(
       })
         |> list.map(id_of),
       changes: read,
-      lasts_ms:,
     ),
   ))
 }
@@ -281,6 +282,7 @@ fn change_of(
             multiplier:,
             flat:,
             per_level:,
+            lasts_ms: effect.duration_time,
           ))
         unit_properties.Conversion(..) -> Error(not_applied)
       }
@@ -442,25 +444,57 @@ fn ends_of(
   ])
 }
 
-/// Where the player's move from `from` to `to` takes them: by the shown cave pad or
-/// Jumpshroom, or by the teleporter pad, that the move stepped onto.
+/// Whether a move of the player's can step onto anything: not while they are dead, and not
+/// once they are leaving the map.
+pub fn may_step(entered entered: unit_state.State) -> Bool {
+  player_life.state(life: entered.life) != player_life.Dead
+  && entered.departing == None
+}
+
+/// Where the player's move from `from` to `to` takes them: by the shown unit that throws and
+/// that the move boarded, or by the shown cave pad or Jumpshroom, or the teleporter pad, that
+/// it stepped onto.
 pub fn walked(
   entered entered: unit_state.State,
   pads pads: Pads,
-  from from: Place,
-  to to: Place,
+  from from: movement.State,
+  to to: movement.State,
 ) -> Option(Carry) {
-  use <- bool.guard(
-    player_life.state(life: entered.life) == player_life.Dead
-      || entered.departing != None
-      || from == to,
-    None,
-  )
-  shown_step(entered:, pads:, from:, to:)
+  use <- bool.guard(!may_step(entered:), None)
+  boarded(entered:, pads:, from:, to:)
   |> result.lazy_or(fn() {
+    let from = movement.place(state: from)
+    let to = movement.place(state: to)
+    use <- bool.guard(from == to, Error(Nil))
+    use <- result.lazy_or(shown_step(entered:, pads:, from:, to:))
     teleporter_landing(pads:, from:, to:) |> result.map(carried(_, to:))
   })
   |> option.from_result
+}
+
+/// The throw of the unit the move took the player aboard. A ship's jump pad is a platform: the
+/// client sends the places of a player on it in the pad's own frame (`opcode.0x637.kind_1`),
+/// so the player's place in the world stays where the last step beside it was, which may be
+/// outside the pad's sphere.
+fn boarded(
+  entered entered: unit_state.State,
+  pads pads: Pads,
+  from from: movement.State,
+  to to: movement.State,
+) -> Result(Carry, Nil) {
+  let platform = fn(state) {
+    movement.aboard(state:)
+    |> option.map(fn(aboard) { aboard.0 })
+    |> option.to_result(Nil)
+  }
+  use unit_id <- result.try(platform(to))
+  use <- bool.guard(platform(from) == Ok(unit_id), Error(Nil))
+  case dict.get(entered.shown, unit_id) {
+    Ok(shown.ShownObject(creature_id:, place:, ..)) ->
+      dict.get(pads.by_creature, creature_id)
+      |> result.map(Thrown(unit_id:, place:, throw: _))
+    _ -> Error(Nil)
+  }
 }
 
 /// The move to `place` for a player who is in the world of `to`.
@@ -531,7 +565,7 @@ fn teleporter_landing(
 }
 
 /// The space round a pad in which a player stands on it.
-type Reach {
+pub type Reach {
   /// Within `radius` of the pad on the ground and `half_height` above or below it.
   Cylinder(radius: Float)
   /// Within `radius` of the point `height` above the unit.
@@ -540,7 +574,7 @@ type Reach {
 
 /// Whether the move went from off the pad to on it. A move through a sphere counts wherever
 /// it ends: a rider or a thrown player crosses a cap between two of the client's moves.
-fn stepped_onto(
+pub fn stepped_onto(
   pad pad: Place,
   reach reach: Reach,
   from from: Place,
@@ -589,11 +623,15 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Teleporter pads",
+      missing: "The pad of the Strange Glade into the Luminai complex (WorldLocation2 32354) carries every player, though the client shows it lit only from the last goal of quest 7760 (Prerequisite 28898).",
+    ),
+    gap.Entry(
+      area: "Teleporter pads",
       missing: "Where these teleporter pads of World 1061 lead is not known, so they move nobody: WorldLocation2 33443 on Phagelab Level 3, 33361 and 33367 on Core Floor 3, and the teleporters of the map with no marker (three on Level 1, one on Level 2, one on Core Floor 2 and one in the Bio-Mech Facility).",
     ),
     gap.Entry(
       area: "Teleporter pads",
-      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels, the Core's floors and The Core, or out of Exo-Lab 71 on Everstar Grove: that each goes both ways is the server's choice.",
+      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels, the Core's floors and The Core, or out of Exo-Lab 71 on Everstar Grove or Exo-Lab XC42 in Malgrave, or of the pads of the quests of levels 8 to 17 and of the three sim cores: that each goes both ways is the server's choice.",
     ),
     gap.Entry(
       area: "Teleporter pads",

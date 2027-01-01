@@ -12,7 +12,7 @@
 //// The type 4 measure does the same (`collect_class` asks `collect_source`).
 
 import genesis_prime/character/quest/virtual_pane.{
-  type Slot, Counted, NoPaneCreatureStands, Slot, Stopped,
+  type Slot, Counted, DoneWithTheQuest, NoPaneCreatureStands, Slot, Stopped,
 }
 import genesis_prime/shared/creature/creature_set
 import gleam/int
@@ -34,7 +34,12 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
   // A Crystal Guardian stands: quest 3486's slot counts, and the print counts it.
   let standing = set.from_list([11_925])
   let given =
-    virtual_pane.counted(tables:, standing:, sets: creature_set.none())
+    virtual_pane.counted(
+      tables:,
+      standing:,
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
   assert list.contains(
     given,
     Slot(quest_id: 3486, index: 1, objective_id: 4485, class: Counted),
@@ -50,6 +55,7 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
       tables:,
       standing: set.new(),
       sets: creature_set.none(),
+      touched: set.new(),
     )
   assert list.contains(
     none,
@@ -75,7 +81,12 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
   // The print states the rule's numbers, for both inputs.
   list.each([standing, set.new()], fn(standing) {
     let given =
-      virtual_pane.counted(tables:, standing:, sets: creature_set.none())
+      virtual_pane.counted(
+        tables:,
+        standing:,
+        sets: creature_set.none(),
+        touched: set.new(),
+      )
     let counted = list.filter(given, fn(slot) { slot.class == Counted })
     let printed = virtual_class.render(slots: given)
     assert string.contains(
@@ -101,7 +112,17 @@ pub fn the_measure_classes_each_unlinked_type_32_slot_by_the_gates_own_function_
           }
         count
       })
-    assert list.length(given) == list.length(counted) + int.sum(stopped_counts)
-      as "the print's stops cover every class the rule gives a slot"
+    let done_with =
+      list.count(given, fn(slot) { slot.class == DoneWithTheQuest })
+    assert done_with > 0
+      as "the fixture holds hidden slots with no pane, such as 13426"
+    assert string.contains(
+      printed,
+      "finishes " <> int.to_string(done_with) <> " with their quest",
+    )
+      as "the print gives the rule's slots done with their quest"
+    assert list.length(given)
+      == list.length(counted) + done_with + int.sum(stopped_counts)
+      as "the print's classes cover every class the rule gives a slot"
   })
 }

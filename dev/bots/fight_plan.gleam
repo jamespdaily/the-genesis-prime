@@ -26,6 +26,8 @@
 ////   life, the states it puts on a unit (`Spell4Effects.durationTime`), and the spell's own
 ////   recharge from the strike (`Spell4.spellCoolDown`), never less than the global cooldown
 ////   (`SpellCoolDown` of `spellCoolDownIdGlobal`).
+//// - **A tap ability's recharge** (RapidTap) starts when its tap window closes, the spell's
+////   `thresholdTime` after the press (`opcode.0x816`), so the window is counted with it.
 //// - **The stand distance** is a distance from the creature at which the press strikes it, by
 ////   the area the server strikes with (`area.select_ordered`), with a step of slack either side so
 ////   a creature's small move does not lose it. It is the one nearest to just outside the
@@ -37,14 +39,18 @@
 //// is `UnknownBase`, a failure of the run's rows and no limit of the script, unless the
 //// caller plans from `planned`, the bases they hold.
 
+import bots/game_client
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
@@ -84,7 +90,7 @@ pub type Press {
     /// How long the cast lasts after the strike lands: the rest of its life, and the states it
     /// puts on a unit.
     linger_ms: Int,
-    /// The spell's own recharge (`Spell4.spellCoolDown`).
+    /// The spell's own recharge (`Spell4.spellCoolDown`), with a tap ability's window.
     recharge_ms: Int,
     /// How long after the press the next press may be made.
     wait_ms: Int,
@@ -502,8 +508,8 @@ fn press_of(
     |> list.fold(0, int.max)
   let ends_ms = list.fold([alive_ms, cast_ms + states_ms], lands_ms, int.max)
   let linger_ms = ends_ms - lands_ms
-  let wait_ms =
-    int.max(global_ms, int.max(ends_ms, lands_ms + spell.cooldown_ms))
+  let recharge_ms = recharge_ms(spell:)
+  let wait_ms = int.max(global_ms, int.max(ends_ms, lands_ms + recharge_ms))
   use reach <- result.try(reach_of(spell:, rows:))
   use stand_metres <- result.map(stand_of(
     reach:,
@@ -515,7 +521,7 @@ fn press_of(
     cast_ms:,
     lands_ms:,
     linger_ms:,
-    recharge_ms: spell.cooldown_ms,
+    recharge_ms:,
     wait_ms:,
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
@@ -641,6 +647,9 @@ pub type Slotted {
     free_ms: Int,
     /// Its own recharge (`Spell4.spellCoolDown`).
     recharge_ms: Int,
+    /// The crowd-control states that keep the caster from it (`Spell4.casterCCConditions`),
+    /// one bit each.
+    cc_mask: Int,
   )
 }
 
@@ -661,6 +670,10 @@ pub type Seen {
     ready_ms: Dict(Int, Int),
     /// The distance to the creature.
     metres: Float,
+    /// The crowd-control states the caster holds.
+    held: List(CrowdControlState),
+    /// The Spell4Bases left alone for the rest of this fight.
+    barred: Set(Int),
   )
 }
 
@@ -798,8 +811,19 @@ pub fn slotted(
     method: spell.method,
     lands_ms: option.unwrap(strike_ms, last_go_ms(spell:)),
     free_ms: free_ms(spell:),
-    recharge_ms: spell.cooldown_ms,
+    recharge_ms: recharge_ms(spell:),
+    cc_mask: spell.caster_cc_mask,
   )
+}
+
+/// How long the spell's own recharge holds the next press back, counted as `Spell4.spellCoolDown`
+/// is from the strike, plus a tap ability's window, which passes before its recharge starts.
+fn recharge_ms(spell spell: Spell) -> Int {
+  case spell.method, spell.cooldown_ms {
+    spell_plan.RapidTap, cooldown_ms if cooldown_ms > 0 ->
+      spell.threshold_ms + cooldown_ms
+    _, cooldown_ms -> cooldown_ms
+  }
 }
 
 /// The life of a cast: its cast time or its duration, whichever is longer.
@@ -843,8 +867,9 @@ pub fn refused(
 }
 
 /// The ability of the bar to press now, or none to wait. Below half health it heals, else
-/// stuns; then it strikes with a recharge, then with a cost, then for free. Each is ready and
-/// paid for, and a strike reaches the creature. An ability a second press lets go of
+/// stuns; then it strikes with a recharge, then with a cost, then for free. Each is ready,
+/// paid for, masked by no state held on the walker and not barred, and a strike reaches the
+/// creature. An ability a second press lets go of
 /// (ChargeRelease, PressHold) is never pressed.
 pub fn turn(bar bar: List(Slotted), seen seen: Seen) -> Option(Slotted) {
   let usable =
@@ -855,6 +880,11 @@ pub fn turn(bar bar: List(Slotted), seen seen: Seen) -> Option(Slotted) {
         Ok(ready_ms) -> ready_ms <= seen.now_ms
         Error(Nil) -> True
       }
+      && result.is_error(crowd_control.first_masked(
+        mask: held.cc_mask,
+        held: seen.held,
+      ))
+      && !set.contains(seen.barred, held.spell4_base_id)
       && list.all(held.costs, paid(_, seen.pools))
       && case held.reach_metres {
         Some(spans) ->
@@ -1055,5 +1085,379 @@ fn compare_weakness(
     Some(_), None -> order.Lt
     None, Some(_) -> order.Gt
     None, None -> order.Eq
+  }
+}
+
+/// Why the walker leaves a creature out of its fights.
+pub type LeftOut {
+  /// The client's `SetPlayerTarget` refuses it (`0x14055b0e0`).
+  NotTargetable
+  /// It is drawn as a lying body (`Creature2.uiFlags` 0x100).
+  LyingBody
+  /// Its health takes longer than `kill_ms_most` at the walker's damage a second.
+  OutOfReach
+}
+
+/// What is said of a creature left out, before "it" or after the creature's name.
+pub fn left_words(why why: LeftOut) -> String {
+  case why {
+    NotTargetable -> "no player can target"
+    LyingBody -> "no player can strike"
+    OutOfReach -> "the bot cannot kill"
+  }
+}
+
+/// The damage a second the walker is taken to do before it has measured its own: a guess.
+pub const damage_a_second_guess = 300
+
+/// The longest the walker takes over one kill: a guess.
+pub const kill_ms_most = 300_000
+
+/// Whether the walker may fight the creature: one the client lets a player target, does not
+/// draw as a lying body, and whose `health`, when told, the walker takes in `kill_ms_most`.
+pub fn may_be_fought(
+  creature creature: creature2.Creature2,
+  health health: Option(Int),
+  damage_a_second damage_a_second: Int,
+) -> Result(Nil, LeftOut) {
+  use <- bool.guard(
+    when: combatant.drawn_dead(creature:),
+    return: Error(LyingBody),
+  )
+  use <- bool.guard(
+    when: combatant.refused_as_target(creature:),
+    return: Error(NotTargetable),
+  )
+  case health {
+    Some(health) ->
+      case health * 1000 / int.max(damage_a_second, 1) > kill_ms_most {
+        True -> Error(OutOfReach)
+        False -> Ok(Nil)
+      }
+    None -> Ok(Nil)
+  }
+}
+
+/// The creatures of a slay the walker leaves out by their rows, with why. A creature with
+/// no row is not left out.
+pub fn left_out(
+  tables tables: table_store.Tables,
+  creatures creatures: List(Int),
+) -> List(#(Int, LeftOut)) {
+  use creature <- list.filter_map(creatures)
+  let judged =
+    creature2.get(tables:, id: Creature2Id(creature))
+    |> result.map(may_be_fought(
+      creature: _,
+      health: None,
+      damage_a_second: damage_a_second_guess,
+    ))
+    |> result.unwrap(Ok(Nil))
+  case judged {
+    Error(why) -> Ok(#(creature, why))
+    Ok(Nil) -> Error(Nil)
+  }
+}
+
+/// The creatures of a slay the walker may fight (`left_out`), or why it may fight none.
+pub fn fightable(
+  tables tables: table_store.Tables,
+  creatures creatures: List(Int),
+) -> Result(List(Int), List(#(Int, LeftOut))) {
+  let left = left_out(tables:, creatures:)
+  let kept =
+    list.filter(creatures, fn(creature) {
+      list.key_find(left, creature) == Error(Nil)
+    })
+  case kept, left {
+    [], [_, ..] -> Error(left)
+    _, _ -> Ok(kept)
+  }
+}
+
+/// What the walker heard of its fights, kept between reads.
+pub type Foes {
+  Foes(
+    /// The last health told of each unit, by its creation and each 0x937.
+    health: Dict(Int, Int),
+    /// The caster of each cast a 0x7ff started.
+    casters: Dict(Int, Int),
+    /// The damage each unit's casts did on the walker in its fight, and when the first did.
+    struck: Dict(Int, #(Int, Int)),
+    /// The units that hold a threat toward the walker (0x908, 0x90a).
+    threats: Set(Int),
+    /// The units the walker gave up: it could not reach or kill them.
+    given_up: Set(Int),
+    /// The units that did damage on the walker since it was last alone and rested.
+    strikers: Set(Int),
+    /// The crowd-control states that stand on the walker, by instance (0x87f, 0x880).
+    held: Dict(Int, CrowdControlState),
+    /// The abilities (Spell4Base) left alone until the walker's fight ends.
+    barred: Set(Int),
+    /// The damage the walker's casts did, and the time it spent in the turns of its fights.
+    dealt: Int,
+    fought_ms: Int,
+    /// The damage the casts of others did on the walker.
+    taken: Int,
+  )
+}
+
+pub fn no_foes() -> Foes {
+  Foes(
+    health: dict.new(),
+    casters: dict.new(),
+    struck: dict.new(),
+    threats: set.new(),
+    given_up: set.new(),
+    strikers: set.new(),
+    held: dict.new(),
+    barred: set.new(),
+    dealt: 0,
+    fought_ms: 0,
+    taken: 0,
+  )
+}
+
+/// What the walker `own` holds of its fights after these fight events, read at `now_ms`.
+pub fn heard(
+  foes foes: Foes,
+  events events: List(game_client.FightEvent),
+  own own: Int,
+  now_ms now_ms: Int,
+) -> Foes {
+  use foes, event <- list.fold(events, foes)
+  case event {
+    game_client.Started(cast_id:, caster_unit_id:, ..) ->
+      Foes(..foes, casters: dict.insert(foes.casters, cast_id, caster_unit_id))
+    game_client.Went(cast_id:, targets:) ->
+      case dict.get(foes.casters, cast_id) {
+        Ok(caster) if caster == own ->
+          Foes(
+            ..foes,
+            dealt: foes.dealt
+              + damage_of(
+                list.filter(targets, fn(target) { target.0 != own })
+                |> list.flat_map(pair.second),
+              ),
+          )
+        Ok(caster) ->
+          case damage_of(list.flatten(list.key_filter(targets, own))) {
+            0 -> foes
+            damage ->
+              Foes(
+                ..foes,
+                taken: foes.taken + damage,
+                strikers: set.insert(foes.strikers, caster),
+                struck: dict.upsert(foes.struck, caster, fn(held) {
+                  case held {
+                    Some(#(sum, first_ms)) -> #(sum + damage, first_ms)
+                    None -> #(damage, now_ms)
+                  }
+                }),
+              )
+          }
+        Error(Nil) -> foes
+      }
+    game_client.HealthIs(unit_id:, health:) ->
+      Foes(..foes, health: dict.insert(foes.health, unit_id, health))
+    game_client.Targeted(unit_id:, target_unit_id:, threat:)
+      if target_unit_id == own
+    -> threatened(foes, unit_id:, threat:)
+    game_client.Threatens(unit_id:, other_unit_id:, threat:)
+      if other_unit_id == own
+    -> threatened(foes, unit_id:, threat:)
+    game_client.InCombat(unit_id:, in_combat: False) ->
+      Foes(
+        ..foes,
+        struck: dict.delete(foes.struck, unit_id),
+        threats: set.delete(foes.threats, unit_id),
+        given_up: set.delete(foes.given_up, unit_id),
+        barred: case unit_id == own {
+          True -> set.new()
+          False -> foes.barred
+        },
+      )
+    _ -> foes
+  }
+}
+
+fn damage_of(blows: List(game_client.Blow)) -> Int {
+  list.fold(blows, 0, fn(sum, blow) {
+    sum + blow.health_damage + blow.shield_absorbed
+  })
+}
+
+fn threatened(foes: Foes, unit_id unit_id: Int, threat threat: Int) -> Foes {
+  let threats = case threat {
+    0 -> set.delete(foes.threats, unit_id)
+    _ -> set.insert(foes.threats, unit_id)
+  }
+  Foes(..foes, threats:)
+}
+
+/// The shortest time of striking the walker's own damage is judged from: a guess.
+const measured_after_ms = 10_000
+
+/// The walker's damage a second in the turns of its fights, the guess until it has enough.
+pub fn damage_a_second(foes foes: Foes) -> Int {
+  case foes.fought_ms >= measured_after_ms && foes.dealt > 0 {
+    True -> int.max(foes.dealt * 1000 / foes.fought_ms, 1)
+    False -> damage_a_second_guess
+  }
+}
+
+/// A unit that fights the walker: what its casts have cost the walker a second, and the
+/// health it has left.
+pub type Attacker {
+  Attacker(unit_id: Int, damage_a_second: Int, health: Int)
+}
+
+/// The shortest time a unit's damage is spread over: one strike alone is no rate. A guess.
+const rate_over_ms = 3000
+
+/// The units in a fight that struck the walker or hold a threat toward it, of those it still
+/// holds alive and has not given up.
+pub fn attackers(
+  foes foes: Foes,
+  fighting fighting: Set(Int),
+  living living: fn(Int) -> Bool,
+  now_ms now_ms: Int,
+) -> List(Attacker) {
+  set.union(set.from_list(dict.keys(foes.struck)), foes.threats)
+  |> set.to_list
+  |> list.filter(fn(unit_id) {
+    set.contains(fighting, unit_id)
+    && !set.contains(foes.given_up, unit_id)
+    && living(unit_id)
+  })
+  |> list.map(fn(unit_id) {
+    let damage_a_second = case dict.get(foes.struck, unit_id) {
+      Ok(#(damage, first_ms)) ->
+        damage * 1000 / int.max(now_ms - first_ms, rate_over_ms)
+      Error(Nil) -> 0
+    }
+    Attacker(
+      unit_id:,
+      damage_a_second:,
+      health: result.unwrap(dict.get(foes.health, unit_id), 1),
+    )
+  })
+}
+
+/// The attacker to strike: the one with the most damage a second for its health left, whose
+/// death takes the most from what strikes the walker for the least striking.
+pub fn next_struck(attackers attackers: List(Attacker)) -> Option(Int) {
+  list.sort(attackers, fn(left, right) {
+    int.compare(
+      right.damage_a_second * int.max(left.health, 1),
+      left.damage_a_second * int.max(right.health, 1),
+    )
+    |> order.break_tie(int.compare(left.health, right.health))
+    |> order.break_tie(int.compare(left.unit_id, right.unit_id))
+  })
+  |> list.first
+  |> option.from_result
+  |> option.map(fn(attacker) { attacker.unit_id })
+}
+
+/// The unit to draw out before the walker fights `counted` from `stand`: of the `others`
+/// whose aggro ring holds that place, the one farthest from the counted unit, which leaves
+/// the rest where they stand.
+pub fn drawn_first(
+  counted counted: #(Int, #(Float, Float, Float)),
+  others others: List(#(Int, #(Float, Float, Float))),
+  stand stand: #(Float, Float, Float),
+  ring_metres ring_metres: Float,
+) -> Option(#(Int, #(Float, Float, Float))) {
+  list.filter(others, fn(other) {
+    other.0 != counted.0
+    && creature_route.distance(stand, other.1) <=. ring_metres
+  })
+  |> list.sort(fn(left, right) {
+    float.compare(
+      creature_route.distance(counted.1, right.1),
+      creature_route.distance(counted.1, left.1),
+    )
+    |> order.break_tie(int.compare(left.0, right.0))
+  })
+  |> list.first
+  |> option.from_result
+}
+
+/// The place `metres` from `unit` on the side away from `from`: where a unit is drawn from.
+pub fn away_from(
+  unit unit: #(Float, Float, Float),
+  from from: #(Float, Float, Float),
+  metres metres: Float,
+) -> #(Float, Float, Float) {
+  let x = unit.0 -. from.0
+  let z = unit.2 -. from.2
+  case float.square_root(x *. x +. z *. z) {
+    Ok(length) if length >. 0.0 -> #(
+      unit.0 +. x /. length *. metres,
+      unit.1,
+      unit.2 +. z /. length *. metres,
+    )
+    _ -> stand_place(unit:, stand_metres: metres)
+  }
+}
+
+/// How a fight goes on one unit: its health when the walker first struck it and at its
+/// lowest, how long that lowest has stood, and how long the walker has struck it.
+pub type Progress {
+  Progress(first: Int, lowest: Int, still_ms: Int, struck_ms: Int)
+}
+
+/// What one turn of a fight spent: the unit's health after it and its time, or a press the
+/// server refused, which is no turn.
+pub type Turned {
+  Struck(health: Int, ms: Int)
+  Refused
+}
+
+/// Why a fight on a unit is given up.
+pub type Unended {
+  /// Its lowest health did not fall for `still_ms_most`.
+  HealthStood
+  /// At the rate its health falls, its death takes longer than `kill_ms_most`.
+  TooSlow
+}
+
+/// How long a unit's lowest health may stand before the fight on it is given up: a guess,
+/// longer than any wait for a recharge or a stun.
+const still_ms_most = 30_000
+
+/// The start of a fight on a unit of this health.
+pub fn progress_from(health health: Int) -> Progress {
+  Progress(first: health, lowest: health, still_ms: 0, struck_ms: 0)
+}
+
+/// The fight after the turn, or why it ends. The rate is judged once `measured_after_ms` of
+/// the fight have passed.
+pub fn progressed(
+  held held: Progress,
+  turned turned: Turned,
+) -> Result(Progress, Unended) {
+  case turned {
+    Refused -> Ok(held)
+    Struck(health:, ms:) -> {
+      let #(lowest, still_ms) = case health < held.lowest {
+        True -> #(health, 0)
+        False -> #(held.lowest, held.still_ms + ms)
+      }
+      let struck_ms = held.struck_ms + ms
+      let lost = held.first - lowest
+      use <- bool.guard(
+        when: still_ms >= still_ms_most,
+        return: Error(HealthStood),
+      )
+      use <- bool.guard(
+        when: struck_ms >= measured_after_ms
+          && lost > 0
+          && struck_ms + lowest * struck_ms / lost > kill_ms_most,
+        return: Error(TooSlow),
+      )
+      Ok(Progress(..held, lowest:, still_ms:, struck_ms:))
+    }
   }
 }

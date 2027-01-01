@@ -34,17 +34,27 @@
 ////   `Script` (`script_of`): a row of the kill table takes a kill and a row of the click
 ////   table a use, each by the reward pane alone (`ScriptRows.kills`, `ScriptRows.clicks`,
 ////   `counts`); a row of the tool table takes a press of its linked spell
-////   (`shared/quest/tool_link`) at a unit of its reward pane, one count for each unit
-////   (`counted_already`), and holds that spell's button while it is open (`buttons`); an
+////   (`shared/quest/tool_link`) at a unit of the group it counts, one count for each unit
+////   (`counted_already`), or, with no such group, one count for each cast of it on the
+////   caster, and holds that spell's button while it is open (`buttons`), as
+////   does a row for a type 14 checklist, whose press sets the unit's bit; an
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
 ////   (`stand_in_scripts`, a server choice); a held one stays open.
 //// - A hidden type 5 objective that has no marker and whose linking creatures stand nowhere
 ////   stands in with the quest, as an unlinked one does (`uncountable_hidden`, a temporary
 ////   guess: no creature can count it).
+//// - A hidden required objective with no marker, reward pane or creature link that is a
+////   checklist with no unit or a virtual item stands in with the quest too, as a temporary
+////   guess (`names_nothing_to_count`).
+//// - A touch of a creature counts only for a touch goal (`ScriptRows.touches`,
+////   genesis_prime/unit/movement/touch), once for each spawn, and releases no unit; the
+////   hidden goal behind a touch goal stands in with the quest (`follows_a_touch`).
 //// - A type 12 objective whose data is 0 names no creature: a use of a creature that links
 ////   it counts, as for a type 5, and so does a use of a unit of its reward pane, as the
 ////   client counts it (`0x140550c50`).
+//// - A type 22 objective with no marker counts the yes at the exit whose row names it
+////   (`zone_exit.goal`), as no position decides it; one with a marker counts by position.
 //// - A type 32 objective (a virtual item) that no creature links is done by a kill of a
 ////   creature of its reward pane where `ScriptRows.virtual_panes` holds it (`killed_in_pane`,
 ////   a server choice: the client counts no virtual item).
@@ -70,7 +80,6 @@
 
 import genesis_prime/character/quest/collect_source
 import genesis_prime/character/quest/communicator
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/quest as quest_rules
 import genesis_prime/character/quest/quest_log.{type QuestLog}
@@ -82,11 +91,12 @@ import genesis_prime/data/message/quest_spell_shortcut.{QuestSpellShortcut}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, type Item2Id, type PathSoldierActivateId, type Spell4Id,
-  Creature2Id, Quest2Id, Spell4Id,
+  Creature2Id, Quest2Id, QuestObjectiveId, Spell4Id, TargetGroupId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/game_number.{type GameNumbers}
@@ -94,6 +104,7 @@ import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal.{type TouchGoal, TouchGoal}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/platform/store/store.{
   type HeldItem, type HeldMaterial, type HeldTradeskill,
@@ -101,11 +112,13 @@ import genesis_prime/platform/store/store.{
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/zone_exit
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{
   type Event, type SpawnedUnit, Cast, CastTarget, Killed, SpawnedUnit, TalkedTo,
-  Used,
+  Touched, Used,
 }
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
@@ -113,6 +126,7 @@ import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -160,7 +174,7 @@ pub fn button_frame(change change: ButtonChange) -> Frame {
 
 /// The buttons of the log's open objectives that a press of a spell does: each open objective
 /// of type 11 whose data names a spell that has a Spell4 row (`QuestObjective.type.11.button`),
-/// and each open row of the tool table, the button of the spell it is linked to
+/// and each open goal of the tool table, the button of the spell it is linked to
 /// (`tool_link.link_of`). The client refuses a press of a spell with no record (`0x14039b340`,
 /// 22), so a button for one would be dead and is not given.
 pub fn buttons(
@@ -175,18 +189,19 @@ pub fn buttons(
         log:,
         quest: quest_view.quest_of(tables:, quest_id:),
       )
-      |> list.map(fn(open) { #(quest_id, open.1) })
+      |> list.map(fn(open) { #(quest_id, open.0, open.1) })
     },
   )
   |> list.filter_map(fn(open) {
-    let #(quest_id, objective) = open
+    let #(quest_id, index, objective) = open
     case objective_kind.cast_spell(objective.kind) {
       Ok(spell4_id) ->
         case spell4.get(tables:, id: spell4_id) {
           Ok(_) -> Ok(Button(spell4_id:, objective_id: objective.objective_id))
           Error(Nil) -> Error(Nil)
         }
-      Error(Nil) -> tool_button(tables:, quest_id:, objective:, scripts:)
+      Error(Nil) ->
+        tool_button(tables:, quest_id:, index:, objective:, scripts:)
     }
   })
   |> set.from_list
@@ -196,14 +211,15 @@ pub fn buttons(
 fn tool_button(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
+  index index: Int,
   objective objective: quest_row.Objective,
   scripts scripts: ScriptRows,
 ) -> Result(Button, Nil) {
   use <- bool.guard(
-    !in_script_rows(objective:, rows: scripts.tools),
+    !set.contains(scripts.tools, objective.objective_id),
     Error(Nil),
   )
-  tool_link.link_of(tables:, quest_id:, reward_pane: objective.reward_pane)
+  tool_link.link_of(tables:, quest_id:, index:, objective:)
   |> result.map(fn(link) {
     Button(
       spell4_id: Spell4Id(link.spell4_id),
@@ -326,10 +342,20 @@ pub fn counted_already(
     Used(checklist_index:, unit:, ..) ->
       quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
       || quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
-    Cast(target: Some(CastTarget(ref: SpawnedUnit(spawn_id:, ..), ..)), ..) ->
-      quest_view.is_used(view:, quest:, index:, unit: spawn_id)
+    Cast(
+      target: Some(CastTarget(
+        ref: SpawnedUnit(spawn_id:, ..),
+        checklist_index:,
+        ..,
+      )),
+      ..,
+    ) ->
+      quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+      || quest_view.is_used(view:, quest:, index:, unit: spawn_id)
     Killed(checklist_index:, ..) ->
       quest_view.is_marked(view:, quest:, index:, bit: checklist_index)
+    Touched(unit:, ..) ->
+      quest_view.is_used(view:, quest:, index:, unit: unit.spawn_id)
     Cast(target: None, ..) -> False
   }
 }
@@ -375,11 +401,14 @@ pub fn advance(
             checklist_index: case event {
               TalkedTo(checklist_index:, ..)
               | Used(checklist_index:, ..)
-              | Killed(checklist_index:, ..) -> checklist_index
-              Cast(..) -> -1
+              | Killed(checklist_index:, ..)
+              | Cast(target: Some(CastTarget(checklist_index:, ..)), ..) ->
+                checklist_index
+              Cast(target: None, ..) | Touched(..) -> -1
             },
             used_unit: case event {
               Used(unit:, ..)
+              | Touched(unit:, ..)
               | Cast(target: Some(CastTarget(ref: unit, ..)), ..) ->
                 Ok(unit.spawn_id)
               TalkedTo(..) | Killed(..) | Cast(target: None, ..) -> Error(Nil)
@@ -418,7 +447,12 @@ pub fn advance(
             ]),
           )
       }
-    Used(..), _ | TalkedTo(..), _ | Killed(..), _ | Cast(..), _ -> advanced
+    Used(..), _
+    | TalkedTo(..), _
+    | Killed(..), _
+    | Cast(..), _
+    | Touched(..), _
+    -> advanced
   }
 }
 
@@ -463,10 +497,11 @@ fn collect_uses_remembered(
         })
       #(Advanced(..advanced, log:), credited || linked != [])
     }
-    Used(by_item: True, ..) | TalkedTo(..) | Killed(..) | Cast(..) -> #(
-      advanced,
-      credited,
-    )
+    Used(by_item: True, ..)
+    | TalkedTo(..)
+    | Killed(..)
+    | Cast(..)
+    | Touched(..) -> #(advanced, credited)
   }
 }
 
@@ -585,7 +620,17 @@ pub fn counts(
           objective_kind.is_use_of_no_creature(objective.kind)
           || in_script_rows(objective:, rows: scripts.clicks)
         }
-        && in_listed_pane(tables:, objective:, unit: target)
+        && in_listed_group(tables:, group: objective.reward_pane, unit: target)
+      }
+      || {
+        !by_item
+        && zone_exit.goal(tables:, creature_id: target.creature_id)
+        == Some(objective.objective_id)
+        && place_objective.is_unmarked(
+          tables:,
+          stored: scripts.stored_places,
+          objective_id: objective.objective_id,
+        )
       }
     Cast(spell4_id:, target:) ->
       {
@@ -596,13 +641,17 @@ pub fn counts(
         }
       }
       || {
-        in_script_rows(objective:, rows: scripts.tools)
+        set.contains(scripts.tools, objective.objective_id)
         && case target {
           Some(CastTarget(unit:, ..)) ->
-            pressed_tool(tables:, quest_id:, objective:, spell4_id:)
-            && in_listed_pane(tables:, objective:, unit:)
-          None -> False
+            in_listed_group(
+              tables:,
+              group: tool_link.counted_group(objective:),
+              unit:,
+            )
+          None -> tool_link.counted_group(objective:) == 0
         }
+        && pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
       }
     Killed(target:, difficulty:, hostile:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
@@ -639,6 +688,16 @@ pub fn counts(
       || by_checklist
       || killed_in_pane(tables:, objective:, target:, scripts:)
     }
+    Touched(target:, ..) ->
+      list.contains(
+        scripts.touches,
+        TouchGoal(
+          creature_id: target.creature_id,
+          quest_id:,
+          index:,
+          objective_id: objective.objective_id,
+        ),
+      )
   }
 }
 
@@ -659,7 +718,7 @@ fn killed_in_pane(
     objective_kind.is_kill(objective.kind)
     || in_script_rows(objective:, rows: scripts.kills)
     || in_virtual_panes(objective:, rows: scripts.virtual_panes)
-  kills && in_listed_pane(tables:, objective:, unit: target)
+  kills && in_listed_group(tables:, group: objective.reward_pane, unit: target)
 }
 
 /// Whether the objective is a type 32 one a kill of a creature of its pane counts.
@@ -671,15 +730,14 @@ fn in_virtual_panes(
   && set.contains(rows, objective.objective_id)
 }
 
-/// Whether the objective names a reward pane and the unit is in it: a script row counts no
-/// unit when it names none.
-fn in_listed_pane(
+/// Whether the group is named and the unit is in it: a script row counts no unit when it
+/// names none.
+fn in_listed_group(
   tables tables: table_store.Tables,
-  objective objective: quest_row.Objective,
+  group group: Int,
   unit unit: target_group.Unit,
 ) -> Bool {
-  objective.reward_pane != 0
-  && target_group.contains(tables:, group: objective.reward_pane, unit:)
+  group != 0 && target_group.contains(tables:, group:, unit:)
 }
 
 /// Whether the objective is a type 5 objective (a scripted one) of the content table whose
@@ -697,10 +755,11 @@ fn in_script_rows(
 fn pressed_tool(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
+  index index: Int,
   objective objective: quest_row.Objective,
   spell4_id spell4_id: Spell4Id,
 ) -> Bool {
-  tool_link.link_of(tables:, quest_id:, reward_pane: objective.reward_pane)
+  tool_link.link_of(tables:, quest_id:, index:, objective:)
   |> result.map(fn(link) { link.spell4_id == spell4_id.value })
   |> result.unwrap(or: False)
 }
@@ -1177,6 +1236,12 @@ pub type ScriptRows {
     virtual_panes: Set(Int),
     /// The hidden objectives no creature can count (`uncountable_hidden`).
     uncountable_hidden: Set(Int),
+    /// The places stored for a place objective, by its QuestObjective id, which count it
+    /// beside its own markers (genesis_prime/character/quest/place_goal_marker).
+    stored_places: Dict(Int, List(place_objective.StoredPlace)),
+    /// The goals a player meets by moving through a creature
+    /// (genesis_prime/data/world/touch_goal).
+    touches: List(TouchGoal),
   )
 }
 
@@ -1188,35 +1253,39 @@ pub fn no_rows() -> ScriptRows {
     tools: set.new(),
     virtual_panes: set.new(),
     uncountable_hidden: set.new(),
+    stored_places: dict.new(),
+    touches: [],
   )
 }
 
 /// The name the load keeps `uncountable_hidden` under (`objective_set.put`).
 pub const uncountable_hidden_table = "uncountable_hidden_objective"
 
-/// The hidden type 5 objectives no creature can count: they have no marker to place one at,
-/// and creatures link them of which none is in `standing` (the Creature2 ids with a spawn,
-/// stored or placed, in some world; a creature that only an event of the open world, a summon
-/// or a house prop brings is not in it). A quest that requires one would stay Accepted for
-/// ever, so the server completes such a one with the quest (`script_of`), as a temporary guess.
+/// The hidden objectives nothing can count: those that name nothing to count
+/// (`names_nothing_to_count`) and the type 5 ones that creatures link of which none is in
+/// `standing` (the Creature2 ids with a spawn, stored or placed, in some world; a creature
+/// that only an event of the open world, a summon or a house prop brings is not in it), each
+/// with no marker, and the one behind a touch goal (`follows_a_touch`). A quest that
+/// requires one would stay Accepted for ever, so the server completes such a one with the
+/// quest (`script_of`), as a temporary guess.
 pub fn uncountable_hidden(
   tables tables: table_store.Tables,
   standing standing: Set(Int),
+  touches touches: List(TouchGoal),
 ) -> Set(Int) {
   list.fold(quest_log.quests(tables:), set.new(), fn(found, quest) {
     list.index_fold(quest.objectives, found, fn(found, objective, index) {
-      let hidden_and_unmarked =
-        objective.kind == objective_kind.Scripted
-        && int.bitwise_and(objective.flags, hidden_flag) != 0
-        && !objective.marked
-      use <- bool.guard(!hidden_and_unmarked, found)
-      let linking =
-        objective_link.creatures_linked(tables:, quest_id: quest.id, index:)
-      let one_stands =
-        list.any(linking, fn(creature) {
-          set.contains(standing, creature.value)
-        })
-      case linking != [] && !one_stands {
+      case
+        names_nothing_to_count(tables:, quest_id: quest.id, index:, objective:)
+        || no_linking_creature_stands(
+          tables:,
+          quest_id: quest.id,
+          index:,
+          objective:,
+          standing:,
+        )
+        || follows_a_touch(tables:, quest_id: quest.id, objective:, touches:)
+      {
         True -> set.insert(found, objective.objective_id)
         False -> found
       }
@@ -1224,13 +1293,86 @@ pub fn uncountable_hidden(
   })
 }
 
+/// Whether the objective is the hidden goal behind a touch goal: hidden and required, a
+/// type 14 checklist with no quest direction whose TargetGroup the client offers a use of
+/// none of, in a quest that has a touch goal (the capacitors of quest 7759, which light as
+/// the shards are passed). Nothing the player does counts it.
+fn follows_a_touch(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  objective objective: quest_row.Objective,
+  touches touches: List(TouchGoal),
+) -> Bool {
+  int.bitwise_and(objective.flags, hidden_flag) != 0
+  && int.bitwise_and(objective.flags, quest_row.optional_flag) == 0
+  && list.any(touches, fn(goal) { goal.quest_id == quest_id })
+  && case objective_kind.used_each_group(objective.kind) {
+    Ok(group) ->
+      place_count.never_offers(tables:, group: group.value)
+      && result.map(
+        quest_objective.get(
+          tables:,
+          id: QuestObjectiveId(objective.objective_id),
+        ),
+        fn(found) { found.quest_direction_id },
+      )
+      == Ok(0)
+    Error(Nil) -> False
+  }
+}
+
+/// Whether the objective is hidden (flag 8) and has no marker.
+fn hidden_and_unmarked(objective objective: quest_row.Objective) -> Bool {
+  int.bitwise_and(objective.flags, hidden_flag) != 0 && !objective.marked
+}
+
+/// Whether the objective at `index` of the quest names nothing any event could count: it is
+/// hidden, required (no flag 0x20) and unmarked, has no reward pane and no creature links it,
+/// and it is a checklist the client gives no unit (type 10 with data 0 or type 13, and type 14
+/// with data 0) or a virtual item (type 32).
+pub fn names_nothing_to_count(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+) -> Bool {
+  hidden_and_unmarked(objective:)
+  && int.bitwise_and(objective.flags, quest_row.optional_flag) == 0
+  && objective.reward_pane == 0
+  && {
+    objective.kind == objective_kind.ServerChecklist
+    || objective.kind == objective_kind.ChecklistUse(TargetGroupId(0))
+    || objective_kind.is_virtual_item(objective.kind)
+  }
+  && !objective_link.is_linked(tables:, quest_id:, index:)
+}
+
+/// Whether the objective is a hidden unmarked type 5 one that creatures link, none of which
+/// is in `standing`.
+fn no_linking_creature_stands(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+  standing standing: Set(Int),
+) -> Bool {
+  use <- bool.guard(
+    objective.kind != objective_kind.Scripted
+      || !hidden_and_unmarked(objective:),
+    False,
+  )
+  let linking = objective_link.creatures_linked(tables:, quest_id:, index:)
+  linking != []
+  && !list.any(linking, fn(creature) { set.contains(standing, creature.value) })
+}
+
 /// How the rules treat an objective of a quest, decided in one place so no objective falls
 /// between two rules.
 pub type Script {
-  /// Not a type 5 objective: the stand-in and place rules leave it alone.
+  /// Not a type 5 objective, and not one nothing can count: the stand-in and place rules
+  /// leave it alone.
   NotScripted
-  /// A creature's row links it, so a use of that creature counts it (`counts`); not one
-  /// that no creature can count (`ScriptRows.uncountable_hidden`).
+  /// A creature's row links it, so a use of that creature counts it (`counts`).
   UsedByCreature
   /// Visible and optional (flag 0x20): the quest does not wait for it, and nothing here
   /// completes it.
@@ -1238,38 +1380,42 @@ pub type Script {
   /// Visible, required and marked, and a spell effect or an item names it
   /// (`objective_action.named`): it stays open until that cast counts for it.
   NamedAction
-  /// Visible, required, marked and listed in the arrival table: done when the player
-  /// stands at one of its markers.
+  /// Visible and required, with a stored place (`ScriptRows.stored_places`), or marked and
+  /// listed in the arrival table: done when the player stands at one of its places.
   PlaceScript
-  /// Visible, required, marked and listed in the kill table: done by killing the creatures
-  /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
+  /// Visible, required and listed in the kill table: done by killing the creatures of its
+  /// reward pane (`counts`). `objective_spawn.place` stands them at a marked goal's marker;
+  /// an unmarked one counts the creatures that stand for themselves.
   KillScript
   /// Visible, required, marked and listed in the click table: done by activating a creature
   /// of its reward pane (`counts`), which `objective_spawn.place` stands at its marker.
   ClickScript
   /// Visible, required, marked and listed in the tool table: done by pressing the button
-  /// of its linked spell at units of its reward pane (`counts`).
+  /// of its linked spell at units of its reward pane (`counts`), even when a spell effect
+  /// names it.
   ToolScript
   /// Visible, required and marked, and none of the above: done when it is open, whatever
   /// else the quest holds.
   StandInOnAccept
-  /// Hidden, or visible, required and unmarked: done once every other required
-  /// objective of the quest is.
+  /// Hidden, or visible, required and unmarked with no stored place and no kill row, or
+  /// one nothing can count: done once every other required objective of the quest is.
   StandInWithQuest
 }
 
-/// The `Script` of the objective at `index` of the quest. A type 5 objective
+/// The `Script` of the objective at `index` of the quest. One nothing can count
+/// (`uncountable_hidden`), of whatever type, waits for the quest. Else a type 5 objective
 /// (`QuestObjective.type.5`, done only by the server's 0x361) that a creature links is the
-/// use rule's, unless no creature can count it (`uncountable_hidden`). Of the others, a
+/// use rule's. Of the others, a
 /// hidden one (flag 8, `QuestObjective.flags.8`, which shows no marker) waits for the
 /// quest, with its data whatever it is and optional or not; a visible
 /// optional one (flag 0x20) is left alone because the quest's Achieved rule skips it
-/// (`0x1405fbc40`). A visible required one without a marker waits for the quest (a
-/// `worldLocationsIdIndicator` that names no WorldLocation2 row is no marker: no position is
-/// at it, `0x140485fa0`); one with a marker sends the player to a place (`0x140553890`) and is
-/// the named action's, a place script (`arrival_objectives`), a kill script, a click script
-/// or a tool script (`scripts`) or a stand-in on accept, in that order. The held objectives are not
-/// looked at here: each rule leaves a held one open.
+/// (`0x1405fbc40`). A visible required one with a stored place is a place script. Else one
+/// without a marker waits for the quest (a `worldLocationsIdIndicator` that names no
+/// WorldLocation2 row is no marker: no position is at it, `0x140485fa0`) unless the kill
+/// table holds it. A marked one sends the player to a place (`0x140553890`) and is the named
+/// action's (unless the tool table holds it), a place script (`arrival_objectives`), a kill
+/// script, a click script or a tool script (`scripts`) or a stand-in on accept, in that
+/// order. The held objectives are not looked at here: each rule leaves a held one open.
 pub fn script_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -1278,10 +1424,13 @@ pub fn script_of(
   arrival_objectives arrival_objectives: Set(Int),
   scripts scripts: ScriptRows,
 ) -> Script {
+  use <- bool.guard(
+    set.contains(scripts.uncountable_hidden, objective.objective_id),
+    StandInWithQuest,
+  )
   use <- bool.guard(objective.kind != objective_kind.Scripted, NotScripted)
   use <- bool.guard(
-    objective_link.is_linked(tables:, quest_id:, index:)
-      && !set.contains(scripts.uncountable_hidden, objective.objective_id),
+    objective_link.is_linked(tables:, quest_id:, index:),
     UsedByCreature,
   )
   use <- bool.guard(
@@ -1292,9 +1441,17 @@ pub fn script_of(
     int.bitwise_and(objective.flags, quest_row.optional_flag) != 0,
     Optional,
   )
-  use <- bool.guard(!objective.marked, StandInWithQuest)
   use <- bool.guard(
-    objective_action.named(tables:, quest_id:, index:),
+    dict.has_key(scripts.stored_places, objective.objective_id),
+    PlaceScript,
+  )
+  use <- bool.guard(
+    !objective.marked && !set.contains(scripts.kills, objective.objective_id),
+    StandInWithQuest,
+  )
+  use <- bool.guard(
+    !set.contains(scripts.tools, objective.objective_id)
+      && objective_action.named(tables:, quest_id:, index:),
     NamedAction,
   )
   use <- bool.guard(
@@ -1377,7 +1534,7 @@ fn stand_in_scripts(
           settling:,
           quest:,
           index: triple.0,
-          value: { triple.1 }.count,
+          value: quest_row.completing_value(objective: triple.1),
           now_ms:,
         )
       },
@@ -1409,7 +1566,7 @@ fn stand_in_scripts(
           settling:,
           quest:,
           index: triple.0,
-          value: { triple.1 }.count,
+          value: quest_row.completing_value(objective: triple.1),
           now_ms:,
         )
       })
@@ -1439,6 +1596,19 @@ pub fn visible_script_broken(
         <> " is of a type that is not 5 (a scripted objective)",
       ]
     },
+    unplayed_broken(tables:, quest_id:, index:, objective:),
+  ])
+}
+
+/// What keeps a content table's row from an objective of any kind: none when the player sees
+/// it, its quest waits for it and no creature links it.
+pub fn unplayed_broken(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+) -> List(String) {
+  list.flatten([
     case int.bitwise_and(objective.flags, hidden_flag) != 0 {
       True -> ["flag 0x8 hides it, so it is a hidden script"]
       False -> []
@@ -1550,6 +1720,7 @@ fn arrivals(
       }
       && place_objective.at_marker(
         tables:,
+        stored: scripts.stored_places,
         objective_id: objective.objective_id,
         place:,
       )
@@ -1575,6 +1746,7 @@ fn arrivals(
         quest:,
         tables:,
         place:,
+        stored: scripts.stored_places,
         optional: objective,
       )
     })
@@ -1635,6 +1807,7 @@ fn required_sibling_arrived(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
+  stored stored: Dict(Int, List(place_objective.StoredPlace)),
   optional optional: quest_row.Objective,
 ) -> Bool {
   optional.data != 0
@@ -1654,6 +1827,7 @@ fn required_sibling_arrived(
     >= objective.count
     && place_objective.at_marker(
       tables:,
+      stored:,
       objective_id: objective.objective_id,
       place:,
     )
@@ -1979,6 +2153,14 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Quest objectives",
+      missing: "how the capacitors of the quest Tresayne's Late Arrival light is not known: the server lights all three with the fifth energy shard, and not one by one, as a guess",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the first goal of quest 7761, to burn eight corpses, is done as soon as the quest is accepted, with nothing burnt",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
       missing: "what raises a type 37 (learn tradeskills) objective: the client does not say, so the number of tradeskills the character knows of those a trainer teaches is the server's choice; the nine achievements of type 37 are not earned, so a player that already knows two is still offered the quest (Prerequisite 22591), which is complete at the accept",
     ),
     gap.Entry(
@@ -2039,7 +2221,27 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "the trigger of a hidden script that no creature can count, which is one objective (QuestObjective 8565 of quest 5633, Into the Wild): the one creature that links it has no spawn and the objective has no marker (its data names a group of three Eldan Augmentors, TargetGroup 2815, which the server does not read), so the server completes it once the quest's other required objectives are done, as a temporary guess",
+      missing: "the real trigger of 26 goals the player never sees and nothing in the game can count, each hidden and with no marker: the server finishes each once the quest's other required goals are done, as a temporary guess. 25 name no creature, reward pane or unit (types 10 and 14 with data 0 and type 32); one (QuestObjective 8565 of quest 5633, Into the Wild) is linked by one creature that has no spawn. A text says what 14 of the 25 counted; for the others that is not known",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the calls that the four hidden goals of quest 7380 time: they do not come at 3, 6, 8 and 10 scrolls",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the look of what a hidden goal counts one by one: the forges of quest 7911 do not look destroyed until the quest is Achieved, and the drills of quest 4753 do not vanish one by one",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "what the Field Journal Pages of quests 7752 and 8076 count: using one counts nothing",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a way to finish quest 9958: its hidden goal 19035, which Pele's Torso, Leg and Arm (Creature2 70247 to 70249) link, counts no use of them",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a way to finish quests 4812 and 6794: the creature of the first goal of 4812 is offered behind a prerequisite, the second goal of 6794 is one only an instance run could complete, and its hidden goal 11509, which three creatures link, counts no use of them",
     ),
     gap.Entry(
       area: "Quest objectives",

@@ -10,12 +10,12 @@
 //// that built this); here a class that holds none fails, so no claim below is empty.
 
 import bots/quest_plan.{
-  AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, NoVirtualWay, Press,
-  PressOneOf, Slay, StandIn, Stop, UnhandledObjective, UseTool, UseUnit, Visit,
+  AwaitUpdate, DestroyTurret, HeldObjective, NoChecklistWay, NoToolUnit,
+  NoVirtualWay, Press, PressOneOf, Slay, StandIn, Stop, UnhandledObjective,
+  UseTool, UseToolAlone, UseUnit, Visit,
 }
-import bots/tutorial_bot
+import bots/route_bot/moving
 import genesis_prime/character/quest/objective
-import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/kind/objective_kind
@@ -34,6 +34,7 @@ import genesis_prime/data/table/spell4_effects
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/combat/hit_radius
+import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_event.{CastTarget}
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -43,12 +44,14 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
 import support/client_tables
+import support/fixture_tables
 import support/place_support
+import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/quest_support
 import support/settle_support
@@ -106,7 +109,12 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let tables = client_tables.shared()
-  let sources = quest_plan_support.sources_over(tables:)
+  // The goals nothing can count, as the load derives them where every creature stands.
+  let sources =
+    quest_plan_support.finishing_hidden(
+      sources: quest_plan_support.sources_over(tables:),
+      standing: quest_plan_support.everyone_spawned(tables:),
+    )
   let scripts = sources.scripts
   let planned =
     list.map(required_slots(tables:), fn(slot) {
@@ -168,6 +176,7 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         | Press(..)
         | PressOneOf(..)
         | UseTool(..)
+        | UseToolAlone(..)
         | Stop(..) -> False
         _ -> True
       }
@@ -287,6 +296,37 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
     as {
       "creatures a use or press names whose use the server does not count, as quest, slot and creature: "
       <> string.inspect(uncounted_uses)
+    }
+
+  // A press with no target: a cast of the spell with no unit counts for the slot.
+  let alone =
+    list.filter_map(planned, fn(pair) {
+      case pair.1 {
+        UseToolAlone(spell4_id:, ..) -> Ok(#(pair.0, spell4_id))
+        _ -> Error(Nil)
+      }
+    })
+  assert alone != [] as "some slot is a press with no target"
+  let uncounted_alone =
+    list.filter(alone, fn(press) {
+      let #(slot, spell4_id) = press
+      !objective.counts(
+        tables:,
+        event: objective_event.Cast(
+          spell4_id: Spell4Id(spell4_id),
+          target: None,
+        ),
+        quest_id: slot.quest.id,
+        index: slot.index,
+        objective: slot.objective,
+        scripts: scripts.rows,
+      )
+    })
+    |> list.map(fn(press) { named(press.0) })
+  assert uncounted_alone == []
+    as {
+      "slots pressed with no target whose cast the server does not count, as quest and slot: "
+      <> string.inspect(uncounted_alone)
     }
 
   // A press of several ways: a spell effect advances the slot, and each creature it names
@@ -457,7 +497,7 @@ fn virtual_stop_holds(
 }
 
 /// Whether the slot has a way the server counts, by the rows alone: a stand-in the settles
-/// credit, a place script with a marker a unit can be placed at, a kill or click script
+/// credit, a place script with a marker or a stored place a unit can be placed at, a kill or click script
 /// whose reward pane lists a creature, or a slot a creature links.
 fn has_a_way(
   tables tables: table_store.Tables,
@@ -493,12 +533,19 @@ fn has_a_way(
         )
       {
         Ok(row) ->
-          list.any(place_objective.markers(tables:, objective: row), fn(marker) {
-            case start_place.of_row(row: marker) {
-              Ok(_) -> True
-              Error(Nil) -> False
-            }
-          })
+          list.any(
+            place_objective.places_of(
+              tables:,
+              stored: scripts.rows.stored_places,
+              objective: row,
+            ),
+            fn(location) {
+              case start_place.of_row(row: location) {
+                Ok(_) -> True
+                Error(Nil) -> False
+              }
+            },
+          )
         Error(..) -> False
       }
     objective.KillScript | objective.ClickScript | objective.ToolScript ->
@@ -519,7 +566,7 @@ fn has_a_way(
 
 /// Whether a player standing where the bot presses a tool's button at the creature is within
 /// the spell's limits by the server's own test (`activate.range_of`). The bot stands
-/// `tutorial_bot.tool_distance` from the creature's place; the player's radius is a
+/// `moving.tool_distance` from the creature's place; the player's radius is a
 /// Human's (1.2, the same for the eight player races) and the creature's is the largest
 /// hit radius among the displays of its group, since the one it stands with is the first
 /// of them, a server choice: the widest is the worst case for the minimum range.
@@ -549,7 +596,7 @@ fn stands_in_reach(
   activate.range_of(
     limits:,
     caster: activate.Body(
-      place: at(tutorial_bot.tool_distance(limits:)),
+      place: at(moving.tool_distance(limits:)),
       radius: hit_radius.of_playing(tables:, race_id: RaceId(1)),
     ),
     target: activate.Body(place: at(0.0), radius: target_radius),
@@ -563,13 +610,36 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
   let rows = sources.scripts.rows
-  assert set.size(rows.tools) == 14
-    as "the tool table the migration seeds holds the 14 rows"
+  assert set.size(rows.tools) == 21
+    as "the tool table the migrations seed holds the 21 rows"
   let slots =
     list.filter(required_slots(tables:), fn(slot) {
       set.contains(rows.tools, slot.objective.objective_id)
     })
-  assert list.length(slots) == 14 as "each row is a required slot of one quest"
+  assert list.length(slots) == 20
+    as "each type 5 row is a required slot of one quest; the checklist row 13987 is no scripted slot"
+  // The two rows with no pane ask for no unit: they are the extractor robot's
+  // (`the_bot_presses_the_extractor_button_at_its_marker_test`).
+  let #(with_no_pane, slots) =
+    list.partition(slots, fn(slot) { slot.objective.reward_pane == 0 })
+  assert list.map(with_no_pane, fn(slot) { slot.objective.objective_id })
+    == [9215, 9219]
+    as "the rows with no pane"
+  assert list.all(with_no_pane, fn(slot) {
+    case
+      quest_plan.slot_action(
+        sources:,
+        quest_id: slot.quest.id,
+        slot: slot.index,
+        objective: slot.objective,
+        stored: 0,
+      )
+    {
+      UseToolAlone(..) -> True
+      _ -> False
+    }
+  })
+    as "a row with no pane is a press with no target"
   let wrong =
     list.filter_map(slots, fn(slot) {
       let planned =
@@ -610,6 +680,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
                   target: Some(CastTarget(
                     unit: quest_plan_support.unit_of(tables:, creature:),
                     ref: quest_support.unit_ref(unit_id: 1),
+                    checklist_index: -1,
                   )),
                 ),
                 quest_id: slot.quest.id,
@@ -661,4 +732,224 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
       )
       as { int.to_string(pressed) <> " of 5 is asked one press more" }
   })
+}
+
+// A goal the client gives no marker: the bot walks to the place stored for it (migration
+// 0199), 9088 at the landing 24938 and 12734 at its first wing, 25459.
+pub fn the_bot_walks_to_a_place_goals_stored_place_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let sources = quest_plan_support.sources()
+  let stored_at = fn(id) {
+    place_objective.StoredPlace(world_location2_id: id, reach: None)
+  }
+  let stored =
+    dict.from_list([
+      #(9088, [stored_at(24_938)]),
+      #(12_734, [stored_at(25_459), stored_at(25_993)]),
+    ])
+  let sources =
+    quest_plan.Sources(
+      ..sources,
+      scripts: quest_plan.Scripts(
+        ..sources.scripts,
+        rows: objective.ScriptRows(
+          ..sources.scripts.rows,
+          stored_places: stored,
+        ),
+      ),
+    )
+  // #(quest, the goal, the place)
+  list.each([#(5992, 9088, 24_938), #(6880, 12_734, 25_459)], fn(row) {
+    let #(quest_id, objective_id, place) = row
+    let assert Ok(quest) =
+      quest_row.quest_of(tables: sources.tables, id: quest_id)
+    let assert [first, ..] = quest.objectives
+    assert first.objective_id == objective_id
+    assert quest_plan.slot_action(
+        sources:,
+        quest_id:,
+        slot: 0,
+        objective: first,
+        stored: 0,
+      )
+      == quest_plan.Visit(
+        quest_id:,
+        slot: 0,
+        place: quest_plan_support.place_of(place),
+      )
+  })
+}
+
+/// A goal a press of a spell counts: its quest and slot, the spell, and the creatures the press
+/// is aimed at (`TargetGroup`, the goal's pane, or for 7782's checklist its own group 4906).
+type PressedGoal {
+  PressedGoal(quest: Int, slot: Int, spell4_id: Int, group: Int)
+}
+
+pub fn the_bot_presses_the_button_of_a_goal_a_spell_advances_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.guard(client_tables.present())
+  let tables = client_tables.shared()
+  let sources = quest_plan_support.sources_over(tables:)
+  // Rows 166903, 93960, 87410 and 59362 advance the first four; 41170 names quest 7782 and
+  // its cast group is the checklist's group.
+  list.each(
+    [
+      PressedGoal(quest: 7402, slot: 0, spell4_id: 39_619, group: 6776),
+      PressedGoal(quest: 8000, slot: 0, spell4_id: 41_780, group: 4764),
+      PressedGoal(quest: 6650, slot: 2, spell4_id: 39_690, group: 3627),
+      PressedGoal(quest: 5825, slot: 0, spell4_id: 31_748, group: 3618),
+      PressedGoal(quest: 7782, slot: 1, spell4_id: 41_170, group: 4906),
+    ],
+    fn(goal) {
+      let objective =
+        quest_support.objective_at(
+          tables:,
+          quest_id: goal.quest,
+          index: goal.slot,
+        )
+      let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(goal.spell4_id))
+        as "the spell has a Spell4 row"
+      assert quest_plan.slot_action(
+          sources:,
+          quest_id: goal.quest,
+          slot: goal.slot,
+          objective:,
+          stored: 0,
+        )
+        == UseTool(
+          quest_id: goal.quest,
+          slot: goal.slot,
+          spell4_id: goal.spell4_id,
+          creatures: target_group.listed_creatures(tables:, group: goal.group),
+          cast_ms: spell.cast_time,
+          limits: spell_plan.limits_of(row: spell),
+        )
+        as {
+          "quest "
+          <> int.to_string(goal.quest)
+          <> "'s slot is the press of Spell4 "
+          <> int.to_string(goal.spell4_id)
+        }
+    },
+  )
+}
+
+pub fn the_bot_presses_the_extractor_button_at_its_marker_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let sources = quest_plan_support.sources()
+  // Spell4 31895 has castTime 1500, and the first marker of 9215 and 9219 is WorldLocation2
+  // 19453.
+  list.each([#(5887, 9215), #(5888, 9219)], fn(row) {
+    let #(quest_id, objective_id) = row
+    let objective =
+      quest_support.objective_at(tables: sources.tables, quest_id:, index: 0)
+    assert objective.objective_id == objective_id
+    assert quest_plan.slot_action(
+        sources:,
+        quest_id:,
+        slot: 0,
+        objective:,
+        stored: 0,
+      )
+      == quest_plan.UseToolAlone(
+        quest_id:,
+        slot: 0,
+        spell4_id: 31_895,
+        place: quest_plan_support.place_of(19_453),
+        cast_ms: 1500,
+      )
+      as {
+        "quest "
+        <> int.to_string(quest_id)
+        <> "'s first goal is the press with no target at its marker"
+      }
+  })
+}
+
+/// A kill goal of a creature the client holds Friendly, and what the bot does for it.
+type FriendlyCase {
+  FriendlyCase(
+    why: String,
+    sources: quest_plan.Sources,
+    quest: Int,
+    slot: Int,
+    action: quest_plan.Action,
+  )
+}
+
+pub fn the_bot_fights_a_friendly_kill_target_that_fights_on_sight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let standing = fn(sources, creatures) {
+    quest_plan_support.with_units(
+      sources:,
+      units: list.map(creatures, fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
+  }
+  let exile = quest_plan_support.zone_sources_over(tables:, spawned: set.new())
+  let dominion =
+    quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
+  // Creature2 26042 (the Silverscale Dreadnaught) is of faction 219, Friendly To All, has
+  // flags 16388 (bit 0 clear), uiFlags 0 and no activate spell, and the kill goals 8936 and
+  // 8938 name it (`combatant.fights_on_sight`). Creature2 24255 and 24452 are of faction 219
+  // too and have the activate spell 35719, so they are pressed.
+  let cases = [
+    FriendlyCase(
+      why: "the Exile's Dreadnaught fights on sight, so it is fought",
+      sources: standing(exile, [26_042]),
+      quest: 5895,
+      slot: 1,
+      action: quest_plan.Slay(5895, 1, [26_042]),
+    ),
+    FriendlyCase(
+      why: "the Dominion's Dreadnaught fights on sight, so it is fought",
+      sources: standing(dominion, [26_042]),
+      quest: 5896,
+      slot: 1,
+      action: quest_plan.Slay(5896, 1, [26_042]),
+    ),
+    FriendlyCase(
+      why: "a friendly creature with an activate spell does not fight on sight, so it is pressed",
+      sources: standing(dominion, [24_255, 24_452]),
+      quest: 5583,
+      slot: 0,
+      action: PressOneOf(5583, 0, [
+        quest_plan.Way(24_255, 1000),
+        quest_plan.Way(24_452, 1000),
+      ]),
+    ),
+  ]
+  list.each(cases, fn(row) {
+    assert quest_plan_support.plan_at(
+        sources: row.sources,
+        quest: row.quest,
+        slot: row.slot,
+      )
+      == row.action
+      as row.why
+  })
+  // uiFlags bit 0x4000 makes the client refuse a unit as a target, so the Dreadnaught with it
+  // is not fought.
+  fixture_tables.changes(
+    edits: [#("Creature2", 26_042, [#("uiFlags", Integer(16_384))])],
+    body: fn(changed) {
+      let assert Stop(NoChecklistWay(quest_id: 5895, slot: 1, ..)) =
+        quest_plan_support.plan_at(
+          sources: standing(
+            quest_plan_support.zone_sources_over(
+              tables: changed,
+              spawned: set.new(),
+            ),
+            [26_042],
+          ),
+          quest: 5895,
+          slot: 1,
+        )
+        as "a friendly creature the client refuses as a target is not fought"
+      Nil
+    },
+  )
 }

@@ -111,7 +111,8 @@ pub fn used(
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
-    | objective_event.Cast(..) -> []
+    | objective_event.Cast(..)
+    | objective_event.Touched(..) -> []
   }
   let told = list.flatten([in_copy, pressed, counted_outs, waiting(start_exit)])
   let to = case landing, start_exit, entered.departing {
@@ -172,7 +173,8 @@ fn used_in_copy(
     objective_event.Used(by_item: True, ..)
     | objective_event.TalkedTo(..)
     | objective_event.Killed(..)
-    | objective_event.Cast(..) -> []
+    | objective_event.Cast(..)
+    | objective_event.Touched(..) -> []
   }
 }
 

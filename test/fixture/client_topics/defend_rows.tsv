@@ -1,0 +1,334 @@
+[roots]
+table	id	name	used_by
+Quest2	5029	the Defend quest of event 226	soldier_event_rows_test
+Quest2	6995	the Defend quest of events 336 to 338	soldier_event_rows_test
+Quest2	7744	the Defend quest of event 412	soldier_event_rows_test
+Quest2	8984	the Defend quest of events 561 to 564	soldier_event_rows_test
+Quest2	6421	the Defend quest of event 254	soldier_event_rows_test
+Quest2	7745	the Defend quest of event 436	soldier_event_rows_test
+Quest2	8574	the Defend quest of events 485 and 487 to 489	soldier_event_rows_test
+Creature2	20078	the starter of event 226	soldier_event_rows_test
+Creature2	28632	the starter of event 254	soldier_event_rows_test
+Creature2	36175	the starter of event 336	soldier_event_rows_test
+Creature2	36181	the starter of event 337	soldier_event_rows_test
+Creature2	36182	the starter of event 338	soldier_event_rows_test
+Creature2	38707	the starter of event 412	soldier_event_rows_test
+Creature2	38710	the starter of event 436	soldier_event_rows_test
+Creature2	42933	the starter of event 485	soldier_event_rows_test
+Creature2	42937	the starter of event 487	soldier_event_rows_test
+Creature2	42938	the starter of event 488	soldier_event_rows_test
+Creature2	42939	the starter of event 489	soldier_event_rows_test
+Creature2	59236	the starter of event 561	soldier_event_rows_test
+Creature2	59237	the starter of event 562	soldier_event_rows_test
+Creature2	59238	the starter of event 563	soldier_event_rows_test
+Creature2	59240	the starter of event 564	soldier_event_rows_test
+Creature2	21746	a defended unit of event 226	soldier_event_rows_test
+Creature2	28636	a defended unit of event 254	soldier_event_rows_test
+Creature2	36201	a defended unit of events 336 to 338	soldier_event_rows_test
+Creature2	38980	a defended unit of events 412 and 436	soldier_event_rows_test
+Creature2	42936	a defended unit of events 485, 487 to 489 and 561 to 564	soldier_event_rows_test
+Creature2	20156	an attacker of event 226	soldier_event_rows_test
+Creature2	21650	an attacker of event 226	soldier_event_rows_test
+Creature2	28640	an attacker of event 254	soldier_event_rows_test
+Creature2	28641	an attacker of event 254	soldier_event_rows_test
+Creature2	28642	an attacker of event 254	soldier_event_rows_test
+Creature2	28648	an attacker of event 254	soldier_event_rows_test
+Creature2	33923	an attacker of events 336 to 338	soldier_event_rows_test
+Creature2	33924	an attacker of events 336 to 338	soldier_event_rows_test
+Creature2	33925	an attacker of event 337	soldier_event_rows_test
+Creature2	33926	an attacker of event 336	soldier_event_rows_test
+Creature2	33927	an attacker of event 336	soldier_event_rows_test
+Creature2	33008	an attacker of event 338	soldier_event_rows_test
+Creature2	38712	an attacker of events 412 and 436	soldier_event_rows_test
+Creature2	38713	an attacker of events 412 and 436	soldier_event_rows_test
+Creature2	38714	an attacker of events 412 and 436	soldier_event_rows_test
+Creature2	51527	an attacker of the Grimvault Defend events	soldier_event_rows_test
+Creature2	51528	an attacker of the Grimvault Defend events	soldier_event_rows_test
+Creature2	51529	an attacker of the Grimvault Defend events	soldier_event_rows_test
+PathSoldierEvent	226	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	254	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	336	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	337	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	338	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	412	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	436	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	485	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	487	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	488	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	489	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	561	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	562	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	563	a Defend event of levels 12 to 48	soldier_event_rows_test
+PathSoldierEvent	564	a Defend event of levels 12 to 48	soldier_event_rows_test
+WorldLocation2	14881	the marker of goal 7354, where Commander Raxen stands	soldier_event_rows_test
+WorldLocation2	22094	the marker of goal 9867, where starter 28632 stands	soldier_event_rows_test
+WorldLocation2	30783	the marker of goal 14223, where starter 38707 stands	soldier_event_rows_test
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+20078	0	Whitevale - 1 - Q5029 - Quest Giver - Commander Raxen	172937	2	71	2	25	1	3213	29678	10202	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	5038	5029	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	5029	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	171	22	28	0	0	123	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15651	184684	15733	15724	15735	15732	15729	15726	15723	15734	15731	15728	307745	0	0	1	0	5	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+20156	0	Reckless Freebot  Freebot attack- Whitevale - Tract 1	173492	2	204	1	11	1	3	23895	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16388	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	218	22	28	0	0	0	0	0	0	0	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	439	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+21650	0	Haywire Freebot - Whitevale Tr 1 (Gas'n Guzzle Raiders)	185433	2	210	2	11	1	3	23915	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	233	22	28	0	0	0	0	0	0	0	6	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	242	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+21746	0	Whitevale - 1 - Fuel Tank - Soldier Holdout	186133	2	37	2	29	1	1630	25138	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	73874	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	171	18	18	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+28632	0	Q6421 - Injured Collegium Researcher - Activeateable - JAP	247615	2	70	1	25	1	0	32963	9753	10427	0x3f800000	1817	0	0	0	0	0	0	0	2000	0x00000000	0x40400000	247643	874	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6421	0	-1	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	18	18	0	0	130	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	277	2	0	6	0	0	0	0	1209	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+28636	0	Q6421 - Injured Collegium Researcher - escapee - JAP	247649	2	0	1	25	1	0	24422	9753	10440	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16401	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	170	18	18	0	0	130	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1210	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+28640	0	XT-9 Probebot - Auroria - Holdout - JAP	247671	2	275	1	5	1	3379	26468	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4096	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	233	19	20	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15	0	0	0	67	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+28641	0	XT-9 Protector - Auroria - Holdout - JAP	247673	2	276	3	2	1	4002	26986	0	0	0x3f666666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	233	19	20	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	65	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+28642	0	XT-9 Servitor - Auroria - Holdout - JAP	247678	2	69	1	10	1	60	28357	9747	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	233	19	20	0	0	0	0	0	0	0	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	46	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+28648	0	XT-9 Augmentor - Auroria - Holdout - JAP	247715	2	276	2	21	1	3365	26455	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4096	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	233	19	20	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	66	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33008	0	Q6995 - Matron Althea - Celestion T3 - HOLDOUT - JAP [CE3-CBC]	292063	2	70	4	21	1	0	28471	9741	0	0x3fa66666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	961	13	13	0	0	292	1945	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	138	0	2	0	0	0	888	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33923	0	Vicious Manstalker - Celestion T3- HOLDOUT - JAP [CE3-CBC]	303250	2	32	1	10	1	0	27462	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1084	12	12	0	0	292	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33924	0	Torine Swordsister - Celestion - Tract 3 - HOLDOUT - Torine Sword Tank Beefy - JAP [CE3-CBC]	303251	2	70	2	21	1	0	28471	9740	0	0x3fa66666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1084	12	12	0	0	292	3195	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	233	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33925	0	Fierce Battlemaiden - Celestion T3 - HOLDOUT - JAP [CE3-CBC]	303256	2	70	2	21	1	0	28471	9838	0	0x3fa66666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1084	12	12	0	0	292	3195	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9	0	2	0	0	0	234	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33926	0	Treebound Protector - Celestion T3 - HOLDOUT -JAP [CE3-CBC]	303257	2	124	1	10	1	0	25726	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12418	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1084	12	12	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+33927	0	Sanctum Bladesinger - Celestion T3 - HOLDOUT - JAP [CE3-CBC]	303258	2	70	2	8	1	0	28471	9839	0	0x3fa66666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24706	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1084	12	12	0	0	292	144	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	889	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+36175	10	Q6995 - Godwood Node 1 - Celestion T3E2 (Quest Target)	327511	2	0	0	29	1	0	30077	0	0	0x3f800000	1817	0	0	0	0	0	0	0	4000	0x00000000	0x40000000	327545	4785	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6995	0	0	16851091	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	963	11	11	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	90	1399	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+36181	10	Q6995 - Godwood Node 2 - Celestion T3E2 (Quest Target)	327614	2	0	0	29	1	0	30077	0	0	0x3f800000	1817	0	0	0	0	0	0	0	4000	0x00000000	0x40000000	327615	4785	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6995	0	2	16851091	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	963	11	11	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	90	1399	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+36182	10	Q6995 - Godwood Node 3 - Celestion T3E2 (Quest Target)	327616	2	0	0	29	1	0	30077	0	0	0x3f800000	1817	0	0	0	0	0	0	0	4000	0x00000000	0x40000000	327617	4785	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	6995	0	4	16851091	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	963	11	11	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	90	1399	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+36201	10	Q6995 - Primal Siphon - Celestion T3E2 (Holdout Defend)	327893	2	269	0	29	1	0	24367	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	327894	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	171	11	11	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1400	0	0	0	1120	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38707	0	Exile Pioneer 3 - Farside -1-  Q7744 - HCon	356765	2	74	3	25	1	0	30398	9754	0	0x3f800000	41860	0	0	0	0	0	0	0	2000	0x00000000	0x40400000	369171	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7744	0	2	17	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	29	29	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	8	0	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38710	0	Dominion Settler 3 - Farside -1-  Q7745 - HCon	356768	2	69	3	25	1	0	30401	9755	0	0x3f800000	41860	0	0	0	0	0	0	0	2000	0x00000000	0x40400000	368889	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7745	0	2	17	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	29	29	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	101	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38712	0	Aggravated Snapperling - Farside - 1 - Q7744/Q7745 HOLDOUT - HCon	356829	2	169	2	10	1	540	24301	0	0	0x3f4ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	549	29	32	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38713	0	Charging Sandhoof - Farside - 1 - Q7744/Q7745 HOLDOUT - HCon	356830	2	96	2	10	1	483	24251	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	412	29	32	0	0	0	0	0	0	12	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38714	0	Burrowed Spinedragon - Farside - 1 - Q7744/Q7745 HOLDOUT - HCOn	356834	3	61	4	6	1	34	23919	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16384	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	239	29	32	0	0	0	0	0	0	12	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+38980	0	Supply Crate -  HOLDOUT CREATURE - Farside -1-  Q7744 - HCon	358456	2	37	2	25	1	0	28262	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	42	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1078	29	29	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7	0	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+42933	10	Q8574 - Turret Repair Point A - Grimvault T2E1 - MLB2	395680	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40000000	395681	17426	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	22297	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	16939	0	0	0	0	0xbf800000	0	0	0	1	0	0
+42936	0	Q8574 Q8984 - Eldan Repair Construct - Holdout Defender - Grimvault T2E1 - MLB2	395699	2	275	3	21	1	3379	26468	0	0	0x3f99999a	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4096	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	1065	47	47	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15	0	0	2752	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+42937	10	Q8574 - Turret Repair Point B - Grimvault T2E1 - MLB2	395706	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40800000	395707	17426	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	22298	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	16948	0	0	0	0	0xbf800000	0	0	0	1	0	0
+42938	10	Q8574 - Turret Repair Point C - Grimvault T2E1 - MLB2	395710	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40800000	395711	17426	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	22299	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	16949	0	0	0	0	0xbf800000	0	0	0	1	0	0
+42939	10	Q8574 - Turret Repair Point D - Grimvault T2E1 - MLB2	395712	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40800000	395713	17426	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	22300	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	16950	0	0	0	0	0xbf800000	0	0	0	1	0	0
+51527	0	Q8574 - Holdout - Canimid - D4 - Grimvault T2E1 - MLB2	472468	2	115	3	2	1	378	26650	0	0	0x3fa66666	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16388	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	978	47	49	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+51528	0	Q8574 - Holdout - Vulcarrion - D3 - Grimvault T2E1 - MLB2	472469	2	38	3	11	1	774	31057	0	0	0x3f99999a	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4100	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	978	47	49	0	0	0	0	0	0	22	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+51529	0	Q8574 - Holdout - Vulcarrion - D1 - Grimvault T2E1 - MLB2	472470	2	38	1	11	1	774	31057	0	0	0x3f4ccccd	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	4100	0	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	978	47	49	0	0	0	0	0	0	22	3	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+59236	10	Q8984 - Turret Repair Point A - Grimvault T2E1 - RVN	563438	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40000000	563439	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	29064	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	29059	0	0	0	0	0xbf800000	0	0	0	1	0	0
+59237	10	Q8984 - Turret Repair Point B - Grimvault T2E1 - RVN	563440	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40800000	563441	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	29065	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	29060	0	0	0	0	0xbf800000	0	0	0	1	0	0
+59238	10	Q8984 - Turret Repair Point C - Grimvault T2E1 - RVN	563442	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40800000	563444	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	29066	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	29062	0	0	0	0	0xbf800000	0	0	0	1	0	0
+59240	10	Q8984 - Turret Repair Point D - Grimvault T2E1 - RVN	563445	2	37	0	29	1	0	27160	0	0	0x3f000000	34512	0	0	0	0	0	0	0	1000	0x00000000	0x40800000	563446	1967	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	29067	0	49	143	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	2	0	0	0	0	1122	1118	0	0	0	29063	0	0	0	0	0xbf800000	0	0	0	1	0	0
+[Creature2DisplayGroupEntry]
+id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+21321	23895	21308	1
+21345	23919	21332	1
+21848	24422	21835	1
+22564	25138	22551	1
+23152	25726	23139	1
+24076	26650	24063	1
+25698	28262	25681	1
+29051	30077	26543	1
+29409	30398	27042	1
+29410	30398	27029	1
+29411	30398	27048	1
+29412	30398	27046	1
+29413	30398	27049	1
+29625	30401	27272	1
+29626	30401	26291	1
+29627	30401	26357	1
+29628	30401	27252	1
+30610	31057	28624	1
+34126	32963	30331	1
+[Creature2DisplayInfo]
+ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+21308	0	Art\\Creature\\AgressorBot\\AgressorBot.M3	Art\\Creature\\AgressorBot\\AgressorBot_Color.tex	Art\\Creature\\AgressorBot\\agressorbot_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	6	0x3f800000	0x3fb33333	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	2	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21332	0	Art\\Creature\\StemDragon\\StemDragon.m3	Art\\Creature\\StemDragon\\StemDragon_Color.tex	Art\\Creature\\StemDragon\\stemdragon_dxtnormal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	11	0x3f800000	0x40d00000	0x40000000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+21835	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	1	1	305	1410	2385	537	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+22551	0	Art\\Prop\\Constructed\\Barrel\\Marauder\\PRP_Marauder_SurgeBarrel_000.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+23139	0	Art\\Creature\\SteamGlider\\SteamGlider.m3	Art\\Creature\\SteamGlider\\Texture\\steamglider_spacevariant_02_color.tex	Art\\Creature\\SteamGlider\\Texture\\steamglider_spacevariant_02_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3ff33333	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	74	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+24063	0	Art\\Creature\\Canimid\\Canimid.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3fc66666	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	79	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+25681	0	Art\\Prop\\Constructed\\Crate\\Bandit\\PRP_Crate_Bandit_002.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	10	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+26543	0	Art\\Prop\\Natural\\Roots\\DeraduneCanopy\\PRP_Roots_DeraduneCanopy_BlueBall_001.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3fe00000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27029	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	4	0	1644	1664	1732	2267	1951	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27042	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	4	0	307	1641	1734	2303	1990	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27046	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	4	0	307	1635	6345	2304	1991	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27048	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	4	0	1646	1680	1730	2272	1963	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+27049	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	4	0	1646	1681	6305	2276	1960	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+28624	0	Art\\Creature\\Vulcarrion\\Vulcarrion.M3	Art\\Creature\\Vulcarrion\\crt_vulcarrion_straincorrupted_color.tex	Art\\Creature\\Vulcarrion\\crt_vulcarrion_straincorrupted_normal.tex					1	2	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f99999a	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	87	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000
+30331	0								0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	3	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	1	1	305	2372	6389	6601	1491	6607	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[Creature2OverrideProperties]
+ID	creature2Id	unitPropertyIndex	unitPropertyValue
+4367	21746	7	0x453b8000
+8340	38980	8	0x00000000
+19191	38980	124	0x446b0000
+19329	42936	124	0x44e4c000
+19550	36201	124	0x437a0000
+19604	21746	124	0x43f40000
+[Item2]
+ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+17784	3	15	0	3	0	0	1	2	9	4122	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	282013	282014		Icon_ItemArmorLegs_pants_0001	0
+17785	3	12	0	3	0	0	1	1	1	3859	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	282015	282016		Icon_ItemArmorChest_shirt_0004	0
+17786	3	8	0	3	0	0	1	3	20	4119	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	282017	282018		Icon_ItemArmorHands_UI_Item_Battle_Glove_001	0
+76571	3	8	0	3	0	0	1	2	9	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693298	0			0
+76572	3	12	0	3	0	0	1	2	9	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693299	0			0
+76573	3	8	0	3	0	0	1	1	1	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	693300	0			0
+76574	3	15	0	3	0	0	1	3	20	0	77	0	0	0	12	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	693301	0			0
+77244	3	34	0	4	0	0	2	8	51	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693971	0			0
+77245	3	34	0	4	0	0	2	108	204	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693972	0			0
+77246	3	34	0	4	0	0	2	12	79	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693973	0			0
+77247	3	34	0	4	0	0	2	24	48	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693974	0			0
+77248	3	34	0	4	0	0	2	16	45	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693975	0			0
+77249	3	44	0	4	0	0	2	22	46	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693976	0			0
+77250	3	34	0	4	0	0	2	22	46	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693977	0			0
+77251	3	54	0	4	0	0	2	8	51	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693978	0			0
+77252	3	54	0	4	0	0	2	108	204	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693979	0			0
+77253	3	44	0	4	0	0	2	12	79	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693980	0			0
+77254	3	54	0	4	0	0	2	24	48	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693981	0			0
+77255	3	44	0	4	0	0	2	16	45	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693982	0			0
+77260	3	44	0	4	0	0	2	22	46	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693987	0			0
+77261	3	34	0	4	0	0	2	22	46	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693988	0			0
+77262	3	54	0	4	0	0	2	8	51	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693989	0			0
+77263	3	54	0	4	0	0	2	108	204	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693990	0			0
+77264	3	44	0	4	0	0	2	12	79	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693991	0			0
+77265	3	54	0	4	0	0	2	24	48	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693992	0			0
+77266	3	44	0	4	0	0	2	16	45	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f000000	693993	0			0
+77267	3	34	0	4	0	0	2	8	51	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693994	0			0
+77268	3	34	0	4	0	0	2	108	204	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693995	0			0
+77269	3	34	0	4	0	0	2	12	79	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693996	0			0
+77270	3	34	0	4	0	0	2	24	48	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693997	0			0
+77271	3	34	0	4	0	0	2	16	45	0	77	0	0	0	32	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf000000	693998	0			0
+[ItemColorSet]
+ID	dyeColorRampId00	dyeColorRampId01	dyeColorRampId02
+171	47	96	47
+173	50	48	96
+[ItemDisplay]
+ID	description	item2TypeId	objectModel	objectModelL	objectTexture0	objectTexture1	modelTextureIdObject00	modelTextureIdObject01	skinnedModel	skinnedModelL	skinnedTexture0	skinnedTexture1	modelTextureIdSkinned00	modelTextureIdSkinned01	attachedModel	modelAttachmentIdAttached	attachedTexture0	attachedTexture1	modelTextureIdAttached00	modelTextureIdAttached01	componentRegionFlags	componentPriority	skinMaskMap	skinColorMap	skinNormalMap	skinDyeMap	armorMaskMap	armorColorMap	armorNormalMap	armorDyeMap	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	soundImpactDescriptionId	ItemVisualTypeId	soundReplaceDescriptionId	itemColorSetId	dyeChannelFlags	modelPoseId	modelPoseBlend	shaderPreset00	shaderPreset01
+1635	CHR_Aurin_M_Face_02	63					0	0	Art\\Character\\Aurin\\Male\\Heads\\Face_02.M3				0	0		0			0	0	24	0		Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_face_default_02_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Face02_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1641	CHR_Aurin_M_Face_08	63					0	0	Art\\Character\\Aurin\\Male\\Heads\\Face_08.M3				0	0		0			0	0	24	0		Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_face_default_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Face08_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1963	CHR_Aurin_M_Hair_BlondeStripes_08	66					0	0	Art\\Character\\Aurin\\Male\\Heads\\Hair_08.M3				0	0		0			0	0	446	30	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_BlondeStripes_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_08_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+1990	CHR_Aurin_M_Hair_Green_08	66					0	0	Art\\Character\\Aurin\\Male\\Heads\\Hair_08.M3				0	0		0			0	0	446	30	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_Green_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Hair_08_Normal.tex						0	0	0	0	0	0	0	0	7	0	0x00000000	0	0
+2272	CHR_Aurin_M_Ear_BlondeStripes_04	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_04.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_04_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_BlondeStripes_04_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_04_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2276	CHR_Aurin_M_Ear_BlondeStripes_08	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_08.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_BlondeStripes_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2303	CHR_Aurin_M_Ear_Green_08	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_08.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_Green_08_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_08_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2304	CHR_Aurin_M_Ear_Green_09	65					0	0	Art\\Character\\Aurin\\Male\\Heads\\EARS_Ears_09.M3				0	0		0			0	0	460	0	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_09_Mask.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_Green_09_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Ears_09_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+2372	CHR_Human_F_Face_10	63					0	0	Art\\Character\\Human\\Female\\Heads\\Face_10.M3				0	0		0			0	0	540	0		Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Face_10_Color.tex	Art\\Character\\Human\\Female\\Textures\\CHR_Human_F_Face_10_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+6305	CHR_Aurin_M_Eye_Gold_05	64					0	0					0	0		0			0	0	320	20		Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Eye_Gold_05_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Eye_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+6345	CHR_Aurin_M_Eye_Orange_02	64					0	0					0	0		0			0	0	320	20		Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Eye_Orange_02_Color.tex	Art\\Character\\Aurin\\Male\\Textures\\CHR_Aurin_M_Eye_Normal.tex						0	0	0	0	0	0	0	0	0	0	0x00000000	0	0
+[PathSoldierEvent]
+ID	pathSoldierEventType	maxTimeBetweenWaves	maxEventTime	towerDefenseAllowance	towerDefenseBuildTimeMS	initialSpawnTime
+226	1	30000	180000	0	0	5000
+254	1	60000	250000	0	0	5000
+336	1	40000	180000	0	0	5000
+337	1	40000	180000	0	0	5000
+338	1	40000	180000	0	0	5000
+412	1	30000	240000	0	0	5000
+436	1	30000	240000	0	0	5000
+485	1	30000	190000	0	0	7000
+487	1	30000	190000	0	0	7000
+488	1	30000	190000	0	0	7000
+489	1	30000	190000	0	0	7000
+561	1	30000	190000	0	0	7000
+562	1	30000	190000	0	0	7000
+563	1	30000	190000	0	0	7000
+564	1	30000	190000	0	0	7000
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+10427	0	6	6	6	2	2	1	6421	6421	6421	3	2	1	0
+10440	0	6	0	0	1	2	0	6421	6421	0	2	2	0	0
+16939	1	68	0	0	1	0	0	8574	0	0	0	0	0	0
+16948	1	68	0	0	1	1	0	8574	8984	0	1	1	0	0
+16949	1	68	0	0	1	1	0	8574	8984	0	2	2	0	0
+16950	1	68	0	0	1	1	0	8574	8984	0	3	3	0	0
+17827	1	43	43	0	1	1	0	7744	7745	0	2	2	0	0
+22297	1	43	0	0	1	1	0	8574	8984	0	0	0	0	0
+22298	1	43	0	0	1	1	0	8574	8984	0	1	1	0	0
+22299	1	43	0	0	1	1	0	8574	8984	0	2	2	0	0
+22300	1	43	0	0	1	1	0	8574	8984	0	3	3	0	0
+29059	1	68	0	0	1	1	0	8984	0	0	0	0	0	0
+29060	1	68	0	0	1	1	0	8984	8984	0	1	1	0	0
+29062	1	68	0	0	1	0	0	8984	0	0	2	0	0	0
+29063	1	68	0	0	1	0	0	8984	0	0	3	0	0	0
+29064	1	43	0	0	1	0	0	8984	0	0	0	0	0	0
+29065	1	43	0	0	1	0	0	8984	0	0	1	0	0	0
+29066	1	43	0	0	1	0	0	8984	0	0	2	0	0	0
+29067	1	43	0	0	1	0	0	8984	0	0	3	0	0	0
+[Quest2]
+ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+5029	170786	173447	0	23	11	20	0	0	0	0	0	0	0	1345	173480	0	0	0	0	0	0	0	0	0	0	0	0	0	0	7354	0	0	0	0	0	173440	174624	173443	177799	173441	184673	0	0	0	0	0	0	0	0	false	false	false	0	0	0	173446	184675	14881	0	0	0	0	0	0	0	0	0	184672	0	524382	3	0	0	1	-1	177800	73	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	905	0	0x00000000	0x00000000	40	173442	0	1	0	0	0
+6421	247563	247644	128	19	0	16	0	0	0	0	0	0	1	1302	247629	0	0	0	0	0	0	0	0	0	0	0	0	0	0	9865	9866	9867	0	0	0	247932	256695	380660	247934	247933	515430	0	0	0	0	0	0	0	0	false	false	false	0	0	0	247627	247628	22079	0	0	0	0	0	0	0	0	0	247645	515431	515432	4	0	0	1	-1	247630	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	916	0	0x00000000	0x00000000	39	515419	0	1	0	0	0
+6995	291818	308271	1036	12	0	9	0	0	0	0	0	0	0	1675	308259	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12699	12780	12701	12961	12700	12965	293482	0	293483	293484	328262	432304	0	0	0	0	0	0	0	0	false	false	false	0	0	0	432289	485878	26686	0	0	0	0	0	0	0	0	0	308272	0	485879	3	0	0	1	-1	308260	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	305	533	0	0x00000000	0x00000000	35	432294	0	1	0	0	0
+7744	350678	357018	12	30	0	27	0	7742	0	0	0	0	0	1413	356931	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14220	14224	14223	0	0	0	356975	0	401711	356998	356976	357000	0	0	0	0	0	0	0	0	false	false	false	0	0	0	357001	356999	30734	0	0	0	0	0	0	0	0	0	357017	0	539479	3	0	0	1	-1	356932	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	904	0	0x00000000	0x00000000	42	356977	0	1	0	0	0
+7745	350679	357008	12	30	0	27	0	7743	0	0	0	0	1	1413	356933	0	0	0	0	0	0	0	0	0	0	0	0	0	0	14265	14266	14267	0	0	0	356978	0	356989	356990	356979	357007	0	0	0	0	0	0	0	0	false	false	false	0	0	0	357002	357003	30735	0	0	0	0	0	0	0	0	0	357014	0	539581	3	0	0	1	-1	356934	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	917	0	0x00000000	0x00000000	42	356988	0	1	0	0	0
+8574	394700	394701	131084	48	0	45	0	8573	0	0	0	0	1	2121	394711	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15272	15273	15307	15308	15364	0	394703	0	394706	394707	394704	394708	0	0	0	0	0	0	0	0	false	false	false	0	0	0	394709	394710	34478	0	0	0	0	0	0	0	0	0	394702	0	562259	3	0	0	1	-1	394712	13	454955	455183	0	0	0	454954	455184	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	925	0	0x00000000	0x00000000	48	394705	0	1	0	0	0
+8984	472967	472968	131084	48	0	45	0	8983	0	0	0	0	0	2121	472982	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16176	16177	16178	16179	16180	0	472974	0	472977	472978	472975	472979	0	0	0	0	0	0	0	0	false	false	false	0	0	0	472980	472981	34478	0	0	0	0	0	0	0	0	0	472969	0	562299	3	0	0	1	-1	472983	13	472970	472972	0	0	0	472971	472973	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	913	0	0x00000000	0x00000000	48	472976	0	1	0	0	0
+[Quest2Reward]
+ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
+3686	6995	1	17784	1	1
+4025	6995	1	17785	1	1
+4076	6995	1	17786	1	1
+7371	6995	1	76571	1	1
+7372	6995	1	76572	1	1
+7373	6995	1	76573	1	1
+7374	6995	1	76574	1	1
+8044	7744	1	77244	1	1
+8045	7744	1	77245	1	1
+8046	7744	1	77246	1	1
+8047	7744	1	77247	1	1
+8048	7744	1	77248	1	1
+8049	7744	1	77249	1	1
+8050	7744	1	77250	1	1
+8051	7744	1	77251	1	1
+8052	7744	1	77252	1	1
+8053	7744	1	77253	1	1
+8054	7744	1	77254	1	1
+8055	7744	1	77255	1	1
+8060	7745	1	77260	1	1
+8061	7745	1	77261	1	1
+8062	7745	1	77262	1	1
+8063	7745	1	77263	1	1
+8064	7745	1	77264	1	1
+8065	7745	1	77265	1	1
+8066	7745	1	77266	1	1
+8067	7745	1	77267	1	1
+8068	7745	1	77268	1	1
+8069	7745	1	77269	1	1
+8070	7745	1	77270	1	1
+8071	7745	1	77271	1	1
+[QuestObjective]
+ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+7354	25	0	226	1	173455	14881	0	0	0	0	185713	0	0
+9865	22	0	3418	1	247631	22079	0	0	0	0	247632	0	0
+9866	12	39	28632	1	247633	22094	0	0	0	0	247634	0	0
+9867	25	4	254	1	247635	22094	0	0	0	0	247636	0	0
+12699	12	176	36175	1	291810	0	0	0	0	0	291811	0	299
+12700	12	179	36182	1	291812	0	0	0	0	0	291813	0	303
+12701	12	179	36181	1	291814	0	0	0	0	0	291815	0	301
+12780	25	0	336	1	293118	0	0	0	0	0	293119	0	300
+12961	25	1	337	1	291816	0	0	0	0	0	291817	0	302
+12965	25	1	338	1	302686	0	0	0	0	0	302687	0	304
+14220	12	0	38704	1	355826	30780	0	0	0	0	355827	0	0
+14223	25	0	412	1	355830	30783	0	0	0	0	356742	0	0
+14224	12	0	38706	1	355831	30781	0	0	0	0	356741	0	0
+14265	12	0	38708	1	356771	30781	0	0	0	0	356775	0	0
+14266	12	0	38709	1	356772	30780	0	0	0	0	356776	0	0
+14267	25	0	436	1	356773	30782	0	0	0	0	356777	8970	0
+15272	25	0	485	1	394713	34505	0	0	0	0	394714	7698	0
+15273	25	0	487	1	394715	34506	0	0	0	0	394716	7699	0
+15307	25	0	488	1	395760	34507	0	0	0	0	395764	7700	0
+15308	25	0	489	1	395761	34508	0	0	0	0	395765	7701	0
+15364	12	3	43428	1	399926	35393	0	0	0	0	399927	0	0
+16176	25	0	561	1	472984	40991	0	0	0	0	472985	7698	0
+16177	25	0	562	1	472986	40992	0	0	0	0	472987	7699	0
+16178	25	0	563	1	472988	40993	0	0	0	0	472989	7700	0
+16179	25	0	564	1	472990	40994	0	0	0	0	472991	7701	0
+16180	12	3	43428	1	472992	40995	0	0	0	0	472993	0	0
+[Spell4]
+ID	description	spell4BaseIdBaseSpell	tierIndex	ravelInstanceId	castTime	spellDuration	spellCoolDown	targetMinRange	targetMaxRange	targetVerticalRange	casterInnateRequirement0	casterInnateRequirement1	casterInnateRequirementValue0	casterInnateRequirementValue1	casterInnateRequirementEval0	casterInnateRequirementEval1	targetBeginInnateRequirement	targetBeginInnateRequirementValue	targetBeginInnateRequirementEval	innateCostType0	innateCostType1	innateCost0	innateCost1	innateCostEMMId0	innateCostEMMId1	channelInitialDelay	channelMaxTime	channelPulseTime	localizedTextIdActionBarTooltip	stackPriority	spell4VisualGroupId	spell4IdCastEvent00	spell4IdCastEvent01	spell4IdCastEvent02	spell4IdCastEvent03	spell4ReagentId00	spell4ReagentId01	spell4ReagentId02	spell4RunnerId00	spell4RunnerId01	runnerTargetTypeEnum00	runnerTargetTypeEnum01	prerequisiteIdRunner00	prerequisiteIdRunner01	abilityChargeCount	abilityRechargeTime	abilityRechargeCount	thresholdTime	abilityPointCost	trainingCost	spellChannelFlags	ignoreFollowTimeMs	spell4IdMechanicAlternateSpell	spell4IdPetSwitch	spell4TagId00	spell4TagId01	spell4TagId02	spell4TagId03	spell4TagId04	localizedTextIdCasterIconSpellText	localizedTextIdPrimaryTargetIconSpellText	localizedTextIdSecondaryTargetIconSpellText	localizedTextIdLASTier	localizedTextIdTooltipCastInfo	localizedTextIdTooltipCostInfo	tooltipCastTime	spell4AoeTargetConstraintsId	spell4ConditionsIdCaster	spell4ConditionsIdTarget	spell4CCConditionsIdCaster	spell4CCConditionsIdTarget	spellCoolDownIdGlobal	spellCoolDownId00	spellCoolDownId01	spellCoolDownId02	spell4GroupListId	missileSpeed	minMissileSpeed	spell4ClientMissileId00	spell4ClientMissileId01	spell4ClientMissileId02	spell4ClientMissileId03	spell4ClientMissileId04	spell4ClientMissileId05	globalCooldownEnum	propertyFlags	uiFlags	spell4StackGroupId	prerequisiteIdCasterCast	prerequisiteIdTargetCast	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	castEventConditionEnum00	castEventConditionEnum01	castEventConditionEnum02	castEventConditionEnum03	castEventTargetFlags00	castEventTargetFlags01	castEventTargetFlags02	castEventTargetFlags03	spellCastStealthChange	prerequisiteIdAoeTarget	prerequisiteIdAoePreferredTarget
+41860	Delivering Supplies - Farside - 1 - Q7744/Q7745 - HCon - Tier 1	26055	1	0	2000	0	0	0x00000000	0x40a00000	0xbf800000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	17	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	1	15	0	0	100	0	0	0	0	0	0	0	0	0	0	0	0	0	520	6	2	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
+[Spell4Base]
+ID	localizedTextIdName	spell4HitResultId	spell4TargetMechanicId	spell4TargetAngleId	spell4PrerequisiteId	spell4ValidTargetId	targetGroupIdCastGroup	creature2IdPositionalAoe	parameterAEAngle	parameterAEMaxAngle	parameterAEDistance	parameterAEMaxDistance	targetGroupIdAoeGroup	spell4BaseIdPrerequisiteSpell	worldZoneIdZoneRequired	spell4SpellTypesIdSpellType	icon	castMethod	school	spellClass	weaponSlot	castBarType	mechanicAggressionMagnitude	mechanicDominationMagnitude	modelSequencePriorityCaster	modelSequencePriorityTarget	classIdPlayer	clientSideInteractionId	targetingFlags	telegraphFlagsEnum	localizedTextIdLASTierPoint	lasTierPointTooltipData00	lasTierPointTooltipData01	lasTierPointTooltipData02	lasTierPointTooltipData03	lasTierPointTooltipData04	lasTierPointTooltipData05	lasTierPointTooltipData06	lasTierPointTooltipData07	lasTierPointTooltipData08	lasTierPointTooltipData09
+26055	369004	8	5	1	1	6	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0	0	0	4		0	0	37	0	1	0x00000000	0x00000000	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000	0x00000000
+[Spell4Effects]
+ID	spellId	targetFlags	effectType	damageType	delayTime	tickTime	durationTime	flags	dataBits00	dataBits01	dataBits02	dataBits03	dataBits04	dataBits05	dataBits06	dataBits07	dataBits08	dataBits09	innateCostPerTickType0	innateCostPerTickType1	innateCostPerTick0	innateCostPerTick1	emmComparison	emmValue	threatMultiplier	spell4EffectGroupListId	prerequisiteIdCasterApply	prerequisiteIdTargetApply	prerequisiteIdCasterPersistence	prerequisiteIdTargetPersistence	prerequisiteIdTargetSuspend	parameterType00	parameterType01	parameterType02	parameterType03	parameterValue00	parameterValue01	parameterValue02	parameterValue03	phaseFlags	orderIndex
+94270	41860	2	7	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	1	0
+94271	41860	1	81	0	0	0	0	0	2	13507	0	0	0	1106247680	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	1
+101021	41860	1	81	0	3000	0	0	0	2	14613	0	0	0	1114636288	0	0	0	0	0	0	0	0	0	0	0x3f800000	0	17827	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0x00000000	0x00000000	-1	2
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+7698	0	1	42933	42936	0	0	0	0	0
+7699	0	1	42937	42936	0	0	0	0	0
+7700	0	1	42938	42936	0	0	0	0	0
+7701	0	1	42939	42936	0	0	0	0	0
+8970	566967	1	38710	0	0	0	0	0	0
+[WorldLocation2]
+ID	radius	maxVerticalDistance	position0	position1	position2	facing0	facing1	facing2	facing3	worldId	worldZoneId	phases
+14881	0x3f800000	0x00000000	0x45a7600e	0xc454cdaa	0xc49da526	0x00000000	0xbf29d775	0x00000000	0x3f3f8bbf	51	1092	1
+22079	0x40a00000	0x00000000	0xc4dc1a38	0xc46ec6dc	0xc49f640c	0x00000000	0x3e393d56	0x00000000	0x3f7bc6c7	22	43	-1
+22094	0x3f800000	0x00000000	0xc4dd3e2b	0xc46ee266	0xc49fabc7	0x00000000	0x00000000	0x00000000	0x3f800000	22	43	-1
+30783	0x3f800000	0x00000000	0x4585b0c4	0xc46315b0	0xc4ac404c	0x00000000	0x00000000	0x00000000	0x3f800000	1421	2030	-1
+34478	0x3f800000	0x00000000	0x428b416d	0xc45821d8	0xc57ffe6c	0x00000000	0x00000000	0x00000000	0x3f800000	1061	2834	-1

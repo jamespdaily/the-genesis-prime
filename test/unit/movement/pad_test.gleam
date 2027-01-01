@@ -30,7 +30,6 @@
 import genesis_prime/character/message as character_message
 import genesis_prime/data/content/refusal.{RowId}
 import genesis_prime/data/message/cast_activate.{CastActivate}
-import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/message/world_loading_screen_shown
 import genesis_prime/data/table/id.{QuestObjectiveId}
 import genesis_prime/data/table/quest_objective
@@ -117,16 +116,7 @@ fn walked(
 
 /// The echo the client sends back for the placement's value.
 fn echoed(unit unit: unit_state.State, value value: Int) -> unit_state.State {
-  take(
-    unit:,
-    input: unit_input.Intended(
-      intent: intent_unit.Moving(
-        movement: intent_unit.ControlEchoed(
-          echoed: client_control_echoed.ClientControlEchoed(echo_value: value),
-        ),
-      ),
-    ),
-  ).0
+  unit_take_support.echoed(unit:, value:, unit_settings: settings())
 }
 
 pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
@@ -162,7 +152,12 @@ pub fn a_step_onto_a_pad_moves_the_player_once_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, unit, from, to, expected) = row
-    assert pad.walked(entered: unit, pads: pad_support.pads(), from:, to:)
+    assert pad_support.walked(
+        entered: unit,
+        pads: pad_support.pads(),
+        from:,
+        to:,
+      )
       == expected
       as name
   })
@@ -321,7 +316,8 @@ pub fn a_pad_row_leads_from_its_marker_to_its_landing_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, unit, from, to, expected) = row
-    assert pad.walked(entered: unit, pads: lab_pads(), from:, to:) == expected
+    assert pad_support.walked(entered: unit, pads: lab_pads(), from:, to:)
+      == expected
       as name
   })
 }
@@ -391,7 +387,8 @@ pub fn a_step_onto_the_door_of_exo_lab_71_moves_the_player_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, from, to, expected) = row
-    assert pad.walked(entered: player_at(from), pads:, from:, to:) == expected
+    assert pad_support.walked(entered: player_at(from), pads:, from:, to:)
+      == expected
       as name
   })
 }
@@ -428,7 +425,7 @@ pub fn the_way_into_each_chamber_of_9016_test() -> Nil {
     let #(name, pad_marker, landing_marker) = row
     let on = quest_plan_support.place_of(pad_marker)
     let at = fn(x) { pad_support.off(place: on, x:, y: 0.0, z: 0.0) }
-    assert pad.walked(
+    assert pad_support.walked(
         entered: player_at(at(6.0)),
         pads:,
         from: at(6.0),
@@ -561,7 +558,7 @@ pub fn a_dead_or_leaving_player_takes_no_pad_to_another_world_test() -> Nil {
   ]
   list.each(rows, fn(row) {
     let #(name, unit, expected) = row
-    assert pad.walked(
+    assert pad_support.walked(
         entered: unit,
         pads:,
         from: movement.place(state: unit.movement),

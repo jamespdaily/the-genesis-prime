@@ -3587,15 +3587,17 @@ pub fn creature_cast_started(
   target_unit_id target_unit_id: Int,
   place place: start_place.Place,
 ) -> Frame {
-  cast_frame.started_frame(start: cast_frame.creature_started(
-    cast_id:,
-    spell4_id:,
-    caster_unit_id: caster,
-    target_unit_id:,
-    place:,
-    opening: telegraph_entries.none,
-    parent: None,
-  ))
+  cast_frame.started_frame(
+    start: cast_frame.creature_started(
+      cast_id:,
+      spell4_id:,
+      caster_unit_id: caster,
+      target_unit_id:,
+      place:,
+      opening: telegraph_entries.none,
+      ancestors: [],
+    ),
+  )
 }
 
 /// The 0x07F4 of cast `cast_id`, as the server's creature go sender builds it (phase 0),

@@ -5,7 +5,12 @@
 //// - A type 22 objective's marker is the WorldLocation2 rows its
 ////   worldLocationsIdIndicator00 to 03 name, any one of them (`QuestObjective.type.22`).
 ////   The client sends nothing for it and the server tells the objective's progress
-////   (`opcode.0x361`), so the position decides here.
+////   (`opcode.0x361`), so the position decides here. The place_goal_marker table adds
+////   places to a goal (genesis_prime/character/quest/place_goal_marker), and
+////   `places_of` is the one answer to where a goal counts by position.
+//// - A stored place with a reach counts within that distance of its point, to the side
+////   and above and below, in place of the row's own circle; the reach is the server's
+////   choice (QuestObjective 15041 at WorldLocation2 33909).
 //// - A place-counted type 14 objective (`place_count`) counts the unit that stands in a
 ////   place the player reached (`QuestObjective.21294.places`).
 ////
@@ -25,9 +30,10 @@ import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/unit_standing
 import gleam/bool
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// Whether the place the player stands at is at the WorldLocation2 row.
@@ -86,12 +92,84 @@ pub fn markers(
   quest_row.marker_ids(objective:) |> place_count.locations(tables:)
 }
 
-/// The objectives of type 22 with no marker row: nothing tells where they are done.
-pub fn unmarked(tables tables: table_store.Tables) -> List(QuestObjective) {
+/// A place stored for a goal: its WorldLocation2 row, and the reach that replaces the
+/// row's circle and height limit, if the goal has one.
+pub type StoredPlace {
+  StoredPlace(world_location2_id: Int, reach: Option(Float))
+}
+
+/// How far above or below its point a stored place counts a goal when it has no reach and
+/// its row gives no limit: a choice of this server, the height a teleporter pad has. Most
+/// stored places are landings in a lab under ground, and the client, which names none of them
+/// for the goal, gives no height. The cave over a lab and the surface over that are 150 or more higher.
+const stored_half_height = 8.0
+
+/// The places where the objective counts by the player's position: its markers, then the
+/// places `stored` holds for it (the place_goal_marker rows, by goal), each with a limit
+/// to its height (`bounded`).
+pub fn places_of(
+  tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(StoredPlace)),
+  objective objective: QuestObjective,
+) -> List(WorldLocation2) {
+  let added = dict.get(stored, objective.id) |> result.unwrap([])
+  let stored_places =
+    list.flat_map(added, fn(place) {
+      place_count.locations(ids: [place.world_location2_id], tables:)
+      |> list.map(bounded(location: _, reach: place.reach))
+    })
+  list.append(markers(tables:, objective:), stored_places)
+}
+
+/// The circle and height limit a stored place counts in.
+fn bounded(
+  location location: WorldLocation2,
+  reach reach: Option(Float),
+) -> WorldLocation2 {
+  case reach {
+    Some(reach) ->
+      world_location2.WorldLocation2(
+        ..location,
+        radius: reach,
+        max_vertical_distance: reach,
+      )
+    None if location.max_vertical_distance >. 0.0 -> location
+    None ->
+      world_location2.WorldLocation2(
+        ..location,
+        max_vertical_distance: stored_half_height,
+      )
+  }
+}
+
+/// The objectives of type 22 with no place (`places_of`): nothing tells where they are done.
+pub fn unmarked(
+  tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(StoredPlace)),
+) -> List(QuestObjective) {
   quest_objective.all(tables)
-  |> list.filter(fn(row) {
-    is_place(row:) && markers(tables:, objective: row) == []
-  })
+  |> list.filter(has_no_place(tables:, stored:, row: _))
+}
+
+/// Whether the objective of this QuestObjective id is one of a place (type 22) with no place
+/// (`places_of`), as those of `unmarked` are.
+pub fn is_unmarked(
+  tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(StoredPlace)),
+  objective_id objective_id: Int,
+) -> Bool {
+  case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
+    Ok(row) -> has_no_place(tables:, stored:, row:)
+    Error(Nil) -> False
+  }
+}
+
+fn has_no_place(
+  tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(StoredPlace)),
+  row row: QuestObjective,
+) -> Bool {
+  is_place(row:) && places_of(tables:, stored:, objective: row) == []
 }
 
 /// The objectives of type 22 with a marker and a count above 1 (the unmarked ones are in
@@ -103,18 +181,19 @@ pub fn repeated(tables tables: table_store.Tables) -> List(QuestObjective) {
   })
 }
 
-/// Whether the position is at a marker of the objective of this QuestObjective id, whatever
-/// its type: the objective's markers are the WorldLocation2 rows `marker_ids` names, and any
-/// one reached counts. The caller names the objectives a position decides (the type 22
-/// ones and the place scripts of `objective.script_of`).
+/// Whether the position is at a place of the objective of this QuestObjective id
+/// (`places_of`), whatever its type: any one reached counts. The caller names the
+/// objectives a position decides (the type 22 ones and the place scripts of
+/// `objective.script_of`).
 pub fn at_marker(
   tables tables: table_store.Tables,
+  stored stored: Dict(Int, List(StoredPlace)),
   objective_id objective_id: Int,
   place place: Place,
 ) -> Bool {
   case quest_objective.get(tables:, id: QuestObjectiveId(objective_id)) {
     Ok(row) ->
-      list.any(markers(tables:, objective: row), fn(location) {
+      list.any(places_of(tables:, stored:, objective: row), fn(location) {
         reached(location:, place:)
       })
     Error(Nil) -> False

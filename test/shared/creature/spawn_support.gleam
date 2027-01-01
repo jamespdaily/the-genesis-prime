@@ -30,11 +30,13 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
@@ -44,6 +46,7 @@ import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/hit.{Blow, Defence, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell
 import genesis_prime/shared/creature/boss_ability
+import genesis_prime/shared/creature/creature_attack
 import genesis_prime/shared/creature/creature_combat.{
   type Attack, Attack, Attackable, Combat, Hostile, Instant,
 }
@@ -61,6 +64,7 @@ import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
 }
 import genesis_prime/shared/item/loot_bag_content
+import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/tradeskill/harvest_yield
 import gleam/dict
@@ -427,14 +431,41 @@ fn loaded_attack() -> Attack {
 /// What a summon is checked with: the content tables, the rating formulas and
 /// the kinds of `kinds`.
 pub fn summon_checks() -> spawn.SummonChecks {
+  checks_of(
+    tables: character_tables.content_tables(),
+    factions: creature_faction.none(),
+  )
+}
+
+/// `summon_checks` over these tables with these chosen factions.
+fn checks_of(
+  tables tables: table_store.Tables,
+  factions factions: creature_faction.Factions,
+) -> spawn.SummonChecks {
   spawn.summon_checks(
     kills: set.new(),
-    tables: character_tables.content_tables(),
+    tables:,
     formulas: rating_support.formulas(),
     kinds: kinds(),
-    factions: creature_faction.none(),
+    factions:,
     vendor_creatures: set.new(),
   )
+}
+
+/// The summon checks with Faction2 218 chosen for the three skeledroids of quest 5905, as
+/// `deradune_events.sql` chooses it: their own faction 219 is Friendly to both player
+/// factions, and a summon of such a creature is refused.
+pub fn summon_checks_with_the_skeledroids_hostile() -> spawn.SummonChecks {
+  let tables = character_tables.content_tables()
+  let assert Ok(factions) =
+    creature_faction.select(
+      rows: list.map([26_326, 26_327, 26_630], fn(creature_id) {
+        creature_faction.Row(creature_id:, faction_id: 218)
+      }),
+      tables:,
+    )
+    as "the Skeledroids and Faction2 218 are rows of the client's tables"
+  checks_of(tables:, factions:)
 }
 
 /// The selection of these spawn rows over the client's committed rows, with the
@@ -492,13 +523,9 @@ pub fn health_row(
 pub fn summon_checks_over(
   tables tables: table_store.Tables,
 ) -> spawn.SummonChecks {
-  spawn.summon_checks(
-    kills: set.new(),
+  checks_of(
     tables: character_tables.content_over(tables:),
-    formulas: rating_support.formulas(),
-    kinds: kinds(),
     factions: creature_faction.none(),
-    vendor_creatures: set.new(),
   )
 }
 
@@ -665,6 +692,53 @@ pub fn kinds_with_autos(
       ),
     ]),
   )
+}
+
+/// The load's check of the spell as a special read by `reading`, over these tables.
+pub fn checked(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+  reading reading: creature_attack.Reading,
+) -> Result(Nil, creature_attack.Unevaluated) {
+  creature_attack.special_checked(
+    tables:,
+    sources: spell_plan.sources_of(tables:),
+    spell4_id:,
+    reading:,
+  )
+}
+
+/// The stored creature_special rows of `creature_id`, in this order, each with a cooldown of
+/// 10 000 ms (migration 0035's guess).
+pub fn stored_specials(
+  creature_id creature_id: Int,
+  spell4_ids spell4_ids: List(Int),
+) -> List(creature_special.Row) {
+  list.index_map(spell4_ids, fn(spell4_id, order_index) {
+    creature_special.Row(
+      creature_id:,
+      spell4_id:,
+      order_index:,
+      cooldown_ms: 10_000,
+    )
+  })
+}
+
+/// The kinds the content load makes of the default row and these stored specials.
+pub fn loaded_kinds(
+  special_rows special_rows: List(creature_special.Row),
+) -> Kinds {
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: [default_kind_row],
+      special_rows:,
+      auto_attack_rows: [],
+      boss_rows: [],
+      no_strike: set.new(),
+      tables: character_tables.content_tables(),
+    )
+    as "the load takes the specials"
+  kinds
 }
 
 /// The kinds with the creature `creature_id` given a kind of its own: the default's fields
@@ -1060,6 +1134,7 @@ pub fn selection_of(
     vendor_creatures: set.new(),
     factions: creature_faction.none(),
     sets:,
+    standing_creatures: set.new(),
     bound_of: spawn.no_bound,
     grounds: dict.new(),
   )
@@ -1109,6 +1184,7 @@ pub fn planned_on(
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
       sets: creature_set.none(),
+      standing_creatures: set.new(),
       bound_of:,
       grounds: dict.from_list([#(3460, ground)]),
     )
@@ -1289,11 +1365,13 @@ fn put_worlds(
   })
   content_projector_landing.put(key:, landings: projector_support.none())
   content_cave_entrance.put(key:, pads: pad_support.none())
+  content_standing_creature.put_touch_goals(key:, goals: [])
   content_vendor.put(key:, vendors: vendor.none())
   content_creature_drop.put(key:, lists: creature_drop.none())
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_store_catalog.put(key:, catalog: store_catalog.none())
   content_creature_set.put(key:, sets: creature_set.none())
+  content_place_goal_marker.put(key:, places: dict.new())
   content_harvest.put(key:, harvest: harvest_yield.none())
   content_public_event.put(key:, records: events)
   content_creature_kind.put(

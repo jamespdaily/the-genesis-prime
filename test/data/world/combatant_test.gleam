@@ -21,6 +21,8 @@ import genesis_prime/shared/creature/creature_attack_guess
 import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_quest
 import gleam/dict
+import gleam/int
+import gleam/list
 import gleam/set
 import support/fixture_tables
 import support/planted_table.{Integer}
@@ -276,6 +278,12 @@ pub fn a_quest_giver_a_kill_objective_names_still_fights_with_no_attack_row_test
     as "with its row not accepted nothing names it and it stays out of combat"
 }
 
+/// The Creature2 uiFlags bit that refuses a player's target.
+const refused_ui_flag = 0x4000
+
+/// An Ultraform Reaper, which no area picks.
+const reaper_id = 58_265
+
 /// The Skeledroid Scrapper: uiFlags 16416 (0x4020), faction 219, named by QuestObjective 17740.
 const scrapper = 26_326
 
@@ -420,4 +428,44 @@ pub fn a_creature_with_ui_flags_0x4100_does_not_fight_test() -> Nil {
     as "with bit 0x4000 as well it does not: the untargetable cut comes before the kill name"
   assert !beast_fights(ui_flags: 0x4100, has_attack_row: True)
     as "and an unnamed one stays out as the lying-body rule alone had it"
+}
+
+pub fn a_brought_attacker_fights_in_spite_of_the_untargetable_flag_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let flagged = fn(creature_id) {
+    let row = row_of(tables:, creature_id:)
+    creature2.Creature2(
+      ..row,
+      ui_flags: int.bitwise_or(row.ui_flags, refused_ui_flag),
+    )
+  }
+  let reaper =
+    creature2.Creature2(..flagged(scrapper), id: reaper_id, ui_flags: 0x4000)
+  let drawn_dead =
+    creature2.Creature2(..flagged(scrapper), ui_flags: refused_ui_flag + 0x100)
+  let giver = flagged(quest_giver)
+  // Each row: the creature, whether it holds an attack row, whether it never strikes,
+  // whether it fights, and why.
+  let rows = [
+    #(flagged(scrapper), False, False, True, "only the flag keeps it out"),
+    #(flagged(scrapper), True, True, False, "a creature that never strikes"),
+    #(reaper, True, False, False, "a creature that no area picks"),
+    #(drawn_dead, True, False, False, "a lying body that no kill names"),
+    #(flagged(pane_creature), False, False, False, "an untargetable bystander"),
+    #(giver, False, False, False, "a quest giver with no attack row"),
+  ]
+  use #(creature, has_attack_row, no_strike, expected, reason) <- list.each(
+    rows,
+  )
+  assert combatant.refused_as_target(creature:) as reason
+  assert combatant.attacker_fights(
+      kill_named: set.new(),
+      has_attack_row:,
+      no_strike:,
+      gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
+      creature:,
+    )
+    == expected
+    as reason
 }

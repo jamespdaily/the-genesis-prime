@@ -13,7 +13,7 @@ import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import bots/game_client
 import bots/quest_plan.{Aside}
 import bots/refusal_kind
-import bots/tutorial_bot
+import bots/route_bot/stops
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/data/table/character_creation as creation_table
 import genesis_prime/platform/socket/frame.{Frame}
@@ -856,13 +856,13 @@ pub fn a_run_that_set_quests_aside_prints_them_in_its_baseline_line_and_compares
 
 pub fn the_baseline_line_keeps_the_death_count_and_compares_by_quests_finished_test() -> Nil {
   use <- owned_test.run(5000)
-  // The stop of a bot whose unit died three times on one quest (`tutorial_bot.RepeatedDeath`)
+  // The stop of a bot whose unit died three times on one quest (`stops.RepeatedDeath`)
   // is recorded in its words, which name the quest, the killer and the count.
   let reason =
-    tutorial_bot.describe(stop: tutorial_bot.RepeatedDeath(
+    stops.describe(stop: stops.RepeatedDeath(
       quest_id: Some(3480),
       deaths: 3,
-      killer: Some(tutorial_bot.Killer(unit_id: 584, creature_id: Some(51_126))),
+      killer: Some(stops.Killer(unit_id: 584, creature_id: Some(51_126))),
     ))
   let baseline =
     past_the_landing(

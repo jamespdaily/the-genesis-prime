@@ -7,11 +7,13 @@ import bots/aside_kind
 import bots/fight_plan
 import bots/quest_plan.{Aside, Declined, GiverHidden, GiverNotSpawned, Refusals}
 import bots/route_bot
+import bots/route_bot/bot_state
 import bots/route_bot/report.{
   Bot, Heard, MarkedDone, NeverOffered, NotSettled, Server, SetAside, Stood,
   TypedLevel, Walked,
 }
-import bots/tutorial_bot
+import bots/route_bot/stops
+import bots/telegraph_step
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{ExperienceGained}
 import genesis_prime/data/table/id.{Quest2Id}
@@ -212,7 +214,7 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
   use <- owned_test.run(5000)
   let rule = fn(reason) { report.RuleStopped(reason) }
   let bot = fn(stop) { report.BotStopped(stop) }
-  let plan = fn(reason) { bot(tutorial_bot.Unplayable(reason)) }
+  let plan = fn(reason) { bot(stops.Unplayable(reason)) }
   let cases = [
     #(rule(route_bot.Reached), None),
     #(rule(route_bot.LegDone(14)), None),
@@ -221,17 +223,17 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
     #(rule(route_bot.FareShort(7810, 100, 12)), Some(Bot)),
     #(rule(route_bot.LevelShort(route_bot.NoPrey)), Some(NotSettled)),
     #(
-      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.NoPreyStands))),
+      rule(route_bot.LevelShort(route_bot.HuntOver(bot_state.NoPreyStands))),
       Some(NotSettled),
     ),
     #(
-      rule(route_bot.LevelShort(route_bot.HuntOver(tutorial_bot.DiedTooOften))),
+      rule(route_bot.LevelShort(route_bot.HuntOver(bot_state.DiedTooOften))),
       Some(Bot),
     ),
     #(
       rule(
         route_bot.LevelShort(
-          route_bot.HuntOver(tutorial_bot.CouldNotFight("no reach")),
+          route_bot.HuntOver(bot_state.CouldNotFight("no reach")),
         ),
       ),
       Some(Bot),
@@ -240,27 +242,27 @@ pub fn each_stop_is_tagged_bot_server_or_not_settled_test() -> Nil {
       rule(route_bot.LevelShort(route_bot.KillBound(bound: 200, kills: 205))),
       Some(Bot),
     ),
-    #(bot(tutorial_bot.NoFightingAbility(fight_plan.NoKiller([]))), Some(Bot)),
-    #(bot(tutorial_bot.PressRefused(1, [5])), Some(Bot)),
-    #(bot(tutorial_bot.PressRefusedDead(1, [5], None)), Some(Bot)),
-    #(bot(tutorial_bot.NoChoiceOffered(0)), Some(Bot)),
-    #(bot(tutorial_bot.ChoiceRefused(1, 1, 0)), Some(Bot)),
-    #(bot(tutorial_bot.RepeatedDeath(Some(1), 3, None)), Some(Bot)),
-    #(bot(tutorial_bot.GroupCreature(1, 5)), Some(Bot)),
-    #(bot(tutorial_bot.TurretFlowNotOnARealClock(1)), Some(Bot)),
+    #(bot(stops.NoFightingAbility(fight_plan.NoKiller([]))), Some(Bot)),
+    #(bot(stops.PressRefused(1, [5])), Some(Bot)),
+    #(bot(stops.PressRefusedDead(1, [5], None)), Some(Bot)),
+    #(bot(stops.NoChoiceOffered(0)), Some(Bot)),
+    #(bot(stops.ChoiceRefused(1, 1, 0)), Some(Bot)),
+    #(bot(stops.RepeatedDeath(Some(1), 3, None)), Some(Bot)),
+    #(bot(stops.GroupCreature(1, 5)), Some(Bot)),
+    #(bot(stops.TurretFlowNotOnARealClock(1)), Some(Bot)),
     #(plan(quest_plan.UnhandledObjective(1, 0, 11)), Some(Bot)),
     #(plan(quest_plan.NoToolUnit(1, 0)), Some(Bot)),
     #(plan(quest_plan.NoGiver(1)), Some(Server)),
     #(plan(quest_plan.NoReceiver(1)), Some(Server)),
     #(plan(quest_plan.NoTerminal(1)), Some(Server)),
     #(plan(quest_plan.UnknownQuest(1)), Some(Server)),
-    #(bot(tutorial_bot.MissingSpawn(1)), Some(Server)),
-    #(bot(tutorial_bot.QuestGranted(1)), Some(Server)),
+    #(bot(stops.MissingSpawn(1)), Some(Server)),
+    #(bot(stops.QuestGranted(1)), Some(Server)),
     #(plan(quest_plan.HeldObjective(1, 0)), Some(NotSettled)),
     #(plan(quest_plan.NoNextQuest), Some(NotSettled)),
-    #(bot(tutorial_bot.NoUnitStands([1])), Some(NotSettled)),
-    #(bot(tutorial_bot.StuckAfterTheLanding("a", "b")), Some(NotSettled)),
-    #(bot(tutorial_bot.RideRefused(38, "no entry")), Some(NotSettled)),
+    #(bot(stops.NoUnitStands([1])), Some(NotSettled)),
+    #(bot(stops.StuckAfterTheLanding("a", "b")), Some(NotSettled)),
+    #(bot(stops.RideRefused(38, "no entry")), Some(NotSettled)),
     #(report.Stuck("enter the simulation: no 0x636"), Some(NotSettled)),
     #(report.Overdue(1000), Some(Bot)),
     #(report.BotCrashed("badmatch"), Some(Bot)),
@@ -361,7 +363,7 @@ pub fn a_crashed_or_overdue_bot_still_gives_a_report_test() -> Nil {
 
 pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -> Nil {
   use <- owned_test.run(5000)
-  let plan = fn(reason) { report.BotStopped(tutorial_bot.Unplayable(reason)) }
+  let plan = fn(reason) { report.BotStopped(stops.Unplayable(reason)) }
   // A ride is a server step of its own; why a named quest is not offered is not settled.
   assert report.tag(ending: plan(quest_plan.NeedsRide(1, 0, False)))
     == Some(Server)
@@ -413,16 +415,11 @@ pub fn a_hand_in_refused_for_full_bags_is_the_bots_fault_in_the_report_test() ->
   ]
   list.each(rows, fn(row) {
     let #(code, tag, words) = row
-    let stop = tutorial_bot.ServerRefused(step: "3480: turn in", code:)
-    let assert Some(kind) = tutorial_bot.sets_quest_aside(stop:)
+    let stop = stops.ServerRefused(step: "3480: turn in", code:)
+    let assert Some(kind) = stops.sets_quest_aside(stop:)
       as "a refused step sets its quest aside"
     let aside = [
-      Aside(
-        quest_id: 3480,
-        slot: None,
-        kind:,
-        reason: tutorial_bot.describe(stop:),
-      ),
+      Aside(quest_id: 3480, slot: None, kind:, reason: stops.describe(stop:)),
     ]
     let assert [set] = report.set_aside(tables: fixture_tables.shared(), aside:)
       as "one quest is set aside"
@@ -452,4 +449,72 @@ pub fn a_quest_done_after_it_was_set_aside_is_not_listed_test() -> Nil {
     )
   assert string.contains(text, "quest 3486 [") as text
   assert !string.contains(text, "quest 3487 [") as text
+}
+
+pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named_test() -> Nil {
+  use <- owned_test.run(5000)
+  let told =
+    gathered([
+      heard(entry()),
+      report.Fell(
+        died: bot_state.OnStep(quest_id: Some(9410)),
+        level: 48,
+        strikers: [58_791, 58_792],
+      ),
+      report.Fell(died: bot_state.Hunting(level: 48), level: 48, strikers: [
+        62_207,
+      ]),
+      report.LeftAlone(creature_id: 58_265, why: fight_plan.NotTargetable),
+    ])
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: told,
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  assert string.contains(
+    words,
+    "Deaths:\n  on quest 9410 at level 48, struck by Creature2 58791, 58792\n  hunting at level 48, struck by Creature2 62207",
+  )
+    as words
+  assert string.contains(
+    words,
+    "Creatures left out:\n  Creature2 58265: no player can target it",
+  )
+    as words
+}
+
+pub fn the_report_counts_the_strikes_left_hit_and_without_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let came = fn(spell4_id, came) { report.Telegraph(spell4_id:, came:) }
+  let told =
+    gathered([
+      heard(entry()),
+      came(46_006, telegraph_step.LeftIt),
+      came(46_006, telegraph_step.HitIt),
+      came(51_993, telegraph_step.LeftIt),
+      came(46_006, telegraph_step.LeftIt),
+      came(46_006, telegraph_step.NoTimeFor),
+      came(46_006, telegraph_step.HitIt),
+      came(46_006, telegraph_step.LeftIt),
+      came(5, telegraph_step.NotRead),
+      report.Fought(ms: 40_000, dealt: 1000, taken: 1500),
+      report.Fought(ms: 20_000, dealt: 2000, taken: 0),
+    ])
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: told,
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  assert string.contains(
+    words,
+    "Telegraphs by spell:\n  Spell4 5: not read, 1 cast\n  Spell4 46006: left 3, hit 2, no time 1\n  Spell4 51993: left 1, hit 0, no time 0\n  all spells: left 4, hit 2, no time 1",
+  )
+    as words
+  assert string.contains(
+    words,
+    "Fights:\n  time in the turns of fights: 60000 ms\n  damage dealt: 3000, 3000 a fight minute\n  damage taken: 1500, 1500 a fight minute",
+  )
+    as words
 }

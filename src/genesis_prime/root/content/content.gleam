@@ -165,7 +165,9 @@ import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_units
+import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/place_objective
+import genesis_prime/character/quest/standing_creature
 import genesis_prime/character/quest/tutorial
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/character/vendor/vendor
@@ -180,7 +182,9 @@ import genesis_prime/data/world/game_number
 import genesis_prime/data/world/public_event
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id
+import genesis_prime/data/world/start_place
 import genesis_prime/data/world/terrain.{type Ground}
+import genesis_prime/data/world/touch_goal
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/objective_spawn_report
 import genesis_prime/platform/address/spawn_source
@@ -206,12 +210,14 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
@@ -499,7 +505,15 @@ fn read(
     content_zone_exit.rows(db)
     |> result.map_error(query_failed(zone_exit.table)),
   )
-  use #(soldier_rows, attacker_rows) <- result.try(
+  use place_rows <- result.try(
+    content_place_goal_marker.rows(db)
+    |> result.map_error(query_failed(place_goal_marker.table)),
+  )
+  use standing_rows <- result.try(
+    content_standing_creature.rows(db)
+    |> result.map_error(query_failed(standing_creature.table)),
+  )
+  use #(soldier_rows, attacker_rows, defended_rows) <- result.try(
     content_soldier_event.rows(db:)
     |> result.map_error(query_failed(soldier_event.content_table)),
   )
@@ -607,6 +621,22 @@ fn read(
   let projector_refusals = result.unwrap_error(projectors, or: [])
   let exits = zone_exit.select(rows: exit_rows, tables:)
   let exit_refusals = result.unwrap_error(exits, or: [])
+  let places =
+    place_goal_marker.select(
+      rows: place_rows,
+      tables:,
+      exit_goals: exit_rows
+        |> list.filter_map(fn(row) { option.to_result(row.objective_id, Nil) })
+        |> set.from_list,
+      elsewhere: objective_set.held_elsewhere(
+        rows: objective_rows,
+        table: place_goal_marker.table,
+      ),
+    )
+  let place_refusals = result.unwrap_error(places, or: [])
+  let standing = standing_creature.select(rows: standing_rows, tables:)
+  let standing_refusals = result.unwrap_error(standing, or: [])
+  let touches = standing_creature.touch_goals(rows: standing_rows, tables:)
   let cave_pads =
     pad.with_step_ons(
       pads: pad.with_teleporters(
@@ -802,12 +832,31 @@ fn read(
     soldier_event.select(
       events: soldier_rows,
       attackers: attacker_rows,
+      defended: defended_rows,
       tables:,
     )
-  let soldier_refusals = case soldiers, summons {
-    Ok(events), Ok(checks) -> unmade_attackers(events:, checks:)
-    Ok(_), Error(Nil) -> []
-    Error(refusals), _ -> refusals
+  let soldier_refusals = case soldiers {
+    Ok(events) ->
+      list.flatten([
+        case summons {
+          Ok(checks) ->
+            list.append(
+              unmade_attackers(events:, checks:),
+              unmade_defended(events:, checks:),
+            )
+          Error(Nil) -> []
+        },
+        // Numbers that did not load are refused under `number_refusals`.
+        numbers
+          |> result.map(fn(numbers) {
+            soldier_event.beyond_leash(
+              events:,
+              leash_range: numbers.leash_range,
+            )
+          })
+          |> result.unwrap(or: []),
+      ])
+    Error(refusals) -> refusals
   }
   let refusals_after =
     list.flatten([
@@ -823,6 +872,8 @@ fn read(
       objective_set.refusals(checked: objectives),
       projector_refusals,
       exit_refusals,
+      place_refusals,
+      standing_refusals,
       soldier_refusals,
       cave_refusals,
       vendor_refusals,
@@ -846,6 +897,7 @@ fn read(
         kinds:,
         factions: factions_for_spawns,
         sets: sets_for_spawns,
+        standing_creatures: result.unwrap(standing, or: set.new()),
         vendor_creatures:,
         routes:,
         grounds: result.unwrap(grounds, or: dict.new()),
@@ -893,7 +945,11 @@ fn read(
         fn(line) { runtime.log(step.LogInfo, line, step.no_one) },
       )
       log_levels_out_of_range(judged.out_of_range_levels)
-      log_place_objectives(tables:, standings: judged.standings)
+      log_place_objectives(
+        tables:,
+        stored: result.unwrap(places, or: dict.new()),
+        standings: judged.standings,
+      )
       content_spawn.put_visibility(key:, visibility: judged.visibility)
       case routes {
         Ok(book) -> content_spawn_route.put(key:, book:)
@@ -938,14 +994,17 @@ fn read(
           tables:,
           spawn_counts: content_spawn.counts(rows),
           placed_counts: content_spawn.counts(objective_spawn.rows_of(placed)),
+          touches:,
         ),
       )
+      content_standing_creature.put_touch_goals(key:, goals: touches)
       content_spawn.put_virtual_pane_objectives(
         key:,
         objectives: virtual_pane.objectives(slots: virtual_pane.counted(
           tables:,
           standing: content_spawn.standing(rows),
           sets: sets_for_spawns,
+          touched: touch_goal.objectives(goals: touches),
         )),
       )
       objective_set.put(
@@ -954,6 +1013,7 @@ fn read(
         objectives: objective.uncountable_hidden(
           tables:,
           standing: content_spawn.standing(spawn_rows),
+          touches:,
         ),
       )
       let assert Ok(summons) = summons
@@ -1004,6 +1064,10 @@ fn read(
       }
       case exits {
         Ok(exits) -> zone_exit.put(key:, exits:)
+        Error(..) -> Nil
+      }
+      case places {
+        Ok(places) -> content_place_goal_marker.put(key:, places:)
         Error(..) -> Nil
       }
       case cave_pads {
@@ -1152,6 +1216,7 @@ fn judge_spawns(
   kinds kinds: creature_kind.Kinds,
   factions factions: creature_faction.Factions,
   sets sets: creature_set.Sets,
+  standing_creatures standing_creatures: set.Set(Int),
   vendor_creatures vendor_creatures: set.Set(id.Creature2Id),
   routes routes: Result(creature_route_book.RouteBook, List(Refusal)),
   grounds grounds: dict.Dict(Int, Ground),
@@ -1167,6 +1232,7 @@ fn judge_spawns(
       kinds:,
       factions:,
       sets:,
+      standing_creatures:,
       vendor_creatures:,
       bound_of: case routes {
         Ok(book) -> content_spawn_route.bound_of(book:)
@@ -1258,8 +1324,8 @@ fn log_levels_out_of_range(levels: List(spawn_id.SpawnId)) -> Nil {
   }
 }
 
-/// The refusal of each Soldier event's attacker the map could not bring: the check its summon
-/// takes when the wave comes.
+/// The refusal of each Soldier event's attacker the map could not bring, by the check the wave
+/// takes (`spawn.brought`), and of each one it would bring that takes no part in combat.
 fn unmade_attackers(
   events events: List(soldier_event.Event),
   checks checks: spawn.SummonChecks,
@@ -1267,26 +1333,69 @@ fn unmade_attackers(
   use event <- list.flat_map(events)
   use wave <- list.flat_map(event.waves)
   use attacker <- list.filter_map(wave.attackers)
+  let refused = fn(rule) {
+    Ok(refusal.Refusal(
+      soldier_event.attacker_table,
+      refusal.RowId(event.id.value),
+      rule,
+    ))
+  }
+  let summoned =
+    event_summoned(attacker.creature_id, attacker.level, attacker.place)
+  case spawn.brought(checks:, summoned:, duty: spawn_source.Attacker) {
+    Ok(built) ->
+      case built.combat.fights {
+        True -> Error(Nil)
+        False ->
+          refused(
+            "its attacker Creature2 "
+            <> int.to_string(attacker.creature_id.value)
+            <> " takes no part in combat, whatever brings it",
+          )
+      }
+    Error(refusal) ->
+      refused(
+        "its attacker cannot be made: " <> spawn.describe_refusal(refusal:),
+      )
+  }
+}
+
+/// The refusal of each defended unit the load's checks cannot make.
+fn unmade_defended(
+  events events: List(soldier_event.Event),
+  checks checks: spawn.SummonChecks,
+) -> List(Refusal) {
+  use event <- list.flat_map(events)
+  use unit <- list.filter_map(event.defended)
   case
-    spawn.summoned(
+    spawn.brought(
       checks:,
-      summoned: spawn_source.Summoned(
-        id: spawn_source.first_run_only_id,
-        creature_id: attacker.creature_id,
-        level: Some(attacker.level),
-        place: attacker.place,
-      ),
+      summoned: event_summoned(unit.creature_id, unit.level, unit.place),
+      duty: spawn_source.Defended(unit.health_share),
     )
   {
     Ok(_) -> Error(Nil)
-    Error(refused) ->
+    Error(refusal) ->
       Ok(refusal.Refusal(
-        soldier_event.attacker_table,
+        soldier_event.defended_table,
         refusal.RowId(event.id.value),
-        "its attacker cannot be made: "
-          <> spawn.describe_refusal(refusal: refused),
+        "its defended unit cannot be made: " <> spawn.describe_refusal(refusal:),
       ))
   }
+}
+
+/// The run-only spawn an event brings a creature as, for the load to try.
+fn event_summoned(
+  creature_id: id.Creature2Id,
+  level: Int,
+  place: start_place.Place,
+) -> spawn_source.Summoned {
+  spawn_source.Summoned(
+    id: spawn_source.first_run_only_id,
+    creature_id:,
+    level: Some(level),
+    place:,
+  )
 }
 
 /// The info lines of the type 22 objectives with no marker or, with one, a count above 1,
@@ -1294,11 +1403,12 @@ fn unmade_attackers(
 /// a place where no spawn of their group stands, where reaching the place counts nothing.
 fn log_place_objectives(
   tables tables: store.Tables,
+  stored stored: dict.Dict(Int, List(place_objective.StoredPlace)),
   standings standings: List(unit_standing.Standing),
 ) -> Nil {
   log_objective_ids(
-    place_objective.unmarked(tables:),
-    "type 22 objectives with no marker, which nothing completes",
+    place_objective.unmarked(tables:, stored:),
+    "type 22 objectives with no place, which no arrival completes",
   )
   log_objective_ids(
     place_objective.repeated(tables:),

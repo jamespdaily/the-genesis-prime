@@ -32,12 +32,13 @@
 
 import bots/bot_measure
 import bots/fight_plan
-import bots/tutorial_bot.{type HuntEnd}
+import bots/route_bot/bot_state.{type HuntEnd}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/creature/spawn.{type WorldSpawns}
 import genesis_prime/shared/unit/faction_level
 import gleam/bool
@@ -45,6 +46,7 @@ import gleam/dict
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 
 /// The level a route ends at (GameFormula 145's first value).
@@ -355,12 +357,15 @@ fn prerequisites(
 }
 
 /// The creatures a hunt may kill: those a stored spawn of the world places at a level near
-/// the bot's, that its faction may attack and that one player fights.
+/// the bot's, that its faction may attack, that the bot may fight at `damage_a_second`
+/// (`fight_plan.may_be_fought`, which leaves out a target dummy by its health) and that one
+/// player fights.
 pub fn prey(
   spawns spawns: WorldSpawns,
   tables tables: table_store.Tables,
   faction_id faction_id: Int,
   level level: Int,
+  damage_a_second damage_a_second: Int,
 ) -> List(Int) {
   let levels = faction_level.build(tables:)
   dict.values(spawns.by_id)
@@ -372,21 +377,36 @@ pub fn prey(
       player: faction_id,
       unit: spawn.faction_id,
     )
-    && solo(tables:, creature: spawn.creature_id)
+    && fought_alone(
+      tables:,
+      creature: spawn.creature_id,
+      health: spawn.max_health,
+      damage_a_second:,
+    )
   })
   |> list.map(fn(spawn) { spawn.creature_id.value })
   |> list.unique
   |> list.sort(int.compare)
 }
 
-/// Whether one player fights the creature, by its difficulty row.
-fn solo(
+/// Whether the bot may fight the creature at this health, whether a hunt may pick it (one
+/// whose flags let a player target it, `combatant.untargetable`), and whether one player fights
+/// it, by its difficulty row.
+fn fought_alone(
   tables tables: table_store.Tables,
   creature creature: Creature2Id,
+  health health: Int,
+  damage_a_second damage_a_second: Int,
 ) -> Bool {
   case creature2.get(tables:, id: creature) {
     Ok(row) ->
-      case
+      !combatant.untargetable(creature: row)
+      && result.is_ok(fight_plan.may_be_fought(
+        creature: row,
+        health: Some(health),
+        damage_a_second:,
+      ))
+      && case
         creature2_difficulty.get(
           tables:,
           id: creature2.creature2_difficulty_id(row),

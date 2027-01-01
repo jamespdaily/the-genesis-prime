@@ -152,6 +152,25 @@ pub fn on_tables_with_objects(
   )
 }
 
+/// The map of `on_tables`, with no public event record, whose summons and event creatures
+/// are checked with `summons`.
+pub fn on_tables_with_summons(
+  tables tables: table_store.Tables,
+  spawns spawns: List(Spawn),
+  kinds kinds: Kinds,
+  summons summons: spawn.SummonChecks,
+) -> State {
+  built(
+    map: ship,
+    incarnation: 1,
+    tables:,
+    world: spawn.world_spawns(spawns:, objects: []),
+    kinds:,
+    summons:,
+    events: [],
+  )
+}
+
 /// The same map whose development summons are checked with `summons`.
 pub fn with_summons(
   incarnation incarnation: Int,

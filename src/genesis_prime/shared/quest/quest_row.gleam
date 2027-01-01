@@ -266,6 +266,21 @@ pub fn set_bits(of number: Int) -> Int {
   }
 }
 
+/// The number with its lowest `count` bits set.
+pub fn low_bits(count count: Int) -> Int {
+  int.bitwise_shift_left(1, count) - 1
+}
+
+/// The stored progress that completes the objective when the server sets it whole: for a
+/// checklist a mask with one bit for each of its count, since the client counts the bits set
+/// (`0x1405517a0`, `0x1406115a0`), and else its count.
+pub fn completing_value(objective objective: Objective) -> Int {
+  case objective.checklist {
+    True -> low_bits(count: objective.count)
+    False -> objective.count
+  }
+}
+
 /// An objective's progress in a log entry (`0x1406113b0`): the stored value, its set
 /// bits for a checklist, and above 1 for a percent kind objective, whatever its count,
 /// the thousandths of completion as a share of the needed count, worked in 32-bit

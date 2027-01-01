@@ -156,6 +156,8 @@ effectful_modules = [
   { module = "genesis_prime/root/content/public_event", reason = "runs the three public event tables' queries on the load's pool and puts the records in a persistent term" },
   { module = "genesis_prime/root/content/creature_drop", reason = "runs the creature_drop_list and creature_drop tables' one query on the load's pool and puts the drop lists in a persistent term" },
   { module = "genesis_prime/root/content/loot_bag_content", reason = "runs the loot_bag_content table's one query on the load's pool and puts the contents in a persistent term" },
+  { module = "genesis_prime/root/content/place_goal_marker", reason = "runs the place_goal_marker table's one query on the load's pool and puts each goal's places in a persistent term" },
+  { module = "genesis_prime/root/content/standing_creature", reason = "runs the standing_creature table's one query on the load's pool" },
   { module = "genesis_prime/root/content/vendor", reason = "runs the vendor and vendor_item tables' queries on the load's pool and puts the vendors' stock in a persistent term" },
   { module = "genesis_prime/root/content/spawn_route", reason = "runs the spawn_route table's one query on the load's pool and puts the route book in a persistent term" },
   { module = "genesis_prime/root/content/store_catalog", reason = "runs the three store tables' queries on the load's pool and puts the catalog in a persistent term" },

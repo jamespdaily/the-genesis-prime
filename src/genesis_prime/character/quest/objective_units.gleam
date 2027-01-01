@@ -16,7 +16,8 @@
 //// - **Which creatures a kind counts** (`units_of`): type 12 the creature of its data
 ////   (`0x140550c50`), or, where the data is 0, the creatures that link it and those of its
 ////   reward pane, types 5 and 32 the creatures whose rows link the objective
-////   (`Creature2.objective_link`), type 23 the creatures of its TargetGroup (`0x140550c50`;
+////   (`Creature2.objective_link`), a type 5 no creature links those its reward pane lists,
+////   through the groups it names (a tool goal, counted by a press at one of them), type 23 the creatures of its TargetGroup (`0x140550c50`;
 ////   a departures choice objective only its own terminal, as `objective.counts` holds it),
 ////   and type 11 the creatures of its reward pane, which the client tests for any type
 ////   (`0x140550c50`). A group or pane that names no creature (a faction, a race, nested
@@ -28,10 +29,11 @@
 ////   none counts as below. A count of 1 is finished by any unit.
 
 import genesis_prime/data/kind/objective_kind
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/target_group
+import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -50,7 +52,9 @@ pub type Units {
   /// no creature.
   Unlisted
   /// The objective counts no use of a unit and no cast at one: a kill, a talk, a
-  /// checklist (counted by bits), an item, a visit and the rest.
+  /// checklist (counted by bits), an item, a visit and the rest. A place goal with no marker
+  /// that an exit's row names (`zone_exit.goal`) counts the yes at that exit, once, so its
+  /// units never run short.
   NoUnitEvent
 }
 
@@ -67,7 +71,12 @@ pub fn units_of(
         False -> Listed([creature2_id])
         True -> linked_and_pane(tables:, quest_id:, index:, objective:)
       }
-    objective_kind.Scripted | objective_kind.CollectVirtualItem(_) ->
+    objective_kind.Scripted ->
+      case objective_link.creatures_linked(tables:, quest_id:, index:) {
+        [] -> listed_in_pane(tables:, objective:)
+        linked -> Listed(linked)
+      }
+    objective_kind.CollectVirtualItem(_) ->
       Listed(objective_link.creatures_linked(tables:, quest_id:, index:))
     objective_kind.UseGroup(target_group_id:) ->
       case target_group.creatures_of(tables:, group: target_group_id.value) {
@@ -111,6 +120,21 @@ pub fn units_of(
   }
 }
 
+/// The creatures the reward pane lists, through the groups it names, none without a pane.
+fn listed_in_pane(
+  tables tables: table_store.Tables,
+  objective objective: quest_row.Objective,
+) -> Units {
+  case
+    objective.reward_pane,
+    target_group.listed_creatures(tables:, group: objective.reward_pane)
+  {
+    0, _ -> Listed([])
+    _, [] -> Unlisted
+    _, creatures -> Listed(list.map(creatures, Creature2Id))
+  }
+}
+
 /// The creatures that link the objective and then those of its reward pane, each once.
 /// A pane that names no creature (`Unlisted`) counts units the server cannot list.
 fn linked_and_pane(
@@ -147,11 +171,13 @@ fn only_the_terminals_choice(
 /// have fewer spawn rows in `spawn_counts` (the rows of each Creature2 id) than the count,
 /// across every quest of the tables. An objective that two quests share is in the set when
 /// it is short in either. A spawn import that adds units takes an objective out of the
-/// set.
+/// set. The supply of a touch goal is the creatures the player moves through for it
+/// (`touches`), which no use or cast names.
 pub fn reused(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
+  touches touches: List(TouchGoal),
 ) -> Set(Int) {
   list.fold(quest2.all(tables), set.new(), fn(reused, row) {
     let quest_id = quest2.id(row).value
@@ -163,6 +189,7 @@ pub fn reused(
               tables:,
               spawn_counts:,
               placed_counts:,
+              touches:,
               quest_id:,
               index:,
               objective:,
@@ -185,6 +212,7 @@ fn is_short(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
+  touches touches: List(TouchGoal),
   quest_id quest_id: Int,
   index index: Int,
   objective objective: quest_row.Objective,
@@ -200,9 +228,19 @@ fn is_short(
           < objective.count
       }
     True, _ ->
-      case units_of(tables:, quest_id:, index:, objective:) {
-        Listed(creatures) -> supply(spawn_counts:, creatures:) < objective.count
-        Unlisted | NoUnitEvent -> False
+      case
+        touch_goal.creatures_of(
+          goals: touches,
+          objective_id: objective.objective_id,
+        )
+      {
+        [] ->
+          case units_of(tables:, quest_id:, index:, objective:) {
+            Listed(creatures) ->
+              supply(spawn_counts:, creatures:) < objective.count
+            Unlisted | NoUnitEvent -> False
+          }
+        touched -> supply(spawn_counts:, creatures: touched) < objective.count
       }
   }
 }

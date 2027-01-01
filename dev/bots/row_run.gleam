@@ -34,6 +34,7 @@
 import bots/bot_measure.{type Measured}
 import bots/bot_worker
 import bots/quest_plan
+import bots/route_bot/stops
 import bots/row_rule.{type Event, type State, type Verdict}
 import bots/tutorial_bot
 import filepath
@@ -228,9 +229,7 @@ fn play(events events: Subject(Event), work work: Work) -> Nil {
   let report = case bot_worker.guarded(fn() { work(tell) }) {
     Ok(Ok(played)) ->
       row_rule.Played(
-        stopped: option.map(played.stopped, fn(stop) {
-          tutorial_bot.describe(stop:)
-        }),
+        stopped: option.map(played.stopped, fn(stop) { stops.describe(stop:) }),
         aside: played.aside,
         frames_read: list.length(played.frames),
       )

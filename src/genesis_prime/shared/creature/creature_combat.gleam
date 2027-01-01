@@ -28,7 +28,8 @@ pub type Attackable {
 /// faction's level toward that player faction is Hostile, 0 to 2
 /// (FactionDispositionFromLevel, `world_data.creature_disposition`), worked out when
 /// the content loads beside `Attackable`. A Neutral creature fights only a player
-/// that strikes it.
+/// that strikes it, unless a Soldier event brings it as an attacker: then it goes for the
+/// event's participants, and this stays the faction's.
 pub type Hostile {
   Hostile(exile: Bool, dominion: Bool)
 }
@@ -151,7 +152,8 @@ pub fn gos_of(cast cast: Cast) -> List(Go) {
   }
 }
 
-/// The attack with each child its gos start replaced by what `change` makes of it.
+/// The attack with each child its gos start, and each child of those, replaced by what
+/// `change` makes of it.
 pub fn map_children(
   attack attack: Attack,
   change change: fn(Attack) -> Attack,
@@ -161,7 +163,7 @@ pub fn map_children(
       Go(
         ..go,
         starts: list.map(go.starts, fn(child) {
-          Child(..child, attack: change(child.attack))
+          Child(..child, attack: map_children(change(child.attack), change:))
         }),
       )
     })
@@ -279,7 +281,8 @@ pub type InterruptArmor {
 /// player cannot target (`Creature2.flags.bit0`) or that gives or receives a quest, with no
 /// attack row of its own, that no kill objective counts, or a prop, Jabbit or Splorg no retail
 /// page gives an attack (the kill-named ones too). It aggroes no one, and no approach or strike
-/// starts a fight with it; a player may still attack and kill it.
+/// starts a fight with it; a player may still attack and kill it. An attacker that a Soldier
+/// event brings fights in spite of uiFlags 0x4000 (`combatant.attacker_fights`).
 /// `area_pickable` is False for a lying body no kill objective counts: no player's area picks
 /// it. `attackable` and `hostile_to` stay the faction's, which a click and a quest offer read.
 pub type Combat {

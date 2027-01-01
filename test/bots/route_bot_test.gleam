@@ -1,12 +1,13 @@
 //// The route bot's rule and legs: which row of the rule each state meets, that a route with
 //// no progress always moves on or stops, and each leg against the client's own rows.
 
+import bots/fight_plan
 import bots/route_bot.{
   type Facts, type Leg, type Limits, Dominion, Exile, Exit, Facts, FareShort,
   Hunt, HuntOver, KillBound, Leave, Leg, LegDone, LevelShort, Limits,
   MinuteBound, NoPrey, Quest, QuestBound, Reached, Stop, Travel,
 }
-import bots/tutorial_bot
+import bots/route_bot/bot_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   Creature2Id, PrerequisiteId, TaxiNodeId, WorldLocation2Id,
@@ -15,10 +16,13 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite as prerequisite_table
 import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/world_location2
+import genesis_prime/shared/creature/creature_spawn
+import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/player/taxi_access
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/rapid_transport
+import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction
 import gleam/int
 import gleam/list
@@ -26,7 +30,9 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import qcheck
+import shared/creature/spawn_support
 import support/client_tables
+import support/fixture_tables
 import support/place_support
 import support/zone_exit_support
 import tools/owned_test
@@ -174,10 +180,10 @@ pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil
       Facts(
         ..facts(),
         has_quest: False,
-        hunt_over: Some(tutorial_bot.DiedTooOften),
+        hunt_over: Some(bot_state.DiedTooOften),
       ),
       limits(),
-      Stop(LevelShort(HuntOver(tutorial_bot.DiedTooOften))),
+      Stop(LevelShort(HuntOver(bot_state.DiedTooOften))),
     ),
     #(
       "the last leg with nothing left",
@@ -191,6 +197,57 @@ pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil
     let got = route_bot.next(facts: state, limits: bounds)
     assert got == wanted as { name <> ": " <> string.inspect(got) }
   })
+}
+
+/// Creature2 34600, "Target Dummy - Celestion T2 - JGP", with the 100,000,248 health its
+/// retail page gives, and 29903, the Firestorm Scout, scenery with flags bit 0 and uiFlags bits
+/// 0x100 and 0x4000 (`0x14055b0e0`).
+fn nobody_can_kill() -> List(creature_spawn.Spawn) {
+  [standing(1, 34_600, 100_000_248), standing(2, 29_903, 922)]
+}
+
+/// A spawn of the creature at level 5 in faction 170, which an Exile may attack.
+fn standing(
+  number: Int,
+  creature_id: Int,
+  max_health: Int,
+) -> creature_spawn.Spawn {
+  creature_spawn.Spawn(
+    ..spawn_support.battle_beast(number:, x: 0.0),
+    creature_id: Creature2Id(creature_id),
+    level: 5,
+    health: max_health,
+    max_health:,
+    faction_id: 170,
+    base_faction_id: 170,
+  )
+}
+
+fn prey_of(spawns: List(creature_spawn.Spawn)) -> List(Int) {
+  route_bot.prey(
+    spawns: spawn.world_spawns(spawns:, objects: []),
+    tables: fixture_tables.shared(),
+    faction_id: faction_level.exile_faction,
+    level: 5,
+    damage_a_second: fight_plan.damage_a_second_guess,
+  )
+}
+
+pub fn a_creature_nobody_can_kill_is_never_hunted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 12526 is a Solo creature (Creature2Difficulty 5).
+  assert prey_of([standing(3, 12_526, 1139), ..nobody_can_kill()]) == [12_526]
+}
+
+pub fn a_hunt_with_only_such_creatures_finds_no_prey_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let prey = prey_of(nobody_can_kill())
+  assert prey == []
+  assert route_bot.next(
+      facts: Facts(..facts(), has_quest: False, has_prey: prey != []),
+      limits: limits(),
+    )
+    == Stop(LevelShort(NoPrey))
 }
 
 /// Any state of a route that gains no level and no credit.

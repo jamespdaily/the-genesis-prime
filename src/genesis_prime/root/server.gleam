@@ -1801,7 +1801,7 @@ fn start_creature_process(
   start start: creature_supervisor.CreatureProcessStart,
 ) -> actor.StartResult(Subject(Call(creature.Message, creature.Outgoing))) {
   let wanted = start.creature
-  case spawn_of_start(world:, wanted:) {
+  case spawn_of_start(spawns: world.spawns, wanted:) {
     Error(Nil) ->
       Error(actor.InitFailed(
         "the creature names a spawn the world does not hold",
@@ -1846,24 +1846,39 @@ fn start_creature_process(
 /// the world's summon checks, so the map and the creature hold the same spawn
 /// (genesis_prime/platform/address/spawn_source). `Error(Nil)` for a stored id the
 /// world does not hold.
-fn spawn_of_start(
-  world world: World,
+pub fn spawn_of_start(
+  spawns spawns: table_store.Key,
   wanted wanted: step.CreatureStart,
 ) -> Result(creature_spawn.Spawn, Nil) {
   case wanted.spawn {
     spawn_source.Stored(id:) ->
-      content_spawn.world(world.spawns, wanted.map.world_id).by_id
+      content_spawn.world(spawns, wanted.map.world_id).by_id
       |> dict.get(id)
-    spawn_source.RunOnly(summoned:) -> {
-      let assert Ok(built) =
-        spawn.summoned(
-          checks: content_spawn.summon_checks(world.spawns),
+    spawn_source.RunOnly(summoned:) ->
+      Ok(
+        built_again(spawn.summoned(
+          checks: content_spawn.summon_checks(spawns),
           summoned:,
-        )
-        as "the map checked this summon with the same checks, so the creature's start finds no refusal"
-      Ok(built)
-    }
+        )),
+      )
+    spawn_source.OfEvent(summoned:, duty:) ->
+      Ok(
+        built_again(spawn.brought(
+          checks: content_spawn.summon_checks(spawns),
+          summoned:,
+          duty:,
+        )),
+      )
   }
+}
+
+/// A run-only spawn built for a creature's start.
+fn built_again(
+  built: Result(creature_spawn.Spawn, spawn.SummonRefusal),
+) -> creature_spawn.Spawn {
+  let assert Ok(built) = built
+    as "the map checked this spawn with the same checks, so the creature's start finds no refusal"
+  built
 }
 
 /// The route a creature walks: the one its stored spawn has in the route book the load put, none for a
@@ -1875,7 +1890,7 @@ fn route_of_start(
   case wanted.spawn {
     spawn_source.Stored(id: spawn_id.SpawnId(id)) ->
       creature_route_book.key_of(content: world.spawns, spawn_id: id)
-    spawn_source.RunOnly(..) -> None
+    spawn_source.RunOnly(..) | spawn_source.OfEvent(..) -> None
   }
 }
 
@@ -2102,6 +2117,7 @@ pub fn unit_settings_of(
     zone_welcomes: settings.zone_welcomes,
     projector_landings: settings.projector_landings,
     cave_pads: settings.cave_pads,
+    touch_goals: settings.script_rows.touches,
     plot_arrival: skyplot_property.skyplot(tables: settings.tables).entry,
     server_proxies: settings.server_proxies,
     visibility: settings.visibility,

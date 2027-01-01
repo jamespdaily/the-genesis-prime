@@ -21,8 +21,9 @@
 -- Gap: the delay of 10 s before the first skeleton of the holdout of Deradune's quest 5501 is dropped, so it comes as its wave is announced
 -- Gap: the ring on the ground (Creature2 16585) and all spoken lines of Deradune's holdouts are not played
 -- Gap: the waves, their points and the pause of the holdouts of Deradune's quests 5511 and 5905 are guesses of this server
--- Gap: the attackers of the holdout of Deradune's quest 5905 fight no one, and only an attack that needs no target hits them, since their Creature2 uiFlags have bit 0x4000, for which the client refuses a player's target
+-- Gap: a player cannot target the attackers of the holdout of Deradune's quest 5905, since their Creature2 uiFlags have bit 0x4000, so only an attack that needs no target hits them, and that they attack is a guess of this server
 -- Gap: the faction of the attackers of the holdout of Deradune's quest 5905 is a guess of this server
+-- Gap: no attack of the attackers of the holdout of Deradune's quest 5905 is stored, so they strike with the server's default attack
 -- Gap: the levels of the attackers of Deradune's holdouts (quests 5501, 5511 and 5905) are guesses of this server, taken from the quest's level
 
 insert into content.creature_faction (creature_id, faction_id, source)

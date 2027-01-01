@@ -17,11 +17,14 @@ import bots/aside_kind
 import bots/bag_keeping
 import bots/bot_frames
 import bots/bot_worker
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/refusal_kind
 import bots/route_bot
-import bots/tutorial_bot
+import bots/route_bot/bot_state
+import bots/route_bot/stops
+import bots/telegraph_step
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/quest_state.{type QuestState}
@@ -61,7 +64,7 @@ pub type StandIn {
 /// What stopped the run.
 pub type Ending {
   RuleStopped(reason: route_bot.Reason)
-  BotStopped(stop: tutorial_bot.Stop)
+  BotStopped(stop: stops.Stop)
   Stuck(words: String)
   Overdue(limit_ms: Int)
   ServerFailed(words: String)
@@ -89,6 +92,14 @@ pub type Unused {
 pub type Note {
   Heard(frames: List(Frame), aside: List(quest_plan.Aside))
   Stood(stand_in: StandIn)
+  /// The bot's unit died doing this, at this level, struck by units of these creatures.
+  Fell(died: bot_state.Died, level: Int, strikers: List(Int))
+  /// The bot left the creature out of its fights.
+  LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
+  /// What came of one warned strike of the spell, or of a spell that gave no warning.
+  Telegraph(spell4_id: Int, came: telegraph_step.Came)
+  /// The bot fought this long, and its casts and the casts on it did this damage.
+  Fought(ms: Int, dealt: Int, taken: Int)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -131,11 +142,31 @@ pub opaque type Gathered {
     aside: List(quest_plan.Aside),
     stand_ins: List(StandIn),
     waits: List(#(List(Int), Int)),
+    deaths: List(#(bot_state.Died, Int, List(Int))),
+    left_alone: List(#(Int, fight_plan.LeftOut)),
+    /// What came of the warned strikes of each spell.
+    telegraphs: Dict(Int, Strikes),
+    /// The time in the turns of fights, and the damage dealt and taken.
+    fought: Fight,
     start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
   )
 }
+
+/// The warned strikes of one spell: those the bot had time to leave that did not strike it
+/// and that did, those it had no time to leave, and the casts that gave no warning.
+pub type Strikes {
+  Strikes(left: Int, hit: Int, no_time: Int, unread: Int)
+}
+
+/// The time the bot spent in the turns of its fights, and the damage of its casts and of the
+/// casts on it.
+pub type Fight {
+  Fight(ms: Int, dealt: Int, taken: Int)
+}
+
+const no_strikes = Strikes(left: 0, hit: 0, no_time: 0, unread: 0)
 
 /// Experience of one source kind (0x1ac) gained at one level.
 pub type Earned {
@@ -170,6 +201,10 @@ pub fn new() -> Gathered {
     aside: [],
     stand_ins: [],
     waits: [],
+    deaths: [],
+    left_alone: [],
+    telegraphs: dict.new(),
+    fought: Fight(ms: 0, dealt: 0, taken: 0),
     start_zones: [],
     legs: [],
     peak_bytes: 0,
@@ -181,8 +216,32 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     Heard(frames:, aside:) ->
       list.fold(frames, with_aside(gathered, aside), heard_frame)
     Stood(stand_in:) -> stood(gathered, stand_in)
+    Fell(died:, level:, strikers:) ->
+      Gathered(..gathered, deaths: [#(died, level, strikers), ..gathered.deaths])
+    LeftAlone(creature_id:, why:) -> {
+      let left = list.key_set(gathered.left_alone, creature_id, why)
+      Gathered(..gathered, left_alone: left)
+    }
     Waited(creature_ids:, ms:) ->
       Gathered(..gathered, waits: [#(creature_ids, ms), ..gathered.waits])
+    Telegraph(spell4_id:, came:) ->
+      Gathered(
+        ..gathered,
+        telegraphs: dict.upsert(gathered.telegraphs, spell4_id, fn(held) {
+          counted(option.unwrap(held, no_strikes), came)
+        }),
+      )
+    Fought(ms:, dealt:, taken:) -> {
+      let held = gathered.fought
+      Gathered(
+        ..gathered,
+        fought: Fight(
+          ms: held.ms + ms,
+          dealt: held.dealt + dealt,
+          taken: held.taken + taken,
+        ),
+      )
+    }
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {
@@ -192,6 +251,15 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
         ..gathered.legs
       ])
     }
+  }
+}
+
+fn counted(strikes: Strikes, came: telegraph_step.Came) -> Strikes {
+  case came {
+    telegraph_step.LeftIt -> Strikes(..strikes, left: strikes.left + 1)
+    telegraph_step.HitIt -> Strikes(..strikes, hit: strikes.hit + 1)
+    telegraph_step.NoTimeFor -> Strikes(..strikes, no_time: strikes.no_time + 1)
+    telegraph_step.NotRead -> Strikes(..strikes, unread: strikes.unread + 1)
   }
 }
 
@@ -478,10 +546,12 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoTerminal
     | aside_kind.NoReceiver
     | aside_kind.UnknownQuest
-    | aside_kind.NeedsRide -> Server
+    | aside_kind.NeedsRide
+    | aside_kind.EventNotStarted -> Server
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
+    | aside_kind.NothingToFight
     | aside_kind.RepeatedDeath
     | aside_kind.BagsFull -> Bot
     aside_kind.NoUnitStands
@@ -493,7 +563,9 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.NoVirtualWay
     | aside_kind.WaitsOnQuest
     | aside_kind.NoCastPlace
-    | aside_kind.NoZoneMarker -> NotSettled
+    | aside_kind.NoZoneMarker
+    | aside_kind.EventLost
+    | aside_kind.EventWonUncounted -> NotSettled
   }
 }
 
@@ -518,32 +590,37 @@ pub fn tag(ending ending: Ending) -> Option(Tag) {
 fn hunt_tag(why: route_bot.NoHunt) -> Tag {
   case why {
     route_bot.KillBound(..)
-    | route_bot.HuntOver(end: tutorial_bot.DiedTooOften)
-    | route_bot.HuntOver(end: tutorial_bot.CouldNotFight(..)) -> Bot
-    route_bot.NoPrey | route_bot.HuntOver(end: tutorial_bot.NoPreyStands) ->
+    | route_bot.HuntOver(end: bot_state.DiedTooOften)
+    | route_bot.HuntOver(end: bot_state.CouldNotFight(..)) -> Bot
+    route_bot.NoPrey | route_bot.HuntOver(end: bot_state.NoPreyStands) ->
       NotSettled
   }
 }
 
-fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
+fn stop_tag(stop: stops.Stop) -> Tag {
   case stop {
-    tutorial_bot.NoFightingAbility(..)
-    | tutorial_bot.PressRefused(..)
-    | tutorial_bot.PressRefusedDead(..)
-    | tutorial_bot.NoChoiceOffered(..)
-    | tutorial_bot.ChoiceRefused(..)
-    | tutorial_bot.RepeatedDeath(..)
-    | tutorial_bot.GroupCreature(..)
-    | tutorial_bot.BarRefused(..)
-    | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
-    tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
-    tutorial_bot.NoUnitStands(..)
-    | tutorial_bot.UnitsStayedFighting(..)
-    | tutorial_bot.StuckAfterTheLanding(..)
-    | tutorial_bot.RideRefused(..)
-    | tutorial_bot.ChargeNotBroken(..) -> NotSettled
-    tutorial_bot.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
-    tutorial_bot.Unplayable(reason:) ->
+    stops.NoFightingAbility(..)
+    | stops.PressRefused(..)
+    | stops.PressRefusedDead(..)
+    | stops.NoChoiceOffered(..)
+    | stops.ChoiceRefused(..)
+    | stops.RepeatedDeath(..)
+    | stops.GroupCreature(..)
+    | stops.NoCreatureToFight(..)
+    | stops.BarRefused(..)
+    | stops.TurretFlowNotOnARealClock(..) -> Bot
+    stops.MissingSpawn(..)
+    | stops.QuestGranted(..)
+    | stops.EventNotStarted(..) -> Server
+    stops.NoUnitStands(..)
+    | stops.UnitsStayedFighting(..)
+    | stops.StuckAfterTheLanding(..)
+    | stops.RideRefused(..)
+    | stops.ChargeNotBroken(..)
+    | stops.EventLost(..)
+    | stops.EventWonUncounted(..) -> NotSettled
+    stops.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
+    stops.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)
       |> option.map(kind_tag)
       |> option.unwrap(NotSettled)
@@ -677,6 +754,10 @@ pub fn render(
     start_zone_section(gathered),
     section("Stand-ins", stand_in_lines(gathered)),
     section("Respawn waits", wait_lines(gathered)),
+    section("Deaths", death_lines(gathered)),
+    section("Creatures left out", left_alone_lines(gathered)),
+    section("Telegraphs by spell", telegraph_lines(gathered)),
+    section("Fights", fought_lines(gathered.fought)),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
     list.flat_map(list.reverse(gathered.legs), leg_lines(tables, gathered, _)),
@@ -693,6 +774,96 @@ fn wait_lines(gathered: Gathered) -> List(String) {
     <> " ms for Creature2 "
     <> string.join(list.map(creature_ids, int.to_string), " or ")
   })
+}
+
+/// One line for each death of the bot's unit, in the order died.
+fn death_lines(gathered: Gathered) -> List(String) {
+  list.map(list.reverse(gathered.deaths), fn(death) {
+    let #(died, level, strikers) = death
+    let doing = case died {
+      bot_state.OnStep(quest_id: Some(quest_id)) ->
+        "on quest " <> int.to_string(quest_id)
+      bot_state.OnStep(quest_id: None) -> "on a step of no quest"
+      bot_state.Hunting(..) -> "hunting"
+      bot_state.AtExit -> "at the exit"
+    }
+    let by = case strikers {
+      [] -> "no unit the bot read of"
+      _ -> "Creature2 " <> string.join(list.map(strikers, int.to_string), ", ")
+    }
+    doing <> " at level " <> int.to_string(level) <> ", struck by " <> by
+  })
+}
+
+/// One line for each creature left out of a slay.
+fn left_alone_lines(gathered: Gathered) -> List(String) {
+  list.map(gathered.left_alone, fn(left) {
+    "Creature2 "
+    <> int.to_string(left.0)
+    <> ": "
+    <> fight_plan.left_words(why: left.1)
+    <> " it"
+  })
+}
+
+/// One line for each spell that warned or could not be read, and one for all of them.
+fn telegraph_lines(gathered: Gathered) -> List(String) {
+  let spells =
+    dict.to_list(gathered.telegraphs)
+    |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+  let lines =
+    list.map(spells, fn(spell) {
+      let #(spell4_id, strikes) = spell
+      "Spell4 "
+      <> int.to_string(spell4_id)
+      <> ": "
+      <> case strikes {
+        Strikes(left: 0, hit: 0, no_time: 0, unread: 1) -> "not read, 1 cast"
+        Strikes(left: 0, hit: 0, no_time: 0, unread:) ->
+          "not read, " <> int.to_string(unread) <> " casts"
+        _ -> strike_words(strikes)
+      }
+    })
+  let all =
+    list.fold(spells, no_strikes, fn(all, spell) {
+      Strikes(
+        left: all.left + { spell.1 }.left,
+        hit: all.hit + { spell.1 }.hit,
+        no_time: all.no_time + { spell.1 }.no_time,
+        unread: 0,
+      )
+    })
+  case lines {
+    [] -> []
+    _ -> list.append(lines, ["all spells: " <> strike_words(all)])
+  }
+}
+
+fn strike_words(strikes: Strikes) -> String {
+  "left "
+  <> int.to_string(strikes.left)
+  <> ", hit "
+  <> int.to_string(strikes.hit)
+  <> ", no time "
+  <> int.to_string(strikes.no_time)
+}
+
+/// The time and damage of the fights, each damage also a fight minute.
+fn fought_lines(fought: Fight) -> List(String) {
+  let a_minute = fn(damage: Int) {
+    int.to_string(damage)
+    <> ", "
+    <> int.to_string(int.divide(damage * 60_000, fought.ms) |> result.unwrap(0))
+    <> " a fight minute"
+  }
+  case fought {
+    Fight(ms: 0, dealt: 0, taken: 0) -> []
+    _ -> [
+      "time in the turns of fights: " <> int.to_string(fought.ms) <> " ms",
+      "damage dealt: " <> a_minute(fought.dealt),
+      "damage taken: " <> a_minute(fought.taken),
+    ]
+  }
 }
 
 fn section(title: String, lines: List(String)) -> List(String) {
@@ -856,7 +1027,7 @@ fn tag_words(tag: Tag) -> String {
 fn ending_words(ending: Ending) -> String {
   case ending {
     RuleStopped(reason:) -> reason_words(reason)
-    BotStopped(stop:) -> tutorial_bot.describe(stop:)
+    BotStopped(stop:) -> stops.describe(stop:)
     Stuck(words:) -> "stuck at " <> words
     Overdue(limit_ms:) ->
       "the bot was still running after " <> int.to_string(limit_ms) <> " ms"
@@ -897,10 +1068,9 @@ fn hunt_words(why: route_bot.NoHunt) -> String {
       <> " kills, with "
       <> int.to_string(kills)
       <> " made"
-    route_bot.HuntOver(end: tutorial_bot.NoPreyStands) -> "no prey stands"
-    route_bot.HuntOver(end: tutorial_bot.DiedTooOften) ->
-      "the bot died too often"
-    route_bot.HuntOver(end: tutorial_bot.CouldNotFight(words:)) ->
+    route_bot.HuntOver(end: bot_state.NoPreyStands) -> "no prey stands"
+    route_bot.HuntOver(end: bot_state.DiedTooOften) -> "the bot died too often"
+    route_bot.HuntOver(end: bot_state.CouldNotFight(words:)) ->
       "the bot could not fight: " <> words
   }
 }

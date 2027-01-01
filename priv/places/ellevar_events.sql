@@ -1,8 +1,10 @@
--- Ellevar's Soldier holdout events (World 22): quests 6589 (PathSoldierEvent 285), 6606
--- (289), 6890 (313) and 6911 (312). An event starts at the press of its starter: Creature2
--- 30662 and 32913 stand from the world data, 30248 and 32551 from a migration, at their
--- goals' markers. The client's rows give an event's times and wave indexes; these rows give
--- the starter, the pause after a dead wave and who attacks in each wave.
+-- Ellevar's Soldier events (World 22): the holdouts of quests 6589 (PathSoldierEvent 285),
+-- 6606 (289), 6890 (313) and 6911 (312), and the Defend event of quest 6648 (293). An event
+-- starts at the press of its starter: Creature2 30662 and 32913 stand from the world data,
+-- 30248 and 32551 from a migration, at their goals' markers, and 35857, the Rescue Flare of
+-- 6648, from the world data. The client's rows give an event's times and wave indexes; these
+-- rows give the starter, the pause after a dead wave, who attacks in each wave and which
+-- units a Defend event defends.
 --
 -- 6589 (`bezgelor`): the creatures, the 7 s pause and the three points are bezgelor
 -- 35b068943's record of a retail recording; the points are WorldLocation2 23424 (left),
@@ -19,15 +21,26 @@
 -- guess that a player would find harder than every recorded event has its weakest attackers
 -- left out: two 34387 of 6890 and one 32903 of 6911.
 --
+-- 6648 (`bezgelor`): the creatures, the 3 s pause, the points, the waves, and the four
+-- defended units with where each stands and the share of its health it starts with, are
+-- bezgelor 35b068943's record of a retail recording (Ghost Ravenstorm, 2018). Each attacker
+-- goes for its own unit (`each_defended`): a wave's first attacker for the first unit. The
+-- attackers of a wave are in the order of x, then z.
+--
 -- A level is the quest's, kept inside the creature's Creature2 range (a guess).
 --
--- Gap: the Tunnelweb of the holdout of Ellevar's quest 6606 and the Webwood of that of quest 6890 are Neutral to the Dominion by their client factions, so they fight only a player who strikes them
+-- Gap: the client's faction of the Tunnelweb of the holdout of Ellevar's quest 6606 and of the Webwood of that of quest 6890 is Neutral to the Dominion, and that they attack first is a guess of this server
 -- Gap: which point each attacker of the holdouts of Ellevar's quests 6589 and 6606 comes from is a guess
 -- Gap: in the holdout of Ellevar's quest 6606 one Tunnelweb Weaver came about 2 s after the other three, and the delay is dropped
 -- Gap: the Provisions that start the holdout of Ellevar's quest 6606 stay when they are used, so that a lost event can be pressed again, where the game's own vanish
 -- Gap: the ring on the ground (Creature2 16585), the cutscene of quest 6589, the priest, the Witchdoctor and all spoken lines of Ellevar's holdouts are not played
 -- Gap: the waves, their points and the pause of the holdouts of Ellevar's quests 6890 and 6911 are guesses of this server
 -- Gap: the levels of the attackers of Ellevar's holdouts (quests 6589, 6606, 6890 and 6911) are guesses of this server, taken from the quest's level
+-- Gap: the units of the Defend event of Ellevar's quest 6648 stand at their places from the press, where in the game they ran in from the north-east over 7 to 9 s, knelt, cried out and ran off after a win
+-- Gap: in the Defend event of Ellevar's quest 6648 three attackers open with a cone (Spell4 34564 and 34565) and the starter's flare gives the player a healing effect (Spell4 33794): neither is played, and an attacker uses its own stored attack at its own pace
+-- Gap: which unit each attacker of the Defend event of Ellevar's quest 6648 goes for first is a guess, and so is that every attacker goes for the first unit that lives when it chooses again
+-- Gap: the ring on the ground (Creature2 16585) and the spoken lines of the Defend event of Ellevar's quest 6648 are not played
+-- Gap: the levels of the creatures of the Defend event of Ellevar's quest 6648 are guesses of this server, taken from the quest's level
 
 insert into content.soldier_event (event_id, starter_creature_id, pause_ms, source)
 values
@@ -65,3 +78,26 @@ values
   (312, 2, 32902, 10, 22, 410, -3094.0, -889.86, -3152.1, false, 'server_choice'),
   (312, 2, 32902, 10, 22, 410, -3100.0, -889.86, -3152.1, false, 'server_choice'),
   (312, 3, 32904, 10, 22, 410, -3097.0, -889.86, -3149.1, false, 'server_choice');
+
+insert into content.soldier_event (event_id, starter_creature_id, pause_ms, attacks, source)
+values
+  (293, 35857, 3000, 'each_defended', 'bezgelor');
+
+insert into content.soldier_event_defended (event_id, position, creature_id, level, world_id, world_zone_id, x, y, z, health_share, source)
+values
+  (293, 1, 35862, 12, 22, 1638, -2189.31, -734.35, -3236.24, 0.71, 'bezgelor'),
+  (293, 2, 35859, 12, 22, 1638, -2196.57, -735.41, -3231.93, 0.76, 'bezgelor'),
+  (293, 3, 35861, 12, 22, 1638, -2190.63, -735.37, -3224.06, 0.77, 'bezgelor'),
+  (293, 4, 35860, 12, 22, 1638, -2184.85, -734.22, -3228.2, 0.71, 'bezgelor');
+
+insert into content.soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source)
+values
+  (293, 0, 31690, 12, 22, 1638, -2176.0, -736.3, -3259.6, false, 'bezgelor'),
+  (293, 0, 31690, 12, 22, 1638, -2158.11, -733.7, -3228.8, false, 'bezgelor'),
+  (293, 1, 31690, 12, 22, 1634, -2153.6, -735.2, -3259.8, false, 'bezgelor'),
+  (293, 1, 31690, 12, 22, 1634, -2148.3, -733.2, -3239.3, false, 'bezgelor'),
+  (293, 2, 31690, 12, 22, 1638, -2176.0, -736.3, -3259.6, false, 'bezgelor'),
+  (293, 2, 31691, 12, 22, 1634, -2148.3, -733.2, -3239.3, false, 'bezgelor'),
+  (293, 3, 31691, 12, 22, 1638, -2176.0, -736.3, -3259.6, false, 'bezgelor'),
+  (293, 3, 31690, 12, 22, 1634, -2148.3, -733.2, -3239.3, false, 'bezgelor'),
+  (293, 4, 31930, 12, 22, 1634, -2148.3, -733.2, -3239.3, false, 'bezgelor');
