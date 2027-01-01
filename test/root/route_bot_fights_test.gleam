@@ -31,7 +31,7 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
   use <- unitest.guard(terrain_support.real_folder_present())
   let world = quest_walk_support.start_whole(folder:)
   // Each row: what it is, and the fight. 12526 is quest 3487's third kill (quest of level 5);
-  // 24145 is the weakest of quest 3509's kills; 52863 stands 11.5 m from a 52841 (Grimvault).
+  // 24145 is the weakest of quest 3509's kills.
   let rows = [
     #(
       "an Exile Medic of level 6 and a Ruinator of level 6",
@@ -61,6 +61,19 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
         creature: 24_145,
       ),
     ),
+  ]
+  fights_won(world:, rows:)
+}
+
+// Whole server: the strikes of two creatures and the bot's answer to each meet only there
+pub fn the_route_bot_kills_every_unit_that_strikes_it_at_level_46_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("quest_walk")
+  use <- unitest.guard(client_tables.present())
+  use <- unitest.guard(terrain_support.real_folder_present())
+  let world = quest_walk_support.start_whole(folder:)
+  // 52863 stands 11.5 m from a 52841 (Grimvault).
+  let rows = [
     #(
       "an Exile Medic of level 46 at a Devastator, which hunts the Pummeler beside it",
       route_bot_support.Fight(
@@ -76,6 +89,15 @@ pub fn the_route_bot_wins_each_fight_at_its_quests_level_test() -> Nil {
       ),
     ),
   ]
+  fights_won(world:, rows:)
+}
+
+/// Each fight fought on the world, which then stops: the bot lives, the creature is dead, and
+/// so is every unit that struck the bot.
+fn fights_won(
+  world world: quest_walk_support.World,
+  rows rows: List(#(String, route_bot_support.Fight)),
+) -> Nil {
   let fought =
     list.map(rows, fn(row) {
       #(row, route_bot_support.fight(world:, fight: row.1))
