@@ -35,7 +35,8 @@
 ////   table a use, each by the reward pane alone (`ScriptRows.kills`, `ScriptRows.clicks`,
 ////   `counts`); a row of the tool table takes a press of its linked spell
 ////   (`shared/quest/tool_link`) at a unit of the group it counts, one count for each unit
-////   (`counted_already`), and holds that spell's button while it is open (`buttons`), as
+////   (`counted_already`), or, with no such group, one count for each cast of it on the
+////   caster, and holds that spell's button while it is open (`buttons`), as
 ////   does a row for a type 14 checklist, whose press sets the unit's bit; an
 ////   arrival one is done at its marker (`arrivals`), a named-action one by a cast that counts
 ////   for it (`objective_action`), and a stand-in on accept or with the quest
@@ -643,14 +644,14 @@ pub fn counts(
         set.contains(scripts.tools, objective.objective_id)
         && case target {
           Some(CastTarget(unit:, ..)) ->
-            pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
-            && in_listed_group(
+            in_listed_group(
               tables:,
               group: tool_link.counted_group(objective:),
               unit:,
             )
-          None -> False
+          None -> tool_link.counted_group(objective:) == 0
         }
+        && pressed_tool(tables:, quest_id:, index:, objective:, spell4_id:)
       }
     Killed(target:, difficulty:, hostile:, ..) -> {
       let by_data = case objective_kind.placed_target(objective.kind) {
@@ -1235,9 +1236,9 @@ pub type ScriptRows {
     virtual_panes: Set(Int),
     /// The hidden objectives no creature can count (`uncountable_hidden`).
     uncountable_hidden: Set(Int),
-    /// The WorldLocation2 rows stored for a place objective, by its QuestObjective id, which
-    /// count it beside its own markers (genesis_prime/character/quest/place_goal_marker).
-    stored_places: Dict(Int, List(Int)),
+    /// The places stored for a place objective, by its QuestObjective id, which count it
+    /// beside its own markers (genesis_prime/character/quest/place_goal_marker).
+    stored_places: Dict(Int, List(place_objective.StoredPlace)),
     /// The goals a player meets by moving through a creature
     /// (genesis_prime/data/world/touch_goal).
     touches: List(TouchGoal),
@@ -1806,7 +1807,7 @@ fn required_sibling_arrived(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(place_objective.StoredPlace)),
   optional optional: quest_row.Objective,
 ) -> Bool {
   optional.data != 0

@@ -394,7 +394,6 @@ pub fn visit_zone(
   zone zone: Int,
 ) -> Result(Bot, Halt) {
   use bot <- result.map(moving.visit(bot:, place:))
-  hearing.echo_controls(bot:, frames: hearing.newest_read(bot:))
   game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
   hearing.settle_answering_controls(
     Bot(..bot, zone:, visiting_from: Some(bot.zone)),

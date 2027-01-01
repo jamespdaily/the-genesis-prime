@@ -114,8 +114,8 @@ fn hearing_rows() -> List(Row) {
 
 fn moving_rows() -> List(Row) {
   [
-    Row("move", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("visit", ClassA, [1, 0, 0, 0, 0, 0]),
+    Row("move", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("visit", ClassA, [0, 1, 0, 0, 0, 0]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
   ]
 }

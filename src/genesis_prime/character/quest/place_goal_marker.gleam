@@ -19,10 +19,14 @@
 //// | the kill, click, tool, arrival or held table holds the goal | the load stops, naming the row |
 //// | a zone_exit row counts the goal: its yes would count it twice over | the load stops, naming the row |
 //// | the place has no WorldLocation2 row in a world | the load stops, naming the row |
+//// | the row's reach is 0 or less (the table's check refuses one too) | the load stops, naming the row |
 //// | the same goal and place twice | the load stops, naming the row |
 
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_row
+import genesis_prime/character/quest/place_objective.{
+  type StoredPlace, StoredPlace,
+}
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/gap
@@ -34,7 +38,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{type Option, None, Some}
 import gleam/set.{type Set}
 import gleam/string
 
@@ -50,18 +54,18 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "A goal with a stored place counts within 8 m above or below it, a limit that is a guess of this server.",
+      missing: "A goal with a stored place counts within 8 m above or below it, or within its row's reach of it, limits that are guesses of this server.",
     ),
     gap.Entry(
       area: "Quest goals to reach a place",
-      missing: "32 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
+      missing: "31 goals to reach a place have no marker, no stored place and no exit that counts them, so nothing completes them.",
     ),
   ]
 }
 
 /// A row of the place_goal_marker table.
 pub type Row {
-  Row(objective_id: Int, world_location2_id: Int)
+  Row(objective_id: Int, world_location2_id: Int, reach: Option(Float))
 }
 
 /// The places of each goal, in the rows' order, or every row the load refuses. `exit_goals`
@@ -71,7 +75,7 @@ pub fn select(
   tables tables: table_store.Tables,
   exit_goals exit_goals: Set(Int),
   elsewhere elsewhere: Set(Int),
-) -> Result(Dict(Int, List(Int)), List(Refusal)) {
+) -> Result(Dict(Int, List(StoredPlace)), List(Refusal)) {
   let listed = case rows {
     [] -> dict.new()
     _ -> quest_log.listed_objectives(tables:)
@@ -97,6 +101,10 @@ pub fn select(
             False -> []
           },
           place_broken(tables:, location_id: row.world_location2_id),
+          case row.reach {
+            Some(reach) if reach <=. 0.0 -> ["the reach is 0 or less"]
+            Some(_) | None -> []
+          },
           case set.contains(seen, pair) {
             True -> [
               "the place "
@@ -110,7 +118,12 @@ pub fn select(
       case broken {
         [] -> #(
           dict.upsert(places, row.objective_id, fn(held) {
-            list.append(option.unwrap(held, []), [row.world_location2_id])
+            list.append(option.unwrap(held, []), [
+              StoredPlace(
+                world_location2_id: row.world_location2_id,
+                reach: row.reach,
+              ),
+            ])
           }),
           seen,
           refusals,

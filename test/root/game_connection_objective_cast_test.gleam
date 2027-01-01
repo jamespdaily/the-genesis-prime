@@ -29,18 +29,29 @@
 ////   objective's id. Spell 40471 holds a node with life after its go, so its 0x7fe comes at
 ////   the node's end, after those frames; a spell that finishes at its go writes the 0x7fe
 ////   before the count (`cast_shortcut_test`).
+//// - With Great Power: quest 8357's objective 15041 (type 22, no marker) counts within 100 m
+////   of WorldLocation2 33909 (migration 0207, a guess) and in the circle of 34961, which its
+////   text links some 530 m from the destroyer, and opens 15042 (type 36, count 75,
+////   pane 5455 of Creature2 42070), whose button is Spell4 66920. The world database stands
+////   the one Creature2 42070 at (-570.7, -966.7, -4366.9) in World 1061; its display is
+////   Creature2DisplayInfo 27186 (Creature2DisplayGroupEntry 28087).
 
 import genesis_prime/character/quest/objective
+import genesis_prime/character/quest/objective_units
 import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/cast_activate.{CastActivate}
 import genesis_prime/data/message/cast_objective_ability.{CastObjectiveAbility}
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/crowd_control_state
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
+import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
+import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{ObjectsUnseen}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -52,15 +63,20 @@ import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/unit/unit_news
 import genesis_prime/unit/exchange.{type Answer, type Message}
+import gleam/dict
 import gleam/list
+import gleam/option.{Some}
 import gleam/set
+import support/content_support
 import support/fixture_tables
 import support/game_connection_support as connection_support
 import support/message_support
+import support/place_support
 import support/planted_table.{Integer}
 import support/quest_support
 import support/vendor_support
 import tools/owned_test
+import unit/cast/cast_support
 
 const quest = 7618
 
@@ -1363,4 +1379,261 @@ pub fn a_unit_gone_before_the_go_counts_nothing_test() -> Nil {
       <> how
       <> " before the go"
     }
+}
+
+pub fn the_button_of_goal_15042_casts_at_the_destroyer_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let destroyer_place =
+    place_support.at(
+      world_id: 1061,
+      world_zone_id: 2313,
+      x: -570.7,
+      y: -966.7,
+      z: -4366.9,
+    )
+  let reused =
+    objective_units.reused(
+      tables:,
+      spawn_counts: dict.from_list([#(42_070, 1)]),
+      placed_counts: dict.new(),
+      touches: [],
+    )
+  let settings =
+    connection_state.Settings(
+      ..connection_support.settings(),
+      script_rows: objective.ScriptRows(
+        ..objective.no_rows(),
+        stored_places: content_support.stored_goal_places(tables:),
+      ),
+      reused_unit_objectives: reused,
+    )
+  // 150 m to the side of marker 33909, where nothing counts the goal.
+  let #(state, _) =
+    connection_support.entered_as_with_quests_in(
+      settings:,
+      character: Character(
+        ..connection_support.world_character(),
+        level: 50,
+        place: Some(place_support.at(
+          world_id: 1061,
+          world_zone_id: 2313,
+          x: -413.0,
+          y: -906.1,
+          z: -4362.3,
+        )),
+      ),
+      quests: [quest_support.accepted(quest_id: 8357, progress: [0, 0])],
+    )
+  let #(state, moved) =
+    connection_support.read(
+      state,
+      connection_support.moves_message([
+        movement_command.Position(UnitPositionCommand(
+          x: float32.to_bits(value: -560.7),
+          y: float32.to_bits(value: -966.7),
+          z: float32.to_bits(value: -4366.9),
+          blends: 0,
+        )),
+      ]),
+    )
+  assert quest_frames(frames: connection_support.written(taken: moved))
+    == [
+      message_support.quest_progress_frame(quest: 8357, index: 0, progress: 1),
+      button_of(spell4_id: 66_920, objective_id: 15_042, add: 1),
+    ]
+    as "beside the destroyer goal 15041 counts, and the button of goal 15042 comes"
+  let state =
+    shown(state:, events: [
+      connection_support.creature_appears(
+        unit_id: 40,
+        creature_id: 42_070,
+        display_info_id: 27_186,
+        outfit_info_id: 0,
+        hit_radius: 1.0,
+        place: destroyer_place,
+        hostile_to: Hostile(exile: True, dominion: True),
+      ),
+    ])
+  // Two presses at the one destroyer, each run to its end.
+  let cast = fn(state, ms, client_cast_id) {
+    pressed_and_kept(
+      state:,
+      ms:,
+      press: press_at(spell4_id: 66_920, unit_id: 40, client_cast_id:),
+      until_ms: ms + 20_000,
+      keeping: [0x07FC, 0x0361],
+    )
+  }
+  let #(state, first) = cast(state, 0, 7)
+  assert first
+    == [
+      message_support.quest_progress_frame(quest: 8357, index: 1, progress: 1),
+    ]
+    as "the press is not refused and counts one of the 75"
+  let #(_, second) = cast(state, 30_000, 8)
+  assert second
+    == [
+      message_support.quest_progress_frame(quest: 8357, index: 1, progress: 2),
+    ]
+    as "the same destroyer counts again"
+}
+
+/// Quest 5887's objective 9215: type 5, count 4, no pane. Its button is Spell4 31895
+/// (castTime 1500, spellCoolDown 7500), cast on the caster, and Prerequisite 33691 lets a
+/// player with quest 5887 or 5888 cast it.
+const robot_quest = 5887
+
+const robot_goal = 9215
+
+const robot_spell = 31_895
+
+fn robot_button(add add: Int) -> #(Int, BitArray) {
+  button_of(spell4_id: robot_spell, objective_id: robot_goal, add:)
+}
+
+/// The press of the extractor robot's button, with no target, run for `until_ms`.
+fn summoned(
+  state state: game_connection.State,
+  ms ms: Int,
+  client_cast_id client_cast_id: Int,
+) -> #(game_connection.State, List(#(Int, BitArray))) {
+  pressed_goal(state:, ms:, spell4_id: robot_spell, unit_id: 0, client_cast_id:)
+}
+
+/// The results of the refusals the frames are, each for the extractor robot's spell.
+fn refused_with(
+  frames frames: List(#(Int, BitArray)),
+) -> List(cast_result.CastResult) {
+  list.map(frames, fn(frame) {
+    let assert #(0x07FC, body) = frame as "opcode.0x7fc"
+    let assert Ok(refused) = spell_cast_refused.decode(body)
+    assert refused.spell4_id == robot_spell
+    refused.result
+  })
+}
+
+pub fn the_extractor_button_is_finished_on_the_wire_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // The quest has no giver in the tests' world, so its flags hold the communicator bit 0x4
+  // besides the row's 0x8.
+  use tables <- fixture_tables.changed(table: "Quest2", id: robot_quest, with: [
+    #("flags", Integer(0x8 + 0x4)),
+  ])
+  let #(state, _) =
+    with_tools(tools: [robot_goal], tables:, quests: [
+      quest_support.known(robot_quest, 5),
+    ])
+  let #(state, taken) =
+    connection_support.read(state, accept(quest_id: robot_quest))
+  assert quest_frames(frames: connection_support.written(taken:))
+    == [
+      message_support.quest_state_frame(quest: robot_quest, state: 1),
+      robot_button(1),
+    ]
+    as "opcode.0x35c 1, then opcode.0x176 {31895, kind 2, objective 9215, add}"
+  let state =
+    list.fold([1, 2, 3], state, fn(state, count) {
+      let #(state, frames) =
+        summoned(state:, ms: count * 10_000, client_cast_id: count)
+      assert frames == [progress_of(quest: robot_quest, progress: count)]
+        as "opcode.0x361 {5887, 0, n}: a finished cast counts one"
+      state
+    })
+  let #(_, last) = summoned(state:, ms: 40_000, client_cast_id: 4)
+  assert last
+    == [
+      progress_of(quest: robot_quest, progress: 4),
+      robot_button(0),
+    ]
+    as "opcode.0x361 {5887, 0, 4}, then opcode.0x176 {31895, 2, 9215, remove}; the hidden second slot waits for the samples"
+}
+
+pub fn a_press_of_the_extractor_button_that_does_not_finish_counts_nothing_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let holding = fn(quests) {
+    with_tools(tools: [robot_goal], tables: fixture_tables.shared(), quests:).0
+  }
+  let open = [
+    quest_support.accepted(quest_id: robot_quest, progress: [0, 0, 0]),
+  ]
+  // Without the quest the client is given no button, so the press is refused 1
+  // (`opcode.0x7fc`, 0x14039b340).
+  let #(_, without) = summoned(state: holding([]), ms: 0, client_cast_id: 1)
+  assert refused_with(frames: without) == [cast_result.UnableToCreateSpell]
+    as "without the quest"
+  // A press inside the spell's cooldown of 7,500 ms.
+  let #(state, first) = summoned(state: holding(open), ms: 0, client_cast_id: 2)
+  assert first == [progress_of(quest: robot_quest, progress: 1)]
+    as "the base press counts one"
+  let #(_, cooling) = summoned(state:, ms: 5000, client_cast_id: 3)
+  assert refused_with(frames: cooling) == [cast_result.SpellCooldown]
+    as "during the cooldown"
+  // A cast the client cancels 500 ms into its 1,500 ms (`opcode.0x801`).
+  let #(state, started) =
+    connection_support.at(
+      state: holding(open),
+      ms: 0,
+      event: OwnEvent(
+        step.Read(press_at(
+          spell4_id: robot_spell,
+          unit_id: 0,
+          client_cast_id: 4,
+        )),
+      ),
+    )
+  let assert Ok(confirmed) =
+    connection_support.written(taken: started)
+    |> list.find(fn(frame) {
+      frame.message_id == spell_cast_confirmed.message_id
+    })
+    as "opcode.0x7fd: the press is confirmed"
+  let assert Ok(confirmed) = spell_cast_confirmed.decode(confirmed.body)
+  let #(state, cancelled) =
+    connection_support.at(
+      state:,
+      ms: 500,
+      event: OwnEvent(
+        step.Read(connection_support.world_message(
+          0x0801,
+          cast_support.cancel_body(
+            cast_id: confirmed.server_cast_id,
+            reason: cast_result.SpellCancelled,
+            bit: 1,
+          ),
+        )),
+      ),
+    )
+  let #(state, run) =
+    connection_support.casts_run(
+      state:,
+      pending: connection_support.cast_timers(
+        steps: [started, cancelled],
+        ms: 500,
+      ),
+      until_ms: 9000,
+      steps: [cancelled],
+    )
+  assert list.flat_map(run, fn(taken) { connection_support.written(taken:) })
+    |> list.filter(fn(frame) { frame.message_id == 0x0361 })
+    == []
+    as "a cancelled cast counts nothing"
+  let #(_, next) = summoned(state:, ms: 20_000, client_cast_id: 5)
+  assert next == [progress_of(quest: robot_quest, progress: 1)]
+    as "the next cast that finishes is the first counted"
+}
+
+pub fn a_login_with_two_summons_keeps_the_count_and_the_button_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let #(state, entry) =
+    with_tools(tools: [robot_goal], tables: fixture_tables.shared(), quests: [
+      quest_support.accepted(quest_id: robot_quest, progress: [2, 0, 0]),
+    ])
+  assert quest_frames(frames: connection_support.written(taken: entry))
+    |> list.filter(fn(pair) { pair.0 == 0x0176 })
+    == [robot_button(1)]
+    as "the button comes back at a login"
+  let #(_, third) = summoned(state:, ms: 0, client_cast_id: 1)
+  assert third == [progress_of(quest: robot_quest, progress: 3)]
+    as "the count of 2 is kept: the next summon is the third"
 }
