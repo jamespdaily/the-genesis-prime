@@ -1276,7 +1276,7 @@ fn heal_draw_of(
 }
 
 /// Whether a heal row told to a player takes a critical roll: a health heal does, a shield
-/// heal does not, so it is never critical and draws no seed word. A marked guess: the client's
+/// heal does not, so it is never critical and draws no critical word. A marked guess: the client's
 /// heal path is not traced, and bezgelor's heal formula for a shield heal has no critical.
 fn takes_critical_roll(vital vital: effect_kind.Vital) -> Bool {
   case vital {

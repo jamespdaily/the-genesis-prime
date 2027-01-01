@@ -373,10 +373,10 @@ pub fn resources_spent(
 /// hits and a spell that only selects a unit (no description) raises none; then a taunt
 /// landed for each Taunt state the creature took, a guarded creature's included. A
 /// deflected unit raises a deflect and no hit, and an immune one no hit, and a player
-/// a creature's attack hit, or another player healed, is not the holder's strike; a
-/// multi-heal of another player's heal raises its own event (`multi_heal_triggers`). (A guess for each description
-/// counting, for a deflect, an immunity, a finisher critical and a taunt: no client code
-/// reads a Proc row, `Spell4Effects.effectType.14.client_evaluation`).
+/// a creature's attack hit, or another player healed, is not the holder's strike (a guess for
+/// each description counting, for a deflect, an immunity, a finisher critical and a taunt: no
+/// client code reads a Proc row, `Spell4Effects.effectType.14.client_evaluation`). A
+/// multi-heal of another player's heal raises its own event (`multi_heal_triggers`).
 pub fn hit_events(
   spell spell: Spell,
   struck struck: List(Struck),

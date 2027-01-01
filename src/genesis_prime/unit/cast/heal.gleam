@@ -347,7 +347,7 @@ pub fn heal_description(healed healed: Healed) -> SpellDamageDescription {
 /// traced for it. A multi-heal roll goes with each (`hit.heal_draws_of`).
 ///
 /// A shield heal on the caster rolls a critical like any other heal row, while a shield heal
-/// told to another player takes no roll: the two differ as a marked guess, since no client
+/// told to another player takes no critical roll: the two differ as a marked guess, since no client
 /// code is traced for either and only bezgelor's shield heal (no critical) is a lead.
 pub fn heal_rolls_needed(
   cast cast: State,
@@ -432,7 +432,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
-      missing: "A heal of an activate cast takes no critical or multi-heal roll, so it is a plain, single heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since the procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
+      missing: "A heal of an activate cast takes no critical or multi-heal roll, so it is a plain, single heal, and a heal told to another player raises none of the heal procs (the landing and receiving of a heal or a critical heal) for the healer or the healed, since those procs read only the heals the caster's own change starts. A heal told to another player rolls its critical on the caster's connection at the caster's chance, a shield heal excepted (it takes no critical roll, as bezgelor's shield heal has none), and the severity scales its amount before the healed player's multipliers: a guess, since the client's heal path is not traced. The caster's own shield heal does roll a critical, so a shield heal differs between the caster and another player: a guess for each.",
     ),
     gap.Entry(
       area: "Casting",
