@@ -132,7 +132,9 @@ import genesis_prime/data/world/spawn_id.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
-import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
+import genesis_prime/platform/address/spawn_source.{
+  type Duty, type Summoned, Summoned,
+}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -1497,6 +1499,17 @@ pub fn summoned(
     Ok(reason) ->
       Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
     Error(Nil) -> Ok(spawn)
+  }
+}
+
+/// The run-only spawn of a creature that an event brings.
+pub fn brought(
+  checks checks: SummonChecks,
+  summoned wanted: Summoned,
+  duty duty: Duty,
+) -> Result(Spawn, SummonRefusal) {
+  case duty {
+    spawn_source.Attacker -> summoned(checks:, summoned: wanted)
   }
 }
 

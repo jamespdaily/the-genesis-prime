@@ -156,6 +156,23 @@ pub fn fights(
   && { set.contains(kill_named, creature.id) || !unarmed_bystander }
 }
 
+/// Whether an attacker that a Soldier event brings takes part in combat.
+pub fn attacker_fights(
+  kill_named kill_named: Set(Int),
+  has_attack_row has_attack_row: Bool,
+  no_strike no_strike: Bool,
+  gives_or_receives_quest gives_or_receives_quest: Bool,
+  creature creature: Creature2,
+) -> Bool {
+  fights(
+    kill_named:,
+    has_attack_row:,
+    no_strike:,
+    gives_or_receives_quest:,
+    creature:,
+  )
+}
+
 /// The faction "Friendly To All": Friendly to both player factions, so the client refuses a
 /// player's damage spell at a unit of it (`0x1403ad540`).
 const friendly_to_all_faction = 219

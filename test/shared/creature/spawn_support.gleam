@@ -437,6 +437,29 @@ pub fn summon_checks() -> spawn.SummonChecks {
   )
 }
 
+/// The summon checks with Faction2 218 chosen for the three skeledroids of quest 5905, as
+/// `deradune_events.sql` chooses it: their own faction 219 is Friendly to both player
+/// factions, and a summon of such a creature is refused.
+pub fn summon_checks_with_the_skeledroids_hostile() -> spawn.SummonChecks {
+  let tables = character_tables.content_tables()
+  let assert Ok(factions) =
+    creature_faction.select(
+      rows: list.map([26_326, 26_327, 26_630], fn(creature_id) {
+        creature_faction.Row(creature_id:, faction_id: 218)
+      }),
+      tables:,
+    )
+    as "the Skeledroids and Faction2 218 are rows of the client's tables"
+  spawn.summon_checks(
+    kills: set.new(),
+    tables:,
+    formulas: rating_support.formulas(),
+    kinds: kinds(),
+    factions:,
+    vendor_creatures: set.new(),
+  )
+}
+
 /// The selection of these spawn rows over the client's committed rows, with the
 /// test's formulas and kinds, these vendors' creatures, no chosen faction and no kill
 /// objective.
