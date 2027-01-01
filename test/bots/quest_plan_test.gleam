@@ -2187,9 +2187,15 @@ fn verdict_for_no_cast(
     column:,
     check: activate.checker(
       activations: activate.activations(tables:),
-      subject: prerequisite.bare_subject(),
+      subject: under_no_cast(),
     ),
   )
+}
+
+/// A player under no cast: it holds no effect (Prerequisite type 102), and the check is told
+/// nothing else of it.
+fn under_no_cast() -> prerequisite.Subject {
+  prerequisite.Subject(..prerequisite.bare_subject(), effects_held: Some([]))
 }
 
 /// Whether a Spell4Effects row of the spell has effect type 7, Activate, read from the table
@@ -2296,9 +2302,9 @@ pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_
   use <- unitest.guard(client_tables.present())
   // Over the client's whole tables, each type 14 objective that a quest holds is planned as
   // the rows say (`worked_out`), and the split is the one measured at 418 objectives: 7
-  // visits (quests 6279, 6512, 9056, 9073, 9537, 10520 and 10523, each at slot 0), 369
-  // presses and 42 stops (never offered 14, no creature in the group 12, link only 2, gated
-  // by a prerequisite 14: quest 4760 is one, whose only passing column casts the "Fail"
+  // visits (quests 6279, 6512, 9056, 9073, 9537, 10520 and 10523, each at slot 0), 371
+  // presses and 40 stops (never offered 14, no creature in the group 12, link only 2, gated
+  // by a prerequisite 12: quest 4760 is one, whose only passing column casts the "Fail"
   // spells). A difference lists its quest, slot and both plans.
   let tables = client_tables.shared()
   let slots = type_14_slots(tables:)
@@ -2334,7 +2340,7 @@ pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_
         Visits | Stops(..) | Other -> False
       }
     })
-  assert list.length(presses) == 369
+  assert list.length(presses) == 371
   let stops = fn(class) {
     list.length(list.filter(planned, fn(pair) { pair.1 == Stops(class) }))
   }
@@ -2344,7 +2350,7 @@ pub fn every_type_14_objective_of_the_tables_is_a_visit_a_press_or_a_named_stop_
       stops(LinkOnly),
       stops(GatedByPrerequisite),
     )
-    == #(14, 12, 2, 14)
+    == #(14, 12, 2, 12)
 }
 
 /// Whether the server counts a use of a unit of the creature for the objective at the slot
@@ -2410,7 +2416,7 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
         _ -> Error(Nil)
       }
     })
-  assert list.length(presses) == 369 as "369 objectives are planned as a press"
+  assert list.length(presses) == 371 as "371 objectives are planned as a press"
   let visits =
     list.filter(planned, fn(pair) {
       case pair.1 {
@@ -2484,6 +2490,87 @@ pub fn a_type_10_group_objective_is_planned_as_a_press_of_the_cannon_at_the_cast
   })
 }
 
+pub fn a_cannon_is_pressed_with_the_spell_of_a_player_under_no_effect_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Creature2 24298, the cannon of quest 5604 slot 0 (QuestObjective 8268, type 14,
+  // TargetGroup 2546): spell4IdActivate00 is Spell4 56651, gated by Prerequisite 23266 (the
+  // player holds the effect of a failed try, type 102), and spell4IdActivate01 is Spell4 30697
+  // with no prerequisite. Its activateSpellCastTime is 0 and both spells cast for 4000 ms, so
+  // 30697's row is edited to 3000 to tell which spell the press is.
+  use tables <- fixture_tables.changed(table: "Spell4", id: 30_697, with: [
+    #("castTime", Integer(3000)),
+  ])
+  assert quest_plan.way_of(tables:, creature: 24_298)
+    == Ok(Way(creature: 24_298, cast_ms: 3000))
+  assert quest_plan_support.plan_at(
+      sources: quest_plan_support.sources_over(tables:),
+      quest: 5604,
+      slot: 0,
+    )
+    == PressOneOf(5604, 0, [Way(creature: 24_298, cast_ms: 3000)])
+}
+
+pub fn a_kill_goal_of_a_friendly_creature_with_a_press_is_that_press_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5583 slot 0 (QuestObjective 8231, type 8, TargetGroup 3737: Creature2 24255 and
+  // 24452, the tanks, faction 219, each with the activate spell 35719, activateSpellCastTime
+  // 1000). Faction 219 is Friendly to both player factions (Faction2Relationship 726 and 944,
+  // level 10), and the client refuses an attack on a Friendly unit. Quest 10518 slot 0 is the
+  // kill of Creature2 73464, which the Exile may attack. A unit of each creature stands in
+  // the landing world with its row's faction.
+  let standing = fn(sources, tables, creatures) {
+    quest_plan_support.with_units(
+      sources:,
+      units: list.map(creatures, fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
+  }
+  let tanks = fn(tables) {
+    quest_plan_support.plan_at(
+      sources: standing(
+        quest_plan_support.dominion_zone_sources_over(
+          tables:,
+          spawned: set.new(),
+        ),
+        tables,
+        [24_255, 24_452],
+      ),
+      quest: 5583,
+      slot: 0,
+    )
+  }
+  assert tanks(fixture_tables.shared())
+    == PressOneOf(5583, 0, [Way(24_255, 1000), Way(24_452, 1000)])
+    as "a friendly creature with a press is pressed"
+  assert quest_plan_support.plan_at(
+      sources: standing(
+        quest_plan_support.zone_sources_over(
+          tables: fixture_tables.shared(),
+          spawned: set.new(),
+        ),
+        fixture_tables.shared(),
+        [73_464],
+      ),
+      quest: 10_518,
+      slot: 0,
+    )
+    == Slay(10_518, 0, [73_464])
+    as "a creature the bot may attack is fought"
+  fixture_tables.changes(
+    edits: [
+      #("Creature2", 24_255, [#("spell4IdActivate00", Integer(0))]),
+      #("Creature2", 24_452, [#("spell4IdActivate00", Integer(0))]),
+    ],
+    body: fn(tables) {
+      let assert Stop(NoChecklistWay(quest_id: 5583, slot: 0, ..)) =
+        tanks(tables)
+        as "a friendly creature with no press is a stop: it is neither fought nor pressed"
+      Nil
+    },
+  )
+}
+
 pub fn every_type_10_objective_that_names_a_group_is_a_press_or_a_named_stop_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -2530,8 +2617,7 @@ pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_an
   let tables = client_tables.shared()
   let sources = quest_plan_support.sources_over(tables:)
   let activations = activate.activations(tables:)
-  let check =
-    activate.checker(activations:, subject: prerequisite.bare_subject())
+  let check = activate.checker(activations:, subject: under_no_cast())
   let pick_of = fn(creature: Int) {
     let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature))
       as "a creature a plan presses is a row of the tables"
@@ -2598,7 +2684,7 @@ pub fn the_bot_takes_the_column_the_server_picks_for_a_player_holding_no_cast_an
         _ -> False
       }
     })
-  assert list.length(unread) == 57
+  assert list.length(unread) == 52
     as { "the creatures whose pick is Unread: " <> string.inspect(unread) }
 }
 
@@ -4246,14 +4332,15 @@ pub fn a_quest_handed_in_by_the_communicator_is_taken_with_no_receiver_standing_
   // gives it.
   let tables = fixture_tables.shared()
   // Slot 2 kills a member of TargetGroup 9166, which lists no creature: a unit of the
-  // creature set 60157, which its sub-group 9165 names, stands in the world.
+  // creature set 60157, which its sub-group 9165 names, stands in the world. It has its
+  // row's faction 696: a unit Friendly to the player is refused an attack (0x1403ad540).
   let sources =
     dominion_calls(spawned: [58_639])
     |> quest_plan_support.in_zone(zone: 583)
     |> quest_plan_support.with_units(units: [
       target_group.Unit(
         creature_id: Creature2Id(26_100),
-        faction_id: Faction2Id(170),
+        faction_id: Faction2Id(696),
         unit_race_id: UnitRaceId(0),
         set_id: 60_157,
       ),
@@ -4436,4 +4523,115 @@ pub fn a_state_that_starts_and_ends_within_one_read_still_rings_test() -> Nil {
       level: 1,
     )
   assert quest_plan.offered(sources:, log:, quest_id: 5867) == Ok(Nil)
+}
+
+pub fn a_quest_lost_to_deaths_returns_once_the_level_reaches_it_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest2 3487 holds conLevel 5. Each row: the level at which it was set aside, the kind of
+  // the pass, the bot's level later, what returns and why.
+  let tables = fixture_tables.shared()
+  let deaths = aside_kind.RepeatedDeath
+  let rows = [
+    #(3, deaths, 4, [], "below the quest's conLevel"),
+    #(3, deaths, 5, [3487], "at the quest's conLevel"),
+    #(6, deaths, 6, [], "no level gained since the loss"),
+    #(6, deaths, 7, [3487], "one level above the loss"),
+    #(3, aside_kind.NoSpawnRow, 9, [], "set aside for another reason"),
+  ]
+  list.each(rows, fn(row) {
+    let #(lost_at, kind, level, expected, why) = row
+    let log =
+      quest_plan_support.heard(frames: [])
+      |> quest_plan.with_level(level: lost_at)
+      |> quest_plan.sent(action: Pass(3487, Some(2), kind, "lost"))
+      |> quest_plan.with_level(level:)
+    assert quest_plan.returns(tables:, log:) == expected as why
+  })
+}
+
+pub fn a_returned_quest_that_was_abandoned_starts_from_its_first_slot_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // Quest 3487 with slots 0 and 1 done, set aside at its third slot. An abandon is told as
+  // 0x35C state 6 and drops the server's entry (`quest_log.hold`), and a retaken quest counts
+  // from nothing (`quest_log.used`). Each row: whether it was abandoned, the slot the plan
+  // plays once the quest returns, the progress of slot 0 and why.
+  use tables <- quest_support.with_group(
+    group: 1322,
+    creature: 11_251,
+    edits: [],
+  )
+  let sources = quest_plan_support.sources_over(tables:)
+  let done = quest_plan_support.done_progress(quest: 3487, slot: 0)
+  let abandon = [quest_plan_support.told(quest: 3487, state: 6)]
+  let accept = [quest_plan_support.told(quest: 3487, state: 1)]
+  let rows = [
+    #(abandon, accept, 0, 0, "an abandoned quest starts again"),
+    #([], [], 2, done, "a quest never abandoned keeps its progress"),
+  ]
+  list.each(rows, fn(row) {
+    let #(dropped, taken, slot, progress, why) = row
+    let log =
+      quest_plan_support.heard(frames: quest_plan_support.holding_at(
+        quest: 3487,
+        slot: 2,
+        progress: 0,
+      ))
+      |> quest_plan.with_level(level: 3)
+      |> quest_plan.sent(action: Pass(
+        3487,
+        Some(2),
+        aside_kind.RepeatedDeath,
+        "lost",
+      ))
+      |> quest_plan.hear(frames: dropped)
+      |> quest_plan.with_level(level: 5)
+      |> quest_plan.returned(quest_id: 3487)
+      |> quest_plan.hear(frames: taken)
+    assert quest_plan.aside(log:) == [] as why
+    assert quest_plan.progress_of(log:, quest_id: 3487, slot: 0) == progress
+      as why
+    assert quest_plan.named(action: quest_plan.next(sources:, log:))
+      == Some(#(3487, Some(slot)))
+      as why
+  })
+}
+
+pub fn a_returned_quest_is_lost_at_its_first_death_test() -> Nil {
+  // deadline: 5 s measured
+  use <- owned_test.run(60_000)
+  // The bot's own rule: a quest is given up at its third death, and one that came back at
+  // its first, so a return costs one death at most. Each row: the log, the quest, its deaths,
+  // whether they give it up and why.
+  let fresh = quest_plan_support.heard(frames: [])
+  let back =
+    fresh
+    |> quest_plan.with_level(level: 5)
+    |> quest_plan.sent(action: Pass(
+      3487,
+      Some(2),
+      aside_kind.RepeatedDeath,
+      "lost",
+    ))
+    |> quest_plan.with_level(level: 6)
+    |> quest_plan.returned(quest_id: 3487)
+  let rows = [
+    #(fresh, 3487, 2, False, "a first loss, not yet at the third death"),
+    #(fresh, 3487, 3, True, "a first loss at the third death"),
+    #(back, 3487, 1, True, "a loss after a return at the first death"),
+    #(back, 3480, 2, False, "another quest keeps its three"),
+  ]
+  list.each(rows, fn(row) {
+    let #(log, quest_id, deaths, expected, why) = row
+    assert quest_plan.lost_to_deaths(log:, quest_id:, deaths:, limit: 3)
+      == expected
+      as why
+  })
+  // Set aside for another reason after its return, it is not brought back by a level.
+  let other =
+    back
+    |> quest_plan.sent(action: Pass(3487, None, aside_kind.NoSpawnRow, "gone"))
+    |> quest_plan.with_level(level: 50)
+  assert quest_plan.returns(tables: fixture_tables.shared(), log: other) == []
 }

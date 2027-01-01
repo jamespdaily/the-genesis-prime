@@ -662,7 +662,15 @@ pub fn the_weakest_creatures_that_count_are_hunted_first_test() -> Nil {
       [61_560, 24_146, 24_145, 24_144, 24_143],
       None,
       fight_plan.ForQuest,
-      [[24_145], [24_143], [24_144], [24_146], [61_560]],
+      [[24_145], [24_143, 24_144], [24_146], [61_560]],
+    ),
+    // 9603 (minLevel 5) and 24146 (minLevel 11) are both of rankValue 0.
+    #(
+      "one rank, levels further apart than a band",
+      [24_146, 9603],
+      None,
+      fight_plan.ForQuest,
+      [[9603], [24_146]],
     ),
     #("one creature", [12_526], None, fight_plan.ForQuest, [[12_526]]),
     #(
@@ -697,5 +705,61 @@ pub fn the_weakest_creatures_that_count_are_hunted_first_test() -> Nil {
       )
       == expected
       as { name <> " in " <> string.inspect(expected) }
+  })
+}
+
+pub fn a_group_found_standing_nowhere_is_left_out_until_its_respawn_test() -> Nil {
+  use <- owned_test.run(5000)
+  // A quest's slay is one kill, so the next slay asks for the groups again. Each row: the
+  // groups found empty until 60000, the clock, the groups looked for and why.
+  let groups = [[1, 2], [3], [4]]
+  let rows = [
+    #([[1, 2]], 59_999, [[3], [4]], "an empty group before its respawn"),
+    #([[1, 2]], 60_000, groups, "its respawn has come"),
+    #([[1], [3]], 0, [[1, 2], [4]], "a group with a creature not known empty"),
+    #([[1, 2], [3], [4]], 0, [[4]], "the last group is always looked for"),
+  ]
+  list.each(rows, fn(row) {
+    let #(found_empty, now_ms, expected, why) = row
+    let empty =
+      list.fold(found_empty, dict.new(), fn(empty, group) {
+        fight_plan.emptied(empty:, group:, until_ms: 60_000)
+      })
+    assert fight_plan.standing_groups(groups:, empty:, now_ms:) == expected
+      as why
+  })
+}
+
+pub fn a_strike_of_two_areas_is_not_pressed_from_the_gap_between_them_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The level 9 Medic's free strike, Discharge 38201, given two areas with a gap between them:
+  // no row of the Medic's holds one, so its own row's reach is replaced.
+  let #(bar, _) = bar_at(class_id: 4, level: 9)
+  let assert Ok(free) =
+    list.find(bar, fn(held) { held.spell4_base_id == 38_201 })
+    as "the bar holds Discharge"
+  let bar = [
+    fight_plan.Slotted(..free, reach_metres: Some([#(1.0, 3.0), #(8.0, 10.0)])),
+  ]
+  let seen =
+    fight_plan.Seen(
+      health: 100,
+      most: 100,
+      pools: fight_plan.Pools(slots: dict.new(), vitals: [], focus: 0.0),
+      now_ms: 0,
+      ready_ms: dict.new(),
+      metres: 0.0,
+    )
+  let rows = [
+    #(2.0, Some(38_201), "in the near area"),
+    #(5.0, None, "between the areas"),
+    #(9.0, Some(38_201), "in the far area"),
+  ]
+  list.each(rows, fn(row) {
+    let #(metres, expected, why) = row
+    assert fight_plan.turn(bar:, seen: fight_plan.Seen(..seen, metres:))
+      |> option.map(fn(held) { held.spell4_base_id })
+      == expected
+      as why
   })
 }

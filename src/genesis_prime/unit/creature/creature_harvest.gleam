@@ -1,6 +1,6 @@
 //// What a player's strike does to a harvest node (genesis_prime/shared/creature/harvest_node):
-//// it takes health and nothing else. Its states and stack are dropped and it rolls no critical
-//// hit; the node's defence already stops nothing. The blow that breaks the node leaves it away
+//// it takes health and nothing else. Its states and stack are dropped, it rolls no critical
+//// hit and it takes no multi-hit; the node's defence already stops nothing. The blow that breaks the node leaves it away
 //// until its corpse timer, which runs for the time drawn for this life, and owes its breaker
 //// `Gathered`. The creature process carries the result out (genesis_prime/unit/creature/creature).
 
@@ -41,7 +41,11 @@ pub fn struck(
       body:,
       strike: strike_tell.Strike(
         ..tell,
-        offence: hit.Offence(..tell.offence, crit_chance: 0.0),
+        offence: hit.Offence(
+          ..tell.offence,
+          crit_chance: 0.0,
+          multi_chance: 0.0,
+        ),
         controls: [],
         stack: None,
       ),

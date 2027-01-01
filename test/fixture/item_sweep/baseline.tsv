@@ -2309,7 +2309,7 @@
 85534	83586	cast	kept	-	-
 85543	83566	no target	kept	-	-
 85544	83549	effect	kept	-	-
-85545	83559	refused 285	kept	-	-
+85545	83559	cast	kept	-	-
 85663	83563	no target	kept	-	-
 85664	83605	no target	kept	-	buff:83610
 85665	83780	effect	kept	-	-
@@ -2753,7 +2753,7 @@
 91754	64822	refused 285	kept	-	-
 91755	64820	effect	kept	-	-
 91756	83550	cast	kept	-	-
-91757	83559	refused 285	kept	-	-
+91757	83559	cast	kept	-	-
 91758	83599	refused 285	kept	-	-
 91759	83619	refused 285	kept	-	-
 91760	83586	cast	kept	-	-

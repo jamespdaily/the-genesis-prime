@@ -303,3 +303,38 @@ pub fn a_duel_holds_both_in_combat_test() -> Nil {
   let #(_, ended) = player_life.duel_ended(life: dead)
   assert combat(ended) == []
 }
+
+pub fn an_extra_hit_that_brings_a_duel_opponent_to_one_health_wins_the_duel_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The pool takes the whole main hit of 100 and is used up, so only the extra hit of 30
+  // reaches the 20 health left: it stops at 1, and that wins the duel.
+  let #(pooled, _) =
+    player_life.absorb_started(
+      life: duelling(player(health: 20)),
+      source: Source(cast_id: 2, effect_id: Spell4EffectsId(178_144)),
+      amount: 100,
+      mask: 7,
+    )
+  let #(yielded, effects) =
+    player_life.struck(
+      life: pooled,
+      defence: hit.unprotected,
+      strike: support.foe_strike(
+        from: map_support.address(number: 3),
+        striker: foe,
+        rolls: Rolls(..plain(), multi: 0.0),
+        offence: hit.Offence(
+          ..support.offence_of(damage: 100, damage_type: 3, crit_chance: 0.0),
+          multi_chance: 0.5,
+          multi_size: 0.3,
+        ),
+        cast_id: 1,
+      ),
+      states: [],
+      rolls: plain(),
+      place: support.place(),
+    )
+  assert player_life.health(yielded) == 1
+  assert list.contains(effects, player_life.Yield)
+    as "the health the extra hit took counts as the opponent's blow"
+}

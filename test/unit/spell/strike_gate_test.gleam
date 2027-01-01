@@ -202,7 +202,7 @@ fn begun(
     selection:,
     attacker: strike_support.attacker(),
     formulas: rating_support.formulas(),
-    entropy:,
+    entropy: strike_support.filled(seed: entropy, selection:),
     gate:,
     now: at(ms: 1000),
   )
@@ -862,8 +862,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       selection: chosen,
       caster: strike_support.caster_unit_id,
     )
-    == 2 * 12 + 3 * prerequisite.roll_bytes
-    as "12 bytes for each unit, then one roll for the caster gate and one for each of the two units"
+    == 2 * 12 + 3 * prerequisite.roll_bytes + 2 * random.word_bytes
+    as "12 bytes for each unit, then one roll for the caster gate and one for each of the two units, then each unit's multi-hit word"
   let #(_, effects) =
     begun(
       selection: chosen,
@@ -892,8 +892,17 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
     })
   assert rolls
     == [
-      Rolls(..strike_record_support.every_roll(0.0), crit: 0.25),
-      Rolls(..strike_record_support.every_roll(0.0), crit: 0.5, glance: 0.75),
+      Rolls(
+        ..strike_record_support.every_roll(0.0),
+        crit: 0.25,
+        multi: random.fraction(strike_support.missing_word),
+      ),
+      Rolls(
+        ..strike_record_support.every_roll(0.0),
+        crit: 0.5,
+        glance: 0.75,
+        multi: random.fraction(strike_support.missing_word),
+      ),
     ]
     as "each unit's hit rolls are read at the offsets they have with no gate"
   // A player primary target with a heal row behind caster apply 3286 and target apply 860:
@@ -910,8 +919,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       selection: healing,
       caster: strike_support.caster_unit_id,
     )
-    == 2 * 12 + 5 * prerequisite.roll_bytes + random.word_bytes
-    as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player (none of the player's is a hit roll), then the heal row's critical word for the player"
+    == 2 * 12 + 5 * prerequisite.roll_bytes + 3 * random.word_bytes
+    as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player (none of the player's is a hit roll), then the heal row's critical word for the player and the two creatures' multi-hit words"
   let #(_, with_heal) =
     begun(
       selection: healing,
@@ -954,8 +963,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       selection: healing_allies,
       caster: strike_support.caster_unit_id,
     )
-    == 2 * 12 + 6 * prerequisite.roll_bytes + 2 * random.word_bytes
-    as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies, then its critical word for each of the two"
+    == 2 * 12 + 6 * prerequisite.roll_bytes + 4 * random.word_bytes
+    as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies, then its critical word for each of the two and each creature's multi-hit word"
   let #(_, with_allies) =
     begun(
       selection: healing_allies,

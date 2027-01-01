@@ -8026,6 +8026,105 @@ pub fn a_third_death_on_a_route_sets_the_quest_aside_and_goes_on_test() -> Nil {
   assert abandoned(run:) == [3480]
 }
 
+pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 3480 is accepted and the creature at unit 0x2400 is pressed, which counts one of its three.
+  // The next, unit 0x2401, kills the bot three times: the quest is set aside and abandoned
+  // (0x35C state 6), and the level the server then tells (4) brings it back. The bot accepts
+  // it again and presses unit 0x2400 once more, which the retaken quest counts afresh
+  // (`quest_log.used`).
+  let own = exile_unit()
+  let pressed_through = fn(unit, kills, progress) {
+    deadly(unit:, kills:, through: fn(peer, client_cast_id) {
+      tutorial_bot_support.write_frames(peer:, frames: [
+        quest_plan_support.credited(quest: 3480, slot: 0, progress:),
+        ..case progress {
+          3 -> [quest_plan_support.told(quest: 3480, state: 3)]
+          _ -> []
+        }
+      ])
+      [
+        cast_frame.confirmed_frame(
+          client_cast_id:,
+          start: started(
+            cast_id: 70,
+            spell4_id: 1817,
+            root: 1817,
+            caster: 0x2001,
+          ),
+        ),
+      ]
+    })
+  }
+  let presses = process.new_subject()
+  let first_press = pressed_through(0x2400, 0, 1)
+  let again = pressed_through(0x2400, 0, 3)
+  let deadly_press = pressed_through(0x2401, 3, 2)
+  let killing = fn(spots) {
+    killing_at(own:, spots:, aftermath: Revives(dying_again: 0))
+  }
+  let before = killing([first_press, deadly_press])
+  let after = killing([again])
+  let abandons = process.new_subject()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flatten([
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2300,
+            creature_id: 11_061,
+          ),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: 11_070,
+          ),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2401,
+            creature_id: 11_070,
+          ),
+        ]),
+      ),
+      sources: wilds_sources([11_061, 11_063, 11_070]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        list.each(presses_at(sent:, unit: 0x2400), fn(_) {
+          process.send(presses, count(of: abandons))
+        })
+        case
+          list.any(sent, fn(frame) {
+            frame.message_id == quest_abandon.message_id
+          })
+        {
+          True -> {
+            process.send(abandons, Nil)
+            [
+              quest_plan_support.told(quest: 3480, state: 6),
+              quest_plan_support.level_told(unit: own, level: 4),
+            ]
+          }
+          False ->
+            case count(of: abandons) {
+              0 -> before(peer, sent)
+              _ -> after(peer, sent)
+            }
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as "the route goes on to its end"
+  assert abandoned(run:) == [3480]
+  assert list.length(sent_of(run:, id: quest_accept.message_id)) == 2
+    as "the quest is accepted, and taken again at level 4"
+  assert recorded(in: presses) == [0, 1]
+    as "unit 0x2400 is pressed once before the abandon and once after it"
+  // Level 4 also offers quest 3667, whose giver these sources do not spawn.
+  assert list.filter(played.aside, fn(aside) { aside.quest_id == 3480 }) == []
+    as "a quest that came back is not set aside"
+}
+
 pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
   use <- owned_test.run(60_000)
   // The bot dies at its first two presses, kills at the third and gains level 4, and dies at
@@ -10031,6 +10130,12 @@ pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() 
       four,
       four,
     ]),
+    // 27 is PlayerIsDead: a death between the bot's check and its save.
+    #("a save refused of a dead player keeps the old bar", [1, 27, 1], 3, [
+      three,
+      four,
+      four,
+    ]),
   ]
   list.each(rows, fn(row) {
     let #(name, results, hunts, saves) = row
@@ -10089,7 +10194,7 @@ pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() 
     // server accepted with it.
     let in_turn = case results, sent {
       [1, 1], [Saved(..), Pressed(2), Saved(..), Pressed(3)] -> True
-      [1, 30, 1],
+      [1, _, 1],
         [Saved(..), Pressed(2), Saved(..), Pressed(old), Saved(..), Pressed(3)]
       -> old != 3
       _, _ -> False
@@ -10367,6 +10472,181 @@ pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() ->
   assert list.length(tool_presses_in(sent: run.sent)) == 1
   assert list.filter(run.advances, fn(ms) { ms == 10_000 }) == [10_000]
     as "one wait, in which the fight ended"
+}
+
+/// What a route did with the press of quest 10518 slot 1 (QuestObjective 21287: Creature2
+/// 73463, unit 0x2001, Spell4 85452 of castMethod 0) where `beside` is what else stands and
+/// fights there. The peer answers a strike with `struck` and confirms the press with its credit.
+fn pressing_run(
+  beside beside: List(Frame),
+  struck struck: List(Frame),
+) -> #(PeerRun, List(tutorial_bot.Standing)) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let asked = process.new_subject()
+  route_run(
+    peer:,
+    entry: ready_entry(
+      list.flatten([
+        quest_plan_support.holding(quest: 10_518, credits: [#(0, 5)]),
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2001,
+          creature_id: 73_463,
+        ),
+        beside,
+      ]),
+    ),
+    sources: wilds_sources([]),
+    turn: fn(_) {
+      let turns = count(of: asked)
+      process.send(asked, Nil)
+      case turns {
+        0 -> tutorial_bot.PlayQuest
+        _ -> tutorial_bot.EndRoute
+      }
+    },
+    watching: raw_socket(),
+    answer: fn(sent) {
+      case pressed_killer(sent), activations_in(sent:) {
+        True, _ -> struck
+        False, [press, ..] -> [
+          confirmed_press(
+            client_cast_id: press.client_cast_id,
+            spell4_id: 85_452,
+          ),
+          quest_plan_support.credited(quest: 10_518, slot: 1, progress: 1),
+        ]
+        False, [] -> []
+      }
+    },
+  )
+}
+
+pub fn the_bot_ends_the_fight_beside_a_unit_before_it_presses_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server refuses the activate cast of a player in a fight (0x7fc, result 59,
+  // Caster_CannotBeInCombat). The enemy is a beast of the Dominion's faction, which the
+  // Exile's bot is hostile to.
+  let own = exile_unit()
+  let enemy =
+    list.flatten([
+      [
+        tutorial_bot_support.created_creature_of_faction(
+          unit_id: 0x2400,
+          creature_id: 11_070,
+          faction_id: quest_plan_support.dominion,
+        ),
+        tutorial_bot_support.moved_beside_the_player(unit_id: 0x2400),
+      ],
+      [combat(unit_id: 0x2400, in_combat: 1)],
+      [combat(unit_id: own, in_combat: 1)],
+    ])
+  let killed = [
+    go_of(cast_id: 90, units: [0x2400]),
+    death(unit_id: 0x2400, dead: 1),
+    combat(unit_id: 0x2400, in_combat: 0),
+    combat(unit_id: own, in_combat: 0),
+  ]
+  // Each row: the name, what stands beside the unit, the answer to a strike, and the strikes
+  // and presses of the unit the client sent, in order.
+  let rows = [
+    #("one enemy", enemy, killed, [0x009A, 0x0097]),
+    #("no enemy", [], [], [0x0097]),
+    #("an enemy that does not die", enemy, [], [0x009A]),
+  ]
+  use #(name, beside, struck, sent) <- list.each(rows)
+  let #(run, _) = pressing_run(beside:, struck:)
+  let assert Played(played) = run.ended
+    as { name <> ": " <> string.inspect(run.ended) }
+  assert list.filter_map(run.sent, fn(frame) {
+      case frame.message_id {
+        0x009A | 0x0097 -> Ok(frame.message_id)
+        _ -> Error(Nil)
+      }
+    })
+    == sent
+    as { name <> ": " <> string.inspect(played.aside) }
+  assert list.map(played.aside, fn(aside) { aside.quest_id })
+    == case list.contains(sent, 0x0097) {
+      True -> []
+      False -> [10_518]
+    }
+    as { name <> ": the fight the bot cannot end sets the quest aside" }
+}
+
+pub fn a_press_that_destroys_its_unit_is_waited_to_its_death_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5583 kills two tanks of Creature2 24255 and 24452, which are Friendly, so the press
+  // is the kill. Its Spell4 35719 casts for 1,000 ms, and its damage row (Spell4Effects
+  // 104399) destroys the tank 3,000 ms after the go: the server counts the kill then.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
+    |> quest_plan_support.with_units(
+      units: list.map([24_255, 24_452], fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
+  let asked = process.new_subject()
+  let pressed = process.new_subject()
+  let passed = process.new_subject()
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flatten([
+          quest_plan_support.holding(quest: 5583, credits: [#(0, 0)]),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2001,
+            creature_id: 24_255,
+          ),
+        ]),
+      ),
+      sources:,
+      turn: fn(_) {
+        let turns = count(of: asked)
+        process.send(asked, Nil)
+        case turns {
+          0 -> tutorial_bot.PlayQuest
+          _ -> tutorial_bot.EndRoute
+        }
+      },
+      watching: Watching(
+        ..raw_socket(),
+        socket_in_settled: True,
+        passing: fn(ms) { process.send(passed, ms) },
+      ),
+      answer: fn(sent) {
+        case activations_in(sent:), count(of: pressed) {
+          [press, ..], _ -> {
+            let _before =
+              already_there.drained(
+                from: passed,
+                because: "the run moved its clock in this process",
+              )
+            process.send(pressed, Nil)
+            [
+              confirmed_press(
+                client_cast_id: press.client_cast_id,
+                spell4_id: 35_719,
+              ),
+            ]
+          }
+          [], 0 -> []
+          [], _ ->
+            case int.sum(recorded(in: passed)) >= 4000 {
+              True -> [
+                quest_plan_support.credited(quest: 5583, slot: 0, progress: 1),
+              ]
+              False -> []
+            }
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert list.map(played.aside, fn(aside) { aside.quest_id }) == []
+    as string.inspect(played.aside)
 }
 
 pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> Nil {

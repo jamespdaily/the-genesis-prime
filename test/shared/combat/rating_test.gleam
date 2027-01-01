@@ -21,12 +21,15 @@
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/id.{UnitProperty2Id}
 import genesis_prime/shared/combat/rating.{Formula}
+import genesis_prime/shared/item/gear
 import genesis_prime/shared/unit/unit_properties
 import gleam/float
 import gleam/int
 import gleam/list
 import shared/combat/rating_support
 import support/client_tables
+import support/fixture_tables
+import support/properties_support
 import tools/owned_test
 import unitest
 
@@ -128,6 +131,8 @@ pub fn mitigation_is_never_below_zero_test() -> Nil {
         int0: 0,
         int01: 75,
       ),
+      multi_hit_chance: crit_formula(),
+      multi_hit_amount: crit_formula(),
     )
   assert rating.mitigation_fraction(
       formulas:,
@@ -404,4 +409,110 @@ pub fn a_players_crit_chance_and_severity_read_its_base_and_rating_properties_te
   let third = critical_of(0.05, 0.0, 1.5, 0.0)
   assert close(third.chance, 0.05) as "no rating leaves the base chance"
   assert close(third.severity, 1.5) as "no rating leaves the base severity"
+}
+
+/// A player of `level` whose properties hold these for the multi-hit: the base chance
+/// (154), the chance rating (29), the base size (112) and the size rating (60).
+fn multi_hit_for(
+  level level: Int,
+  base_chance base_chance: Float,
+  chance_rating chance_rating: Float,
+  base_size base_size: Float,
+  size_rating size_rating: Float,
+) -> rating.MultiHit {
+  rating.multi_hit_of(
+    formulas: rating_support.formulas(),
+    level:,
+    properties: unit_properties.new(
+      defaults: [
+        #(UnitProperty2Id(154), base_chance),
+        #(UnitProperty2Id(29), chance_rating),
+        #(UnitProperty2Id(112), base_size),
+        #(UnitProperty2Id(60), size_rating),
+      ],
+      listed: [],
+      level:,
+    ),
+  )
+}
+
+fn gives(
+  got got: rating.MultiHit,
+  chance chance: Float,
+  size size: Float,
+) -> Bool {
+  float.loosely_equals(got.chance, with: chance, tolerating: 0.000001)
+  && float.loosely_equals(got.size, with: size, tolerating: 0.000001)
+}
+
+pub fn a_players_multi_hit_chance_and_size_are_the_clients_formulas_test() -> Nil {
+  use <- owned_test.run(5000)
+  assert gives(
+    multi_hit_for(
+      level: 50,
+      base_chance: 0.0,
+      chance_rating: 1000.0,
+      base_size: 0.0,
+      size_rating: 1000.0,
+    ),
+    chance: 0.06,
+    size: 0.04,
+  )
+    as "at level 50, 1000 rating is 6 percent of chance and 4 percent of size"
+  assert gives(
+    multi_hit_for(
+      level: 1,
+      base_chance: 0.05,
+      chance_rating: 100.0,
+      base_size: 0.3,
+      size_rating: 100.0,
+    ),
+    chance: 0.35,
+    size: 0.5,
+  )
+    as "30 percent and 20 percent from the ratings, each on top of its base"
+  assert gives(
+    multi_hit_for(
+      level: 1,
+      base_chance: 0.0,
+      chance_rating: 300.0,
+      base_size: 0.0,
+      size_rating: 300.0,
+    ),
+    chance: 0.899858,
+    size: 0.6,
+  )
+    as "past the chance's knee of 200 it follows the cosine curve; the size is still linear"
+  assert gives(
+    multi_hit_for(
+      level: 1,
+      base_chance: 0.05,
+      chance_rating: 10_000.0,
+      base_size: 0.3,
+      size_rating: 10_000.0,
+    ),
+    chance: 1.0,
+    size: 1.0,
+  )
+    as "each is capped at its row's 100 percent, base included"
+}
+
+pub fn a_player_with_no_rating_has_the_guessed_base_chance_and_size_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let tables = fixture_tables.shared()
+  let properties =
+    properties_support.entered(
+      worn: gear.of_items(tables:, items: [], level: 1),
+      level: 1,
+    )
+  assert gives(
+    rating.multi_hit_of(
+      formulas: rating_support.formulas(),
+      level: 1,
+      properties:,
+    ),
+    chance: 0.05,
+    size: 0.3,
+  )
+    as "the guessed bases of a player with nothing worn"
 }

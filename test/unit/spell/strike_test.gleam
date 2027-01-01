@@ -96,12 +96,20 @@ fn asked(cast_id cast_id: Int, phase phase: Int) -> GoAsked {
 }
 
 /// 12 seed bytes for each unit: the critical hit roll's 4 bytes, the deflect roll's, then
-/// the glance roll's (a number n is the fraction n / 2^32).
+/// the glance roll's (a number n is the fraction n / 2^32); then a multi-hit word for each
+/// unit that lands none.
 fn entropy(rolls rolls: List(#(Int, Int, Int))) -> BitArray {
-  list.fold(rolls, <<>>, fn(bytes, triple) {
-    <<bytes:bits, triple.0:size(32), triple.1:size(32), triple.2:size(32)>>
+  let hit_rolls =
+    list.fold(rolls, <<>>, fn(bytes, triple) {
+      <<bytes:bits, triple.0:size(32), triple.1:size(32), triple.2:size(32)>>
+    })
+  list.fold(rolls, hit_rolls, fn(bytes, _) {
+    <<bytes:bits, strike_support.missing_word:size(32)>>
   })
 }
+
+/// The multi-hit roll of `entropy`'s words.
+const no_multi_hit = 0.9999999997671694
 
 fn begun(
   state state: State,
@@ -213,7 +221,11 @@ pub fn a_go_that_strikes_several_creatures_tells_each_in_selection_order_with_it
         3,
         Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id: 10),
         step.Unit(map_support.address(number: 2)),
-        Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5),
+        Rolls(
+          ..strike_record_support.every_roll(0.0),
+          deflect: 0.5,
+          multi: no_multi_hit,
+        ),
       ),
       #(
         11,
@@ -224,6 +236,7 @@ pub fn a_go_that_strikes_several_creatures_tells_each_in_selection_order_with_it
           ..strike_record_support.every_roll(0.5),
           crit: 0.25,
           deflect: 0.75,
+          multi: no_multi_hit,
         ),
       ),
       #(
@@ -231,10 +244,10 @@ pub fn a_go_that_strikes_several_creatures_tells_each_in_selection_order_with_it
         3,
         Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id: 12),
         step.Unit(map_support.address(number: 2)),
-        strike_record_support.every_roll(0.0),
+        Rolls(..strike_record_support.every_roll(0.0), multi: no_multi_hit),
       ),
     ]
-    as "one strike for each selected unit in selection order, each with its own 12 bytes of the caster's seed as three fractions of 2^32, named as from the caster's unit address, which the answer is relayed to"
+    as "one strike for each selected unit in selection order, each with its own 12 bytes of the caster's seed as three fractions of 2^32 and its own multi-hit word, named as from the caster's unit address, which the answer is relayed to"
   assert timers(effects:)
     == [strike.StartTimer(timer: strike.strike_timer, after_ms: 1000)]
     as "one strike timer for the round's deadline, 1 s after the go"
@@ -2040,8 +2053,8 @@ pub fn a_stun_with_no_damage_is_told_to_each_unit_with_the_next_instance_ids_of_
       selection: chosen,
       caster: strike_support.caster_unit_id,
     )
-    == 24
-    as "a strike takes its rolls: 12 seed bytes for each unit, though it has no damage"
+    == 32
+    as "a strike takes its rolls: 12 seed bytes and a multi-hit word for each unit, though it has no damage"
   let #(state, effects) =
     begun(state: strike.new(), selection: chosen, now_ms: 1000)
   let assert [
@@ -2167,8 +2180,8 @@ pub fn a_knockback_control_is_told_with_its_drawn_move_and_the_strikers_place_te
       selection: chosen,
       caster: strike_support.caster_unit_id,
     )
-    == 24 + 2 * 8
-    as "12 seed bytes for each of the 2 units, then 8 draw bytes for the one throwing row and each unit"
+    == 24 + 2 * 8 + 2 * 4
+    as "12 seed bytes for each of the 2 units, then 8 draw bytes for the one throwing row and each unit, then each unit's multi-hit word"
   // The striker stands somewhere that is neither the origin nor a number the draws share.
   let place =
     place_support.at(
@@ -2189,6 +2202,8 @@ pub fn a_knockback_control_is_told_with_its_drawn_move_and_the_strikers_place_te
     0x80000000:size(32),
     0xC0000000:size(32),
     0x20000000:size(32),
+    strike_support.missing_word:size(32),
+    strike_support.missing_word:size(32),
   >>
   let #(_, effects) =
     strike.begin(
@@ -2263,8 +2278,8 @@ pub fn each_throwing_row_and_unit_takes_its_own_draw_bytes_test() -> Nil {
       selection: chosen,
       caster: strike_support.caster_unit_id,
     )
-    == 24 + 4 * 8
-    as "12 seed bytes for each of the 2 units, then 8 draw bytes for each of the 2 rows and each of the 2 units"
+    == 24 + 4 * 8 + 2 * 4
+    as "12 seed bytes for each of the 2 units, then 8 draw bytes for each of the 2 rows and each of the 2 units, then each unit's multi-hit word"
   // The draws are 32-bit words, each a fraction of 2^32: the slots are the row's and the
   // unit's, in row order and then selection order. Every word differs, so a slot read for
   // the wrong row or unit gives other draws.
@@ -2279,6 +2294,8 @@ pub fn each_throwing_row_and_unit_takes_its_own_draw_bytes_test() -> Nil {
     0x60000000:size(32),
     0x70000000:size(32),
     0x80000000:size(32),
+    strike_support.missing_word:size(32),
+    strike_support.missing_word:size(32),
   >>
   let #(_, effects) =
     strike.begin(
@@ -2970,11 +2987,15 @@ pub fn each_tick_rolls_the_hit_rule_on_the_value_of_its_time_test() -> Nil {
         10,
         3,
         tick_key(go: 1, tick: 1),
-        Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5),
+        Rolls(
+          ..strike_record_support.every_roll(0.0),
+          deflect: 0.5,
+          multi: no_multi_hit,
+        ),
         [surge_tick_blow(damage: 8)],
       ),
     ]
-    as "the tick strikes its one unit in the life the go struck, keyed by the go and the tick, with its own 12 seed bytes and the row's damage alone: with no rating, Paralytic Surge is 8.14 for the level, rounded to 8 (Spell4Effects 96125, 0x140565600), and no state"
+    as "the tick strikes its one unit in the life the go struck, keyed by the go and the tick, with its own 16 seed bytes and the row's damage alone: with no rating, Paralytic Surge is 8.14 for the level, rounded to 8 (Spell4Effects 96125, 0x140565600), and no state"
   assert timers(effects: first)
     == [strike.StartTimer(timer: strike.strike_timer, after_ms: 1000)]
     as "the tick's round has the strike's 1 s deadline"
@@ -3020,6 +3041,7 @@ pub fn each_tick_rolls_the_hit_rule_on_the_value_of_its_time_test() -> Nil {
           ..strike_record_support.every_roll(0.5),
           crit: 0.25,
           deflect: 0.75,
+          multi: no_multi_hit,
         ),
         [surge_tick_blow(damage: 14)],
       ),

@@ -2097,8 +2097,8 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
       selection:,
       caster: strike_support.caster_unit_id,
     )
-    == 24 + 2 * 8 + 2 * 4
-    as "24 bytes for the 2 units, 16 for the throws, then a word for the one row and each of the 2 players"
+    == 24 + 2 * 8 + 2 * 4 + 2 * 4
+    as "24 bytes for the 2 units, 16 for the throws, a word for the one row and each of the 2 players, then each unit's multi-hit word"
   let attacker = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
   let seed = <<
     0:size(96),
@@ -2108,6 +2108,8 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
     0xC0000000:size(32),
     0x20000000:size(32),
     below_a_quarter:size(32),
+    strike_support.missing_word:size(32),
+    strike_support.missing_word:size(32),
     strike_support.missing_word:size(32),
   >>
   let begun_on = fn(selection) {
@@ -2184,8 +2186,8 @@ pub fn entropy_for_a_go_with_a_heal_told_to_a_player_adds_words_after_the_throw_
       selection: with_caster,
       caster: strike_support.caster_unit_id,
     )
-    == 24 + 2 * 8 + 4
-    as "the caster in the area is no player to roll for: one word"
+    == 24 + 2 * 8 + 4 + 2 * 4
+    as "the caster in the area is no player to roll for: one heal word, and the two creatures' multi-hit words"
   assert list.filter_map(told(effects: begun_on(with_caster)), fn(entry) {
       case entry {
         ToldPlayer(address:, strike:) -> Ok(#(address.unit_id, strike.heals))

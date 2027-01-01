@@ -792,8 +792,15 @@ fn source_words(kind: Int) -> String {
   }
 }
 
+/// The quests set aside that the bot did not complete later.
+fn still_aside(gathered: Gathered) -> List(quest_plan.Aside) {
+  list.filter(gathered.aside, fn(set) {
+    !set.contains(gathered.done, set.quest_id)
+  })
+}
+
 fn aside_lines(tables: table_store.Tables, gathered: Gathered) -> List(String) {
-  list.map(set_aside(tables:, aside: gathered.aside), fn(set) {
+  list.map(set_aside(tables:, aside: still_aside(gathered)), fn(set) {
     "quest "
     <> int.to_string(set.quest_id)
     <> " ["
@@ -821,7 +828,7 @@ fn leg_lines(
       never_offered(
         tables:,
         refusals:,
-        aside: gathered.aside,
+        aside: still_aside(gathered),
         moved_on: leg.moved_on,
       )
       |> list.map(fn(group) {

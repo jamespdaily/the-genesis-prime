@@ -10,10 +10,11 @@
 //// - `item_property.is_slotted`: the flags of an item's type, category and family hold
 ////   0x400, and the proxy flag (`Item2.flags` 0x4000, Item2 15588) is refused
 ////   (`CheckItemEquipSlot 0x1403b11b0`); a rune (family 33, Item2 80982) holds no slot.
-//// - `effect_row_read.first_unplayed`: the first row of a tree no cast plays. The five
+//// - `effect_row_read.first_unplayed`: the first row of a tree no cast plays. The four
 ////   roots below hold one (the review of the step's list, from the client's rows): Spell4
-////   83579 row 220935 (type 14), 82334 row 216644 (type 5), 82321 row 216618 (type 14),
-////   82318 row 216612 (type 138) and 82336 row 216649 (type 138).
+////   82334 row 216644 (type 5), 82321 row 216618 (type 14), 82318 row 216612 (type 138) and
+////   82336 row 216649 (type 138). Spell4 83579 held one, its Proc row 220935 of kind 251,
+////   which is read now (a direct strike's multi-hit).
 //// - ItemSetBonus 184's spell 82688 starts 82696 by Proxy row 217638. 82696's rows are for
 ////   the allies in its area, and its Spell4Base names TargetGroup 8414 in
 ////   targetGroupIdAoeGroup, which holds Creature2 rows only, the Engineer's bots
@@ -217,7 +218,6 @@ pub fn the_coverage_lists_a_planned_standing_root_that_stands_only_in_part_test(
     as "and are the equip spells of the client's worn items, counted from the items"
   list.each(
     [
-      #(83_579, "the row 220935 (type 14)"),
       #(82_334, "the row 216644 (type 5)"),
       #(82_321, "the row 216618 (type 14)"),
       #(82_318, "the row 216612 (type 138)"),
@@ -238,6 +238,9 @@ pub fn the_coverage_lists_a_planned_standing_root_that_stands_only_in_part_test(
         as { "Spell4 " <> int.to_string(spell4_id) <> " is listed by " <> row }
     },
   )
+  assert dict.has_key(planned, 83_579)
+    && list.key_find(report.in_part, 83_579) == Error(Nil)
+    as "83579 stands whole"
   assert list.all(report.in_part, fn(entry) { dict.has_key(planned, entry.0) })
     as "only a planned root stands in part"
   assert list.all(report.left_out, fn(entry) {
