@@ -98,14 +98,18 @@ fn after(runs: Runs, inputs: List(#(Int, Input))) -> #(Runs, List(Effect)) {
   })
 }
 
-/// Player 1's run of the event, started at 1000 and at its first wave, with that wave's keys.
+/// Player 1's run of the event, started at 1000 and at its first wave: the runs, what the
+/// press carried out and what the wave did.
+fn waved(event: Event) -> #(Runs, List(Effect), List(Effect)) {
+  let #(runs, pressed) = after(rule.new(), [#(1000, press(1, event))])
+  let #(runs, due) = after(runs, [#(1000 + event.first_ms, Due)])
+  #(runs, pressed, due)
+}
+
+/// Player 1's run of the event at its first wave, with that wave's keys.
 fn first_wave(event: Event) -> #(Runs, List(Key)) {
-  let #(runs, effects) =
-    after(rule.new(), [
-      #(1000, press(1, event)),
-      #(1000 + event.first_ms, Due),
-    ])
-  #(runs, brought(effects))
+  let #(runs, _, due) = waved(event)
+  #(runs, brought(due))
 }
 
 fn told(effects: List(Effect)) -> List(#(UnitAddress, SoldierNews)) {
@@ -530,11 +534,10 @@ fn by_number(keys: List(Key)) -> List(Key) {
   list.sort(keys, fn(first, second) { int.compare(first.number, second.number) })
 }
 
-/// Player 1's run, pressed at 1000 and at its first wave: the runs, the defended units and
-/// the attackers.
+/// Player 1's run of the event at its first wave: the runs, the defended units and the
+/// attackers.
 fn defended_wave(event: Event) -> #(Runs, List(Key), List(Key)) {
-  let #(runs, pressed) = after(rule.new(), [#(1000, press(1, event))])
-  let #(runs, due) = after(runs, [#(1000 + event.first_ms, Due)])
+  let #(runs, pressed, due) = waved(event)
   #(runs, defenders(pressed), attackers(due))
 }
 

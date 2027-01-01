@@ -817,14 +817,15 @@ fn read(
             )
           Error(Nil) -> []
         },
-        case numbers {
-          Ok(numbers) ->
+        // Numbers that did not load are refused under `number_refusals`.
+        numbers
+          |> result.map(fn(numbers) {
             soldier_event.beyond_leash(
               events:,
               leash_range: numbers.leash_range,
             )
-          Error(_) -> []
-        },
+          })
+          |> result.unwrap(or: []),
       ])
     Error(refusals) -> refusals
   }
