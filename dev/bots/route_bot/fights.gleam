@@ -515,7 +515,7 @@ const turn_wait_ms = 250
 /// A route's fight on a unit: each turn it strikes the unit that fights it most
 /// (`fight_plan.next_struck`), the unit named while none does, from where the plan's killer
 /// reaches, with what `fight_plan.turn` picks from the bar it saved (the killer alone with
-/// none), until the named unit is dead or gone. It ends while the health of the unit struck
+/// none; a holdout's fight stays on the unit named), until the named unit is dead or gone. It ends while the health of the unit struck
 /// falls too little (`fight_plan.progressed`), or, of a unit whose health it was not told and
 /// in a play that is no route, after `turns`. An unanswered press or a refused free strike ends
 /// it too.
@@ -564,9 +564,11 @@ fn fight_turns(
     )),
   )
   let began_ms = bot.env.now()
-  let struck = case bot.going {
-    Some(_) -> fight_plan.next_struck(attackers(bot)) |> option.unwrap(unit_id)
-    None -> unit_id
+  // A holdout's fight names the unit that goes for its starter, and stays on it.
+  let struck = case bot.going, bot.holding {
+    Some(_), None ->
+      fight_plan.next_struck(attackers(bot)) |> option.unwrap(unit_id)
+    _, _ -> unit_id
   }
   let at = case dict.get(bot.units.others, struck) {
     Ok(seen_at) if struck != unit_id ->
