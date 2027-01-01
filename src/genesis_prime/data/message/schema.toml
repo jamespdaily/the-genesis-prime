@@ -10228,8 +10228,8 @@ name = "soldier_event_unit"
 evidence = "opcode.0x67b.fields"
 summary = "a unit a Soldier event lists, to defend, to help or escaping"
 fields = [
-  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
-  { name = "value", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "opcode.0x67b.health_and_units" },
+  { name = "unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "value", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.health_and_units" },
 ]
 
 [[message]]
@@ -10239,16 +10239,16 @@ direction = "server_to_client"
 evidence = "opcode.0x67b.fields"
 summary = "a Soldier event's whole state, which replaces what the client held; a holdout lists no unit and both floats are 0; which wave index retail sent in the first delay is open"
 fields = [
-  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
-  { name = "units", kind = "array", count_bits = 32, element = "soldier_event_unit", evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
-  { name = "event_unit_id", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
-  { name = "boss", kind = "unsigned", bits = 1, evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
-  { name = "mode", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "PathMission.SoldierEvent.enums", values_type = "SoldierEventMode", values = [ { value = 0, name = "inactive", evidence = "PathMission.SoldierEvent.enums" }, { value = 1, name = "setup", evidence = "PathMission.SoldierEvent.enums" }, { value = 2, name = "initial_delay", evidence = "PathMission.SoldierEvent.enums" }, { value = 3, name = "active", evidence = "PathMission.SoldierEvent.enums" } ] },
-  { name = "stage_ms", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
-  { name = "wave_index", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "opcode.0x67b.wave_index" },
-  { name = "defend_health_max", kind = "float32", evidence = "0x14007a0a0", named_by = "opcode.0x67b.health_and_units" },
-  { name = "auxiliary_health_max", kind = "float32", evidence = "0x14007a0a0", named_by = "opcode.0x67b.health_and_units" },
-  { name = "since_start_ms", kind = "unsigned", bits = 32, evidence = "0x14007a0a0", named_by = "opcode.0x67b.fields" },
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "units", kind = "array", count_bits = 32, element = "soldier_event_unit", evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "event_unit_id", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "boss", kind = "unsigned", bits = 1, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "mode", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "PathMission.SoldierEvent.enums", values_type = "SoldierEventMode", values = [ { value = 0, name = "inactive", evidence = "PathMission.SoldierEvent.enums" }, { value = 1, name = "setup", evidence = "PathMission.SoldierEvent.enums" }, { value = 2, name = "initial_delay", evidence = "PathMission.SoldierEvent.enums" }, { value = 3, name = "active", evidence = "PathMission.SoldierEvent.enums" } ] },
+  { name = "stage_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
+  { name = "wave_index", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.wave_index" },
+  { name = "defend_health_max", kind = "float32", evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.health_and_units" },
+  { name = "auxiliary_health_max", kind = "float32", evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.health_and_units" },
+  { name = "since_start_ms", kind = "unsigned", bits = 32, evidence = "opcode.0x67b.fields", named_by = "opcode.0x67b.fields" },
 ]
 
 [[message]]
@@ -10258,9 +10258,9 @@ direction = "server_to_client"
 evidence = "opcode.0x679"
 summary = "a Soldier event's next wave: its index in the client's wave rows and whether it brings a boss; whether retail also sent it for the first wave is open"
 fields = [
-  { name = "event_id", kind = "unsigned", bits = 14, evidence = "0x14007a330", named_by = "opcode.0x679" },
-  { name = "wave_index", kind = "unsigned", bits = 32, evidence = "0x14007a330", named_by = "opcode.0x67b.wave_index" },
-  { name = "boss", kind = "unsigned", bits = 1, evidence = "0x14007a330", named_by = "opcode.0x679" },
+  { name = "event_id", kind = "unsigned", bits = 14, evidence = "opcode.0x679", named_by = "opcode.0x679" },
+  { name = "wave_index", kind = "unsigned", bits = 32, evidence = "opcode.0x679", named_by = "opcode.0x67b.wave_index" },
+  { name = "boss", kind = "unsigned", bits = 1, evidence = "opcode.0x679", named_by = "opcode.0x679" },
 ]
 
 [[message]]

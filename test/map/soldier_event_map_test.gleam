@@ -26,10 +26,10 @@ import genesis_prime/root/server
 import gleam/dict
 import gleam/list
 import gleam/option.{Some}
-import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import support/fixture_tables
+import support/map_player_support
 import support/map_spawn_support as spawns
 import support/owned_key
 import support/public_event_support
@@ -154,12 +154,13 @@ fn told_the_attacker(
   })
 }
 
-fn news(news: map_message.SoldierNews) -> String {
-  "Soldier " <> string.inspect(news)
-}
-
-fn ended(result: soldier_event_result.SoldierEventResult) -> String {
-  news(SoldierEnded(event_id: PathSoldierEventId(event_id), result:))
+fn ended(
+  result: soldier_event_result.SoldierEventResult,
+) -> map_message.Notice {
+  map_message.SoldierEvent(SoldierEnded(
+    event_id: PathSoldierEventId(event_id),
+    result:,
+  ))
 }
 
 pub fn an_attacker_brought_far_out_attacks_the_participants_test() -> Nil {
@@ -211,7 +212,10 @@ pub fn a_kill_in_a_map_with_no_public_event_counts_test() -> Nil {
       creature_id: 17_974,
       faction_id: 811,
     )
-  assert list.contains(spawns.player_sends(killed), #(1, ended(Success)))
+  assert list.contains(
+    map_player_support.notices_to(taken: killed, connection: 1),
+    ended(Success),
+  )
 }
 
 pub fn the_attackers_leave_at_the_end_test() -> Nil {
@@ -235,9 +239,9 @@ pub fn a_logout_of_the_last_player_clears_the_event_test() -> Nil {
   let state = entered(state, 2, 0.0)
   let #(starter_unit_id, _) = spawns.creature_of(state:, spawn: 1)
   let #(_, again) = press(state, 30_000, 2)
-  assert list.contains(spawns.player_sends(again), #(
-    2,
-    news(SoldierStatus(
+  assert list.contains(
+    map_player_support.notices_to(taken: again, connection: 2),
+    map_message.SoldierEvent(SoldierStatus(
       event_id: PathSoldierEventId(event_id),
       event_unit_id: starter_unit_id,
       mode: InitialDelay,
@@ -246,7 +250,7 @@ pub fn a_logout_of_the_last_player_clears_the_event_test() -> Nil {
       stage_ms: 0,
       since_start_ms: 0,
     )),
-  ))
+  )
     as "the next press starts the event anew"
 }
 
@@ -262,7 +266,10 @@ pub fn an_attacker_that_does_not_start_cancels_the_event_test() -> Nil {
       watch:,
       reason: "no process",
     )
-  assert list.contains(spawns.player_sends(failed), #(1, ended(ScriptCancel)))
+  assert list.contains(
+    map_player_support.notices_to(taken: failed, connection: 1),
+    ended(ScriptCancel),
+  )
   assert list.contains(spawns.creature_sends(failed), #(other.unit_id, "Retire"))
 }
 

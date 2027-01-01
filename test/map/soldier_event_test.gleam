@@ -40,30 +40,30 @@ fn player(number: Int) -> UnitAddress {
 
 /// Event 92 with one wave at each of its client indexes, of two, one and one attackers.
 fn holdout_92() -> Event {
-  let a = fn(creature_id) { support.attacker(creature_id:, x: 10.0) }
+  let foe = fn(creature_id) { support.attacker(creature_id:, x: 10.0) }
   support.event(
     tables: fixture_tables.shared(),
     id: 92,
     starter: 17_748,
     waves: [
-      support.wave(1, [a(17_974), a(17_975)]),
-      support.wave(2, [a(17_977)]),
-      support.wave(3, [a(17_976)]),
+      support.wave(1, [foe(17_974), foe(17_975)]),
+      support.wave(2, [foe(17_977)]),
+      support.wave(3, [foe(17_976)]),
     ],
   )
 }
 
 /// Event 99 with its three waves, the last one the boss.
 fn holdout_99() -> Event {
-  let a = fn(creature_id) { support.attacker(creature_id:, x: 3.0) }
-  let boss = soldier_event.Attacker(..a(30_137), boss: True)
+  let foe = fn(creature_id) { support.attacker(creature_id:, x: 3.0) }
+  let boss = soldier_event.Attacker(..foe(30_137), boss: True)
   support.event(
     tables: fixture_tables.shared(),
     id: 99,
     starter: 20_727,
     waves: [
-      support.wave(0, [a(20_971), a(20_971), a(20_971)]),
-      support.wave(1, [a(20_973), a(20_971), a(20_971)]),
+      support.wave(0, [foe(20_971), foe(20_971), foe(20_971)]),
+      support.wave(1, [foe(20_973), foe(20_971), foe(20_971)]),
       support.wave(2, [boss]),
     ],
   )

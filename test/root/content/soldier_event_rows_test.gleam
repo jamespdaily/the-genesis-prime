@@ -16,11 +16,11 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
-import genesis_prime/data/world/start_place
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/root/content/content
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/spawn
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
@@ -107,7 +107,8 @@ fn held(tables: table_store.Tables, event_id: Int) -> Event {
 }
 
 pub fn every_event_names_a_client_event_and_its_waves_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let #(_, tables) = loaded()
   list.each(events, fn(one) {
     let #(event_id, _, starter) = one
@@ -125,7 +126,8 @@ pub fn every_event_names_a_client_event_and_its_waves_test() -> Nil {
 }
 
 pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let #(key, tables) = loaded()
   let attackers =
     list.flat_map(events, fn(one) {
@@ -149,7 +151,7 @@ pub fn every_attacker_can_fight_the_goals_side_test() -> Nil {
 }
 
 pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   // PathSoldierEvent 4 is a defence (pathSoldierEventType 1), not a holdout.
   content_support.change(
@@ -165,7 +167,8 @@ pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
 }
 
 pub fn one_player_of_the_quests_level_can_win_every_event_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
   let #(key, tables) = loaded()
   let fights = fn(ids) {
     list.filter(events, fn(one) { list.contains(ids, one.0) })
@@ -204,19 +207,35 @@ pub fn one_player_of_the_quests_level_can_win_every_event_test() -> Nil {
 }
 
 pub fn every_starter_stands_test() -> Nil {
-  use <- owned_test.run(600_000)
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- unitest.guard(world_content_support.present())
-  let #(_, tables) = loaded()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  // Each event's starter and where its first attacker comes.
+  let brought =
+    content_support.psql(
+      database:,
+      sql: "select distinct on (e.event_id) e.starter_creature_id, a.x, a.z from content.soldier_event e join content.soldier_event_attacker a using (event_id) order by e.event_id, a.wave_index, a.x",
+    )
+    |> string.split("\n")
+    |> list.filter_map(fn(line) {
+      case string.split(line, "|") {
+        [starter, x, z] -> {
+          let assert Ok(starter) = int.parse(starter)
+          Ok(#(starter, metres(x), metres(z)))
+        }
+        _ -> Error(Nil)
+      }
+    })
+  assert list.length(brought) == list.length(events)
   let rows = world_content_support.stored_rows()
-  list.each(events, fn(one) {
-    let #(event_id, _, starter) = one
-    let assert [wave, ..] = held(tables, event_id).waves
-    let assert [attacker, ..] = wave.attackers
+  list.each(brought, fn(one) {
+    let #(starter, x, z) = one
     // Within the 80 m of the event's area of where its first attacker comes.
     assert list.any(rows, fn(row) {
-      let dx = row.x -. start_place.x(attacker.place)
-      let dz = row.z -. start_place.z(attacker.place)
+      let dx = row.x -. x
+      let dz = row.z -. z
       row.creature_id == starter
       && row.world_id == 51
       && dx *. dx +. dz *. dz <=. 80.0 *. 80.0
@@ -225,4 +244,13 @@ pub fn every_starter_stands_test() -> Nil {
         "a spawn of Creature2 " <> int.to_string(starter) <> " stands there"
       }
   })
+}
+
+/// A coordinate as psql prints it, with or without a decimal point.
+fn metres(text: String) -> Float {
+  case float.parse(text), int.parse(text) {
+    Ok(value), _ -> value
+    _, Ok(whole) -> int.to_float(whole)
+    Error(Nil), Error(Nil) -> panic as { "a coordinate: " <> text }
+  }
 }

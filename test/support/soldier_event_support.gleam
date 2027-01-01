@@ -36,7 +36,6 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/result
-import gleam/string
 import support/dungeon_content
 import support/owned_key
 import support/place_support
@@ -209,11 +208,9 @@ fn foe(content content: table_store.Key, attacker attacker: Attacker) -> Foe {
   // Its own attack: each blow as the load worked it out.
   let blows =
     list.map(built.combat.attack.offence.blows, fn(blow) {
-      case blow.damage {
-        hit.Worked(amount) -> amount
-        other ->
-          panic as { "a creature's blow is worked: " <> string.inspect(other) }
-      }
+      let assert hit.Worked(amount) = blow.damage
+        as "a creature's blow is worked"
+      amount
     })
   Foe(
     health: built.max_health,

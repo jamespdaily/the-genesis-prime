@@ -26,7 +26,6 @@ import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
 import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
-import gleam/dict
 import gleam/list
 import gleam/option.{None}
 import gleam/set
@@ -117,7 +116,7 @@ pub fn a_press_starts_the_event_only_with_its_goal_open_test() -> Nil {
     as "the goal is done"
   assert started(settings, logged(tables, 4978, []), 20_727) == []
     as "the goal before it is not done"
-  assert started(settings, quest_view.of(entries: dict.new()), 20_727) == []
+  assert started(settings, quest_log.view(log: quest_log.empty()), 20_727) == []
     as "no quest"
 }
 

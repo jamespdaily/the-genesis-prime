@@ -196,8 +196,8 @@ pub fn objective_kind_checklist_kinds_are_10_13_14_18_and_the_path_soldier_pair_
 }
 
 /// The types of the client's QuestObjective table no rule reads (the table holds 40
-/// types; the other 27 have a variant).
-const unread_types = [9, 19, 20, 21, 25, 29, 39, 40, 41, 42, 44, 47, 48]
+/// types; the other 28 have a variant).
+const unread_types = [9, 19, 20, 21, 29, 39, 40, 41, 42, 44, 47, 48]
 
 pub fn objective_kind_has_a_variant_for_every_type_the_real_tables_use_that_the_code_reads_test() -> Nil {
   use <- owned_test.run(60_000)

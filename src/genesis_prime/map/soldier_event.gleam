@@ -367,21 +367,19 @@ fn next_wave_ms(run: Run) -> Option(Int) {
 
 /// The timer's firing: the next wave of the run, if its time has come.
 fn due(run: Run, now_ms: Int) -> Stepped {
-  case next_wave_ms(run), run.stage {
-    Some(at), Delay if at <= now_ms -> {
+  case next_wave_ms(run) {
+    Some(at) if at <= now_ms -> {
+      let before = run.stage
       let #(run, brought) = released(run, now_ms)
-      #(Some(run), list.append(told_all(run, status(run, now_ms)), brought))
-    }
-    Some(at), Released(..) if at <= now_ms -> {
-      let #(run, brought) = released(run, now_ms)
-      let news = case run.stage {
-        Released(index:, boss:, ..) ->
+      let news = case before, run.stage {
+        Delay, _ -> told_all(run, status(run, now_ms))
+        Released(..), Released(index:, boss:, ..) ->
           told_all(run, SoldierNextWave(run.event.id, index, boss))
-        Delay -> []
+        Released(..), Delay -> []
       }
       #(Some(run), list.append(news, brought))
     }
-    _, _ -> #(Some(run), [])
+    Some(_) | None -> #(Some(run), [])
   }
 }
 

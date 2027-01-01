@@ -15,6 +15,7 @@ import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/message/soldier_event_result.{Success}
 import genesis_prime/data/table/id.{PathSoldierEventId}
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
@@ -33,7 +34,7 @@ import support/soldier_event_support as support
 import tools/owned_test
 
 /// The character tables naming a key that holds these events' starters.
-fn tables() {
+fn tables() -> table_store.Tables {
   let base = character_tables.shared()
   let events =
     list.map([#(97, 18_341), #(99, 20_727)], fn(one) {
