@@ -1278,15 +1278,15 @@ pub fn every_type_5_objective_in_a_quest_has_one_completing_rule_test() -> Nil {
     == [
       #(objective.UsedByCreature, 267),
       #(objective.Optional, 59),
-      #(objective.NamedAction, 64),
+      #(objective.NamedAction, 62),
       #(objective.PlaceScript, 74),
-      #(objective.KillScript, 10),
+      #(objective.KillScript, 12),
       #(objective.ClickScript, 6),
       #(objective.ToolScript, 20),
       #(objective.StandInOnAccept, 394),
       #(objective.StandInWithQuest, 604),
     ]
-    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 64 a spell or an item names, 74 places (72 of the arrival table and Zin's two with stored places), 10 kills, 6 clicks, 20 tools (14 of migration 0067, 4 that a spell advances and 2 of migration 0206), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 604 that wait for the quest (87 hidden, 517 visible with no marker)"
+    as "each type 5 objective in a quest has exactly one class: 259 linked required and 8 linked optional, 59 visible optional, 62 a spell or an item names, 74 places (72 of the arrival table and Zin's two with stored places), 12 kills (two of them, 14232 and 14583, named by Spell4 66449), 6 clicks, 20 tools (14 of migration 0067, 4 that a spell advances and 2 of migration 0206), 394 stand-ins on accept (496 less the 72 places, the 10 kills, the 6 clicks and the 14 tools of migration 0067 moved; objective 9002 is one of the 394, a marked temporary guess, since its pane creature links another slot of its quest), and 604 that wait for the quest (87 hidden, 517 visible with no marker)"
   assert set.size(arrivals) == 72
     as "the arrival table's rows: the 42 of migration 0038, the 8 of 0043 and the 22 of 0064"
   assert set.size(held) == 146

@@ -953,3 +953,39 @@ pub fn the_bot_fights_a_friendly_kill_target_that_fights_on_sight_test() -> Nil 
     },
   )
 }
+
+// The last goal of "I Shall Call Her..." (quests 7668 and 8058, slot 4) is a row of the
+// kill table: the bot kills the standing creatures of its pane, TargetGroup 12709, of which
+// 37962 is in group 12708 and 62182 only in the deeper 12719.
+pub fn the_bot_kills_for_the_big_mama_goal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.with_units(
+      sources: quest_plan_support.sources(),
+      units: list.map([37_962, 62_182], fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
+  let pane = target_group.listed_creatures(tables:, group: 12_709)
+  assert list.contains(pane, 37_962) && list.contains(pane, 62_182)
+    as "the pane lists both creatures"
+  list.each([#(7668, 14_232), #(8058, 14_583)], fn(row) {
+    let #(quest_id, objective_id) = row
+    let objective = quest_support.objective_at(tables:, quest_id:, index: 4)
+    assert objective.objective_id == objective_id
+    assert quest_plan.slot_action(
+        sources:,
+        quest_id:,
+        slot: 4,
+        objective:,
+        stored: 0,
+      )
+      == Slay(quest_id:, slot: 4, creatures: pane)
+      as {
+        "quest "
+        <> int.to_string(quest_id)
+        <> "'s last goal is a kill of its pane"
+      }
+  })
+}

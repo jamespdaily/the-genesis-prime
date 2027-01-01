@@ -11,6 +11,10 @@
 ////   the client holds no rule for what a node rolls) and holds no state and no node of a
 ////   cast (text 222406: a node is gathered, not fought).
 //// - The time away is drawn for each life (`harvest_node.kind_of_life`).
+//// - A plant (Creature2 38681, TradeskillHarvestingInfo 158) is struck as a destructible is:
+////   it strikes nobody and its kill holds everyone who hit it, the first hitter first. A
+////   viewer is told the first hitter's tag (0x93e) at the first strike. No player gathers
+////   it.
 
 import genesis_prime/data/message/spell_hit_entry.{
   type SpellHitEntry, SpellHitEntry,
@@ -43,6 +47,7 @@ import genesis_prime/unit/creature/creature.{type State, Settings}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
@@ -239,6 +244,10 @@ fn kind_of(message: creature.Outgoing) -> String {
       "health"
     creature.Broadcast(news: PeerNews(news: unit_news.Died, ..), ..) -> "death"
     creature.Broadcast(news: PeerNews(news: Removed, ..), ..) -> "removal"
+    creature.Broadcast(
+      news: PeerNews(news: unit_news.Tagged(tagger_unit_id:, ..), ..),
+      ..,
+    ) -> "tag of unit " <> int.to_string(tagger_unit_id)
     _ -> "other"
   }
 }
@@ -274,6 +283,134 @@ fn broken() -> #(State, QuietServiceStep(creature.Outgoing)) {
       tell: strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 7700)]),
     ),
   )
+}
+
+/// The strike of a second player's connection 5, unit 2.
+fn strike_of_five(
+  cast_id cast_id: Int,
+  blows blows: List(hit.Blow),
+) -> strike_tell.Tell {
+  let first = strike(cast_id:, blows:)
+  let assert strike_tell.PlayerStriker(..) as striker = first.striker
+  Strike(
+    ..first,
+    from: step.Unit(map_support.address(number: 5)),
+    striker: strike_tell.PlayerStriker(..striker, unit_id: 2),
+  )
+}
+
+/// A strike whose rolls deflect nothing.
+fn undeflected(tell: strike_tell.Tell) -> creature.Message {
+  let assert strike_tell.PlayerStriker(..) as striker = tell.striker
+  creature.Strike(
+    tell: Strike(
+      ..tell,
+      striker: strike_tell.PlayerStriker(
+        ..striker,
+        rolls: strike_record_support.every_roll(0.99),
+      ),
+    ),
+  )
+}
+
+pub fn a_struck_plant_dies_and_shares_its_kill_with_both_hitters_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let state =
+    watched(spawn: spawn_support.loaded(creature_id: 38_681, level: 15))
+  let #(state, first) =
+    told(
+      state:,
+      at_ms: 6000,
+      message: undeflected(
+        strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 10)]),
+      ),
+    )
+  assert timers_started(first) == [] as "a plant strikes nobody back"
+  assert list.contains(kinds_of(first), "tag of unit 1 to 5")
+    as "the second player is shown at once that the plant is the first hitter's"
+  let #(_, killed) =
+    told(
+      state:,
+      at_ms: 7000,
+      message: undeflected(
+        strike_of_five(cast_id: 2, blows: [
+          blow(damage_type: 1, damage: 1_000_000),
+        ]),
+      ),
+    )
+  let assert [creature.KillShared(credit:, hits:, fights: False, ..)] =
+    creature_news_support.kills_shared(killed)
+    as "one kill is shared, as that of a creature that does not fight"
+  assert credit.creature_id == Creature2Id(38_681)
+  assert list.map(hits, fn(hit) { hit.address })
+    == [map_support.address(number: 2), map_support.address(number: 5)]
+    as "both who hit it are on the kill"
+  assert !list.any(list.append(kinds_of(first), kinds_of(killed)), fn(sent) {
+    string.starts_with(sent, "gathered")
+  })
+    as "nobody is told of a gather"
+  assert timers_started(killed) == [#(corpse_timer, 185_000)]
+    as "it lies for a node's 3 to 5 minutes, 180 000 ms and the draw"
+}
+
+pub fn a_plant_keeps_a_hit_only_of_a_living_player_it_shows_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let plant =
+    watched(spawn: spawn_support.loaded(creature_id: 38_681, level: 15))
+  let graze = strike(cast_id: 1, blows: [blow(damage_type: 1, damage: 10)])
+  let assert strike_tell.PlayerStriker(..) as striker = graze.striker
+    as "a player's strike"
+  let of_the_dead =
+    Strike(..graze, striker: strike_tell.PlayerStriker(..striker, dead: True))
+  let #(after_the_dead, taken) =
+    told(state: plant, at_ms: 6000, message: undeflected(of_the_dead))
+  assert health_told(taken) != [] as "the setup: the dead player's strike lands"
+  assert !list.any(kinds_of(taken), string.starts_with(_, "tag of"))
+    as "and tags nothing"
+  assert hits_at_the_kill(after_the_dead) == [#(5, False)]
+    as "so the next hitter is the first"
+
+  let #(hit, _) = told(state: plant, at_ms: 6000, message: undeflected(graze))
+  let #(left, _) =
+    told(
+      state: hit,
+      at_ms: 6100,
+      message: creature.Unseen(
+        by: map_support.address(number: 2),
+        generation: generation.first(),
+      ),
+    )
+  let #(late, _) =
+    told(
+      state: left,
+      at_ms: 6200,
+      message: undeflected(
+        strike(cast_id: 2, blows: [blow(damage_type: 1, damage: 10)]),
+      ),
+    )
+  assert hits_at_the_kill(late) == [#(2, True), #(5, False)]
+    as "a strike told after the plant left the first hitter's sight leaves them away"
+}
+
+/// Who is on the kill when player 5 breaks the plant, in order, and whether each is away.
+fn hits_at_the_kill(state: State) -> List(#(Int, Bool)) {
+  let #(_, killed) =
+    told(
+      state:,
+      at_ms: 7000,
+      message: undeflected(
+        strike_of_five(cast_id: 9, blows: [
+          blow(damage_type: 1, damage: 1_000_000),
+        ]),
+      ),
+    )
+  let assert [creature.KillShared(hits:, ..)] =
+    creature_news_support.kills_shared(killed)
+    as "one kill is shared"
+  list.flat_map([2, 5], fn(number) {
+    list.filter(hits, fn(hit) { hit.address == map_support.address(number:) })
+    |> list.map(fn(hit) { #(number, hit.away) })
+  })
 }
 
 pub fn each_pickaxe_pulse_takes_the_rows_share_until_the_node_breaks_test() -> Nil {

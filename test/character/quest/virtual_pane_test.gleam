@@ -34,6 +34,10 @@
 ////   objective an item needs open; the client does nothing for a use of such an item on a
 ////   type 32 slot (`Item2.questObjectiveActivationRequired.type_32`), so the item does not stop
 ////   the slot.
+//// - Quests 7742 and 7743 (the desert plants of Farside): objectives 14217 and 14218 are slot
+////   0 with pane 4929 (Creature2 38681), 14250 and 14251 slot 1 with pane 4930 (38682), each
+////   type 32, count 20, virtual items 467 and 468. Both creatures are CreationTypeEnum 5
+////   with a TradeskillHarvestingInfo row of no tier and no prerequisite.
 
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/virtual_pane.{
@@ -41,19 +45,26 @@ import genesis_prime/character/quest/virtual_pane.{
   NoPaneCreatureStands, NotFought, PaneListsNoCreature, QuestHasAStoppedSlot,
   Stopped,
 }
-import genesis_prime/data/table/id.{Creature2DifficultyId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2DifficultyId, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/root/content/creature_set as content_creature_set
 import genesis_prime/shared/creature/creature_set.{type Sets, Sets}
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/quest/objective_event
 import gleam/dict
 import gleam/list
 import gleam/result
 import gleam/set
+import support/collect_placement_support as collect
+import support/content_support
 import support/fixture_tables
 import support/planted_table.{type Cell, Integer}
 import support/quest_support
 import support/touch_support
+import support/whole_data
 import tools/owned_test
+import unitest
 
 /// One scene: the edits to the fixture's rows, the Creature2 ids that stand, the slot looked
 /// at (its quest and its QuestObjective id) and the class it must have (`Error(Nil)`: the rule
@@ -437,4 +448,109 @@ pub fn a_goal_a_move_counts_needs_no_pane_test() -> Nil {
   }
   assert class([touch_support.objective]) == Ok(ByTouch)
   assert class([]) == Ok(Stopped(NoPane)) as "18016 has no reward pane"
+}
+
+const prickly_cactus = 38_681
+
+const valo_alera = 38_682
+
+/// The desert plants' slots: each quest with its QuestObjective id.
+const plant_slots = [
+  #(7742, 14_217),
+  #(7742, 14_250),
+  #(7743, 14_218),
+  #(7743, 14_251),
+]
+
+pub fn a_standing_plant_lets_its_goal_count_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let class = fn(standing, slot: #(Int, Int)) {
+    class_of(
+      tables:,
+      standing:,
+      sets: creature_set.none(),
+      quest_id: slot.0,
+      objective_id: slot.1,
+    )
+  }
+  list.each(plant_slots, fn(slot) {
+    assert class([prickly_cactus, valo_alera], slot) == Ok(Counted)
+      as "its plant stands"
+    assert class([], slot) == Ok(Stopped(NoPaneCreatureStands))
+      as "no plant stands"
+  })
+}
+
+pub fn a_plant_counts_its_own_fruit_only_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  let scripts =
+    objective.ScriptRows(
+      ..objective.no_rows(),
+      virtual_panes: virtual_pane.objectives(virtual_pane.counted(
+        tables:,
+        standing: set.from_list([prickly_cactus, valo_alera]),
+        sets: creature_set.none(),
+        touched: set.new(),
+      )),
+    )
+  let counts = fn(creature, index) {
+    objective.counts(
+      tables:,
+      event: objective_event.Killed(
+        target: quest_support.unit_of(creature:),
+        checklist_index: -1,
+        difficulty: Creature2DifficultyId(1),
+        hostile: False,
+      ),
+      quest_id: 7742,
+      index:,
+      objective: quest_support.objective_at(tables:, quest_id: 7742, index:),
+      scripts:,
+    )
+  }
+  assert counts(prickly_cactus, 0) as "a cactus counts its fruit, 14217"
+  assert !counts(prickly_cactus, 1) as "and not the Valo Alera's, 14250"
+  assert counts(valo_alera, 1)
+  assert !counts(valo_alera, 0)
+}
+
+pub fn only_the_goals_of_the_desert_plants_become_counted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [
+    whole_data.client_tables(),
+    whole_data.world_database(),
+  ])
+  let world = collect.places_and_world_database()
+  let tables = world.tables
+  let standing =
+    set.from_list(list.map(world.stored, fn(row) { row.creature_id }))
+  let plants =
+    set.filter(standing, fn(id) {
+      case creature2.get(tables:, id: Creature2Id(id)) {
+        Ok(creature) -> harvest_node.is_plant(tables:, creature:)
+        Error(Nil) -> False
+      }
+    })
+  let assert Ok(rows) =
+    content_creature_set.rows(db: content_support.connect(world.database))
+    as "the creature_set rows read back"
+  let assert Ok(sets) = creature_set.select(rows:, tables:)
+    as "the creature sets are valid"
+  let counted = fn(standing) {
+    virtual_pane.objectives(virtual_pane.counted(
+      tables:,
+      standing:,
+      sets:,
+      touched: set.new(),
+    ))
+  }
+  assert set.difference(
+      counted(standing),
+      counted(set.difference(standing, plants)),
+    )
+    == set.from_list(list.map(plant_slots, fn(slot) { slot.1 }))
+    as "the plants that stand open these four goals and no other"
 }

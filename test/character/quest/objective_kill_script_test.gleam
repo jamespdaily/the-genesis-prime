@@ -11,7 +11,8 @@
 ////   reaches the count, and the quest is Achieved once every objective without flag 0x20 is
 ////   done. `0x140553790`: flags 1 and 2 keep an objective closed behind the ones before it.
 //// - The order of the server's rules is the one `script_of` documents: a spell or an item
-////   that names the objective, the arrival table, the kill table, the stand-in.
+////   that names an objective of neither the tool nor the kill table, the arrival table, the
+////   kill table, the stand-in.
 ////
 //// The client's rows in the fixture (`table_rows -- QuestObjective`, `TargetGroup`, `Quest2`):
 //// - quest 5895: objective 8866 (type 5, count 1, flags 0x14, pane 5256 = Creature2 26037)
@@ -105,11 +106,19 @@ pub fn a_type_5_row_in_the_kill_table_is_the_kill_script_and_never_a_stand_in_te
     ),
     ScriptCase(
       ..base,
-      why: "a row Spell4Effects 89873 names is the cast's, whatever else lists it",
+      why: "a row Spell4Effects 89873 names, in no table, is the cast's",
+      quest_id: 3769,
+      index: 0,
+      kills: [],
+      script: objective.NamedAction,
+    ),
+    ScriptCase(
+      ..base,
+      why: "the same row in the kill table is the kill's: the load takes a named row there only for Spell4 66449",
       quest_id: 3769,
       index: 0,
       kills: [4849],
-      script: objective.NamedAction,
+      script: objective.KillScript,
     ),
     ScriptCase(
       ..base,

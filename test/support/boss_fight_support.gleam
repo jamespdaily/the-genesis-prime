@@ -94,6 +94,7 @@ pub fn fighter_of(spawn spawn: creature_spawn.Spawn) -> creature_fight.Fighter {
     turn_held: False,
     fights: True,
     patrols: False,
+    keeps_hits: False,
     ground: None,
   )
 }

@@ -253,6 +253,10 @@ fn unmet(read: Read, zone: Zone) -> List(Int) {
 /// The steps no unit can do, and why.
 const unmet_steps: List(#(Int, String)) = [
   #(
+    15_863,
+    "Quest2 8833 kills units of TargetGroup 6593 (Creature2 47365, 47367, 47368 and 47370 to 47374), which no row stands",
+  ),
+  #(
     16_136,
     "Quest2 8848 uses a Medical Refrigerator (Creature2 51176) with no row in bezgelor's files, and a hidden item goal (QuestObjective 16147) names no creature",
   ),
@@ -292,6 +296,16 @@ const unmet_steps: List(#(Int, String)) = [
   #(
     16_506,
     "Quest2 9148 uses the museum display that stands in Thayd, met for a player: the test looks in the zone's own world alone",
+  ),
+  #(17_863, "Quest2 9368 counts 8 of Creature2 57065, which no row stands"),
+  #(
+    18_663,
+    "Quest2 9729 talks to Creature2 67338, which stands in World 1061 alone: the test looks in the zone's own world",
+  ),
+  #(18_690, "Quest2 9755 uses Creature2 67598, which no row stands"),
+  #(
+    18_709,
+    "Quest2 9757 uses Creature2 67621, which stands in World 51 alone: the test looks in the zone's own world",
   ),
   #(
     19_020,
