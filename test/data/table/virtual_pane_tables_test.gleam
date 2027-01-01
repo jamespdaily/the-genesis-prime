@@ -135,7 +135,12 @@ pub fn the_clients_unlinked_type_32_slots_fall_into_the_gates_classes_by_their_t
   // follows from its pane and from whether a spell effect advances it.
   let everyone = quest_plan_support.everyone_spawned(tables:)
   let given =
-    virtual_pane.counted(tables:, standing: everyone, sets: creature_set.none())
+    virtual_pane.counted(
+      tables:,
+      standing: everyone,
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
   assert list.length(given) == 380
     as "the rule classes each of the 380 slots, no more and no fewer"
   let no_pane = list.filter(slots, fn(slot) { slot.pane == 0 })
@@ -244,6 +249,7 @@ pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_w
         tables:,
         standing: set.new(),
         sets: creature_set.none(),
+        touched: set.new(),
       ),
       found: slot_1,
     )
@@ -254,6 +260,7 @@ pub fn quest_3486_slot_1_is_counted_when_a_crystal_guardian_stands_and_stopped_w
         tables:,
         standing: set.from_list([11_925]),
         sets: creature_set.none(),
+        touched: set.new(),
       ),
       found: slot_1,
     )
@@ -291,7 +298,12 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
     fn(planted) {
       let standing = set.from_list(planted.1)
       let given =
-        virtual_pane.counted(tables:, standing:, sets: creature_set.none())
+        virtual_pane.counted(
+          tables:,
+          standing:,
+          sets: creature_set.none(),
+          touched: set.new(),
+        )
       let counted_found =
         list.filter(slots, fn(slot) {
           class_in(slots: given, found: slot) == Ok(Counted)
@@ -359,6 +371,7 @@ pub fn a_kill_of_each_creature_the_retail_pages_name_counts_for_xenophobia_test(
         tables:,
         standing: set.from_list(named),
         sets:,
+        touched: set.new(),
       )),
     )
   list.each([#(7896, 14_171), #(8040, 14_538)], fn(goal) {
@@ -407,12 +420,18 @@ pub fn the_goals_whose_pane_lists_no_creature_are_opened_only_by_a_set_row_test(
   assert list.length(lists_none) == 11
     as "11 slots have a pane that lists no creature"
   let without =
-    virtual_pane.counted(tables:, standing: everyone, sets: creature_set.none())
+    virtual_pane.counted(
+      tables:,
+      standing: everyone,
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
   list.each(lists_none, fn(slot) {
     assert class_in(slots: without, found: slot) != Ok(Counted)
       as "with no set row none of them is counted"
   })
-  let with_rows = virtual_pane.counted(tables:, standing: everyone, sets:)
+  let with_rows =
+    virtual_pane.counted(tables:, standing: everyone, sets:, touched: set.new())
   let #(opened, kept) =
     list.partition(lists_none, fn(slot) {
       class_in(slots: with_rows, found: slot) == Ok(Counted)

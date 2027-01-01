@@ -73,6 +73,7 @@ import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/root/content/standing_creature as content_standing_creature
 import genesis_prime/root/content/store_catalog as content_store_catalog
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/content/tutorial_quest as content_tutorial_quest
@@ -1018,6 +1019,7 @@ fn game_connection_settings(
         table: objective.uncountable_hidden_table,
       ),
       stored_places: content_place_goal_marker.places(key: spawns),
+      touches: content_standing_creature.touch_goals(key: spawns),
     ),
   )
 }

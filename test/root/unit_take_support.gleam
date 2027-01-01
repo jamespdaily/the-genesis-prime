@@ -3,6 +3,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/last_message
+import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/platform/step/step.{type Address, Now}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
@@ -13,6 +14,7 @@ import genesis_prime/unit/cast/state.{Told} as cast_state
 import genesis_prime/unit/entry as unit_entry
 import genesis_prime/unit/exchange
 import genesis_prime/unit/input as unit_input
+import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/life/player_life
 import genesis_prime/unit/mail.{type Mail, type Outgoing}
 import genesis_prime/unit/message as unit_message
@@ -123,6 +125,26 @@ pub fn take_under(
     now: Now(..world_entry_support.now(), monotonic_ms:),
     input:,
   )
+}
+
+/// The unit after the client's echo of the placement's value.
+pub fn echoed(
+  unit unit: unit_state.State,
+  value value: Int,
+  unit_settings unit_settings: UnitSettings,
+) -> unit_state.State {
+  take_under(
+    state: unit,
+    monotonic_ms: 0,
+    unit_settings:,
+    input: unit_input.Intended(
+      intent: intent_unit.Moving(
+        movement: intent_unit.ControlEchoed(
+          echoed: client_control_echoed.ClientControlEchoed(echo_value: value),
+        ),
+      ),
+    ),
+  ).0
 }
 
 /// The unit after it takes, one after the other at `monotonic_ms`, the news that creatures' and players' owners sent

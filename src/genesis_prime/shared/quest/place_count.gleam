@@ -74,7 +74,7 @@ pub fn never_offers(
 /// Whether nothing of the creature's row makes the client offer a use of it: no
 /// activate spell, no prerequisite on one, no quest animation state and no prerequisite
 /// on an animation state.
-fn never_offered(row row: creature2.Creature2) -> Bool {
+pub fn never_offered(row row: creature2.Creature2) -> Bool {
   list.all(activate.creature_of(row).columns, fn(column) {
     column.spell4_id == 0 && column.prerequisite_id == 0
   })

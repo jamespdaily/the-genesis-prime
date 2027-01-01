@@ -175,6 +175,7 @@ pub fn reused_holds_an_objective_with_fewer_units_than_its_count_test() -> Nil {
         #(39_073, 0),
       ]),
       placed_counts: dict.new(),
+      touches: [],
     )
   assert set.contains(reused, 4470)
     as "type 12: 2 spawns of Creature2 11070 for a count of 3"
@@ -187,6 +188,7 @@ pub fn reused_holds_an_objective_with_fewer_units_than_its_count_test() -> Nil {
       tables:,
       spawn_counts: dict.new(),
       placed_counts: dict.new(),
+      touches: [],
     )
   assert set.contains(none, 4813) && set.contains(none, 15_980)
     as "a supply of none is short"
@@ -206,6 +208,7 @@ pub fn reused_leaves_out_an_objective_with_enough_units_a_count_of_one_and_an_un
         #(30_827, 7),
       ]),
       placed_counts: dict.new(),
+      touches: [],
     )
   assert !set.contains(reused, 4470)
     as "type 12: 3 spawns for a count of 3 are enough"
@@ -236,6 +239,7 @@ pub fn a_collect_objective_is_reused_when_its_stored_and_placed_creatures_are_fe
       tables:,
       spawn_counts: spawns(counts: [#(31_760, stored)]),
       placed_counts: spawns(counts: [#(31_760, placed)]),
+      touches: [],
     )
   }
   assert set.contains(reused(1, 1), 11_552)
@@ -250,6 +254,7 @@ pub fn a_collect_objective_is_reused_when_its_stored_and_placed_creatures_are_fe
       tables:,
       spawn_counts: spawns(counts: [#(12_919, 5)]),
       placed_counts: spawns(counts: [#(12_919, 5)]),
+      touches: [],
     ),
     4813,
   )
