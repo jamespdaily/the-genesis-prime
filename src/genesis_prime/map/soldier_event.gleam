@@ -560,15 +560,15 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area:,
-      missing: "Defend, timed, thieves and burrow events do not run, and neither does a holdout that starts by talk or at a starter with no activate spell.",
+      missing: "Defend, timed, thieves and burrow events do not run, and neither does a holdout that starts by talk or at a starter with no activate spell",
     ),
     gap.Entry(
       area:,
-      missing: "A holdout's area of 80 m round its starter and a dead participant keeping its part in the win are guesses.",
+      missing: "A holdout's area of 80 m round its starter and a dead participant keeping its part in the win are guesses",
     ),
     gap.Entry(
       area:,
-      missing: "A holdout's attackers play no scenery and speak no lines.",
+      missing: "A holdout's attackers play no scenery and speak no lines",
     ),
   ]
 }

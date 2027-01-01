@@ -132,13 +132,13 @@ fn first_wave(
 }
 
 /// The map with the Exile of connection 1 at x 0 at the first wave of an event of one
-/// attacker at `x`, with that attacker's unit id and the watch of its start.
-fn with_one(x: Float) -> #(State, Int, step.WatchId) {
+/// attacker at `x`, with the start of that attacker's creature.
+fn with_one(x: Float) -> #(State, step.CreatureStart) {
   let state = entered(standing(holdout(at: [x])), 1, 0.0)
   let #(state, wave) = first_wave(state)
-  let assert [#(watch, start)] = spawns.starts(wave)
+  let assert [#(_, start)] = spawns.starts(wave)
     as "the wave brings its creature"
-  #(state, start.unit_id, watch)
+  #(state, start)
 }
 
 /// What the step tells the creature of this unit of the rings.
@@ -174,7 +174,7 @@ pub fn an_attacker_brought_far_out_attacks_the_participants_test() -> Nil {
 
 pub fn an_attacker_that_went_home_attacks_a_participant_again_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, unit_id, _) = with_one(47.0)
+  let #(state, step.CreatureStart(unit_id:, ..)) = with_one(47.0)
   let #(state, there) =
     spawns.move_to(state:, at_ms: 20_000, connection: 1, place: spawns.at(47.0))
   let #(_, past) =
@@ -189,7 +189,7 @@ pub fn an_attacker_that_went_home_attacks_a_participant_again_test() -> Nil {
 
 pub fn a_dropped_player_is_not_attacked_again_from_home_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, unit_id, _) = with_one(47.0)
+  let #(state, step.CreatureStart(unit_id:, ..)) = with_one(47.0)
   // 81 m from the starter, 34 m from the attacker's place.
   let #(_, out) =
     spawns.move_to(state:, at_ms: 20_000, connection: 1, place: spawns.at(81.0))
@@ -198,12 +198,15 @@ pub fn a_dropped_player_is_not_attacked_again_from_home_test() -> Nil {
 
 pub fn a_kill_in_a_map_with_no_public_event_counts_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, _, _) = with_one(5.0)
+  let #(state, start) = with_one(5.0)
+  // The attacker's run-only spawn: the event's timer took an id before it.
+  let assert spawn_source.RunOnly(summoned:) = start.spawn
+  let SpawnId(number) = summoned.id
   let #(_, killed) =
     public_event_support.relay_kill(
       state:,
       at_ms: 20_000,
-      spawn: -1,
+      spawn: number,
       connection: 1,
       creature_id: 17_974,
       faction_id: 811,
@@ -226,7 +229,7 @@ pub fn the_attackers_leave_at_the_end_test() -> Nil {
 
 pub fn a_logout_of_the_last_player_clears_the_event_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, unit_id, _) = with_one(5.0)
+  let #(state, step.CreatureStart(unit_id:, ..)) = with_one(5.0)
   let #(state, gone) = spawns.leave(state:, at_ms: 20_000, connection: 1)
   assert list.contains(spawns.creature_sends(gone), #(unit_id, "Retire"))
   let state = entered(state, 2, 0.0)

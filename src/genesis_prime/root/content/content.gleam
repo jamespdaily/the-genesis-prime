@@ -175,10 +175,12 @@ import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_rows
 import genesis_prime/data/world/game_number
 import genesis_prime/data/world/public_event
+import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id
 import genesis_prime/data/world/terrain.{type Ground}
 import genesis_prime/map/objective_spawn
 import genesis_prime/map/objective_spawn_report
+import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/migration.{type Migration}
 import genesis_prime/platform/readiness
 import genesis_prime/platform/step/runtime
@@ -203,6 +205,7 @@ import genesis_prime/root/content/objective_set
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
+import genesis_prime/root/content/soldier_event as content_soldier_event
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/root/content/spawn_route as content_spawn_route
 import genesis_prime/root/content/store_catalog as content_store_catalog
@@ -491,6 +494,10 @@ fn read(
     content_zone_exit.rows(db)
     |> result.map_error(query_failed(zone_exit.table)),
   )
+  use #(soldier_rows, attacker_rows) <- result.try(
+    content_soldier_event.rows(db:)
+    |> result.map_error(query_failed(soldier_event.content_table)),
+  )
   use cave_rows <- result.try(
     content_cave_entrance.rows(db)
     |> result.map_error(fn(error) {
@@ -774,6 +781,29 @@ fn read(
   let spawn_rows = list.append(rows, objective_spawn.rows_of(placed))
   let refusals_before =
     list.flatten([route_refusals, objective_spawn.refusals(stored: rows)])
+  // What the summons of a map's creatures are checked with, when the kinds were taken.
+  let summons =
+    result.map(kinds_for_spawns, fn(kinds) {
+      spawn.summon_checks(
+        tables:,
+        kills:,
+        formulas: rating.formulas(tables:),
+        kinds:,
+        factions: factions_for_spawns,
+        vendor_creatures:,
+      )
+    })
+  let soldiers =
+    soldier_event.select(
+      events: soldier_rows,
+      attackers: attacker_rows,
+      tables:,
+    )
+  let soldier_refusals = case soldiers, summons {
+    Ok(events), Ok(checks) -> unmade_attackers(events:, checks:)
+    Ok(_), Error(Nil) -> []
+    Error(refusals), _ -> refusals
+  }
   let refusals_after =
     list.flatten([
       result.unwrap_error(grounds, or: []),
@@ -788,6 +818,7 @@ fn read(
       objective_set.refusals(checked: objectives),
       projector_refusals,
       exit_refusals,
+      soldier_refusals,
       cave_refusals,
       vendor_refusals,
       drop_refusals,
@@ -914,20 +945,23 @@ fn read(
           standing: content_spawn.standing(spawn_rows),
         ),
       )
-      let assert Ok(kinds_of_summons) = kinds_for_spawns
+      let assert Ok(summons) = summons
         as "no kinds were taken, which refuses the kind rows, so the load has refusals and does not reach here"
       content_spawn.put_summon_checks(
         key:,
-        checks: spawn.summon_checks(
-          tables:,
-          kills:,
-          formulas: rating.formulas(tables:),
-          kinds: kinds_of_summons,
-          factions: factions_for_spawns,
-          vendor_creatures:,
-        )
-          |> spawn.without_tables(of: server_table.content_entries()),
+        checks: spawn.without_tables(
+          summons,
+          of: server_table.content_entries(),
+        ),
       )
+      case soldiers {
+        Ok(events) ->
+          content_soldier_event.put(
+            key:,
+            events: soldier_event.indexed(events:),
+          )
+        Error(..) -> Nil
+      }
       case kinds {
         Ok(kinds) -> content_creature_kind.put(key:, kinds:)
         Error(..) -> Nil
@@ -1210,6 +1244,37 @@ fn log_levels_out_of_range(levels: List(spawn_id.SpawnId)) -> Nil {
         ),
         step.no_one,
       )
+  }
+}
+
+/// The refusal of each Soldier event's attacker the map could not bring: the check its summon
+/// takes when the wave comes.
+fn unmade_attackers(
+  events events: List(soldier_event.Event),
+  checks checks: spawn.SummonChecks,
+) -> List(Refusal) {
+  use event <- list.flat_map(events)
+  use wave <- list.flat_map(event.waves)
+  use attacker <- list.filter_map(wave.attackers)
+  case
+    spawn.summoned(
+      checks:,
+      summoned: spawn_source.Summoned(
+        id: spawn_source.first_run_only_id,
+        creature_id: attacker.creature_id,
+        level: Some(attacker.level),
+        place: attacker.place,
+      ),
+    )
+  {
+    Ok(_) -> Error(Nil)
+    Error(refused) ->
+      Ok(refusal.Refusal(
+        soldier_event.attacker_table,
+        refusal.RowId(event.id.value),
+        "its attacker cannot be made: "
+          <> spawn.describe_refusal(refusal: refused),
+      ))
   }
 }
 

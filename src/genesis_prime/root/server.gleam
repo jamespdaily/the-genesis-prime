@@ -1879,17 +1879,14 @@ fn route_of_start(
   }
 }
 
-/// The ground a creature walks on: its world's, as the load put it, for a stored spawn; none for a
-/// run-only spawn (a development command's), which walks straight lines.
+/// The ground a creature walks on: its world's, as the load put it. A run-only one takes it
+/// too: an event's creature is brought to a place of its world's floor, and comes to its
+/// players over that ground.
 pub fn ground_of_start(
   spawns spawns: table_store.Key,
   wanted wanted: step.CreatureStart,
 ) -> Option(terrain.Ground) {
-  case wanted.spawn {
-    spawn_source.Stored(..) ->
-      Some(content_terrain.world(key: spawns, world_id: wanted.map.world_id))
-    spawn_source.RunOnly(..) -> None
-  }
+  Some(content_terrain.world(key: spawns, world_id: wanted.map.world_id))
 }
 
 /// A creature's reach: it finds the run that started it by that run's pid, since

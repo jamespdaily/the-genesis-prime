@@ -207,7 +207,7 @@ if [ "$has_record" = t ]; then
 fi
 
 # The tables with a `place` column since 0176_place_files; kill_objective has had one since
-# 0179_kill_objective_place.
+# 0179_kill_objective_place and soldier_event since 0193_soldier_events.
 place_tables="dungeon boss_ability creature_faction spawn"
 
 # delete_places WHICH TABLE...: the statements that delete from each table the rows of the
@@ -222,13 +222,13 @@ delete_places() {
 }
 
 # Empty where no place is recorded: before 0176_place_files no table has the column. A
-# database from before 0179_kill_objective_place holds no kill step of a place, and has no
-# column to find one by.
+# database from before 0179_kill_objective_place or 0193_soldier_events holds no kill step or
+# Soldier event of a place, and has no column to find one by.
 places_out=
 case $'\n'"$recorded" in
   *$'\n'place/*)
-    kills=$(sql -c "select case when exists (select from information_schema.columns where table_schema = 'content' and table_name = 'kill_objective' and column_name = 'place') then 'kill_objective' end") || exit 1
-    places_out="$(delete_places "place <> ''" $place_tables $kills) update schema_migration set sha256 = repeat('0', 64) where name like 'place/%';"
+    later=$(sql -c "select string_agg(table_name, ' ' order by table_name) from information_schema.columns where table_schema = 'content' and table_name in ('kill_objective', 'soldier_event') and column_name = 'place'") || exit 1
+    places_out="$(delete_places "place <> ''" $place_tables $later) update schema_migration set sha256 = repeat('0', 64) where name like 'place/%';"
     ;;
 esac
 
@@ -265,7 +265,7 @@ places_statements() {
   echo "select 'removing ' || name from place_gone order by name;"
   echo "select 'applying ' || name from place_due order by name;"
   # Before any insert, so a row one file gives to another is out of its way.
-  delete_places "'place/' || place in (select name from place_due union all select name from place_gone)" $place_tables kill_objective
+  delete_places "'place/' || place in (select name from place_due union all select name from place_gone)" $place_tables kill_objective soldier_event
   echo "delete from schema_migration where name in (select name from place_gone);"
   for name in ${place_names[@]+"${place_names[@]}"}; do
     echo "select exists (select from place_due where name = 'place/$name') as due \\gset"
