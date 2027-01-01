@@ -17,13 +17,16 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import support/game_wire_support.{refusals}
 import support/multi_hit_support
+import support/planted_table
 import tools/owned_test
 
 const dual_shock = 47_807
 
 const triage = 16_336
 
-fn presses(chance chance) -> #(List(Frame), List(Frame), List(Frame)) {
+fn presses(
+  chance chance: List(#(String, planted_table.Cell)),
+) -> #(List(Frame), List(Frame), List(Frame)) {
   multi_hit_support.three_presses(chance:, waits: dual_shock, lands: triage)
 }
 

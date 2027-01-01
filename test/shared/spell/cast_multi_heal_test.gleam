@@ -114,7 +114,7 @@ fn ticking_heal() -> spell_plan.Heal {
   )
 }
 
-fn plans_of(row row: spell_plan.Heal) {
+fn plans_of(row row: spell_plan.Heal) -> spell_plan.Plans {
   support.plans_of([
     support.with_effects(
       spell: support.child(spell4_id: 69_450, base: 3),
