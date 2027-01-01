@@ -23,6 +23,7 @@ import genesis_prime
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_static
@@ -137,6 +138,15 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
     ),
   )
     as "the player stands at the landing"
+  // The client says its terrain is loaded, then names the zone it stands in.
+  let assert Ok(loaded) =
+    terrain_loaded.encode(TerrainLoaded(world_zone_id: 4240))
+    as "the 0x00F2 encodes"
+  game_client.send_world(
+    game: play.game,
+    message_id: terrain_loaded.message_id,
+    body: loaded,
+  )
   game_client.report_zone(game: play.game, old: 1948, new: 4240)
   let play =
     read_on(
@@ -147,10 +157,18 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
 
   // The first hand-in, and the next quest over the communicator.
   let play = handed_in(play, side.find)
+  // The client rings the call itself and mentions the quest before the player takes it.
+  let #(_, have) =
+    quest_bot.mention(
+      game: play.game,
+      have: play.have,
+      read: reading(play.time),
+      quest_id: side.race,
+    )
   let #(accepted, have) =
     quest_bot.accept(
       game: play.game,
-      have: play.have,
+      have:,
       read: reading(play.time),
       quest_id: side.race,
     )
@@ -228,7 +246,7 @@ pub fn defenders_of_the_cube_is_taken_in_the_lab_and_handed_in_test() -> Nil {
       let #(play, frames) = done
       let #(creature, at) = stand
       let clock = 1000 * { index + 2 }
-      let #(play, _) = moved(play, #(at.0 +. 12.0, at.1, at.2), clock)
+      let #(play, _) = moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
       let #(play, fought) = killed(play, creature, at, clock + 500)
       #(play, list.append(frames, fought))
     })
@@ -332,7 +350,7 @@ fn filled(database: String) -> Nil {
     as "the lab's place file applies"
   content_support.change(
     database:,
-    sql: "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 0, 1966618, null, null, false)",
+    sql: "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 1966618, 0, null, null, false)",
   )
 }
 

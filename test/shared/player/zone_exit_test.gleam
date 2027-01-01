@@ -162,7 +162,11 @@ pub fn the_unstable_ground_takes_no_press_without_its_quest_test() -> Nil {
     assert objective_link.of(
         tables:,
         activations:,
-        subject: player_at(level: 45, faction: exile),
+        // The quest conditions (type 6) read the log of the player who presses.
+        subject: prerequisite.Subject(
+          ..player_at(level: 45, faction: exile),
+          quests: Some(quests),
+        ),
         quests:,
         row:,
         checklist_index: 0,
