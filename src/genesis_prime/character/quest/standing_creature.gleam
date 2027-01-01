@@ -41,11 +41,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Quest creatures",
-      missing: "The quest Caretaker Showdown cannot be finished: its people come by a script that the server does not run.",
-    ),
-    gap.Entry(
-      area: "Quest creatures",
-      missing: "34 creatures that a quest asks the player to talk to or to cast at do not stand, as the client has them friendly to both sides.",
+      missing: "The quest Caretaker Showdown cannot be finished: one of its goals is counted only by a script that the server does not run.",
     ),
     gap.Entry(
       area: "Quest creatures",
@@ -103,24 +99,33 @@ pub fn select(
   }
 }
 
-/// The rule that the goal names the creature: a talk goal's own creature (type 3), or a cast
-/// goal (type 11) whose reward pane lists it.
+/// The rule that the goal names the creature: a talk goal's own creature (type 3), or one the
+/// TargetGroup lists that is a talk checklist's (type 18, `QuestObjective.type.18`) or the
+/// reward pane of a cast goal (type 11).
 fn naming(creature_id: Int) -> objective_row.Broken {
   fn(tables, _quest, _index, objective: quest_row.Objective) {
     let casts =
       quest_objective.get(tables:, id: QuestObjectiveId(objective.objective_id))
       |> result.map(objective_kind.is_type_11)
       == Ok(True)
+    let group = case
+      objective_kind.talked_checklist_group(objective.kind),
+      casts
+    {
+      Ok(checklist), _ -> Ok(checklist.value)
+      Error(Nil), True -> Ok(objective.reward_pane)
+      Error(Nil), False -> Error(Nil)
+    }
     let named =
       objective_kind.talked_creature(objective.kind)
       == Ok(Creature2Id(creature_id))
-      || {
-        casts
-        && list.contains(
-          target_group.listed_creatures(tables:, group: objective.reward_pane),
+      || result.map(group, fn(group) {
+        list.contains(
+          target_group.listed_creatures(tables:, group:),
           creature_id,
         )
-      }
+      })
+      == Ok(True)
     case named {
       True -> []
       False -> [

@@ -50,7 +50,17 @@ pub type Env {
     /// Called when the bot waited this many milliseconds for a unit of one of these
     /// creatures to respawn.
     respawn_waited: fn(List(Int), Int) -> Nil,
+    /// Called with what the bot tells of its fights.
+    told: fn(Told) -> Nil,
   )
+}
+
+/// What the bot tells of its fights, for the report of a run.
+pub type Told {
+  /// Its unit died doing this, at this level, struck by units of these creatures.
+  Fell(died: Died, level: Int, strikers: List(Int))
+  /// It leaves the creature out of a slay.
+  LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
 }
 
 /// Why a route's hunt at a level, or in a leg, ends.
@@ -80,6 +90,9 @@ pub type Standing {
     achievements: Set(Int),
     /// Whether this zone's exit was pressed and did not move the bot.
     exit_tried: Bool,
+    /// The damage a second the bot does (`fight_plan.damage_a_second`), which its prey is
+    /// chosen by.
+    damage_a_second: Int,
   )
 }
 
@@ -266,6 +279,9 @@ pub type Bot {
     /// The starter of the holdout whose attacker the bot fights, so that it stands again
     /// toward it (`soldier_hold.stand_toward`).
     holding: Option(Point),
+    /// What the bot heard of its fights: who strikes it, what it gave up and what it may not
+    /// press.
+    foes: fight_plan.Foes,
   )
 }
 

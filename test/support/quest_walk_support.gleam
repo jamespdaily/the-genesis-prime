@@ -445,6 +445,7 @@ pub fn env(
     silence: silence.Final,
     heard:,
     respawn_waited: fn(_, _) { Nil },
+    told: fn(_) { Nil },
   )
 }
 

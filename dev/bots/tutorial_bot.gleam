@@ -142,6 +142,14 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Route bot",
       missing: "an ability of the cast method ChargeRelease or PressHold is never pressed on a route, since each needs a second press the bot does not send",
     ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "an ability refused for the caster's own cast condition (result 151, as Atomize and Dual Shock) is left alone for the rest of the fight: the bot is shown no effect that would meet it",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "only a hostile unit whose aggro ring holds the place a counted one is struck from is drawn out first: units that stand farther and still join its fight are fought together, and three at once have killed the bot",
+    ),
   ]
 }
 
@@ -425,6 +433,7 @@ fn standing(
     at: bot.at,
     achievements: quest_plan.achievements(bot.log),
     exit_tried: going.exit_tried,
+    damage_a_second: fight_plan.damage_a_second(bot.foes),
   )
 }
 
@@ -1262,6 +1271,7 @@ fn at_the_entry(
       empty: dict.new(),
       holdouts: dict.new(),
       holding: None,
+      foes: fight_plan.no_foes(),
     ),
     frames: entry,
     have:,

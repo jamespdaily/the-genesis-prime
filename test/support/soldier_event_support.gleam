@@ -8,6 +8,9 @@
 //// ```
 
 import bots/fight_plan
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/id.{
   Creature2Id, PathSoldierEventId, Spell4BaseId,
@@ -21,7 +24,9 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/map.{type State}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/address/spawn_source
-import genesis_prime/platform/step/step.{type QuietServiceStep, OwnEvent, Told}
+import genesis_prime/platform/step/step.{
+  type QuietServiceStep, OwnEvent, ServiceTimerFired, Told,
+}
 import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/dungeon as content_dungeon
 import genesis_prime/root/content/soldier_event as content_soldier_event
@@ -48,6 +53,7 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import map/map_support
+import support/character_rule_driver_support as driver
 import support/dungeon_content
 import support/dungeon_scene_support as scene
 import support/map_spawn_support as spawns
@@ -142,6 +148,53 @@ pub fn holding(quests: QuestView) -> unit_state.State {
       quests: copy.Quests(view: quests, held_buttons: set.new()),
     ),
   )
+}
+
+/// The firing, at `at_ms`, of the timer the step started to run for `after_ms`.
+pub fn fired(
+  state state: State,
+  taken taken: QuietServiceStep(map_message.Outgoing),
+  after_ms after_ms: Int,
+  at_ms at_ms: Int,
+) -> #(State, QuietServiceStep(map_message.Outgoing)) {
+  let assert Ok(#(number, _)) =
+    list.find(spawns.timers(taken), fn(timer) { timer.1 == after_ms })
+    as "the step started the event's timer"
+  spawns.feed(
+    state:,
+    at_ms:,
+    event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
+  )
+}
+
+/// The log once the character has taken what these tells of its unit send it.
+pub fn counted(
+  tables tables: table_store.Tables,
+  log log: quest_log.QuestLog,
+  outs outs: List(out.Out),
+) -> quest_log.QuestLog {
+  let #(player, rules) = driver.a_player_in(tables:, level: 12, quests: [])
+  let held =
+    character.State(
+      ..player.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: player.character.buttons,
+      ),
+    )
+  list.fold(outs, held, fn(state, sent) {
+    case sent {
+      out.ToCharacter(message:) ->
+        character_rule.step(
+          state:,
+          rules:,
+          now: world_entry_support.now(),
+          message:,
+        ).0
+      _ -> state
+    }
+  }).quests
 }
 
 /// The tell of a press of the event by `holding`'s player, at the starter's spawn 5.

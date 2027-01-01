@@ -9,8 +9,6 @@
 ////   it.
 
 import character/world_entry_support
-import genesis_prime/character/character
-import genesis_prime/character/character_rule
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/message/soldier_event_result.{Success}
@@ -19,15 +17,10 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view
-import genesis_prime/shared/unit/copy
-import genesis_prime/unit/out
-import genesis_prime/unit/player/copies
 import genesis_prime/unit/sight/viewers
-import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/list
 import gleam/set
-import support/character_rule_driver_support as driver
 import support/character_tables
 import support/quest_support
 import support/soldier_event_support as support
@@ -47,24 +40,7 @@ fn tables() -> table_store.Tables {
 /// of the event's win.
 fn won_counts(log: QuestLog) -> Bool {
   let tables = tables()
-  let #(player, rules) = driver.a_player_in(tables:, level: 12, quests: [])
-  let held =
-    character.State(
-      ..player.character,
-      quests: log,
-      sent_quests: character.quests_copy(
-        quests: log,
-        buttons: player.character.buttons,
-      ),
-    )
-  let unit =
-    unit_state.State(
-      ..player.unit,
-      copies: copies.Copies(
-        ..player.unit.copies,
-        quests: copy.Quests(view: quest_log.view(log:), held_buttons: set.new()),
-      ),
-    )
+  let unit = support.holding(quest_log.view(log:))
   let #(_, outs) =
     viewers.map_sent(
       entered: unit,
@@ -78,21 +54,8 @@ fn won_counts(log: QuestLog) -> Bool {
         result: Success,
       )),
     )
-  let after =
-    list.fold(outs, held, fn(state, sent) {
-      case sent {
-        out.ToCharacter(message:) ->
-          character_rule.step(
-            state:,
-            rules:,
-            now: world_entry_support.now(),
-            message:,
-          ).0
-        _ -> state
-      }
-    })
   quest_view.objective_done(
-    view: quest_log.view(log: after.quests),
+    view: quest_log.view(log: support.counted(tables:, log:, outs:)),
     quest: quest_view.quest_of(tables:, quest_id: 4978),
     index: 1,
   )

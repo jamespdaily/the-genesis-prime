@@ -449,3 +449,36 @@ pub fn a_quest_done_after_it_was_set_aside_is_not_listed_test() -> Nil {
   assert string.contains(text, "quest 3486 [") as text
   assert !string.contains(text, "quest 3487 [") as text
 }
+
+pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named_test() -> Nil {
+  use <- owned_test.run(5000)
+  let told =
+    gathered([
+      heard(entry()),
+      report.Fell(
+        died: bot_state.OnStep(quest_id: Some(9410)),
+        level: 48,
+        strikers: [58_791, 58_792],
+      ),
+      report.Fell(died: bot_state.Hunting(level: 48), level: 48, strikers: [
+        62_207,
+      ]),
+      report.LeftAlone(creature_id: 58_265, why: fight_plan.NotTargetable),
+    ])
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: told,
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  assert string.contains(
+    words,
+    "Deaths:\n  on quest 9410 at level 48, struck by Creature2 58791, 58792\n  hunting at level 48, struck by Creature2 62207",
+  )
+    as words
+  assert string.contains(
+    words,
+    "Creatures left out:\n  Creature2 58265: no player can target it",
+  )
+    as words
+}

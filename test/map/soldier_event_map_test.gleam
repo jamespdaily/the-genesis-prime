@@ -29,7 +29,7 @@ import genesis_prime/map/message.{SoldierEnded, SoldierStatus} as map_message
 import genesis_prime/platform/address/spawn_source
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
 import genesis_prime/platform/step/step.{
-  type QuietServiceStep, Effects, OwnEvent, ServiceTimerFired, Started,
+  type QuietServiceStep, Effects, OwnEvent, Started,
 }
 import genesis_prime/root/content/terrain as content_terrain
 import genesis_prime/root/server
@@ -159,29 +159,12 @@ fn press_of(
   support.press_starter(state:, at_ms:, connection:, event_id: event)
 }
 
-/// The firing, at `at_ms`, of the timer the step started to run for `after_ms`.
-fn fired(
-  state: State,
-  taken: QuietServiceStep(map_message.Outgoing),
-  after_ms: Int,
-  at_ms: Int,
-) -> #(State, QuietServiceStep(map_message.Outgoing)) {
-  let assert Ok(#(number, _)) =
-    list.find(spawns.timers(taken), fn(timer) { timer.1 == after_ms })
-    as "the step started the event's timer"
-  spawns.feed(
-    state:,
-    at_ms:,
-    event: OwnEvent(ServiceTimerFired(timer: step.TimerId(number))),
-  )
-}
-
 /// Connection 1's press, and the step of the first wave.
 fn first_wave(
   state: State,
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(state, pressed) = press(state, pressed_ms, 1)
-  fired(state, pressed, wave_ms - pressed_ms, wave_ms)
+  support.fired(state, pressed, wave_ms - pressed_ms, wave_ms)
 }
 
 /// The map with the Exile of connection 1 at x 0 at the first wave of an event of one
@@ -340,7 +323,7 @@ pub fn the_attackers_leave_at_the_end_test() -> Nil {
   let state = entered(standing(holdout(at: [5.0, 6.0])), 1, 0.0)
   let #(state, wave) = first_wave(state)
   let units = list.map(spawns.starts(wave), fn(start) { { start.1 }.unit_id })
-  let #(_, over) = fired(state, wave, limit_ms - wave_ms, limit_ms)
+  let #(_, over) = support.fired(state, wave, limit_ms - wave_ms, limit_ms)
   assert list.filter(spawns.creature_sends(over), fn(sent) {
       sent.1 == "Retire"
     })
@@ -475,7 +458,8 @@ fn raid(events events: List(Event)) -> Raid {
   let state = standing_with(events)
   let state = entered(entered(state, 1, 0.0), 2, 1.0)
   let #(state, pressed) = press_of(state, pressed_ms, 1, defence_id)
-  let #(state, wave) = fired(state, pressed, raid_ms - pressed_ms, raid_ms)
+  let #(state, wave) =
+    support.fired(state, pressed, raid_ms - pressed_ms, raid_ms)
   Raid(
     state:,
     pressed:,
@@ -652,7 +636,8 @@ pub fn a_blow_between_creatures_of_no_common_run_is_dropped_test() -> Nil {
   let assert [attacker] = raid.attackers
   // Player 2 runs the holdout: its attacker is of another event.
   let #(state, pressed) = press_of(raid.state, 17_000, 2, event_id)
-  let #(state, wave) = fired(state, pressed, wave_ms - pressed_ms, 20_000)
+  let #(state, wave) =
+    support.fired(state, pressed, wave_ms - pressed_ms, 20_000)
   let assert [outsider] = started_by(wave)
   let #(beast_unit_id, beast_life) = spawns.creature_of(state:, spawn: 1)
   let stored =
@@ -842,7 +827,7 @@ pub fn a_talk_with_a_starter_that_has_no_activate_spell_starts_its_event_test() 
   let #(state, second) = talked(state, pressed_ms + 1000)
   assert second == Effects([])
   // The client's initialSpawnTime of event 226 is 5000.
-  let #(_, wave) = fired(state, first, 5000, pressed_ms + 5000)
+  let #(_, wave) = support.fired(state, first, 5000, pressed_ms + 5000)
   assert list.length(spawns.starts(wave)) == 1
     as "the talk starts the event, whose first wave brings its creature"
   // A dead player's talk starts nothing.

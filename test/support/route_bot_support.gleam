@@ -364,6 +364,14 @@ pub fn play(
         respawn_waited: fn(creature_ids, ms) {
           tell(report.Waited(creature_ids:, ms:))
         },
+        told: fn(told) {
+          tell(case told {
+            bot_state.Fell(died:, level:, strikers:) ->
+              report.Fell(died:, level:, strikers:)
+            bot_state.LeftAlone(creature_id:, why:) ->
+              report.LeftAlone(creature_id:, why:)
+          })
+        },
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
@@ -377,14 +385,22 @@ pub fn play(
   ended(route, played)
 }
 
-/// One fight of a route bot: a character of the CharacterCreation row, made by the create request
-/// with its Novice set, its level typed and put at the place, which hunts the creature once.
-/// `number` names its account, 1 for jim's.
+/// What a fight's character wears: the Novice set of its creation, or the gear of its level, as
+/// a prepared leg's character does.
+pub type Outfit {
+  NoviceSet
+  LevelGear
+}
+
+/// One fight of a route bot: a character of the CharacterCreation row in its outfit, its level
+/// typed and put at the place, which hunts the creature once. `number` names its account, 1 for
+/// jim's.
 pub type Fight {
   Fight(
     number: Int,
     name: String,
     creation_id: Int,
+    outfit: Outfit,
     level: Int,
     world_id: Int,
     world_zone_id: Int,
@@ -431,49 +447,30 @@ pub fn fight_with(
     )
   let assert Ok(setup) = row_data.setup(tables: world.tables, settings:, row:)
     as "the tables hold the creation's start"
-  let account = case fight.number {
-    1 -> login_support.insert_jim(started)
-    number ->
-      login_support.insert_other(
-        started:,
-        login_name: "player" <> int.to_string(number),
-        game_account_id: connection_rule_support.wide_guid(0x20 + number),
-      )
-  }
-  let game =
-    game_wire_support.in_select(
-      started:,
-      port: login_support.ports(started).game_port,
-      account: AccountId(account),
-    )
-  game_client.send_create(
-    game:,
-    body: character_support.create_request_of_row(
-      fight.name,
-      creation_id: fight.creation_id,
-      // A look of no label, as `created` asks it.
-      labels: [],
-      values: [],
-    ),
-  )
-  let made = game_wire_support.created_result(game)
-  assert made.result == create_result.CreateOk
-    as "opcode.0xdc: a valid request is created"
   let pool = pog.named_connection(settings.pool.pool_name)
-  let assert Ok(_) =
-    pog.query("update character set level = $2 where character_id = $1")
-    |> pog.parameter(pog.int(made.character_id))
-    |> pog.parameter(pog.int(fight.level))
-    |> pog.execute(pool)
-    as "the character is of the level asked"
-  character_support.move_to(
-    pool:,
-    character_id: made.character_id,
-    world_id: fight.world_id,
-    world_zone_id: fight.world_zone_id,
-    position: fight.position,
-  )
-  game_wire_support.send_play(game:, character_id: made.character_id)
+  let #(game, character_id) = case fight.outfit {
+    NoviceSet -> novice(world:, fight:, creation:, pool:)
+    LevelGear -> {
+      let #(game, character_id, _) =
+        quest_walk_support.made_ready(
+          world:,
+          character: quest_walk_support.Character(
+            number: fight.number,
+            name: fight.name,
+            class_id: creation.class_id,
+            path: 1,
+            level: fight.level,
+            faction_id: creation.faction_id,
+            race_id: creation.race_id,
+            world_id: fight.world_id,
+            world_zone_id: fight.world_zone_id,
+            position: fight.position,
+          ),
+        )
+      #(game, character_id)
+    }
+  }
+  game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
   let heard = process.new_subject()
@@ -534,6 +531,59 @@ pub fn fight_with(
       |> list.flatten,
     played:,
   )
+}
+
+/// A new character made by the create request with its Novice set, its level typed and moved to
+/// the fight's place: its connection, not yet in the world, and its character id.
+fn novice(
+  world world: World,
+  fight fight: Fight,
+  creation creation: creation_table.CharacterCreation,
+  pool pool: pog.Connection,
+) -> #(game_client.Game, Int) {
+  let started = world.started
+  let account = case fight.number {
+    1 -> login_support.insert_jim(started)
+    number ->
+      login_support.insert_other(
+        started:,
+        login_name: "player" <> int.to_string(number),
+        game_account_id: connection_rule_support.wide_guid(0x20 + number),
+      )
+  }
+  let game =
+    game_wire_support.in_select(
+      started:,
+      port: login_support.ports(started).game_port,
+      account: AccountId(account),
+    )
+  game_client.send_create(
+    game:,
+    body: character_support.create_request_of_row(
+      fight.name,
+      creation_id: creation.id,
+      // A look of no label, as `created` asks it.
+      labels: [],
+      values: [],
+    ),
+  )
+  let made = game_wire_support.created_result(game)
+  assert made.result == create_result.CreateOk
+    as "opcode.0xdc: a valid request is created"
+  let assert Ok(_) =
+    pog.query("update character set level = $2 where character_id = $1")
+    |> pog.parameter(pog.int(made.character_id))
+    |> pog.parameter(pog.int(fight.level))
+    |> pog.execute(pool)
+    as "the character is of the level asked"
+  character_support.move_to(
+    pool:,
+    character_id: made.character_id,
+    world_id: fight.world_id,
+    world_zone_id: fight.world_zone_id,
+    position: fight.position,
+  )
+  #(game, made.character_id)
 }
 
 /// How the run ended, with the last leg's quests told.
@@ -879,6 +929,7 @@ fn turn(route: Route, standing: bot_state.Standing) -> bot_state.Turn {
       tables: world.tables,
       faction_id: route.creation.faction_id,
       level: standing.level,
+      damage_a_second: standing.damage_a_second,
     )
   let order =
     route_bot.next(
