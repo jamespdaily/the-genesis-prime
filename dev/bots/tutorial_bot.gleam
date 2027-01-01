@@ -33,8 +33,9 @@
 //// next action, one kill of a creature, a move to another zone, or the end. It differs from
 //// the tutorial's play in these ways:
 ////
-//// - a third death on a quest sets the quest aside and goes on; deaths in a hunt are counted
-////   for each level, where the third ends that level's hunt;
+//// - a third death on a quest sets the quest aside and goes on, until a higher level brings
+////   it back (`quest_plan.returns`); deaths in a hunt are counted for each level, where the
+////   third ends that level's hunt;
 //// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
 ////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
 ////   (`bag_keeping`);
@@ -826,6 +827,8 @@ pub opaque type Bot {
     ready_ms: Dict(Int, Int),
     /// How many free strikes in a row the server has refused.
     strikes_refused: Int,
+    /// The creatures a slay found standing nowhere, and until when (`fight_plan.emptied`).
+    empty: Dict(Int, Int),
   )
 }
 
@@ -1150,10 +1153,14 @@ fn heard_all(bot: Bot) -> Bot {
   heard_since(bot: settle(bot), began:)
 }
 
-/// The bot between two steps of a route: each quest newly set aside abandoned, the frames read
-/// so far dropped and the fight plan made again where the level changed.
+/// The bot between two steps of a route: each quest newly set aside abandoned, each one the
+/// level brings back taken up again, the frames read so far dropped and the fight plan made
+/// again where the level changed.
 fn tidied(bot: Bot) -> Result(Bot, Halt) {
   let bot = abandoned(bot)
+  let bot =
+    quest_plan.returns(tables: bot.env.sources.tables, log: bot.log)
+    |> list.fold(bot, taken_back)
   let bot = case bot.landed && !moved_on(bot:) {
     True -> dropped(bot)
     False -> bot
@@ -1200,6 +1207,27 @@ fn abandoning(bot: Bot, going: Going) -> Bot {
       heard_all(Bot(..bot, going: Some(Going(..going, abandoned:))))
     }
   }
+}
+
+/// The bot with a quest its level brought back: its deaths are counted from none, and one it
+/// had abandoned has its used units free and is abandoned again if it is set aside again.
+fn taken_back(bot: Bot, quest_id: Int) -> Bot {
+  let had_abandoned =
+    option.map(bot.going, fn(going) { set.contains(going.abandoned, quest_id) })
+  let used = case had_abandoned {
+    Some(True) -> dict.filter(bot.used, fn(at, _) { at.0 != quest_id })
+    Some(False) | None -> bot.used
+  }
+  let bot =
+    going_on(bot, fn(going) {
+      Going(..going, abandoned: set.delete(going.abandoned, quest_id))
+    })
+  Bot(
+    ..bot,
+    used:,
+    deaths: dict.delete(bot.deaths, OnStep(quest_id: Some(quest_id))),
+    log: quest_plan.returned(log: bot.log, quest_id:),
+  )
 }
 
 fn abandonable(bot bot: Bot, quest_id quest_id: Int) -> Bool {
@@ -1563,6 +1591,7 @@ fn arrived(
   Bot(
     ..bot,
     deaths:,
+    empty: dict.new(),
     env: Env(
       ..bot.env,
       sources: onward.sources,
@@ -1897,6 +1926,8 @@ fn given_up(
   }
   let reason =
     describe(stop: RepeatedDeath(quest_id:, deaths:, killer: killer_of(bot:)))
+    <> " at level "
+    <> int.to_string(quest_plan.level(log: bot.log))
   case quest_plan.passing(action:, kind: aside_kind.RepeatedDeath, reason:) {
     Some(pass) -> Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass))
     None -> bot
@@ -2617,6 +2648,7 @@ fn at_the_entry(
       bar: None,
       ready_ms: dict.new(),
       strikes_refused: 0,
+      empty: dict.new(),
     ),
     frames: entry,
     have:,
@@ -4400,6 +4432,7 @@ fn slay(
         spawned: bot.env.spawns,
         slaying:,
       )
+      |> fight_plan.standing_groups(empty: bot.empty, now_ms: bot.env.now())
     _, _ -> [creatures]
   }
   slay_since(bot:, creatures:, groups:, kills:, before: bot.units.deaths)
@@ -4504,7 +4537,19 @@ fn find_first(
         Error(Stopped(bot: looked, stop: NoUnitStands(..)) as halt) ->
           case is_dead(bot: looked) {
             True -> Error(halt)
-            False -> find_first(looked, groups: [next, ..rest], creatures:)
+            False -> {
+              let empty =
+                fight_plan.emptied(
+                  empty: looked.empty,
+                  group:,
+                  until_ms: looked.env.now() + corpse_respawn_ms,
+                )
+              find_first(
+                Bot(..looked, empty:),
+                groups: [next, ..rest],
+                creatures:,
+              )
+            }
           }
         Error(halt) -> Error(halt)
       }
@@ -4794,9 +4839,9 @@ fn calm_for_a_save(
 }
 
 /// On a route with a zone family, the bot with a bar saved for its level: the level's open
-/// slots filled from its bag (`fight_plan.bar`), saved out of combat (0x00B1). One refused for
-/// a fight (30), or a fight that goes on, leaves the old bar and tries again before the next.
-/// Under blows it does not wait for the fight's end.
+/// slots filled from its bag (`fight_plan.bar`), saved out of combat (0x00B1). One refused for a
+/// fight (30) or a dead player (27), or a fight that goes on, leaves the old bar and tries
+/// again before the next. Under blows it does not wait for the fight's end.
 fn with_bar(bot: Bot) -> Result(Bot, Halt) {
   let level = quest_plan.level(log: bot.log)
   let saved = option.map(bot.bar, fn(barred) { barred.level })
@@ -4844,7 +4889,7 @@ fn with_bar(bot: Bot) -> Result(Bot, Halt) {
       }
       case results(bot) {
         [1, ..] -> Ok(Bot(..bot, bar: Some(Barred(level:, abilities:))))
-        [30, ..] -> Ok(bot)
+        [30, ..] | [27, ..] -> Ok(bot)
         [] -> Error(Blocked(bot:, reason: "the save of the bar had no answer"))
         [result, ..] -> Error(Stopped(bot:, stop: BarRefused(result:)))
       }

@@ -8120,7 +8120,9 @@ pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again
     as "the quest is accepted, and taken again at level 4"
   assert recorded(in: presses) == [0, 1]
     as "unit 0x2400 is pressed once before the abandon and once after it"
-  assert played.aside == [] as "a quest that came back is not set aside"
+  // Level 4 also offers quest 3667, whose giver these sources do not spawn.
+  assert list.filter(played.aside, fn(aside) { aside.quest_id == 3480 }) == []
+    as "a quest that came back is not set aside"
 }
 
 pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {

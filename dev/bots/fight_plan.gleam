@@ -9,6 +9,7 @@
 //// bag + the class's loadout + open slots ─▶ bar ─▶ the abilities a route saves
 //// bar + health, resources, ready times, distance ─▶ turn ─▶ the ability to press, or a wait
 //// a slay's creatures + their rows ─▶ weakest_first ─▶ the groups looked for in order
+//// a group found empty ─▶ emptied ─▶ standing_groups ─▶ the groups still looked for
 //// ```
 ////
 //// - **The killer** is the first bag slot, in slot order, whose spell costs nothing, has no
@@ -730,7 +731,8 @@ fn gained_at(loadout loadout: Loadout, base base: Int) -> Result(Int, Nil) {
 /// What the turn rule reads of the ability in a bag slot, none for one the plans do not hold.
 /// A heal of its tree reaches the caster when it is aimed at it, or at the primary target of a
 /// spell a Proxy casts on the caster. Its strikes are reached from where the caster stands: by
-/// the areas of the spells of its tree the press casts or a Proxy starts on the caster.
+/// the areas of the spells of its tree the press casts or a Proxy starts on the caster, each
+/// with its own span of distances.
 pub fn slotted(
   bag_index bag_index: Int,
   base base: Int,
@@ -855,14 +857,11 @@ pub fn turn(bar bar: List(Slotted), seen seen: Seen) -> Option(Slotted) {
       }
       && list.all(held.costs, paid(_, seen.pools))
       && case held.reach_metres {
-        Some([first, ..rest]) -> {
-          let #(nearest, farthest) =
-            list.fold(rest, first, fn(widest, reach) {
-              #(float.min(widest.0, reach.0), float.max(widest.1, reach.1))
-            })
-          seen.metres >=. nearest -. 0.01 && seen.metres <=. farthest +. 0.01
-        }
-        Some([]) | None -> True
+        Some(spans) ->
+          list.any(spans, fn(span) {
+            seen.metres >=. span.0 -. 0.01 && seen.metres <=. span.1 +. 0.01
+          })
+        None -> True
       }
     })
   let low = seen.health * 2 < seen.most
@@ -920,28 +919,50 @@ pub fn action_set(
   |> list.index_map(fn(_, slot) { result.unwrap(dict.get(held, slot), 0) })
 }
 
-/// The creatures of a slay known to stand nowhere: nothing is kept.
+/// The creatures known to stand nowhere, each until the time its respawn is due, with those
+/// of a group that was just looked for and not found.
 pub fn emptied(
   empty empty: Dict(Int, Int),
-  group _group: List(Int),
-  until_ms _until_ms: Int,
+  group group: List(Int),
+  until_ms until_ms: Int,
 ) -> Dict(Int, Int) {
-  empty
+  list.fold(group, empty, fn(empty, creature) {
+    dict.insert(empty, creature, until_ms)
+  })
 }
 
-/// The groups of a slay to look for: all of them.
+/// The groups of a slay still to look for: one whose creatures are all known to stand nowhere
+/// is left out, save the last, which is always looked for.
 pub fn standing_groups(
   groups groups: List(List(Int)),
-  empty _empty: Dict(Int, Int),
-  now_ms _now_ms: Int,
+  empty empty: Dict(Int, Int),
+  now_ms now_ms: Int,
 ) -> List(List(Int)) {
-  groups
+  case groups {
+    [group, next, ..rest] -> {
+      let later = standing_groups(groups: [next, ..rest], empty:, now_ms:)
+      let stands_nowhere =
+        list.all(group, fn(creature) {
+          case dict.get(empty, creature) {
+            Ok(until_ms) -> now_ms < until_ms
+            Error(Nil) -> False
+          }
+        })
+      case stands_nowhere {
+        True -> later
+        False -> [group, ..later]
+      }
+    }
+    _ -> groups
+  }
 }
 
 /// The creatures of a slay in the order they are looked for, each group together. A hunt looks
 /// for all at once. A quest's counts are met by any that counts, so it looks for the weakest
 /// first: the lowest `Creature2Difficulty.rankValue`, then the lowest `Creature2.minLevel`, a
-/// creature with neither row last. Those with no loaded spawn are left out, unless none has one.
+/// creature with neither row last. A group is one rank over a band of levels (`group_levels`),
+/// so that the walker still picks the loneliest of creatures much alike. Those with no loaded
+/// spawn are left out, unless none has one.
 pub fn weakest_first(
   tables tables: table_store.Tables,
   creatures creatures: List(Int),
@@ -962,10 +983,37 @@ pub fn weakest_first(
             #(weakness(tables:, creature:), creature)
           })
           |> list.sort(fn(left, right) { compare_weakness(left.0, right.0) })
-          |> list.chunk(by: pair.first)
-          |> list.map(list.map(_, pair.second))
+          |> banded
       }
     }
+  }
+}
+
+/// How many levels one group of a slay spans, from its weakest creature's: a guess, the width
+/// of the band a hunt takes its prey from.
+const group_levels = 4
+
+/// The creatures, weakest first, cut into groups of one rank and one band of levels.
+fn banded(sorted: List(#(Option(#(Int, Int)), Int))) -> List(List(Int)) {
+  case sorted {
+    [] -> []
+    [#(weakest, creature), ..rest] -> {
+      let #(alike, stronger) =
+        list.split_while(rest, fn(other) { in_one_band(weakest, other.0) })
+      [[creature, ..list.map(alike, pair.second)], ..banded(stronger)]
+    }
+  }
+}
+
+fn in_one_band(
+  weakest: Option(#(Int, Int)),
+  other: Option(#(Int, Int)),
+) -> Bool {
+  case weakest, other {
+    Some(#(rank, level)), Some(#(other_rank, other_level)) ->
+      rank == other_rank && other_level < level + group_levels
+    None, None -> True
+    Some(_), None | None, Some(_) -> False
   }
 }
 
