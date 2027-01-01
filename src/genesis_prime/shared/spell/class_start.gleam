@@ -67,7 +67,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Class start passives",
-      missing: "effect type 55 is not read, so the spells the passives' procs cast lose that row (Spell4Effects 174678 of Spell4 69557 and 179193 of 70521 for the Engineer, 200475 of 77119, 205149 of 78231 for the Esper, 179433 of 70574 for the Medic)",
+      missing: "five rows of the start passives are held and never fire, because a gate of each asks a Prerequisite condition of type 233, which is not read: Engineer 174680, 179192 and 200684, Esper 205153, Medic 210174. The spells the first four would cast hold a row of effect type 55, which is not read either (174678, 179193, 200475, 205149)",
+    ),
+    gap.Entry(
+      area: "Class start passives",
+      missing: "effect type 55 is not read, so Spell4 70574, which the Medic's passive casts, loses that row (Spell4Effects 179433)",
     ),
   ]
 }

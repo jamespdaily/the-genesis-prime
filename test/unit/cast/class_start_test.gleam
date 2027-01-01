@@ -6,21 +6,26 @@
 //// - Spell4.prerequisiteIdCasterCast: Flame Burst (46690) asks 29143 (type 50, the effect of
 ////   69706) and Breaching Strikes (32353) asks 22726 (type 15, a cast of 54378 among others).
 //// - `Spell4Effects` 175759 and 128639: the two effects last 5000 and 6000 ms.
+//// - `Spell4Effects` 179699 (Spell4 70634): a Proc of kind 51 (a deflect) that casts 70635 at
+////   the Stalker, whose apply prerequisite (29902) asks for Decimate (31937) on the bar.
 //// - Spell4CastResult 151: the client's answer to a failed cast condition (`0x1403ace00`).
 
 import genesis_prime/data/message/combat_result
 import genesis_prime/data/message/damage_type
-import genesis_prime/data/table/id.{Spell4BaseId}
+import genesis_prime/data/table/id.{Spell4BaseId, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/proc_event
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/spell_plan.{type Plans}
+import genesis_prime/unit/cast/cast
+import genesis_prime/unit/cast/proc as cast_proc
 import genesis_prime/unit/cast/state.{type Caster, type State} as cast_state
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import support/fixture_tables
 import tools/owned_test
@@ -82,10 +87,15 @@ fn plans() -> Plans {
   spell_plan.pressable_plans(tables: fixture_tables.shared())
 }
 
-/// The state once the class's start passive stands, started at 500.
+/// The state once the start passive of the row's class stands.
 fn standing(row: Waiting, caster caster: Caster) -> State {
+  standing_of(class_id: row.class_id, caster:)
+}
+
+/// The state once the class's start passive stands, started at 500.
+fn standing_of(class_id class_id: Int, caster caster: Caster) -> State {
   let tables = fixture_tables.shared()
-  let assert Ok(passive) = class_start.passive(tables:, class_id: row.class_id)
+  let assert Ok(passive) = class_start.passive(tables:, class_id:)
     as "the class has a start passive"
   let #(state, effects) =
     support.standing_started(
@@ -265,6 +275,51 @@ pub fn an_ability_that_waits_for_a_critical_hit_is_refused_before_one_test() -> 
       },
     )
   })
+}
+
+pub fn a_deflect_lights_decimate_whenever_it_came_onto_the_bar_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let decimate = Spell4BaseId(31_937)
+  let stalker = fn(bar) {
+    let caster = support.caster()
+    cast_state.Caster(
+      ..caster,
+      player: prerequisite.Player(..caster.player, class_id: 5),
+      checker: prerequisite.Checker(..caster.checker, bar: Some(bar)),
+    )
+  }
+  let without = stalker([None])
+  let with_it = stalker([Some(decimate)])
+  let deflects = fn(state, caster, ms) {
+    cast.blow_taken(
+      cast: state,
+      caster:,
+      now: support.at(ms:),
+      blow: cast_proc.BlowDeflected(
+        striker: 31,
+        spell: proc_event.EventSpell(
+          spell4_id: Spell4Id(5649),
+          spell4_base_id: Spell4BaseId(4947),
+          groups: [],
+          school: 1,
+        ),
+      ),
+    )
+    |> support.then_procs(caster:, at: ms)
+  }
+  let lit = fn(taken: #(State, List(cast_state.Effect))) {
+    list.contains(support.started_spell4_ids(effects: taken.1), 70_635)
+  }
+  let entered_without = standing_of(class_id: 5, caster: without)
+  let refused = deflects(entered_without, without, 1000)
+  assert !lit(refused) as "off the bar, a deflect fires nothing"
+  assert lit(deflects(refused.0, with_it, 5000))
+    as "put on the bar after the passive started, Decimate is lit"
+  let entered_with = standing_of(class_id: 5, caster: with_it)
+  assert lit(deflects(entered_with, with_it, 1000))
+    as "on the bar since the entry, it is lit"
+  assert !lit(deflects(entered_with, without, 1000))
+    as "taken off the bar since the entry, it is not"
 }
 
 pub fn a_start_passive_with_no_spell_row_fails_the_load_test() -> Nil {

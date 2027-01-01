@@ -534,15 +534,15 @@ pub fn a_watched_makes_the_owner_send_the_viewer_its_0x262_at_its_current_place_
   let assert [PeerNews(news: Appeared(unit: created, place: told_at, ..), ..)] =
     game_connection_support.snapshot_items(taken)
     as "the viewer's snapshot, told to the map at once, holds the unit"
-  let without_the_sprint =
-    game_connection_support.without_the_sprint_cast(unit: created)
-  let assert [passive] = without_the_sprint.tail.casts
-    as "the Engineer's innate passive is the one cast it holds besides the sprint's"
-  assert list.length(created.tail.casts) == 2
-    as "the sprint's cast, which an unhurt player at the default Sprint setting holds, is the other"
+  let without_the_entry_casts =
+    game_connection_support.without_the_entry_casts(unit: created)
+  let assert [passive] = without_the_entry_casts.tail.casts
+    as "the Engineer's innate passive is the one cast it holds besides those every player enters with"
+  assert list.length(created.tail.casts) == 4
+    as "the start passive, the shield spell it starts and the sprint are the others"
   let assert Appeared(..) as unhasted =
     game_connection_support.appeared(
-      unit: without_the_sprint,
+      unit: without_the_entry_casts,
       generation: game_connection_support.viewer_sight(2),
     )
   let assert Appeared(..) as hasted =

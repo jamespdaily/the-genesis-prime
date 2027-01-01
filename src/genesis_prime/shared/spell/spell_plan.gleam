@@ -8427,16 +8427,25 @@ fn proc_place_refusal(
 }
 
 /// The reading of a Proc row whose spell has its row, with its condition and its gates; a
-/// filter naming a Spell4, Spell4Base or spell group the tables lack leaves the row out.
+/// filter naming a Spell4, Spell4Base or spell group the tables lack leaves the row out. An
+/// apply prerequisite that asks the action bar alone is the row's holder gate, asked at each
+/// event (`bar_gate_of`).
 fn proc_read_with_gates(
   tables tables: table_store.Tables,
   sources sources: Sources,
   effect effect: spell4_effects.Spell4Effects,
   reading reading: ProcReading,
 ) -> Result(RowReading, PlanError) {
+  let #(effect, holder_gate) = case bar_gate_of(tables:, effect:, reading:) {
+    Ok(bar_gate) -> #(
+      spell4_effects.Spell4Effects(..effect, prerequisite_id_caster_apply: 0),
+      bar_gate,
+    )
+    Error(Nil) -> #(effect, reading.holder_gate)
+  }
   use condition <- result.try(caster_condition_of(tables:, effect:))
   use event_gate <- result.try(proc_gate_of(tables:, id: reading.event_gate))
-  use holder_gate <- result.try(proc_gate_of(tables:, id: reading.holder_gate))
+  use holder_gate <- result.try(proc_gate_of(tables:, id: holder_gate))
   let applied =
     Applied(ReadProc(reading:, condition:, event_gate:, holder_gate:))
   case reading.filter {
@@ -8462,6 +8471,35 @@ fn proc_read_with_gates(
         False -> Ok(LeftOut(why: ProcFilterNamesNoGroup(group_id: named)))
       }
     AnySpell -> Ok(applied)
+  }
+}
+
+/// The apply prerequisite of a Proc row that lasts until removed, has no holder gate of its
+/// own and asks for abilities on the action bar alone (type 221). A standing spell starts once,
+/// at the entry, and a change of the bar does not start it again, so a check at its start would
+/// hold the bar of that moment for as long as the player stays. A guess: the client reads no
+/// Proc row (`Spell4Effects.effectType.14`).
+fn bar_gate_of(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+  reading reading: ProcReading,
+) -> Result(Int, Nil) {
+  use <- bool.guard(
+    when: reading.holder_gate != 0
+      || !lasts.is_until_removed(lasting_row_of(effect:).lasts),
+    return: Error(Nil),
+  )
+  use row <- result.try(prerequisite_table.get(
+    tables:,
+    id: PrerequisiteId(effect.prerequisite_id_caster_apply),
+  ))
+  case prerequisite.condition_types(row:) {
+    [] -> Error(Nil)
+    types ->
+      case list.all(types, fn(type_id) { type_id == 221 }) {
+        True -> Ok(effect.prerequisite_id_caster_apply)
+        False -> Error(Nil)
+      }
   }
 }
 
