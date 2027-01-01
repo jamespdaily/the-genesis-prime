@@ -376,7 +376,7 @@ pub fn play(
   ended(route, played)
 }
 
-/// One fight of a route bot: a Medic of the CharacterCreation row, made by the create request
+/// One fight of a route bot: a character of the CharacterCreation row, made by the create request
 /// with its Novice set, its level typed and put at the place, which hunts the creature once.
 /// `number` names its account, 1 for jim's.
 pub type Fight {
@@ -403,6 +403,16 @@ pub type Fought {
 
 /// Plays the fight through `tutorial_bot.play_route`, so the bot plays as on a route.
 pub fn fight(world world: World, fight fight: Fight) -> Fought {
+  fight_with(world:, fight:, changed: fn(env) { env })
+}
+
+/// The same fight with the bot's environment changed: what the bot reads and does is the
+/// caller's to alter, and the server is as it is.
+pub fn fight_with(
+  world world: World,
+  fight fight: Fight,
+  changed changed: fn(tutorial_bot.Env) -> tutorial_bot.Env,
+) -> Fought {
   let started = world.started
   let settings = started.settings
   let assert Ok(creation) =
@@ -440,8 +450,9 @@ pub fn fight(world world: World, fight fight: Fight) -> Fought {
     body: character_support.create_request_of_row(
       fight.name,
       creation_id: fight.creation_id,
-      labels: row_data.labels(row:),
-      values: [1, 1],
+      // A look of no label, as `created` asks it.
+      labels: [],
+      values: [],
     ),
   )
   let made = game_wire_support.created_result(game)
@@ -471,20 +482,22 @@ pub fn fight(world world: World, fight fight: Fight) -> Fought {
       game:,
       have:,
       entry:,
-      env: quest_walk_support.env(
-        world:,
-        rows: row_data.rows(tables: world.tables, settings:),
-        sources: setup.sources,
-        spawns: spawned(world, fight.world_id),
-        places: places(world, fight.world_id),
-        settled: fn(unit_id) {
-          character_support.creature_settled(
-            settings:,
-            world_id: fight.world_id,
-            unit_id:,
-          )
-        },
-        heard: fn(frames, _) { process.send(heard, frames) },
+      env: changed(
+        quest_walk_support.env(
+          world:,
+          rows: row_data.rows(tables: world.tables, settings:),
+          sources: setup.sources,
+          spawns: spawned(world, fight.world_id),
+          places: places(world, fight.world_id),
+          settled: fn(unit_id) {
+            character_support.creature_settled(
+              settings:,
+              world_id: fight.world_id,
+              unit_id:,
+            )
+          },
+          heard: fn(frames, _) { process.send(heard, frames) },
+        ),
       ),
       start_zone: fight.world_zone_id,
       begin: tutorial_bot.Prepared(level: fight.level),

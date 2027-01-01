@@ -183,6 +183,27 @@ pub fn a_shape_with_an_inner_radius_is_never_stood_inside_test() -> Nil {
   })
 }
 
+pub fn a_tap_abilitys_recharge_starts_when_its_tap_window_closes_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The client starts a tap ability's cooldowns when its threshold's timer runs out
+  // (`opcode.0x816`). Each row: the Spell4Base and how long after the press it is ready again.
+  let cases = [
+    #(
+      37_968,
+      12_000,
+      "Rampage, Spell4 58524: thresholdTime 4000 and spellCoolDown 8000",
+    ),
+    #(18_309, 0, "Relentless Strikes, Spell4 32078: no spellCoolDown"),
+  ]
+  list.each(cases, fn(row) {
+    let #(base, recharge_ms, why) = row
+    let assert Ok(held) =
+      fight_plan.slotted(bag_index: 0, base:, rows: rows(aggro: 10.0))
+      as why
+    assert held.recharge_ms == recharge_ms as why
+  })
+}
+
 pub fn the_wait_between_presses_covers_the_cast_the_global_cooldown_and_the_recharge_test() -> Nil {
   use <- owned_test.run(5000)
   // Each row: the class, the killer's global cooldown (SpellCoolDown cooldownTime of the row

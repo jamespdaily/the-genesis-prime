@@ -50,6 +50,11 @@ const limit_ms = 190_000
 
 /// Event 92 with one wave of an attacker at each of these places.
 fn holdout(at xs: List(Float)) -> Event {
+  holdout_of(list.map(xs, fn(x) { #(17_974, x) }))
+}
+
+/// Event 92 with one wave of these attackers, each a creature at its place.
+fn holdout_of(attackers: List(#(Int, Float))) -> Event {
   support.event(
     tables: fixture_tables.shared(),
     id: event_id,
@@ -57,7 +62,9 @@ fn holdout(at xs: List(Float)) -> Event {
     waves: [
       support.wave(
         1,
-        list.map(xs, fn(x) { support.attacker(creature_id: 17_974, x:) }),
+        list.map(attackers, fn(one) {
+          support.attacker(creature_id: one.0, x: one.1)
+        }),
       ),
     ],
   )
@@ -65,11 +72,11 @@ fn holdout(at xs: List(Float)) -> Event {
 
 fn standing(event: Event) -> State {
   let state =
-    map_support.on_tables(
+    map_support.on_tables_with_summons(
       tables: support.tables(base: fixture_tables.shared(), events: [event]),
       spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
       kinds: spawns.default_kinds(),
-      events: [],
+      summons: spawn_support.summon_checks_with_the_skeledroids_hostile(),
     )
   spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
 }
@@ -147,7 +154,12 @@ fn first_wave(
 /// The map with the Exile of connection 1 at x 0 at the first wave of an event of one
 /// attacker at `x`, with the start of that attacker's creature.
 fn with_one(x: Float) -> #(State, step.CreatureStart) {
-  let state = entered(standing(holdout(at: [x])), 1, 0.0)
+  with_one_of(17_974, x)
+}
+
+/// `with_one` with an attacker of this creature.
+fn with_one_of(creature_id: Int, x: Float) -> #(State, step.CreatureStart) {
+  let state = entered(standing(holdout_of([#(creature_id, x)])), 1, 0.0)
   let #(state, wave) = first_wave(state)
   let assert [#(_, start)] = spawns.starts(wave)
     as "the wave brings its creature"
@@ -203,18 +215,77 @@ pub fn an_attacker_that_went_home_attacks_a_participant_again_test() -> Nil {
 
 pub fn a_dropped_player_is_not_attacked_again_from_home_test() -> Nil {
   use <- owned_test.run(10_000)
-  let #(state, step.CreatureStart(unit_id:, ..)) = with_one(47.0)
+  // An attacker of a Hostile faction and one of a Neutral faction (Creature2 31023,
+  // Faction2 538).
+  use creature_id <- list.each([17_974, tunnelweb])
+  let #(state, step.CreatureStart(unit_id:, ..)) =
+    with_one_of(creature_id, 47.0)
   // 81 m from the starter, 34 m from the attacker's place.
   let #(_, out) =
     spawns.move_to(state:, at_ms: 20_000, connection: 1, place: spawns.at(81.0))
   assert told_the_attacker(out, unit_id) == ["Withdrew by 1"]
 }
 
+/// The Tunnelweb Creepling, Creature2 31023: its Faction2 538 is Neutral to both player
+/// factions.
+const tunnelweb = 31_023
+
+/// The Skeledroid Scrapper, Creature2 26326: its uiFlags 0x4020 make the client refuse a
+/// player's target at it.
+const scrapper = 26_326
+
+pub fn an_events_attacker_takes_a_participant_its_faction_is_neutral_to_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(_, start) = with_one_of(tunnelweb, 47.0)
+  assert spawns.ring_of(start:) == [1]
+}
+
+pub fn an_events_attacker_the_client_cannot_target_takes_a_participant_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(_, start) = with_one_of(scrapper, 47.0)
+  assert spawns.ring_of(start:) == [1]
+  let assert spawn_source.OfEvent(summoned:, duty: spawn_source.Attacker) =
+    start.spawn
+    as "the creature is started as an event's attacker"
+  assert summoned.creature_id == Creature2Id(scrapper)
+}
+
+pub fn a_neutral_attacker_leaves_a_player_outside_the_event_alone_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Player 2 stands on the attacker's place and has pressed nothing.
+  let state =
+    entered(entered(standing(holdout_of([#(tunnelweb, 5.0)])), 1, 0.0), 2, 5.0)
+  let #(state, wave) = first_wave(state)
+  let assert [#(_, start)] = spawns.starts(wave)
+    as "the wave brings its creature"
+  assert spawns.ring_of(start:) == [1] as "the participant alone"
+  let #(_, nearer) =
+    spawns.move_to(state:, at_ms: 20_000, connection: 2, place: spawns.at(6.0))
+  assert told_the_attacker(nearer, start.unit_id) == []
+}
+
+pub fn the_same_kind_outside_an_event_takes_no_one_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let state =
+    entered(standing(holdout_of([#(tunnelweb, 5.0), #(scrapper, 6.0)])), 1, 0.0)
+  let #(state, wave) = first_wave(state)
+  assert list.map(spawns.starts(wave), fn(start) { spawns.ring_of(start.1) })
+    == [[1], [1]]
+    as "the event's two attackers take the participant"
+  // The participant makes one of each kind by a command.
+  use creature_id <- list.each([tunnelweb, scrapper])
+  let #(_, made) =
+    spawns.summon(state:, at_ms: 20_000, caller: 1, connection: 1, creature_id:)
+  let assert [#(_, start)] = spawns.starts(made)
+    as "the command makes its creature"
+  assert spawns.ring_of(start:) == []
+}
+
 pub fn a_kill_in_a_map_with_no_public_event_counts_test() -> Nil {
   use <- owned_test.run(10_000)
   let #(state, start) = with_one(5.0)
   // The attacker's run-only spawn: the event's timer took an id before it.
-  let assert spawn_source.RunOnly(summoned:) = start.spawn
+  let assert spawn_source.OfEvent(summoned:, ..) = start.spawn
   let SpawnId(number) = summoned.id
   let #(_, killed) =
     public_event_support.relay_kill(

@@ -132,7 +132,9 @@ import genesis_prime/data/world/spawn_id.{
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/data/world/terrain.{type Ground}
-import genesis_prime/platform/address/spawn_source.{type Summoned, Summoned}
+import genesis_prime/platform/address/spawn_source.{
+  type Duty, type Summoned, Summoned,
+}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
@@ -1498,6 +1500,41 @@ pub fn summoned(
       Error(WouldNotStart(creature_id: summoned.creature_id, reason:))
     Error(Nil) -> Ok(spawn)
   }
+}
+
+/// The run-only spawn of a creature that a Soldier event brings: checked as `summoned` checks, and an
+/// event's attacker takes part in combat by `combatant.attacker_fights`. A destructible or a
+/// harvest node fights no one by its unit type (`load_checks`), which no event changes. The map,
+/// the creature's start and the load's check all build it here, so the three hold the same spawn.
+pub fn brought(
+  checks checks: SummonChecks,
+  summoned wanted: Summoned,
+  duty duty: Duty,
+) -> Result(Spawn, SummonRefusal) {
+  use spawn <- result.map(summoned(checks:, summoned: wanted))
+  case duty, spawn.unit_type {
+    spawn_source.Attacker, NonPlayer | spawn_source.Attacker, Turret ->
+      Spawn(
+        ..spawn,
+        combat: Combat(..spawn.combat, fights: brought_fights(checks:, spawn:)),
+      )
+    spawn_source.Attacker, Destructible | spawn_source.Attacker, Harvest ->
+      spawn
+  }
+}
+
+/// `combatant.attacker_fights` of the spawn's creature, with what the checks' kinds hold of it.
+fn brought_fights(checks checks: SummonChecks, spawn spawn: Spawn) -> Bool {
+  let SummonChecks(catalog:, kinds:, ..) = checks
+  let creature =
+    row_of_spawned(tables: catalog.tables, creature_id: spawn.creature_id)
+  combatant.attacker_fights(
+    kill_named: catalog.kill_named,
+    has_attack_row: creature_kind.has_row(kinds:, creature2_id: creature.id),
+    no_strike: creature_kind.never_strikes(kinds:, creature2_id: creature.id),
+    gives_or_receives_quest: creature_quest.gives_or_receives_quest(creature),
+    creature:,
+  )
 }
 
 /// The run-only spawn of a player's call for a creature (a guild perk's summon): checked as

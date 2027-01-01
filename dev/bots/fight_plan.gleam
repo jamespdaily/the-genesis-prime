@@ -26,6 +26,8 @@
 ////   life, the states it puts on a unit (`Spell4Effects.durationTime`), and the spell's own
 ////   recharge from the strike (`Spell4.spellCoolDown`), never less than the global cooldown
 ////   (`SpellCoolDown` of `spellCoolDownIdGlobal`).
+//// - **A tap ability's recharge** (RapidTap) starts when its tap window closes, the spell's
+////   `thresholdTime` after the press (`opcode.0x816`), so the window is counted with it.
 //// - **The stand distance** is a distance from the creature at which the press strikes it, by
 ////   the area the server strikes with (`area.select_ordered`), with a step of slack either side so
 ////   a creature's small move does not lose it. It is the one nearest to just outside the
@@ -84,7 +86,7 @@ pub type Press {
     /// How long the cast lasts after the strike lands: the rest of its life, and the states it
     /// puts on a unit.
     linger_ms: Int,
-    /// The spell's own recharge (`Spell4.spellCoolDown`).
+    /// The spell's own recharge (`Spell4.spellCoolDown`), with a tap ability's window.
     recharge_ms: Int,
     /// How long after the press the next press may be made.
     wait_ms: Int,
@@ -502,8 +504,8 @@ fn press_of(
     |> list.fold(0, int.max)
   let ends_ms = list.fold([alive_ms, cast_ms + states_ms], lands_ms, int.max)
   let linger_ms = ends_ms - lands_ms
-  let wait_ms =
-    int.max(global_ms, int.max(ends_ms, lands_ms + spell.cooldown_ms))
+  let recharge_ms = recharge_ms(spell:)
+  let wait_ms = int.max(global_ms, int.max(ends_ms, lands_ms + recharge_ms))
   use reach <- result.try(reach_of(spell:, rows:))
   use stand_metres <- result.map(stand_of(
     reach:,
@@ -515,7 +517,7 @@ fn press_of(
     cast_ms:,
     lands_ms:,
     linger_ms:,
-    recharge_ms: spell.cooldown_ms,
+    recharge_ms:,
     wait_ms:,
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
@@ -798,8 +800,18 @@ pub fn slotted(
     method: spell.method,
     lands_ms: option.unwrap(strike_ms, last_go_ms(spell:)),
     free_ms: free_ms(spell:),
-    recharge_ms: spell.cooldown_ms,
+    recharge_ms: recharge_ms(spell:),
   )
+}
+
+/// How long the spell's own recharge holds the next press back, counted as `Spell4.spellCoolDown`
+/// is from the strike, plus a tap ability's window, which passes before its recharge starts.
+fn recharge_ms(spell spell: Spell) -> Int {
+  case spell.method, spell.cooldown_ms {
+    spell_plan.RapidTap, cooldown_ms if cooldown_ms > 0 ->
+      spell.threshold_ms + cooldown_ms
+    _, cooldown_ms -> cooldown_ms
+  }
 }
 
 /// The life of a cast: its cast time or its duration, whichever is longer.

@@ -1258,8 +1258,8 @@ fn log_levels_out_of_range(levels: List(spawn_id.SpawnId)) -> Nil {
   }
 }
 
-/// The refusal of each Soldier event's attacker the map could not bring: the check its summon
-/// takes when the wave comes.
+/// The refusal of each Soldier event's attacker the map could not bring, by the check the wave
+/// takes (`spawn.brought`), and of each one it would bring that takes no part in combat.
 fn unmade_attackers(
   events events: List(soldier_event.Event),
   checks checks: spawn.SummonChecks,
@@ -1267,25 +1267,35 @@ fn unmade_attackers(
   use event <- list.flat_map(events)
   use wave <- list.flat_map(event.waves)
   use attacker <- list.filter_map(wave.attackers)
-  case
-    spawn.summoned(
-      checks:,
-      summoned: spawn_source.Summoned(
-        id: spawn_source.first_run_only_id,
-        creature_id: attacker.creature_id,
-        level: Some(attacker.level),
-        place: attacker.place,
-      ),
+  let refused = fn(rule) {
+    Ok(refusal.Refusal(
+      soldier_event.attacker_table,
+      refusal.RowId(event.id.value),
+      rule,
+    ))
+  }
+  let summoned =
+    spawn_source.Summoned(
+      id: spawn_source.first_run_only_id,
+      creature_id: attacker.creature_id,
+      level: Some(attacker.level),
+      place: attacker.place,
     )
-  {
-    Ok(_) -> Error(Nil)
-    Error(refused) ->
-      Ok(refusal.Refusal(
-        soldier_event.attacker_table,
-        refusal.RowId(event.id.value),
-        "its attacker cannot be made: "
-          <> spawn.describe_refusal(refusal: refused),
-      ))
+  case spawn.brought(checks:, summoned:, duty: spawn_source.Attacker) {
+    Ok(built) ->
+      case built.combat.fights {
+        True -> Error(Nil)
+        False ->
+          refused(
+            "its attacker Creature2 "
+            <> int.to_string(attacker.creature_id.value)
+            <> " takes no part in combat, whatever brings it",
+          )
+      }
+    Error(refusal) ->
+      refused(
+        "its attacker cannot be made: " <> spawn.describe_refusal(refusal:),
+      )
   }
 }
 
