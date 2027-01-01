@@ -498,7 +498,7 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
   // The counts follow the ground files of the folder the load reads (GENESIS_TERRAIN_DIR, else
   // ~/.genesis-prime/terrain) as well as the rows: in CI, those `client_data.sh publish` packed.
   // Harvest nodes (entity type 5) are 3,169 of the rows: 192 stand far above, 394 far below, 4 over no ground
-  // and 2,576 are put on it, none on a prop or over a unit. The rows captured at a health of 0, which start at
+  // and 2,579 are put on it, none on a prop or over a unit. The rows captured at a health of 0, which start at
   // full, are 215: 12 far above, 13 far below, 1 over a unit and 189 put on the ground; two of the other rows
   // stand over one of them. The vendbots are 19: 4 far above, 1 on a prop and 14 put on the ground. The rows beside
   // these and the dungeons' of migrations 0126, 0129, 0138, 0147, 0152 and 0155 are 42,578, which count 5,418, 3,487, 185 and 33,031.
@@ -538,6 +538,6 @@ pub fn the_creatures_the_ground_rule_leaves_in_the_air_or_under_it_are_counted_t
         _ -> False
       }
     })
-    == 36_307
-    as "creatures within 2 of their ground that are put on it, 10 of migration 0199's standing creatures, 47 of migration 0203's, 2,576 of them harvest nodes, 14 vendbots, the 3 converters, 189 captured at a health of 0, Acolyte Maros of migration 0195, the Defend starter of migration 0201, 196 of Fragment Zero, 41 of the optional goals' 86 creatures (migration 0169), the 3 Calmwater chanters (migration 0184) and the 13 destructibles"
+    == 36_310
+    as "creatures within 2 of their ground that are put on it, 10 of migration 0199's standing creatures, 47 of migration 0203's, 2,579 of them harvest nodes, 14 vendbots, the 3 converters, 189 captured at a health of 0, Acolyte Maros of migration 0195, the Defend starter of migration 0201, 196 of Fragment Zero, 41 of the optional goals' 86 creatures (migration 0169), the 3 Calmwater chanters (migration 0184) and the 13 destructibles"
 }
