@@ -459,6 +459,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 1
         // the Defend starter of migration 0201
         + 1
+        // the quest people of migration 0203's standing_creature rows
+        + 8
         + placed_started_in(22)
         + stands_started_in(22)
         + 40
@@ -478,6 +480,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the rows of the creatures migration 0199's standing_creature rows name, which the
         // load starts though Friendly to both: 13 stored or placed, and 33183's stand
         + 14
+        // the quest people of migration 0203's standing_creature rows
+        + 51
         + 8
         + 13
         + 180
@@ -500,6 +504,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + placed_started_in(1061)
         + stands_started_in(1061)
         + 39
+        // the quest people of migration 0203's standing_creature rows, Creature2 58989 twice:
+        // this database holds no place's row, so it stands at two goals' markers
+        + 12
         + 856
         // the rows captured at a health of 0
         + 86
@@ -683,7 +690,24 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       171 + 11 + 31 + 4 + 3 + 6,
       // + 12: the Memory Core Fragments of migration 0199.
       4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13 + 12,
-      17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19 + 2,
+      17_904
+        + 71
+        + 1
+        + 6
+        + 15
+        + 312
+        + 1
+        + 530
+        + 3
+        + 2
+        + 10
+        + 1
+        + 5
+        + 82
+        + 19
+        + 2
+        // + 4: the Caretakers of migration 0204.
+        + 4,
       491 + 4 + 20,
       101,
       239 + 1,
@@ -691,7 +715,7 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       44,
       1178 + 23 + 2 + 8 + 37 + 44 + 17,
     ]
-    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (15 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 530 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148), and the 59 cargo crates of type 8 and the 2 recordings and 3 panels of type 10 of Fragment Zero's bonus goals (migration 0152), and the use objects of the optional goals of the four open dungeons (82 of type 10 and 19 of type 32, migration 0169), and the 20 lifts of Grimvault (type 11, migration 0186), and the 13 quest objects of type 8 and 19 of type 10 (migration 0191), and the 2 holdout starters of type 10 (migration 0195)"
+    as "every static spawn of the world database loads, and the click rows placed as static types (135, 71, 4, 2 and 23 of types 8, 10, 11, 14 and 32) and the collect objectives' rows (9 of type 8 and 6 of type 10) and the stands placed as static types (1 of type 10, Juro 74778, and 2 of type 32, the Dominion's two departures terminals 74772 and 74773) and the receivers placed as static types outside World 3460 (15 of type 10) and the talk, use and choice stands beyond the training world placed as static types (13 of type 8, 312 of type 10, 1 of type 13, 1 of type 14 and 8 of type 32) and the Kel Voreth exit portal and doors and the plot's exit pad the migrations seed (1 of type 14, 11 of type 4 and 1 of type 10) and the checklist units placed as static types (33 of type 8, 530 of type 10 and 37 of type 32) and the doors, exits and teleport pads of Stormtalon's Lair and the Sanctuary of the Swordmaiden (31 of type 4, 2 of type 14 and 3 of type 10) and Silverblade's click row in the Sanctuary (1 of type 8) and the 44 pads of the hidden caves migration 0124 stores (type 32) and the doors, exit and lift console of Skullcano (4 of type 4, 1 of type 14 and 1 of type 10, migration 0129) and the receiver placed at the start of that dungeon (1 of type 10) and the doors, use objects and exit of Infestation (3 of type 4, 10 of type 10 and 1 of type 14, migrations 0138 and 0139), by type, and Fragment Zero's 6 doors, Crewmate Syrus and exit (migrations 0147 and 0148), and the 59 cargo crates of type 8 and the 2 recordings and 3 panels of type 10 of Fragment Zero's bonus goals (migration 0152), and the use objects of the optional goals of the four open dungeons (82 of type 10 and 19 of type 32, migration 0169), and the 20 lifts of Grimvault (type 11, migration 0186), and the 13 quest objects of type 8 and 19 of type 10 (migration 0191), and the 2 holdout starters of type 10 (migration 0195), and the 4 Caretakers of type 10 (migration 0204)"
   let ship = dict.values(content_spawn.world(key:, world_id: 3460).objects)
   assert list.map(spawn.object_types, of_type(ship, _))
     == [0, 0, 302 + 1, 0, 0, 0, 0, 0, 15 + 3 + 2]
@@ -966,9 +990,9 @@ fn tool_units() -> List(#(Int, Int, Int, Int)) {
   ]
 }
 
-/// The quests whose giver (Creature2 26058 to 26060, and 30313) has no spawn in any world, in
-/// the world database or in a place file.
-const ungiven_quests = [5825, 6650]
+/// The quest whose giver (Creature2 30313) has no spawn in any world, in the world database or
+/// in a place file.
+const ungiven_quests = [6650]
 
 pub fn each_tool_rows_units_stand_in_the_markers_world_in_the_number_of_its_count_test() -> Nil {
   use <- owned_test.run(60_000)

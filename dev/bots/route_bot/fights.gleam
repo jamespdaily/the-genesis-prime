@@ -11,12 +11,14 @@ import bots/route_bot/finding.{PlacedByObjective}
 import bots/route_bot/hearing
 import bots/route_bot/moving
 import bots/route_bot/stops.{
-  type Stop, BarRefused, NoUnitStands, PressRefused, PressRefusedDead,
+  type Stop, BarRefused, NoCreatureToFight, NoUnitStands, PressRefused,
+  PressRefusedDead,
 }
 import bots/route_bot/waiting
 import bots/silence
 import bots/soldier_hold
 import genesis_prime/character/ability/limited_action_set
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/class
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/spell/class_resource
@@ -26,6 +28,7 @@ import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/pair
 import gleam/result
 import gleam/set
 
@@ -76,6 +79,7 @@ pub fn slay(
   kills kills: Int,
   slaying slaying: fight_plan.Slaying,
 ) -> Result(Bot, Halt) {
+  use creatures <- result.try(fought_of(bot, creatures:))
   // Past the landing a route's quest looks for the weakest creatures that count first.
   let groups = case bot.going, bot.landed {
     Some(_), True ->
@@ -88,16 +92,174 @@ pub fn slay(
       |> fight_plan.standing_groups(empty: bot.empty, now_ms: bot.env.now())
     _, _ -> [creatures]
   }
-  slay_since(bot:, creatures:, groups:, kills:, before: bot.units.deaths)
+  slay_since(
+    bot:,
+    creatures:,
+    groups:,
+    kills:,
+    before: bot.units.deaths,
+    draws: 0,
+  )
 }
 
-/// Goes on with the fight unless the unit is made for a group, before any press on it.
-fn unless_for_a_group(
+/// The creatures of a slay a route fights, or the stop when it may fight none
+/// (`fight_plan.fightable`); a play that is no route fights every one.
+fn fought_of(
+  bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(List(Int), Halt) {
+  case bot.going {
+    None -> Ok(creatures)
+    Some(_) -> {
+      let tables = bot.env.sources.tables
+      list.each(fight_plan.left_out(tables:, creatures:), fn(left) {
+        bot.env.told(bot_state.LeftAlone(creature_id: left.0, why: left.1))
+      })
+      fight_plan.fightable(tables:, creatures:)
+      |> result.map_error(fn(left) {
+        Stopped(bot:, stop: NoCreatureToFight(left:))
+      })
+    }
+  }
+}
+
+/// The most units a slay draws out before its counted ones: a bound of this bot's own, a
+/// guess.
+const draws_most = 10
+
+/// How far the bot walks from a fight it cannot end: past any creature's ring, a guess.
+const walk_off_metres = 100.0
+
+/// The units that fight the bot: those that struck it or hold a threat toward it
+/// (`fight_plan.attackers`), and, while its unit is in a fight with none of those, each
+/// hostile unit in a fight whose ring it stands in.
+fn attackers(bot: Bot) -> List(fight_plan.Attacker) {
+  let living = fn(unit_id) {
+    !set.contains(bot.units.dead, unit_id)
+    && dict.has_key(bot.units.others, unit_id)
+  }
+  let known =
+    fight_plan.attackers(
+      foes: bot.foes,
+      fighting: bot.units.fighting,
+      living:,
+      now_ms: bot.env.now(),
+    )
+  use <- bool.guard(
+    when: known != [] || !set.contains(bot.units.fighting, bot.own),
+    return: known,
+  )
+  let near =
+    finding.hostile_units(bot)
+    |> result.unwrap([])
+    |> list.filter(fn(held) {
+      creature_route.distance(bot.at, held.1)
+      <=. bot.env.rows.aggro_range_metres
+    })
+    |> list.map(pair.first)
+    |> set.from_list
+  fight_plan.attackers(
+    foes: fight_plan.Foes(..bot.foes, struck: dict.new(), threats: near),
+    fighting: bot.units.fighting,
+    living:,
+    now_ms: bot.env.now(),
+  )
+}
+
+/// The bot before it picks its next creature. On a route it strikes every unit that fights
+/// it, walks off from a fight with none of them in it, and then rests to full health.
+fn alone_and_rested(bot bot: Bot) -> Result(Bot, Halt) {
+  case bot.going {
+    None -> rested(bot:, before: None)
+    Some(_) -> cleared(bot:, waits: 0, walked: False)
+  }
+}
+
+fn cleared(
+  bot bot: Bot,
+  waits waits: Int,
+  walked walked: Bool,
+) -> Result(Bot, Halt) {
+  use <- bool.guard(when: bot_state.is_dead(bot:), return: Ok(bot))
+  case fight_plan.next_struck(attackers(bot)) {
+    Some(unit_id) -> {
+      use plan <- result.try(plan_of(bot))
+      use bot <- result.try(fought_out(
+        bot,
+        unit_id:,
+        from: bot.at,
+        killer: plan.killer,
+      ))
+      cleared(bot:, waits: 0, walked: False)
+    }
+    None ->
+      case set.contains(bot.units.fighting, bot.own) {
+        True if waits < save_combat_tries -> {
+          bot.env.advance(rest_step_ms)
+          cleared(bot: hearing.settle(bot), waits: waits + 1, walked:)
+        }
+        True if !walked -> {
+          let to =
+            finding.quiet_place(bot:, unit: bot.at, metres: walk_off_metres)
+          cleared(bot: moving.move(bot, to:), waits: 0, walked: True)
+        }
+        True ->
+          Error(Blocked(
+            bot:,
+            reason: "the fight did not end after the bot walked off",
+          ))
+        False -> {
+          use bot <- result.try(rested(bot:, before: None))
+          // A unit that struck during the rest is fought before the next is picked.
+          case set.contains(bot.units.fighting, bot.own) {
+            True -> cleared(bot:, waits: 0, walked:)
+            False -> {
+              let foes = fight_plan.Foes(..bot.foes, strikers: set.new())
+              Ok(Bot(..bot, foes:))
+            }
+          }
+        }
+      }
+  }
+}
+
+/// The fight of the unit from `from`; one the bot cannot end while it lives is given up, and
+/// left to the walk off.
+fn fought_out(
+  bot: Bot,
+  unit_id unit_id: Int,
+  from from: Point,
+  killer killer: fight_plan.Press,
+) -> Result(Bot, Halt) {
+  let unit = case dict.get(bot.units.others, unit_id) {
+    Ok(seen_at) -> moving.place_now(bot:, unit_id:, seen_at:)
+    Error(Nil) -> from
+  }
+  case
+    fight_by_turns(bot, unit_id:, from:, unit:, killer:, turns: turns_at_most)
+  {
+    Error(Blocked(bot: blocked, reason:)) ->
+      case bot_state.is_dead(bot: blocked) {
+        True -> Error(Blocked(bot: blocked, reason:))
+        False -> Ok(given_up(blocked, unit_id))
+      }
+    ended -> ended
+  }
+}
+
+fn given_up(bot: Bot, unit_id: Int) -> Bot {
+  let given_up = set.insert(bot.foes.given_up, unit_id)
+  Bot(..bot, foes: fight_plan.Foes(..bot.foes, given_up:))
+}
+
+/// Goes on with the fight unless the bot does not fight the unit alone, before any press on
+/// it.
+fn unless_left_alone(
   bot bot: Bot,
   unit_id unit_id: Int,
   fight fight: fn() -> Result(Bot, Halt),
 ) -> Result(Bot, Halt) {
-  case finding.group_stop_of(bot:, unit_id:) {
+  case finding.unit_stop(bot:, unit_id:) {
     Some(stop) -> Error(Stopped(bot:, stop:))
     None -> fight()
   }
@@ -111,12 +273,21 @@ fn slay_since(
   groups groups: List(List(Int)),
   kills kills: Int,
   before before: Dict(Int, Int),
+  draws draws: Int,
 ) -> Result(Bot, Halt) {
+  let enough = fn(bot: Bot) {
+    hearing.kills_since(units: bot.units, creatures:, before:) >= kills
+  }
+  // A route's slay ends only once its unit is out of its fight.
   use <- bool.guard(
-    when: hearing.kills_since(units: bot.units, creatures:, before:) >= kills,
+    when: enough(bot)
+      && {
+      option.is_none(bot.going) || !set.contains(bot.units.fighting, bot.own)
+    },
     return: Ok(bot),
   )
-  use bot <- result.try(rested(bot:, before: None))
+  use bot <- result.try(alone_and_rested(bot:))
+  use <- bool.guard(when: enough(bot), return: Ok(bot))
   use bot <- result.try(with_bar(bot))
   use #(bot, found, found_at, groups) <- result.try(find_first(
     bot,
@@ -133,15 +304,37 @@ fn slay_since(
       stand_metres: killer.stand_metres,
     )
     |> result.unwrap(#(found, found_at))
-  use <- unless_for_a_group(bot:, unit_id:)
+  use <- unless_left_alone(bot:, unit_id:)
   let unit = moving.place_now(bot:, unit_id:, seen_at: at)
   let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
   use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
-  let again = fn(bot: Bot) {
-    slay_since(bot: hearing.settle(bot), creatures:, groups:, kills:, before:)
+  let again = fn(bot: Bot, draws) {
+    slay_since(
+      bot: hearing.settle(bot),
+      creatures:,
+      groups:,
+      kills:,
+      before:,
+      draws:,
+    )
   }
   use bot, stands <- when_there(ready:, gone: fn(bot) {
-    slay_since(bot:, creatures:, groups:, kills:, before:)
+    slay_since(bot:, creatures:, groups:, kills:, before:, draws:)
+  })
+  let drawn = case bot.going {
+    Some(_) if draws < draws_most -> drawn_out(bot, unit_id:, unit:, stands:)
+    _ -> None
+  }
+  use <- unless_one_is_drawn(drawn, fn(drawn_id, at) {
+    let from =
+      fight_plan.away_from(unit: at, from: unit, metres: killer.reach_metres.1)
+    use bot <- result.try(fought_out(
+      moving.stand(bot:, from:, facing: at),
+      unit_id: drawn_id,
+      from:,
+      killer:,
+    ))
+    again(bot, draws + 1)
   })
   case bot.going {
     Some(_) -> {
@@ -153,7 +346,7 @@ fn slay_since(
         killer:,
         turns: turns_at_most,
       ))
-      again(bot)
+      again(bot, draws)
     }
     None -> {
       use bot <- result.try(killed_by_the_killer(
@@ -162,8 +355,43 @@ fn slay_since(
         from: stands,
         killer:,
       ))
-      again(bot)
+      again(bot, draws)
     }
+  }
+}
+
+/// The unit to draw out before the counted one is fought from `stands`: a living hostile unit
+/// in no fight that the bot fights alone.
+fn drawn_out(
+  bot: Bot,
+  unit_id unit_id: Int,
+  unit unit: Point,
+  stands stands: Point,
+) -> Option(#(Int, Point)) {
+  fight_plan.drawn_first(
+    counted: #(unit_id, unit),
+    others: finding.hostile_units(bot)
+      |> result.unwrap([])
+      |> list.filter(fn(held) {
+        !set.contains(bot.units.fighting, held.0)
+        && !set.contains(bot.foes.given_up, held.0)
+        && dict.has_key(bot.units.creatures, held.0)
+        && option.is_none(finding.unit_stop(bot:, unit_id: held.0))
+      }),
+    stand: stands,
+    ring_metres: bot.env.rows.aggro_range_metres,
+  )
+}
+
+/// `draw` of the unit to draw out, else `fight`.
+fn unless_one_is_drawn(
+  drawn: Option(#(Int, Point)),
+  draw: fn(Int, Point) -> Result(Bot, Halt),
+  fight: fn() -> Result(Bot, Halt),
+) -> Result(Bot, Halt) {
+  case drawn {
+    Some(#(unit_id, at)) -> draw(unit_id, at)
+    None -> fight()
   }
 }
 
@@ -284,9 +512,13 @@ pub const turns_at_most = 200
 
 const turn_wait_ms = 250
 
-/// A route's fight: each turn it stands where the plan's killer reaches and presses what
-/// `fight_plan.turn` picks from the bar it saved (the killer alone with none), until the unit is
-/// dead or gone. An unanswered press or a refused free strike ends the fight.
+/// A route's fight on a unit: each turn it strikes the unit that fights it most
+/// (`fight_plan.next_struck`), the unit named while none does, from where the plan's killer
+/// reaches, with what `fight_plan.turn` picks from the bar it saved (the killer alone with
+/// none; a holdout's fight stays on the unit named), until the named unit is dead or gone. It ends while the health of the unit struck
+/// falls too little (`fight_plan.progressed`), or, of a unit whose health it was not told and
+/// in a play that is no route, after `turns`. An unanswered press or a refused free strike ends
+/// it too.
 pub fn fight_by_turns(
   bot: Bot,
   unit_id unit_id: Int,
@@ -294,6 +526,26 @@ pub fn fight_by_turns(
   unit unit: Point,
   killer killer: fight_plan.Press,
   turns turns: Int,
+) -> Result(Bot, Halt) {
+  fight_turns(
+    bot,
+    unit_id:,
+    from:,
+    unit:,
+    killer:,
+    turns:,
+    progress: dict.new(),
+  )
+}
+
+fn fight_turns(
+  bot: Bot,
+  unit_id unit_id: Int,
+  from from: Point,
+  unit unit: Point,
+  killer killer: fight_plan.Press,
+  turns turns: Int,
+  progress progress: Dict(Int, fight_plan.Progress),
 ) -> Result(Bot, Halt) {
   use <- bool.guard(
     when: set.contains(bot.units.dead, unit_id),
@@ -311,16 +563,53 @@ pub fn fight_by_turns(
         <> " turns",
     )),
   )
-  use ready <- result.try(ready_to_strike(
-    bot:,
-    unit_id:,
-    press: killer,
-    from:,
-    unit:,
-    tries: approach_tries,
-  ))
-  use bot, from <- when_there(ready:, gone: Ok)
-  let unit = moving.place_now(bot:, unit_id:, seen_at: unit)
+  let began_ms = bot.env.now()
+  // A holdout's fight names the unit that goes for its starter, and stays on it.
+  let struck = case bot.going, bot.holding {
+    Some(_), None ->
+      fight_plan.next_struck(attackers(bot)) |> option.unwrap(unit_id)
+    _, _ -> unit_id
+  }
+  let at = case dict.get(bot.units.others, struck) {
+    Ok(seen_at) if struck != unit_id ->
+      moving.place_now(bot:, unit_id: struck, seen_at:)
+    _ -> unit
+  }
+  let ready =
+    ready_to_strike(
+      bot:,
+      unit_id: struck,
+      press: killer,
+      from:,
+      unit: at,
+      tries: approach_tries,
+    )
+  // An attacker the bot cannot reach is given up, and the fight goes on.
+  use ready <- result.try(case ready {
+    Error(Blocked(bot:, ..)) if struck != unit_id ->
+      Ok(Gone(given_up(bot, struck)))
+    ready -> ready
+  })
+  use bot, from <- when_there(ready:, gone: fn(bot) {
+    case struck == unit_id {
+      True -> Ok(bot)
+      False ->
+        fight_turns(
+          bot,
+          unit_id:,
+          from:,
+          unit:,
+          killer:,
+          turns: turns - 1,
+          progress:,
+        )
+    }
+  })
+  let at = moving.place_now(bot:, unit_id: struck, seen_at: at)
+  let unit = case struck == unit_id {
+    True -> at
+    False -> unit
+  }
   let bar = case bot.bar {
     Some(barred) -> barred.abilities
     None ->
@@ -332,6 +621,10 @@ pub fn fight_by_turns(
         ),
       ])
   }
+  let #(held, barred) = case bot.going {
+    Some(_) -> #(dict.values(bot.foes.held), bot.foes.barred)
+    None -> #([], set.new())
+  }
   let seen =
     fight_plan.Seen(
       health: health_of(bot:),
@@ -339,16 +632,70 @@ pub fn fight_by_turns(
       pools: seen_pools(bot),
       now_ms: bot.env.now(),
       ready_ms: bot.ready_ms,
-      metres: creature_route.distance(from, unit),
+      metres: creature_route.distance(from, at),
+      held:,
+      barred:,
     )
-  use bot <- result.try(case fight_plan.turn(bar:, seen:) {
+  let health_then = health_told(bot, unit_id: struck)
+  use #(bot, spent) <- result.try(case fight_plan.turn(bar:, seen:) {
     None -> {
       bot.env.advance(turn_wait_ms)
-      Ok(hearing.settle(bot))
+      Ok(#(hearing.settle(bot), True))
     }
-    Some(ability) -> pressed_in_turn(bot, unit_id:, from:, ability:)
+    Some(ability) -> pressed_in_turn(bot, unit_id: struck, from:, ability:)
   })
-  fight_by_turns(bot, unit_id:, from:, unit:, killer:, turns: turns - 1)
+  let again = fn(bot, turns, progress) {
+    fight_turns(bot, unit_id:, from:, unit:, killer:, turns:, progress:)
+  }
+  case health_then, health_told(bot, unit_id: struck) {
+    Ok(health_then), Ok(health) -> {
+      let ms = int.max(turn_wait_ms, bot.env.now() - began_ms)
+      let #(bot, turned) = case spent {
+        True -> {
+          let fought_ms = bot.foes.fought_ms + ms
+          #(
+            Bot(..bot, foes: fight_plan.Foes(..bot.foes, fought_ms:)),
+            fight_plan.Struck(health:, ms:),
+          )
+        }
+        False -> #(bot, fight_plan.Refused)
+      }
+      let held =
+        dict.get(progress, struck)
+        |> result.lazy_unwrap(fn() {
+          fight_plan.progress_from(health: health_then)
+        })
+      case fight_plan.progressed(held:, turned:) {
+        Ok(held) -> again(bot, turns, dict.insert(progress, struck, held))
+        Error(unended) ->
+          case set.contains(bot.units.dead, struck), struck == unit_id {
+            True, _ -> again(bot, turns, progress)
+            False, False -> again(given_up(bot, struck), turns, progress)
+            False, True ->
+              Error(Blocked(bot:, reason: unended_reason(struck, unended)))
+          }
+      }
+    }
+    _, _ -> again(bot, turns - 1, progress)
+  }
+}
+
+/// The last health told of the unit, which a route judges its fight on; none in a play that is
+/// no route.
+fn health_told(bot: Bot, unit_id unit_id: Int) -> Result(Int, Nil) {
+  case bot.going {
+    Some(_) -> dict.get(bot.foes.health, unit_id)
+    None -> Error(Nil)
+  }
+}
+
+fn unended_reason(unit_id: Int, unended: fight_plan.Unended) -> String {
+  "the unit "
+  <> int.to_string(unit_id)
+  <> case unended {
+    fight_plan.HealthStood -> " lost no health for a while"
+    fight_plan.TooSlow -> " loses health too slowly to die"
+  }
 }
 
 /// What the turn rule reads of the bot's resources.
@@ -386,15 +733,18 @@ pub fn died(bot: Bot) -> Halt {
   Blocked(bot:, reason: "the bot's unit died in the fight")
 }
 
-/// One press of an ability of the bar at the unit. An accepted press holds the ability for its
-/// recharge, a refused one for `fight_plan.refused_wait_ms`; the free strike refused
-/// `fight_plan.strikes_refused_most` times in a row ends the fight.
+/// One press of an ability of the bar at the unit, and whether the server accepted it. An
+/// accepted press holds the ability for its recharge, a refused one for
+/// `fight_plan.refused_wait_ms`; the free strike refused `fight_plan.strikes_refused_most`
+/// times in a row ends the fight. On a route an ability refused for the caster's own cast
+/// condition (151) is barred until the fight ends: the bot is not told of the effect the
+/// condition asks for.
 fn pressed_in_turn(
   bot: Bot,
   unit_id unit_id: Int,
   from from: Point,
   ability ability: fight_plan.Slotted,
-) -> Result(Bot, Halt) {
+) -> Result(#(Bot, Bool), Halt) {
   moving.facing_the_unit(bot:, unit_id:, from:)([])
   let cast_id = bot.cast_id
   let pressed_ms = bot.env.now()
@@ -450,13 +800,13 @@ fn pressed_in_turn(
       bot.env.advance(int.max(0, ability.free_ms - ability.lands_ms))
       let bot = Bot(..bot, strikes_refused: 0)
       // Only a recharge holds the ability back: the wait above has spent the rest.
-      Ok(
+      let bot =
         hearing.settle(case ability.recharge_ms {
           0 -> bot
           recharge_ms ->
             held_until(bot, pressed_ms + ability.lands_ms + recharge_ms)
-        }),
-      )
+        })
+      Ok(#(bot, True))
     }
     results -> {
       use <- bool.guard(when: bot_state.is_dead(bot:), return: Error(died(bot)))
@@ -470,11 +820,28 @@ fn pressed_in_turn(
               results:,
             )),
           ))
-        Ok(strikes_refused) ->
-          Ok(held_until(
-            Bot(..bot, strikes_refused:),
-            bot.env.now() + fight_plan.refused_wait_ms,
+        Ok(strikes_refused) -> {
+          let barred = case
+            option.is_some(bot.going)
+            && list.contains(
+              results,
+              cast_result.to_value(cast_result.PrereqCasterCast),
+            )
+          {
+            True -> set.insert(bot.foes.barred, ability.spell4_base_id)
+            False -> bot.foes.barred
+          }
+          let bot =
+            Bot(
+              ..bot,
+              strikes_refused:,
+              foes: fight_plan.Foes(..bot.foes, barred:),
+            )
+          Ok(#(
+            held_until(bot, bot.env.now() + fight_plan.refused_wait_ms),
+            option.is_none(bot.going),
           ))
+        }
       }
     }
   }

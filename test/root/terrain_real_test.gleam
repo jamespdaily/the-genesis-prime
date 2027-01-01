@@ -408,7 +408,7 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
   // Two of the rows stand in the Ruins of Kel Voreth (World 1336), which holds stored spawns, so
   // the markers there are served: the quest receiver 47082 and 59545, whom objective 18148 has
   // killed.
-  // The stands of a world no stored spawn is in: 259 receiver stands and 618 talk, use and
+  // The stands of a world no stored spawn is in: 259 receiver stands and 617 talk, use and
   // choice stands stand outside World 3460; 323 of them are in worlds with no stored spawn.
   let in_no_stored_world =
     list.filter(receivers, fn(row: Row) {
@@ -450,12 +450,12 @@ pub fn the_placed_rows_with_no_ground_read_at_their_place_are_the_counts_the_gap
       list.count(checklist, has_no_read),
       list.count(checklist, has_no_file),
     ]
-    == [2352, 270, 877, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
+    == [2351, 270, 876, 106, 2, 4, 0, 0, 323, 38, 98, 27, 724, 123, 93]
     as "placed rows, those with no read at their place, receiver, talk, use and choice stands outside World 3460, those with no read, in World 51 and in World 1061, those whose ground square has no file, in World 51 and in World 1061, those in a world no stored spawn is in, with no file among them, with no read among them, the squares the ones with no file stand in, and the checklist units, those with no read and those with no file"
   assert list.any(objective_spawn_report.gaps(), fn(entry) {
     string.contains(
       entry.missing,
-      "270 of the 2,352 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read",
+      "270 of the 2,351 placed rows have no read at their place, 123 of them checklist units; of the 876 receiver and step stands outside World 3460, 106 have no read",
     )
   })
     as "a gap states the counts"
@@ -801,15 +801,20 @@ fn ring_rows_of(
   let centre_x = start_place.x(centre)
   let centre_z = start_place.z(centre)
   case standing_of(marker:, grounds:) {
-    Ok(found) if found == standing ->
+    Ok(found) if found == standing -> {
+      let rings = rings_of(marker:)
       list.filter_map(rows, fn(row: Row) {
         let across =
           terrain_support.distance(
             across: row.x -. centre_x,
             down: row.z -. centre_z,
           )
-        let nearer =
-          list.any(markers, fn(other) {
+        // The search of every marker comes last: few rows are on a ring, and the world has
+        // thousands of rows and markers.
+        case
+          row.world_id == marker.world_id
+          && on_a_ring_of(rings:, across:)
+          && !list.any(markers, fn(other) {
             other.world_id == marker.world_id
             && terrain_support.distance(
               across: row.x -. other.position0,
@@ -817,15 +822,12 @@ fn ring_rows_of(
             )
             <. across -. 0.001
           })
-        case
-          row.world_id == marker.world_id
-          && on_a_ring_of(marker:, across:)
-          && !nearer
         {
           True -> Ok(#(row, marker))
           False -> Error(Nil)
         }
       })
+    }
     Ok(_) | Error(Nil) -> []
   }
 }
@@ -850,19 +852,19 @@ fn ring_rows_in_worlds(
   })
 }
 
-/// Whether a row `across` from the marker's centre is on the ring of some most-held creature's
-/// units: the ring of half the radius, or the wider one of a radius-1 marker's crowd
-/// (`ring_radius`).
-fn on_a_ring_of(
-  marker marker: world_location2.WorldLocation2,
-  across across: Float,
-) -> Bool {
-  list.any(terrain_support.span(from: 1, to: 40), fn(units) {
-    float.absolute_value(
-      across -. marker_ring.ring_radius(marker_radius: marker.radius, units:),
-    )
-    <. 0.001
+/// The radii of the marker's rings, one for each number of units of its most-held creature:
+/// half the marker's radius, or the wider ones of a radius-1 marker's crowd (`ring_radius`).
+fn rings_of(marker marker: world_location2.WorldLocation2) -> List(Float) {
+  terrain_support.span(from: 1, to: 40)
+  |> list.map(fn(units) {
+    marker_ring.ring_radius(marker_radius: marker.radius, units:)
   })
+  |> list.unique
+}
+
+/// Whether a row `across` from the marker's centre is on one of the marker's `rings`.
+fn on_a_ring_of(rings rings: List(Float), across across: Float) -> Bool {
+  list.any(rings, fn(ring) { float.absolute_value(across -. ring) <. 0.001 })
 }
 
 fn landing_area_of_world_426(ground: Ground, creatures: List(Row)) -> Nil {

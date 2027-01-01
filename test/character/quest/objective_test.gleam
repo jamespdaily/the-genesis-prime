@@ -184,6 +184,47 @@ fn pointed_at(
   )
 }
 
+pub fn a_talk_with_a_new_quest_person_counts_its_goal_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = fixture_tables.shared()
+  // Each is the first objective of its quest, a type 3 one (`QuestObjective.type.3`).
+  // #(the creature, the quest, its number of objectives)
+  list.each(
+    [
+      // World 22, goal 5207
+      #(13_993, 3970, 1),
+      // World 51, goal 8212
+      #(24_376, 5547, 3),
+      // World 1061, goal 14877
+      #(41_796, 7142, 3),
+    ],
+    fn(row) {
+      let #(creature, quest_id, objectives) = row
+      let log =
+        quest_support.log_of(rows: [
+          quest_support.accepted(
+            quest_id:,
+            progress: list.repeat(0, objectives),
+          ),
+        ])
+      let talked =
+        objective.advance(
+          reused: set.new(),
+          log:,
+          tables:,
+          event: a_talk(Creature2Id(creature)),
+          now_ms: 0,
+          scripts: objective.no_rows(),
+        )
+      assert list.contains(
+        talked.effects,
+        SendProgress(quest_id:, objective_index: 0, progress: 1),
+      )
+        as { "Creature2 " <> int.to_string(creature) }
+    },
+  )
+}
+
 pub fn a_talk_advances_each_open_type_3_objective_naming_the_creature_test() -> Nil {
   use <- owned_test.run(60_000)
   // Objective 12889 of quest 6961 names the creature quest 3668's objective 4744 names,
