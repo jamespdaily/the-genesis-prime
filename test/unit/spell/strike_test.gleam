@@ -3131,7 +3131,10 @@ pub fn a_tick_while_the_last_is_open_closes_in_order_test() -> Nil {
         players_in_sight: dict.from_list([#(9, ally)]),
       ),
       formulas: rating_support.formulas(),
-      entropy: <<strike_support.missing_word:size(32)>>,
+      entropy: <<
+        strike_support.missing_word:size(32),
+        strike_support.missing_word:size(32),
+      >>,
       now: at(ms: 1500),
     )
   let #(state, healed) =

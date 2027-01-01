@@ -28,9 +28,6 @@ import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest_log
-import genesis_prime/data/message/client_side_interaction_result.{
-  ClientSideInteractionResult,
-}
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/table/id.{Creature2Id, Faction2Id, UnitRaceId}
 import genesis_prime/data/world/target_group
@@ -40,8 +37,6 @@ import genesis_prime/shared/quest/objective_event
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/unit/copy
-import genesis_prime/unit/input as unit_input
-import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/movement/movement
 import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/copies
@@ -51,7 +46,6 @@ import genesis_prime/unit/unit_settings.{type UnitSettings, UnitSettings}
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
-import root/unit_take_support
 import support/character_tables
 import support/dungeon_scene_support as scene
 import support/fixture_tables
@@ -337,19 +331,12 @@ fn answered_holding(
   let #(asking, outs) = pressed_beside(console:, quests:, unit_settings:)
   let assert [cast_id] = portal_support.confirmed(outs:)
     as "the press of the console asks its question"
-  unit_take_support.take_under(
-    state: asking,
-    monotonic_ms: 0,
+  portal_support.question_answered(
+    unit: asking,
+    cast_id:,
+    answer:,
+    spell4_base_id: console.spell4_base_id,
     unit_settings:,
-    input: unit_input.Intended(
-      intent: intent_unit.Casting(
-        cast: intent_unit.Answered(answer: ClientSideInteractionResult(
-          cast_id:,
-          result: answer,
-          spell4_base_id_plus_one: console.spell4_base_id + 1,
-        )),
-      ),
-    ),
   )
 }
 
@@ -663,4 +650,68 @@ pub fn a_yes_counts_no_place_goal_that_has_a_marker_test() -> Nil {
     ]),
   ])
   assert !counted(marked) as "the position decides a goal with a marker"
+}
+
+/// The doors of the rooms of Drusera's receivers, each pressed beside a landing of its own
+/// room.
+const room_doors = [
+  Console(
+    creature: 62_142,
+    spell4_base_id: 48_358,
+    beside: 46_290,
+    landing: 46_297,
+    faction: exile,
+  ),
+  Console(
+    creature: 62_159,
+    spell4_base_id: 48_359,
+    beside: 46_297,
+    landing: 46_290,
+    faction: exile,
+  ),
+  Console(
+    creature: 62_188,
+    spell4_base_id: 48_374,
+    beside: 45_976,
+    landing: 45_956,
+    faction: dominion,
+  ),
+  Console(
+    creature: 62_186,
+    spell4_base_id: 48_378,
+    beside: 45_956,
+    landing: 46_291,
+    faction: dominion,
+  ),
+  Console(
+    creature: 62_187,
+    spell4_base_id: 48_379,
+    beside: 46_291,
+    landing: 46_040,
+    faction: dominion,
+  ),
+  Console(
+    creature: 62_189,
+    spell4_base_id: 48_377,
+    beside: 46_040,
+    landing: 45_976,
+    faction: dominion,
+  ),
+]
+
+pub fn a_yes_at_each_room_door_starts_the_move_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let settings = settings()
+  list.each(room_doors, fn(door) {
+    lands(console: door, unit_settings: settings)
+    let #(stayed, outs) =
+      answered(
+        console: door,
+        answer: interaction_result.CancelledBeforeStart,
+        unit_settings: settings,
+      )
+    assert stayed.departing == None as "a No leaves the player where it stands"
+    assert !move_started(outs)
+    assert uses_told(outs) == 0 as "and the door is not used"
+  })
 }

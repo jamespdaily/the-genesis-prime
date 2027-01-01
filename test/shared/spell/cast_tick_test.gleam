@@ -2243,6 +2243,7 @@ fn critical_caster() -> Caster {
   cast_state.Caster(
     ..healing_caster(),
     critical: rating.Critical(chance: 0.25, severity: 1.5),
+    multi_hit: rating.MultiHit(chance: 0.0, size: 0.0),
   )
 }
 

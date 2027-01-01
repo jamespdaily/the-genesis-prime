@@ -221,10 +221,8 @@ import genesis_prime/data/message/unit_stat.{type UnitStat}
 import genesis_prime/data/message/unit_tag.{UnitTag}
 import genesis_prime/data/message/unit_target.{UnitTarget}
 import genesis_prime/data/message/unit_threat.{UnitThreat}
-import genesis_prime/data/table/creature2_display_info
 import genesis_prime/data/table/id.{
-  type PublicEventId, type PublicEventObjectiveId, Creature2DisplayInfoId,
-  Creature2Id, RaceId, Spell4Id,
+  type PublicEventId, type PublicEventObjectiveId, Creature2Id, RaceId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/public_event_objective
@@ -1744,12 +1742,10 @@ fn object_shown(
   let assert Ok(#(x, y, z)) = static_object.standing_at(created:)
     as "static_object.create writes a position of finite numbers"
   let hit_radius =
-    creature2_display_info.get(
-      tables,
-      Creature2DisplayInfoId(static_object.display_info_id(created:)),
+    hit_radius.of_display(
+      tables:,
+      display_info_id: static_object.display_info_id(created:),
     )
-    |> result.map(fn(display) { hit_radius.of_creature(display:) })
-    |> result.unwrap(0.0)
   let faction_id = static_object.faction_id(created:)
   ShownObject(
     spawn_id:,

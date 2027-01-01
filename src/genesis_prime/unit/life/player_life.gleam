@@ -1498,6 +1498,7 @@ pub fn healed(
   life life: Life,
   vital vital: effect_kind.Vital,
   amount amount: Int,
+  extra extra: Option(Int),
   properties properties: Properties,
 ) -> #(Life, List(Effect)) {
   let #(life, _, effects) =
@@ -1505,6 +1506,7 @@ pub fn healed(
       life:,
       vital:,
       amount:,
+      extra:,
       outgoing: heal_split.scaling_of(properties:).outgoing,
       properties:,
     )
@@ -1514,38 +1516,54 @@ pub fn healed(
 /// A heal of `vital` by the formula's `amount` that a healer with HealingMultiplierOutgoing
 /// `outgoing` gives the player: the player's own HealingMultiplierIncoming (163) and
 /// HealToShieldConversion (111) from its `properties` (`heal_split.scaling_between`),
-/// its room, the life raised and told as `healed` does, and the split of the amount.
+/// its room, the life raised and told as `healed` does, and the split of the amount, with
+/// that of `extra`, a multi-heal's extra heal, added to it.
 pub fn healed_by(
   life life: Life,
   vital vital: effect_kind.Vital,
   amount amount: Int,
+  extra extra: Option(Int),
   outgoing outgoing: Float,
   properties properties: Properties,
 ) -> #(Life, heal_parts.Split, List(Effect)) {
-  let split = measured(life:, vital:, amount:, outgoing:, properties:)
+  let #(split, extra) =
+    measured(life:, vital:, amount:, extra:, outgoing:, properties:)
+  let total = heal_parts.total(split:, extra:)
   use <- bool.guard(
-    when: life.state == Dead || split.amount <= 0,
-    return: #(life, split, []),
+    when: life.state == Dead || total.amount <= 0,
+    return: #(life, total, []),
   )
-  let #(life, effects) = raised(life:, split:)
-  #(life, split, effects)
+  let #(life, effects) = raised(life:, split: total)
+  #(life, total, effects)
 }
 
-/// What a heal of `vital` by the formula's `amount` comes to for the player as it is now.
+/// What a heal of `vital` by the formula's `amount` comes to for the player as it is now,
+/// and what the extra heal of its multi-heal, of the formula's amount `extra`, comes to in
+/// the room the main heal leaves.
 fn measured(
   life life: Life,
   vital vital: effect_kind.Vital,
   amount amount: Int,
+  extra extra: Option(Int),
   outgoing outgoing: Float,
   properties properties: Properties,
-) -> heal_parts.Split {
-  heal_split.split(
-    vital:,
-    amount:,
-    scaling: heal_split.scaling_between(outgoing:, properties:),
-    health_room: life.max_health - life.health,
-    shield_room: life.max_shield - life.shield,
-  )
+) -> #(heal_parts.Split, Option(heal_parts.Split)) {
+  let scaling = heal_split.scaling_between(outgoing:, properties:)
+  let health_room = life.max_health - life.health
+  let shield_room = life.max_shield - life.shield
+  let split =
+    heal_split.split(vital:, amount:, scaling:, health_room:, shield_room:)
+  let extra =
+    option.then(extra, fn(amount) {
+      heal_parts.extra(split: heal_split.split(
+        vital:,
+        amount:,
+        scaling:,
+        health_room: health_room - split.health,
+        shield_room: shield_room - split.shield,
+      ))
+    })
+  #(split, extra)
 }
 
 /// The vitals raised by the split's parts, the shield told first.
@@ -1593,17 +1611,19 @@ pub fn heals_taken(
       let #(life, landed, effects) =
         list.fold(strike.heals, #(life, [], []), fn(so_far, row) {
           let #(life, landed, effects) = so_far
-          let split =
+          let #(split, extra) =
             measured(
               life:,
               vital: row.vital,
               amount: row.amount,
+              extra: row.extra,
               outgoing: strike.outgoing,
               properties:,
             )
+          let total = heal_parts.total(split:, extra:)
           let #(life, more) = case row.delay_ms > 0 {
-            True -> heal_waited(life:, split:, after_ms: row.delay_ms)
-            False -> raised(life:, split:)
+            True -> heal_waited(life:, split: total, after_ms: row.delay_ms)
+            False -> raised(life:, split: total)
           }
           #(
             life,
@@ -1613,6 +1633,7 @@ pub fn heals_taken(
                 vital: row.vital,
                 split:,
                 critical: row.critical,
+                extra:,
               ),
               ..landed
             ],

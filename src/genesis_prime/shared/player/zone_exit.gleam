@@ -1,7 +1,8 @@
-//// The exits of the start zones, the capital ships and the crashed ships' Departments: the
-//// objects of Northern Wilds, Everstar Grove, Crimson Isle and Levian Bay, the ships of Thayd,
-//// Illium, Wilderrun and Malgrave, and the Departments' consoles of Western Grimvault, that
-//// ask the player yes or no (`ClientSideInteraction.interactionType` 4) and take it to
+//// The exits of the start zones, the capital ships, the crashed ships' Departments and the
+//// rooms of Drusera's receivers: the objects of Northern Wilds, Everstar Grove, Crimson Isle
+//// and Levian Bay, the ships of Thayd, Illium, Wilderrun and Malgrave, the Departments'
+//// consoles of Western Grimvault, and the levers, doors and panels under Thayd and Illium,
+//// that ask the player yes or no (`ClientSideInteraction.interactionType` 4) and take it to
 //// another place; and the Unstable Ground of Flamedancer Enclave (Creature2 36236), whose
 //// press asks nothing. The client's rows hold no place a press leads to, so each landing is a
 //// row of the `zone_exit` content table with its source; a later exit is a new row. "The

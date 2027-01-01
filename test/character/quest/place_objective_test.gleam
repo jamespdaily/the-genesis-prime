@@ -103,8 +103,8 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
   // the places that hold none.
   let counted = place_count.place_counted(tables:)
   assert list.map(counted, fn(row) { row.id })
-    == [9730, 10_099, 16_307, 16_365, 18_202, 21_294, 21_307]
-    as "the seven type 14 rows of never-offered creatures with places"
+    == [9730, 10_099, 14_042, 14_573, 16_307, 16_365, 18_202, 21_294, 21_307]
+    as "the seven type 14 rows and the two type 10 rows of never-offered creatures with places"
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(
@@ -141,6 +141,9 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
     == [
       #(9730, [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]),
       #(10_099, [52_820, 52_821, 52_822, 52_823, 52_824, 52_825, 52_826]),
+      // The planted rows hold no Flank Point.
+      #(14_042, [30_706, 30_707, 30_708, 43_081, 43_082, 43_083]),
+      #(14_573, [32_641, 32_642, 32_643, 43_084, 43_085, 43_086]),
       #(16_365, [25_438]),
       #(18_202, [
         40_798,
@@ -154,7 +157,7 @@ pub fn every_type_22_objective_has_a_marker_or_is_reported_test() -> Nil {
         46_062,
       ]),
     ]
-    as "9730 and 10099 have no unit anywhere, 16365's place 25438 and nine of 18202's ten places hold none; 16307, 21294 and 21307 have a unit at every place"
+    as "9730, 10099, 14042 and 14573 have no unit, 16365's place 25438 and nine of 18202's ten places hold none; 16307, 21294 and 21307 have a unit at every place"
 }
 
 pub fn places_of_a_place_counted_objective_are_its_direction_entries_test() -> Nil {

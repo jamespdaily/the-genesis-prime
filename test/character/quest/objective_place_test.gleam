@@ -46,11 +46,13 @@ import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
+import genesis_prime/shared/quest/unit_standing
 import genesis_prime/unit/sight/shown.{ShownObject}
 import gleam/dict
 import gleam/list
 import gleam/set
 import shared/creature/spawn_support
+import support/facts_support
 import support/place_support
 import support/quest_support
 import tools/owned_test
@@ -121,12 +123,14 @@ fn settled_among(
       z: position.2,
     ),
     standing: fn() {
-      shown.standing(
+      unit_standing.of_facts(
         tables:,
-        picture: dict.from_list(
-          list.index_map(units, fn(unit, number) { #(number, unit) }),
+        facts: facts_support.at(
+          picture: dict.from_list(
+            list.index_map(units, fn(unit, number) { #(number, unit) }),
+          ),
+          now_ms: 0,
         ),
-        now_ms: 0,
       )
     },
     now_ms: 0,

@@ -53,7 +53,7 @@ import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/creature_unit_type.{
-  type CreatureUnitType, Destructible, Harvest, NonPlayer, Turret,
+  type CreatureUnitType, Destructible, Harvest, NonPlayer, Plant, Turret,
 }
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
@@ -131,7 +131,7 @@ pub fn body(
         creature_id: unit.creature_id,
         tail: unit.tail,
       ))
-    Harvest ->
+    Harvest | Plant ->
       unit_create_harvest.encode(UnitCreateHarvest(
         unit_id: unit.unit_id,
         creature_id: unit.creature_id,

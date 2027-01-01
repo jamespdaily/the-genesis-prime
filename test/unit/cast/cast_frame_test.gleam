@@ -249,6 +249,7 @@ fn heal_goes_told(
       caster: cast_state.Caster(
         ..support.healing_caster(health: 500),
         critical: rating.Critical(chance: 0.25, severity: 1.5),
+        multi_hit: rating.MultiHit(chance: 0.0, size: 0.0),
       ),
       bag: bag_of_base_3,
       at: 1000,

@@ -919,8 +919,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       selection: healing,
       caster: strike_support.caster_unit_id,
     )
-    == 2 * 12 + 5 * prerequisite.roll_bytes + 3 * random.word_bytes
-    as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player (none of the player's is a hit roll), then the heal row's critical word for the player and the two creatures' multi-hit words"
+    == 2 * 12 + 5 * prerequisite.roll_bytes + 4 * random.word_bytes
+    as "12 bytes for each of the two creatures, then the rolls of the states (one for the caster gate and one for each unit) and the heal row's one caster roll and one target roll for the player (none of the player's is a hit roll), then the heal row's critical word for the player, the two creatures' multi-hit words and the heal row's multi-heal word for the player"
   let #(_, with_heal) =
     begun(
       selection: healing,
@@ -963,8 +963,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       selection: healing_allies,
       caster: strike_support.caster_unit_id,
     )
-    == 2 * 12 + 6 * prerequisite.roll_bytes + 4 * random.word_bytes
-    as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies, then its critical word for each of the two and each creature's multi-hit word"
+    == 2 * 12 + 6 * prerequisite.roll_bytes + 6 * random.word_bytes
+    as "12 bytes for each of the two creatures, the states' three rolls, then the heal row's one caster roll and one target roll for each of the two allies, then its critical word for each of the two, each creature's multi-hit word and its multi-heal word for each of the two"
   let #(_, with_allies) =
     begun(
       selection: healing_allies,
@@ -1010,8 +1010,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
       selection: with_the_caster,
       caster: strike_support.caster_unit_id,
     )
-    == 3 * prerequisite.roll_bytes + random.word_bytes
-    as "one roll for the caster's side and one for each of the two units the row reaches, the caster among them, then the row's critical word for the ally (the caster is told nothing)"
+    == 3 * prerequisite.roll_bytes + 2 * random.word_bytes
+    as "one roll for the caster's side and one for each of the two units the row reaches, the caster among them, then the row's critical word and multi-heal word for the ally (the caster is told nothing)"
   list.each(
     [
       #(

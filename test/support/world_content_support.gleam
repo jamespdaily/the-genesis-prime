@@ -136,16 +136,24 @@ fn load() -> WorldContent {
 /// spawns of the later places deleted (`content_support.empty_later_places`): a test counts
 /// over the six places and the open worlds.
 pub fn imported_database() -> String {
+  let database =
+    with_world_database(
+      database_support.new_database(on: database_support.shared()),
+    )
+  content_support.empty_later_places(database:)
+  database
+}
+
+/// The database, with the spawns of the world database imported into it.
+pub fn with_world_database(database database: String) -> String {
   let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
     as "the guard saw GENESIS_WORLD_DATA"
-  let database = database_support.new_database(on: database_support.shared())
   let assert Ok(_) =
     import_world_data.import_spawns(
       db: content_support.connect(database:),
       folder: world_data,
     )
     as "the world database imports"
-  content_support.empty_later_places(database:)
   database
 }
 

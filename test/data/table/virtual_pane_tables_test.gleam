@@ -40,6 +40,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
@@ -319,7 +320,9 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
             fn(creature) {
               set.contains(standing, creature)
               && case creature2.get(tables, Creature2Id(creature)) {
-                Ok(row) -> row.creation_type_enum == 0
+                Ok(row) ->
+                  row.creation_type_enum == 0
+                  || harvest_node.is_plant(tables:, creature: row)
                 Error(Nil) -> False
               }
             },
@@ -329,7 +332,7 @@ pub fn for_any_standing_set_the_counted_slots_hold_the_gate_test() -> Nil {
             planted.0
             <> ": counted slot "
             <> int.to_string(slot.objective_id)
-            <> " lists a creature that stands and that the server fights"
+            <> " lists a creature that stands and that the server fights, or a plant"
           }
         assert !objective_action.by_effect(
           tables:,

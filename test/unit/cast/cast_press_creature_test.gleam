@@ -20,7 +20,8 @@ import connection/intent_support
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_default_attack.{ClientDefaultAttack}
 import genesis_prime/data/message/crowd_control_state
-import genesis_prime/data/table/id.{Spell4BaseId, Spell4EffectsId}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId, Spell4EffectsId}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_effects
@@ -41,6 +42,7 @@ import genesis_prime/unit/cast/state.{
   type Caster, type Effect, type GoAsked, type State, CreatureSeen, OnCaster,
   OnNamedCreature, OnPlayer, PressRefused,
 } as cast_state
+import genesis_prime/unit/cast/tool_press
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/spell/strike
 import gleam/dict
@@ -467,6 +469,42 @@ fn standing_east(metres metres: Float) -> activate.Body {
       z: start_place.z(body.place),
     ),
   )
+}
+
+/// The creature in sight, barred as the unit works it out for a player with no tradeskill.
+fn a_node_of(creature_id creature_id: Int) -> activate.Target {
+  let tables = fixture_tables.shared()
+  let assert Ok(row) = creature2.get(tables:, id: Creature2Id(creature_id))
+    as "the fixture holds the node"
+  let barred =
+    tool_press.barred_of(
+      tables:,
+      activations: activate.activations(tables:),
+      cast: cast_state.new(),
+      caster: support.caster(),
+    )(support.creature_in_sight_unit_id, row, -1)
+  let assert activate.Usable(..) as node = support.a_creature()
+  activate.Usable(..node, barred:)
+}
+
+pub fn a_player_with_no_tradeskill_may_strike_a_plant_test() -> Nil {
+  use <- owned_test.run(60_000)
+  assert dict.is_empty(support.caster().checker.tradeskill_tiers)
+    as "the caster holds no tradeskill"
+  let refused = fn(creature_id) {
+    support.refusal_results(effects: pressed_at_the_creature(
+      spell: aimed_parent(
+        target_death: spell_plan.CannotBeDead,
+        target_cc_mask: 0,
+        limits: reaching(max: 35.0),
+      ),
+      creature: a_node_of(creature_id:),
+    ))
+  }
+  // Creature2 38681 is a Prickly Cactus, 18563 an Iron Node; 181 is TradeskillTier, which
+  // the client refuses every cast at a node with (`0x140466b90`).
+  assert refused(38_681) == [] as "a plant bars no cast"
+  assert refused(18_563) == [181] as "an Iron Node bars a player without Mining"
 }
 
 pub fn a_press_at_a_creature_its_state_or_gate_refuses_starts_no_cast_test() -> Nil {
