@@ -435,17 +435,7 @@ fn pressed_rows(
 /// Spell4TargetMechanics rows are in the tables and are of a Caster kind.
 fn item_spells_on_the_user(tables tables: table_store.Tables) -> List(Int) {
   item_property.spells_on_activate(tables:)
-  |> list.filter(fn(spell4_id) {
-    case spell4.get(tables:, id: Spell4Id(spell4_id)) {
-      Error(Nil) -> False
-      Ok(row) ->
-        case mechanics_of(tables:, row:) {
-          Error(..) -> False
-          Ok(#(_, mechanics)) ->
-            target_mechanic.takes_caster(target_mechanic.of_row(mechanics))
-        }
-    }
-  })
+  |> list.filter(target_mechanic.casts_on_caster(tables:, spell4_id: _))
 }
 
 /// The spells of the gathering tools: ItemSpecial.spell4IdOnActivate of each item whose type

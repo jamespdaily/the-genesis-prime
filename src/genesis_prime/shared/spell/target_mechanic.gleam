@@ -15,9 +15,10 @@
 ////   name a kind.
 
 import genesis_prime/data/table/id.{
-  type Spell4BaseId, Spell4TargetMechanicsId, Spell4ValidTargetsId,
+  type Spell4BaseId, Spell4Id, Spell4TargetMechanicsId, Spell4ValidTargetsId,
 }
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spell4_base.{type Spell4Base}
 import genesis_prime/data/table/spell4_target_mechanics.{
   type Spell4TargetMechanics,
@@ -233,4 +234,20 @@ pub fn takes_target(kind: Kind) -> Bool {
     Targeted -> True
     Caster | Ground | Unread(..) -> False
   }
+}
+
+/// Whether the spell of the Spell4 id is cast at its caster (`takes_caster` of its base's
+/// mechanics); `False` for a spell whose Spell4, Spell4Base or Spell4TargetMechanics row the
+/// tables lack.
+pub fn casts_on_caster(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Bool {
+  {
+    use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+    rows_of_base(tables:, base_id: spell4.spell4_base_id_base_spell(spell))
+    |> result.map(fn(rows) { takes_caster(of_row(rows.1)) })
+    |> result.replace_error(Nil)
+  }
+  |> result.unwrap(False)
 }
