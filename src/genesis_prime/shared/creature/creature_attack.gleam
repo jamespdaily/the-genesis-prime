@@ -67,7 +67,6 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/prerequisite
 import genesis_prime/data/table/spell4.{type Spell4}
 import genesis_prime/data/table/spell4_effects.{type Spell4Effects}
-import genesis_prime/data/table/spell4_telegraph
 import genesis_prime/shared/combat/damage
 import genesis_prime/shared/combat/forced_move
 import genesis_prime/shared/creature/creature_combat
@@ -79,6 +78,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
+import genesis_prime/shared/spell/telegraph_entries
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -1701,13 +1701,9 @@ fn aimed_alone_why(
         Error(TargetingKindNotTarget(target_type: mechanics.target_type))
     },
   )
-  case
-    list.find(spell4_telegraph.all(tables), fn(link) {
-      link.spell4_id == spell4_id
-    })
-  {
-    Ok(link) -> Error(TelegraphDrawn(spell4_telegraph_id: link.id))
-    Error(Nil) -> Ok(Nil)
+  case telegraph_entries.links_of(tables:, spell4_id:) {
+    [link, ..] -> Error(TelegraphDrawn(spell4_telegraph_id: link.id))
+    [] -> Ok(Nil)
   }
 }
 

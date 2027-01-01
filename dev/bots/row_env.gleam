@@ -72,6 +72,7 @@ pub fn env(
     sources:,
     silence: silence.Open(wait_ms: silence_wait_ms, now:),
     heard:,
+    respawn_waited: fn(_, _) { Nil },
   )
 }
 

@@ -269,6 +269,7 @@ pub fn setup(
     quest_plan.Family(
       zones: top_zone.chain_or_zone(tables:, world_zone_id: landing_zone),
       spawned: in_the_landing_world,
+      past_exit: set.new(),
       units: units_in(tables:, settings:, world_id: landing_world),
       race_id: creation_table.race_id(creation),
       class_id: ClassId(row.class_id),

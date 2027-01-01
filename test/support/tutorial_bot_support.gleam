@@ -157,6 +157,7 @@ pub fn env_with(
     sources:,
     silence: silence.Final,
     heard: fn(_, _) { Nil },
+    respawn_waited: fn(_, _) { Nil },
   )
 }
 
