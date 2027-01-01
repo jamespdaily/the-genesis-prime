@@ -2903,10 +2903,9 @@ pub fn is_met(
   id id: PrerequisiteId,
   subject subject: Subject,
 ) -> Bool {
-  case load(id:, lookups: lookups_of(tables:)) {
-    Ok(prerequisite) -> check(prerequisite:, subject:) == Passes
-    Error(_) -> False
-  }
+  load(id:, lookups: lookups_of(tables:))
+  |> result.map(fn(prerequisite) { check(prerequisite:, subject:) == Passes })
+  |> result.unwrap(or: False)
 }
 
 /// The prerequisite checked for what a unit's visibility prerequisite decides: as `check`,
