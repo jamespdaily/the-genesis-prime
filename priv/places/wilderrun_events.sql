@@ -1,0 +1,1 @@
+-- Wilderrun's Soldier holdout (World 22).

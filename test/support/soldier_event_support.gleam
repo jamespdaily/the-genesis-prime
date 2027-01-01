@@ -8,7 +8,10 @@
 //// ```
 
 import bots/fight_plan
-import genesis_prime/character/quest/quest_log
+import character/world_entry_support
+import genesis_prime/character/character
+import genesis_prime/character/character_rule
+import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/id.{
   Creature2Id, PathSoldierEventId, Spell4BaseId,
 }
@@ -38,9 +41,11 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/out
 import genesis_prime/unit/player/copies
+import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -48,6 +53,7 @@ import gleam/option.{Some}
 import gleam/result
 import gleam/set
 import map/map_support
+import support/character_rule_driver_support as driver
 import support/dungeon_content
 import support/dungeon_scene_support as scene
 import support/map_spawn_support as spawns
@@ -142,6 +148,58 @@ pub fn holding(quests: QuestView) -> unit_state.State {
       quests: copy.Quests(view: quests, held_buttons: set.new()),
     ),
   )
+}
+
+/// The player's quest log once their unit is told the map's notice and the character has
+/// taken what the unit sends it, as a player of `level`.
+pub fn told_to_the_log(
+  tables tables: table_store.Tables,
+  level level: Int,
+  log log: QuestLog,
+  notice notice: map_message.Notice,
+) -> QuestLog {
+  let #(player, rules) = driver.a_player_in(tables:, level:, quests: [])
+  let held =
+    character.State(
+      ..player.character,
+      quests: log,
+      sent_quests: character.quests_copy(
+        quests: log,
+        buttons: player.character.buttons,
+      ),
+    )
+  let unit =
+    unit_state.State(
+      ..player.unit,
+      copies: copies.Copies(
+        ..player.unit.copies,
+        quests: copy.Quests(view: quest_log.view(log:), held_buttons: set.new()),
+      ),
+    )
+  let #(_, outs) =
+    viewers.map_sent(
+      entered: unit,
+      unit_settings: UnitSettings(
+        ..world_entry_support.unit_settings(),
+        tables:,
+      ),
+      now: world_entry_support.now(),
+      notice:,
+    )
+  let after =
+    list.fold(outs, held, fn(state, sent) {
+      case sent {
+        out.ToCharacter(message:) ->
+          character_rule.step(
+            state:,
+            rules:,
+            now: world_entry_support.now(),
+            message:,
+          ).0
+        _ -> state
+      }
+    })
+  after.quests
 }
 
 /// The tell of a press of the event by `holding`'s player, at the starter's spawn 5.
