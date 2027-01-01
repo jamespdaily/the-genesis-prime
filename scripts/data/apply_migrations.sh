@@ -103,10 +103,11 @@ insert_of() {
 
 # The names of the files of a folder, in the byte order of the name, as the server sorts
 # them: the *.sql files one level deep, read NUL-separated so no name is split
-# or expanded.
+# or expanded. The shell cuts each name itself: a process for each would be most of a run.
 names=()
 while IFS= read -r -d '' file; do
-  names+=("$(basename "$file" .sql)")
+  file=${file##*/}
+  names+=("${file%.sql}")
 done < <(find "$folder" -maxdepth 1 -type f -name '*.sql' -print0 | LC_ALL=C sort -z)
 place_names=()
 if [ "$with_places" = yes ]; then
@@ -119,7 +120,8 @@ if [ "$with_places" = yes ]; then
     exit 1
   fi
   while IFS= read -r -d '' file; do
-    place_names+=("$(basename "$file" .sql)")
+    file=${file##*/}
+    place_names+=("${file%.sql}")
   done < <(find "$places" -maxdepth 1 -type f -name '*.sql' -print0 | LC_ALL=C sort -z)
 fi
 
@@ -247,12 +249,13 @@ done
 # places_statements: the psql script that replaces the changed places and removes the gone
 # ones. It is one transaction's work, and reads the record only once it holds its lock.
 places_statements() {
-  local name hash rows= mine= gone_too= separator=
+  local name hash rows= gone_too= separator=
+  local asked=(${place_names[@]+"${place_names[@]}"})
   if [ -n "$only" ]; then
-    mine=" and f.name = 'place/$only'"
+    asked=("$only")
     gone_too=" and false"
   fi
-  for name in ${place_names[@]+"${place_names[@]}"}; do
+  for name in ${asked[@]+"${asked[@]}"}; do
     hash=$(sha256 "$places/$name.sql") || return 1
     rows="$rows$separator('place/$name', '$hash')"
     separator=', '
@@ -260,14 +263,14 @@ places_statements() {
   echo "lock table schema_migration in exclusive mode;"
   echo "create temporary table place_file (name text, sha256 text) on commit drop;"
   [ -z "$rows" ] || echo "insert into place_file values $rows;"
-  echo "create temporary table place_due on commit drop as select f.name, f.sha256 from place_file f where not exists (select from schema_migration m where m.name = f.name and m.sha256 = f.sha256)$mine;"
+  echo "create temporary table place_due on commit drop as select f.name, f.sha256 from place_file f where not exists (select from schema_migration m where m.name = f.name and m.sha256 = f.sha256);"
   echo "create temporary table place_gone on commit drop as select m.name from schema_migration m where m.name like 'place/%' and not exists (select from place_file f where f.name = m.name)$gone_too;"
   echo "select 'removing ' || name from place_gone order by name;"
   echo "select 'applying ' || name from place_due order by name;"
   # Before any insert, so a row one file gives to another is out of its way.
   delete_places "'place/' || place in (select name from place_due union all select name from place_gone)" $place_tables kill_objective soldier_event
   echo "delete from schema_migration where name in (select name from place_gone);"
-  for name in ${place_names[@]+"${place_names[@]}"}; do
+  for name in ${asked[@]+"${asked[@]}"}; do
     echo "select exists (select from place_due where name = 'place/$name') as due \\gset"
     echo "\\if :due"
     echo "select set_config('content.place', '$name', true) as set_place \\gset"

@@ -402,6 +402,19 @@ pub fn holding_at(
   holding(quest:, credits: list.append(before, [#(slot, progress)]))
 }
 
+/// The plan's next action over these sources for a held quest whose slots before `slot` are
+/// done and whose `slot` is open.
+pub fn plan_at(
+  sources sources: Sources,
+  quest quest: Int,
+  slot slot: Int,
+) -> Action {
+  quest_plan.next(
+    sources:,
+    log: heard(frames: holding_at(quest:, slot:, progress: 0)),
+  )
+}
+
 /// A 0x938 telling the unit's level.
 pub fn level_told(unit unit: Int, level level: Int) -> Frame {
   let assert Ok(body) =
