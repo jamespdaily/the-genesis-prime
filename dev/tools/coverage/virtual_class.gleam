@@ -1,6 +1,6 @@
 //// The type 32 objectives (a virtual item) of the client's quests that no creature links, by
 //// what the server does for them: counted by a kill of a creature of the slot's reward pane,
-//// finished with the quest, or stopped with a reason.
+//// counted by a move through a creature, finished with the quest, or stopped with a reason.
 ////
 //// The measure prints the classes `virtual_pane.counted` gives, the rule the load puts the
 //// counted set from, so it cannot disagree with it. A slot is Counted only where a pane
@@ -26,8 +26,8 @@ fn count_of(slots slots: List(Slot), class class: Class) -> Int {
 }
 
 /// The slots `virtual_pane.counted` gave, as the coverage output prints them: how many are
-/// counted and in how many quests, how many are finished with their quest, and how many are
-/// stopped for each reason.
+/// counted and in how many quests, how many are finished with their quest, how many a move
+/// through their creature counts, and how many are stopped for each reason.
 pub fn render(slots slots: List(Slot)) -> String {
   let counted = counted(slots:)
   string.join(
@@ -40,7 +40,9 @@ pub fn render(slots slots: List(Slot)) -> String {
         <> int.to_string(quests_of(slots: counted))
         <> " quests, by a kill of a creature of the reward pane, finishes "
         <> int.to_string(count_of(slots:, class: virtual_pane.DoneWithTheQuest))
-        <> " with their quest and stops the others:",
+        <> " with their quest, leaves "
+        <> int.to_string(count_of(slots:, class: virtual_pane.ByTouch))
+        <> " to a move through their creature and stops the others:",
       ..list.map(virtual_pane.every_stop, fn(stop) {
         "- "
         <> virtual_pane.label(stop:)
