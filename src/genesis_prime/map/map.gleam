@@ -1544,6 +1544,23 @@ fn told_by(
     Expired(unit_id:, life:) -> expired(state:, unit_id:, life:)
     map_message.Slain(unit_id:, life:, shared:) ->
       killed(state:, unit_id:, life:, shared:, now_ms:)
+    map_message.AnswerCreature(
+      unit_id:,
+      life:,
+      to_unit_id:,
+      to_life:,
+      spell4_id:,
+      answered:,
+    ) ->
+      blow_answered(
+        state:,
+        unit_id:,
+        life:,
+        to_unit_id:,
+        to_life:,
+        spell4_id:,
+        answered:,
+      )
     map_message.KillShared(life:, credit:, hits:, fights:) ->
       kill_shared(state:, life:, credit:, hits:, fights:, now_ms:)
     TellCreature(from:, unit_id:, life:, payload:) ->
@@ -2344,6 +2361,7 @@ fn broadcast(
 
 /// A creature's tell to one player: sent as `Relayed(Tell(payload))` to `Unit(to)` when
 /// `admitted` finds the creature running and `to` a unit of this run, and dropped otherwise.
+/// One whose `to` is a brought unit of this run goes to that unit's creature (`blow_passed_on`).
 fn relayed(
   state state: State,
   unit_id unit_id: Int,
@@ -2351,12 +2369,74 @@ fn relayed(
   to to: UnitAddress,
   payload payload: Payload,
 ) -> #(State, QuietServiceStep(Outgoing)) {
-  case admitted(state:, unit_id:, life:, to:, payload:) {
-    Ok(payload) -> #(
-      state,
-      Effects([delivered_to(to:, delivered: map_message.Tell(payload:))]),
+  let brought = case
+    unit_address.issued_by(
+      address: to,
+      map: state.settings.map,
+      incarnation: state.settings.incarnation,
     )
-    Error(CreatureEnded) | Error(DestinationRefused) -> #(state, Effects([]))
+  {
+    True -> unit_address.brought_unit(address: to)
+    False -> Error(Nil)
+  }
+  case brought {
+    Ok(to_unit_id) -> #(
+      state,
+      Effects(blow_passed_on(
+        state:,
+        unit_id:,
+        life:,
+        to_unit_id:,
+        to:,
+        payload:,
+      )),
+    )
+    Error(Nil) ->
+      case admitted(state:, unit_id:, life:, to:, payload:) {
+        Ok(payload) -> #(
+          state,
+          Effects([delivered_to(to:, delivered: map_message.Tell(payload:))]),
+        )
+        Error(CreatureEnded) | Error(DestinationRefused) -> #(
+          state,
+          Effects([]),
+        )
+      }
+  }
+}
+
+/// A defended unit's answer to an attacker's blow, passed to the attacker as a player's
+/// answer is when the two may be so (`a_blow_between`), and dropped otherwise.
+fn blow_answered(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+  to_unit_id to_unit_id: Int,
+  to_life to_life: Int,
+  spell4_id spell4_id: id.Spell4Id,
+  answered answered: strike_tell.Answered,
+) -> #(State, QuietServiceStep(Outgoing)) {
+  case
+    a_blow_between(state:, attacker: #(to_unit_id, to_life), defended: #(
+      unit_id,
+      life,
+    ))
+  {
+    True -> #(
+      state,
+      Effects([
+        tell_creature(
+          state:,
+          unit_id: to_unit_id,
+          life: to_life,
+          message: ToldCreature(
+            by: brought_address(state, unit_id),
+            payload: map_message.StrikeAnswered(answered:, spell4_id:),
+          ),
+        ),
+      ]),
+    )
+    False -> #(state, Effects([]))
   }
 }
 
@@ -3281,10 +3361,13 @@ fn ring_reach(
   player player: UnitAddress,
 ) -> RingReach {
   let numbers = state.settings.numbers
-  let takes_part =
-    dict.get(state.soldier_keys, spawn)
-    |> result.map(soldier.participates(runs: state.soldiers, key: _, player:))
-  case takes_part {
+  let attacker_of_player = {
+    use key <- result.try(dict.get(state.soldier_keys, spawn))
+    use duty <- result.map(soldier.duty_of(runs: state.soldiers, key:))
+    duty == spawn_source.Attacker
+    && soldier.participates(runs: state.soldiers, key:, player:)
+  }
+  case attacker_of_player {
     Ok(True) -> OfParticipant(range: numbers.leash_range)
     Ok(False) | Error(Nil) -> ByFaction(range: numbers.aggro_range)
   }
@@ -3347,7 +3430,7 @@ fn soldiers_due(
   #(state, Effects(effects))
 }
 
-/// The word of a creature's death to the Soldier events, none unless it is an attacker: the
+/// The word of a creature's death to the Soldier events, none unless an event brought it: the
 /// players who hit it, as they stand in the map.
 fn soldier_kill(
   state state: State,
@@ -3356,10 +3439,10 @@ fn soldier_kill(
   hits hits: List(Hit),
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
-  let attacker =
+  let brought =
     running(state:, unit_id:, life:)
     |> result.try(fn(found) { dict.get(state.soldier_keys, found.0) })
-  case attacker {
+  case brought {
     Error(Nil) -> #(state, [])
     Ok(key) -> {
       let hitters =
@@ -3397,7 +3480,140 @@ fn soldier_step(
       let #(state, more) = soldier_carried_out(state:, effect:, now_ms:)
       #(state, list.append(sent, more))
     })
-  #(state, list.append(sent, timed))
+  // A creature refused on the way put its own input to the events, whose timer is the later.
+  #(state, list.append(timed, sent))
+}
+
+/// The status as the players of the event are sent it: a defence's names the units that
+/// live, and `Error(Nil)` is one of a defence that no longer runs, such as the first status
+/// of one whose unit could not be made.
+fn soldier_news(
+  state state: State,
+  news news: map_message.SoldierNews,
+) -> Result(map_message.SoldierNews, Nil) {
+  case news {
+    map_message.SoldierStatus(event_id:, ..) ->
+      case soldier_rows.of_event(tables: state.settings.tables, event_id:) {
+        Ok(soldier_rows.Event(defended: [_, ..], ..)) -> {
+          use keys <- result.map(soldier.standing(
+            runs: state.soldiers,
+            event_id:,
+          ))
+          map_message.SoldierStatus(
+            ..news,
+            units: list.filter_map(keys, brought_unit_id(state, _)),
+          )
+        }
+        Ok(soldier_rows.Event(defended: [], ..)) | Error(Nil) -> Ok(news)
+      }
+    map_message.SoldierNextWave(..)
+    | map_message.SoldierDeath(..)
+    | map_message.SoldierEnded(..) -> Ok(news)
+  }
+}
+
+/// The unit id of the creature the key names, while the map holds it.
+fn brought_unit_id(state: State, key: soldier.Key) -> Result(Int, Nil) {
+  dict.get(state.soldier_spawns, key)
+  |> result.try(dict.get(state.unit_of_spawn, _))
+}
+
+/// The address a creature fights the brought unit of `unit_id` by.
+fn brought_address(state: State, unit_id: Int) -> UnitAddress {
+  unit_address.of_brought(
+    map: state.settings.map,
+    incarnation: state.settings.incarnation,
+    unit_id:,
+  )
+}
+
+/// The spawn of the creature of `unit_id` that a Soldier event brought, dead or alive.
+fn brought_spawn(state: State, unit_id: Int) -> Result(SpawnId, Nil) {
+  list.find(dict.values(state.soldier_spawns), fn(spawn) {
+    dict.get(state.unit_of_spawn, spawn) == Ok(unit_id)
+  })
+}
+
+/// The running creature of the unit and life that a Soldier event brought: its key and what
+/// it is there for.
+fn brought_creature(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+) -> Result(#(soldier.Key, spawn_source.Duty), Nil) {
+  use <- bool.guard(when: dict.is_empty(state.soldier_keys), return: Error(Nil))
+  use #(spawn, _) <- result.try(running(state:, unit_id:, life:))
+  use key <- result.try(dict.get(state.soldier_keys, spawn))
+  use duty <- result.map(soldier.duty_of(runs: state.soldiers, key:))
+  #(key, duty)
+}
+
+/// Whether a blow and its answer may pass between the two creatures, each named by its unit
+/// and life: both run, and one run of an event brought them, the first to attack and the
+/// second to be defended. No other creature strikes another.
+fn a_blow_between(
+  state state: State,
+  attacker attacker: #(Int, Int),
+  defended defended: #(Int, Int),
+) -> Bool {
+  case
+    brought_creature(state:, unit_id: attacker.0, life: attacker.1),
+    brought_creature(state:, unit_id: defended.0, life: defended.1)
+  {
+    Ok(#(from, spawn_source.Attacker)), Ok(#(to, spawn_source.Defended(..))) ->
+      from.event_id == to.event_id && from.run == to.run
+    _, _ -> False
+  }
+}
+
+/// A fight tell of the creature to the brought unit `to_unit_id`: the strike of an attacker
+/// of its run goes to it as a player's does, and every other tell ends here, since a unit
+/// that fights no one holds no threat.
+fn blow_passed_on(
+  state state: State,
+  unit_id unit_id: Int,
+  life life: Int,
+  to_unit_id to_unit_id: Int,
+  to to: UnitAddress,
+  payload payload: Payload,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case payload {
+    map_message.Fight(told: strike_tell.Attacks(tell:)) ->
+      case
+        brought_spawn(state, to_unit_id)
+        |> result.try(dict.get(state.spawns, _))
+        |> result.try(fn(found) { running_creature(spawn_state: found) })
+      {
+        Ok(#(_, to_life)) ->
+          case
+            a_blow_between(state:, attacker: #(unit_id, life), defended: #(
+              to_unit_id,
+              to_life,
+            ))
+          {
+            True -> [
+              tell_creature(
+                state:,
+                unit_id: to_unit_id,
+                life: to_life,
+                message: ToldCreature(
+                  by: to,
+                  payload: map_message.Strike(tell:),
+                ),
+              ),
+            ]
+            False -> []
+          }
+        Error(Nil) -> []
+      }
+    map_message.Fight(told: strike_tell.Threatened(..))
+    | map_message.Fight(told: strike_tell.Released(..))
+    | map_message.Fight(told: strike_tell.Unlisted(..))
+    | map_message.Struck(..)
+    | map_message.KillCredit(..)
+    | map_message.Gathered(..)
+    | map_message.PushedOff(..) -> []
+  }
 }
 
 /// One effect of the Soldier events carried out. A player that left the map is sent nothing.
@@ -3408,17 +3624,35 @@ fn soldier_carried_out(
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   case effect {
     soldier.Tell(to:, news:) ->
-      case in_run(state:, address: to) {
-        True -> #(state, [
+      case in_run(state:, address: to), soldier_news(state:, news:) {
+        True, Ok(news) -> #(state, [
           notice_to(address: to, notice: map_message.SoldierEvent(news:)),
         ])
+        True, Error(Nil) | False, _ -> #(state, [])
+      }
+    // A creature brought before this one that was refused has ended the event.
+    soldier.Bring(key:, brought:) ->
+      case soldier.runs_on(runs: state.soldiers, key:) {
+        True -> soldier_brought(state:, key:, brought:, now_ms:)
         False -> #(state, [])
       }
-    // An attacker of the same wave that was refused has ended the event.
-    soldier.Bring(key:, attacker:) ->
-      case soldier.runs_on(runs: state.soldiers, key:) {
-        True -> soldier_brought(state:, key:, attacker:, now_ms:)
-        False -> #(state, [])
+    // The attackers take the dead unit out as they take a dead player.
+    soldier.FoeDied(foe:, attackers:) ->
+      case brought_unit_id(state, foe) {
+        Ok(foe_unit_id) -> {
+          let died =
+            map_message.PlayerDied(by: brought_address(state, foe_unit_id))
+          #(
+            state,
+            list.filter_map(attackers, fn(key) {
+              use spawn <- result.try(dict.get(state.soldier_spawns, key))
+              use spawn_state <- result.try(dict.get(state.spawns, spawn))
+              use #(unit_id, life) <- result.map(running_creature(spawn_state:))
+              tell_creature(state:, unit_id:, life:, message: died)
+            }),
+          )
+        }
+        Error(Nil) -> #(state, [])
       }
     soldier.Retire(key:) ->
       case dict.get(state.soldier_spawns, key) {
@@ -3452,32 +3686,44 @@ fn soldier_carried_out(
   }
 }
 
-/// An attacker's creature: a run-only spawn made and started under the next run-only id, at
-/// the attacker's place, with the participants in its ring, so that it attacks them at once.
+/// A creature of a Soldier event: a run-only spawn made and started under the next run-only
+/// id, at its place, an attacker or a defended unit. An attacker with defended units to go for
+/// has them in its ring, in that order, and is told of the players near it as any creature
+/// just started is; any other has the players of its ring, so that an attacker attacks them
+/// at once.
 fn soldier_brought(
   state state: State,
   key key: soldier.Key,
-  attacker attacker: soldier_rows.Attacker,
+  brought brought: soldier.Brought,
   now_ms now_ms: Int,
 ) -> #(State, List(Effect(ServiceEffect(Outgoing)))) {
   let id = state.next_run_only_id
-  let summoned =
-    spawn_source.Summoned(
-      id:,
-      creature_id: attacker.creature_id,
-      level: Some(attacker.level),
-      place: attacker.place,
+  let #(creature_id, level, place, duty, foes) = case brought {
+    soldier.Attacking(attacker:, foes:) -> #(
+      attacker.creature_id,
+      attacker.level,
+      attacker.place,
+      spawn_source.Attacker,
+      foes,
     )
-  let check = fn(checks, summoned) {
-    spawn.brought(checks:, summoned:, duty: spawn_source.Attacker)
+    soldier.Defending(unit:) -> #(
+      unit.creature_id,
+      unit.level,
+      unit.place,
+      spawn_source.Defended(health_share: unit.health_share),
+      [],
+    )
   }
+  let summoned =
+    spawn_source.Summoned(id:, creature_id:, level: Some(level), place:)
+  let check = fn(checks, summoned) { spawn.brought(checks:, summoned:, duty:) }
   case run_spawn_made(state:, summoned:, check:) {
     Error(refusal) -> {
       let line =
         log_error(
           state:,
           about: step.no_one,
-          text: "a Soldier event's attacker was not made: "
+          text: "a Soldier event's creature was not made: "
             <> spawn.describe_refusal(refusal:),
         )
       let #(state, effects) =
@@ -3492,17 +3738,41 @@ fn soldier_brought(
           soldier_keys: dict.insert(state.soldier_keys, id, key),
         )
       let state = standing_for_players(state:, spawn: id, run_spawn:)
-      started_for(
-        state:,
-        spawn: id,
-        viewers: players_seeing(state:, spawn: id),
-        ring: ring_of(state:, spawn: id),
-      )
+      let viewers = players_seeing(state:, spawn: id)
+      case list.filter_map(foes, defended_member(state, _)) {
+        [] ->
+          started_for(
+            state:,
+            spawn: id,
+            viewers:,
+            ring: ring_of(state:, spawn: id),
+          )
+        ring -> {
+          let #(state, started) =
+            started_for(state:, spawn: id, viewers:, ring:)
+          #(state, list.append(started, approaches_at_start(state:, spawn: id)))
+        }
+      }
     }
   }
 }
 
-/// The state with the attacker `key` and its spawn `spawn` out of both maps.
+/// The defended unit of the key as the ring of an attacker names it: it never moves, so this
+/// one sighting of it does.
+fn defended_member(state: State, key: soldier.Key) -> Result(RingMember, Nil) {
+  use spawn <- result.try(dict.get(state.soldier_spawns, key))
+  use unit_id <- result.try(dict.get(state.unit_of_spawn, spawn))
+  use run_spawn <- result.map(dict.get(state.run_spawns, spawn))
+  RingMember(
+    by: brought_address(state, unit_id),
+    unit_id:,
+    place: run_spawn.place,
+    seq: 0,
+    hit_radius: run_spawn.combat.hit_radius,
+  )
+}
+
+/// The state with the brought creature `key` and its spawn `spawn` out of both maps.
 fn soldier_unkeyed(state: State, key: soldier.Key, spawn: SpawnId) -> State {
   State(
     ..state,
@@ -3775,7 +4045,8 @@ fn about_unit(state state: State, address address: UnitAddress) -> step.About {
 /// `admitted_inbound` finds the creature running and the payload's source check passed,
 /// and dropped otherwise; a strike that names another striker than the relay's is
 /// dropped with an error line. A blow the events watch for is told to them whether or not
-/// the creature still runs (`strike_heard`).
+/// the creature still runs (`strike_heard`). Nothing a player tells a unit an event defends
+/// reaches it: no player can hurt it, and a strike is answered so (`strike_turned_away`).
 fn told_creature(
   state state: State,
   from from: UnitAddress,
@@ -3784,6 +4055,15 @@ fn told_creature(
   payload payload: Inbound,
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
+  use <- bool.lazy_guard(
+    when: case brought_creature(state:, unit_id:, life:) {
+      Ok(#(_, spawn_source.Defended(..))) -> True
+      Ok(#(_, spawn_source.Attacker)) | Error(Nil) -> False
+    },
+    return: fn() {
+      #(state, Effects(strike_turned_away(state:, from:, payload:)))
+    },
+  )
   let #(state, heard) = strike_heard(state:, life:, payload:, now_ms:)
   case admitted_inbound(state:, unit_id:, life:, from:, payload:) {
     Ok(delivery) -> #(
@@ -3812,6 +4092,46 @@ fn told_creature(
         ),
       ]),
     )
+  }
+}
+
+/// The answer to a player's strike on a unit an event defends, which takes none of a player:
+/// its cast's go then lists the other units at once and not at its deadline
+/// (`strike_tell.deadline_ms`). A strike that names another sender has no one to answer.
+fn strike_turned_away(
+  state state: State,
+  from from: UnitAddress,
+  payload payload: Inbound,
+) -> List(Effect(ServiceEffect(Outgoing))) {
+  case payload {
+    map_message.Strike(tell:) ->
+      case
+        strike_tell.player_sender(tell:) == Ok(from)
+        && in_run(state:, address: from)
+      {
+        True -> [
+          delivered_to(
+            to: from,
+            delivered: map_message.Tell(
+              payload: map_message.Struck(answered: strike_tell.Answered(
+                key: tell.key,
+                outcome: strike_tell.Refused(why: strike_tell.Defended),
+              )),
+            ),
+          ),
+        ]
+        False -> []
+      }
+    map_message.StrikeAnswered(..)
+    | map_message.TargetMoved(..)
+    | map_message.ModifierStarts(..)
+    | map_message.ModifierEnds(..)
+    | map_message.Thrown(..)
+    | map_message.Despawn(..)
+    | map_message.UnitStates(..)
+    | map_message.CastViewSet(..)
+    | map_message.CastViewEnds(..)
+    | map_message.ControlsEnd(..) -> []
   }
 }
 
@@ -4218,7 +4538,7 @@ fn creature_not_started(
         return: fn() { summon_not_started(state:, spawn:, watch:, reason:) },
       )
       let key = dict.get(state.event_keys, spawn)
-      let attacker = dict.get(state.soldier_keys, spawn)
+      let brought = dict.get(state.soldier_keys, spawn)
       let run_only = dict.has_key(state.run_spawns, spawn)
       // A run-only spawn is dropped as if it had never been made; a stored one stays empty,
       // and is down for the event that uses it.
@@ -4250,7 +4570,7 @@ fn creature_not_started(
           events_step(state:, input: public_event.UnitNotStarted(key:), now_ms:)
         Error(Nil) -> #(state, [])
       }
-      let #(state, cancelled) = case attacker {
+      let #(state, cancelled) = case brought {
         Ok(key) ->
           soldier_step(
             state: soldier_unkeyed(state, key, spawn),
@@ -4436,7 +4756,7 @@ fn run_spawn_ended(
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   let key = dict.get(state.event_keys, spawn)
-  let attacker = dict.get(state.soldier_keys, spawn)
+  let brought = dict.get(state.soldier_keys, spawn)
   let gone = gone_to_every_player(state:, unit_id:)
   let state = without_run_spawn(state:, spawn:)
   let #(state, lost) = case key {
@@ -4448,7 +4768,7 @@ fn run_spawn_ended(
       )
     Error(Nil) -> #(state, [])
   }
-  let #(state, lost_attacker) = case attacker {
+  let #(state, lost_brought) = case brought {
     Ok(key) ->
       soldier_step(
         state: soldier_unkeyed(state, key, spawn),
@@ -4457,7 +4777,7 @@ fn run_spawn_ended(
       )
     Error(Nil) -> #(state, [])
   }
-  #(state, Effects(list.flatten([gone, lost, lost_attacker])))
+  #(state, Effects(list.flatten([gone, lost, lost_brought])))
 }
 
 /// How long a spawn whose creature crashed waits before a creature starts there
@@ -5021,7 +5341,7 @@ fn players_in_order(state: State) -> List(#(UnitAddress, Player)) {
 }
 
 /// Where the spawn's creature is started from: the run-only spawn the map keeps,
-/// carried whole, as an event's attacker when a Soldier event brought it, or the stored
+/// carried whole, with what it is there for when a Soldier event brought it, or the stored
 /// spawn by its id.
 fn source_of(
   state state: State,
@@ -5036,9 +5356,12 @@ fn source_of(
           level: Some(run_spawn.level),
           place: run_spawn.place,
         )
-      case dict.has_key(state.soldier_keys, spawn) {
-        True -> spawn_source.OfEvent(summoned:, duty: spawn_source.Attacker)
-        False -> spawn_source.RunOnly(summoned:)
+      let duty =
+        dict.get(state.soldier_keys, spawn)
+        |> result.try(soldier.duty_of(runs: state.soldiers, key: _))
+      case duty {
+        Ok(duty) -> spawn_source.OfEvent(summoned:, duty:)
+        Error(Nil) -> spawn_source.RunOnly(summoned:)
       }
     }
     Error(Nil) -> spawn_source.Stored(id: spawn)

@@ -386,6 +386,8 @@ pub type Refusal {
   /// A player takes no blow of the striker: the two are in no duel, or the player has
   /// yielded it.
   NotDueling
+  /// The unit is one a Soldier event's players defend, which takes no strike of a player.
+  Defended
 }
 
 /// What a creature answers a strike with.

@@ -3,6 +3,9 @@
 //// - The times are the client's PathSoldierEvent rows: event 92 waits 3000 ms, follows a wave
 ////   after 40000 ms at the latest and ends after 180000 ms; event 99 waits 5000 ms, 45000 ms
 ////   and 300000 ms. Their waves are the `waveIndex` values of PathSoldierEventWave.
+//// - Event 293 is the client's Defend event: its first wave after 6000 ms, a wave after
+////   30000 ms at the latest and its end after 270000 ms. Its 3000 ms pause is the server's
+////   content row.
 //// - The modes and results of the news are the client's (`opcode.0x67b.fields`,
 ////   `opcode.0x67c`).
 //// - The server's choices: 5 s after a dead wave, the area of 80 m round the starter, and a
@@ -10,20 +13,23 @@
 
 import genesis_prime/data/message/soldier_event_mode.{Active, InitialDelay}
 import genesis_prime/data/message/soldier_event_result.{
-  FailDeath, FailLeaveArea, FailTimeOut, Success,
+  FailDeath, FailDefenceDeath, FailLeaveArea, FailTimeOut, ScriptCancel, Success,
 }
-import genesis_prime/data/table/id.{PathSoldierEventId}
+import genesis_prime/data/table/id.{Creature2Id, PathSoldierEventId}
 import genesis_prime/data/world/soldier_event.{
-  type Event, AttackerRow, Event, EventRow,
+  type Attacks, type Event, AttackerRow, Defended, EachDefended, Event, EventRow,
+  OneDefended, Players,
 }
 import genesis_prime/map/message.{
   type SoldierNews, SoldierDeath, SoldierEnded, SoldierNextWave, SoldierStatus,
 }
 import genesis_prime/map/soldier_event.{
-  type Effect, type Input, type Key, type Runs, Bring, Died, Due, Hitter, Killed,
-  Left, Log, Lost, Moved, Pressed, Rering, Retire, Revived, Tell,
+  type Effect, type Input, type Key, type Runs, Attacking, Bring, Defending,
+  Died, Due, FoeDied, Hitter, Killed, Left, Log, Lost, Moved, NotStarted,
+  Pressed, Rering, Retire, Revived, Tell,
 } as rule
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import map/map_support
@@ -92,21 +98,25 @@ fn after(runs: Runs, inputs: List(#(Int, Input))) -> #(Runs, List(Effect)) {
   })
 }
 
-/// Player 1's run of the event, started at 1000 and at its first wave, with that wave's keys.
+/// Player 1's run of the event, started at 1000 and at its first wave: the runs, what the
+/// press carried out and what the wave did.
+fn waved(event: Event) -> #(Runs, List(Effect), List(Effect)) {
+  let #(runs, pressed) = after(rule.new(), [#(1000, press(1, event))])
+  let #(runs, due) = after(runs, [#(1000 + event.first_ms, Due)])
+  #(runs, pressed, due)
+}
+
+/// Player 1's run of the event at its first wave, with that wave's keys.
 fn first_wave(event: Event) -> #(Runs, List(Key)) {
-  let #(runs, effects) =
-    after(rule.new(), [
-      #(1000, press(1, event)),
-      #(1000 + event.first_ms, Due),
-    ])
-  #(runs, brought(effects))
+  let #(runs, _, due) = waved(event)
+  #(runs, brought(due))
 }
 
 fn told(effects: List(Effect)) -> List(#(UnitAddress, SoldierNews)) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Tell(to:, news:) -> Ok(#(to, news))
-      Bring(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
+      Bring(..) | FoeDied(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -115,7 +125,7 @@ fn brought(effects: List(Effect)) -> List(Key) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Bring(key:, ..) -> Ok(key)
-      Tell(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
+      Tell(..) | FoeDied(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -124,7 +134,7 @@ fn retired(effects: List(Effect)) -> List(Key) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Retire(key:) -> Ok(key)
-      Tell(..) | Bring(..) | Rering(..) | Log(..) -> Error(Nil)
+      Tell(..) | Bring(..) | FoeDied(..) | Rering(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -133,7 +143,7 @@ fn rerung(effects: List(Effect)) -> List(UnitAddress) {
   list.filter_map(effects, fn(effect) {
     case effect {
       Rering(player:) -> Ok(player)
-      Tell(..) | Bring(..) | Retire(..) | Log(..) -> Error(Nil)
+      Tell(..) | Bring(..) | FoeDied(..) | Retire(..) | Log(..) -> Error(Nil)
     }
   })
 }
@@ -160,6 +170,7 @@ fn status(
     boss: False,
     stage_ms:,
     since_start_ms:,
+    units: [],
   )
 }
 
@@ -239,13 +250,14 @@ pub fn repeated_wave_indexes_are_one_wave_test() -> Nil {
   }
   let assert Ok([event]) =
     soldier_event.select(
-      events: [EventRow(92, 17_748, 5000)],
+      events: [EventRow(92, 17_748, 5000, "players")],
       attackers: [
         row(1, 17_974),
         row(1, 17_975),
         row(2, 17_977),
         row(3, 17_976),
       ],
+      defended: [],
       tables: fixture_tables.shared(),
     )
   let #(runs, first) = first_wave(event)
@@ -441,4 +453,245 @@ pub fn a_killed_attackers_corpse_that_goes_changes_nothing_test() -> Nil {
   assert told(won) == [#(player(1), ended(92, Success))]
   let #(_, left) = after(runs, [#(7000, Left(player(1)))])
   assert told(left) == []
+}
+
+/// Event 293 with this many defended units and a wave of each of these many attackers.
+fn defence(
+  attacks attacks: Attacks,
+  units units: Int,
+  waves waves: List(Int),
+) -> Event {
+  let unit =
+    Defended(
+      creature_id: Creature2Id(35_862),
+      level: 12,
+      place: spawns.at(5.0),
+      health_share: 0.71,
+    )
+  Event(
+    ..support.event(
+      tables: fixture_tables.shared(),
+      id: 293,
+      starter: 35_857,
+      waves: list.index_map(waves, fn(attackers, index) {
+        support.wave(
+          index,
+          list.repeat(support.attacker(31_690, 10.0), attackers),
+        )
+      }),
+    ),
+    pause_ms: 3000,
+    attacks:,
+    defended: list.repeat(unit, units),
+  )
+}
+
+/// The keys of the defended units the map is to make.
+fn defenders(effects: List(Effect)) -> List(Key) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Bring(key:, brought: Defending(..)) -> Ok(key)
+      Bring(brought: Attacking(..), ..)
+      | Tell(..)
+      | FoeDied(..)
+      | Retire(..)
+      | Rering(..)
+      | Log(..) -> Error(Nil)
+    }
+  })
+}
+
+/// Each attacker the map is to make, with the defended units of its ring.
+fn rings(effects: List(Effect)) -> List(#(Key, List(Key))) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      Bring(key:, brought: Attacking(foes:, ..)) -> Ok(#(key, foes))
+      Bring(brought: Defending(..), ..)
+      | Tell(..)
+      | FoeDied(..)
+      | Retire(..)
+      | Rering(..)
+      | Log(..) -> Error(Nil)
+    }
+  })
+}
+
+fn attackers(effects: List(Effect)) -> List(Key) {
+  list.map(rings(effects), fn(one) { one.0 })
+}
+
+fn foes_died(effects: List(Effect)) -> List(#(Key, List(Key))) {
+  list.filter_map(effects, fn(effect) {
+    case effect {
+      FoeDied(foe:, attackers:) -> Ok(#(foe, attackers))
+      Tell(..) | Bring(..) | Retire(..) | Rering(..) | Log(..) -> Error(Nil)
+    }
+  })
+}
+
+/// The keys in the order of their numbers, for effects whose order says nothing.
+fn by_number(keys: List(Key)) -> List(Key) {
+  list.sort(keys, fn(first, second) { int.compare(first.number, second.number) })
+}
+
+/// Player 1's run of the event at its first wave: the runs, the defended units and the
+/// attackers.
+fn defended_wave(event: Event) -> #(Runs, List(Key), List(Key)) {
+  let #(runs, pressed, due) = waved(event)
+  #(runs, defenders(pressed), attackers(due))
+}
+
+pub fn a_defend_event_is_won_while_one_defended_unit_lives_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let event = defence(attacks: EachDefended, units: 2, waves: [1, 1])
+  let #(runs, pressed) = after(rule.new(), [#(1000, press(1, event))])
+  let assert [
+    Bring(brought: Defending(..), ..),
+    Bring(brought: Defending(..), ..),
+    Tell(..),
+    ..
+  ] = pressed
+    as "the defended units are made before the first status"
+  let assert [first_unit, second_unit] = defenders(pressed)
+  let #(runs, first) = after(runs, [#(7000, Due)])
+  let assert [first_attacker] = attackers(first)
+  let #(runs, _) = after(runs, [#(8000, Killed(first_unit, []))])
+  let #(runs, _) = after(runs, [#(9000, Killed(first_attacker, []))])
+  let #(runs, second) = after(runs, [#(12_000, Due)])
+  let assert [second_attacker] = attackers(second)
+  let #(runs, won) = after(runs, [#(13_000, Killed(second_attacker, []))])
+  assert told(won) == [#(player(1), ended(293, Success))]
+  assert retired(won) == [second_unit] as "the dead one is not retired"
+  assert !rule.holds(runs:, player: player(1))
+}
+
+pub fn the_last_defended_units_death_ends_the_event_with_the_defence_result_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let event = defence(attacks: EachDefended, units: 2, waves: [2, 1])
+  let #(runs, units, foes) = defended_wave(event)
+  let assert [first_unit, second_unit] = units
+  let #(runs, _) = after(runs, [#(8000, Killed(first_unit, []))])
+  let #(runs, lost) = after(runs, [#(9000, Killed(second_unit, []))])
+  assert told(lost) == [#(player(1), ended(293, FailDefenceDeath))]
+  assert by_number(retired(lost)) == foes as "the attackers leave"
+  assert !rule.holds(runs:, player: player(1))
+  assert rule.next_deadline(runs:) == None
+}
+
+pub fn one_of_several_defended_units_dies_and_the_event_goes_on_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let event = defence(attacks: EachDefended, units: 3, waves: [2])
+  let #(runs, units, foes) = defended_wave(event)
+  let assert [first_unit, second_unit, third_unit] = units
+  let assert [first_attacker, second_attacker] = foes
+  let #(runs, _) = after(runs, [#(8000, Killed(first_attacker, []))])
+  let #(runs, died) = after(runs, [#(9000, Killed(second_unit, []))])
+  assert told(died) == []
+  assert retired(died) == []
+  assert foes_died(died) == [#(second_unit, [second_attacker])]
+  assert rule.holds(runs:, player: player(1))
+  assert rule.standing(runs:, event_id: event.id)
+    == Ok([first_unit, third_unit])
+}
+
+pub fn a_defended_unit_that_does_not_start_or_is_lost_cancels_the_event_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let event = defence(attacks: EachDefended, units: 2, waves: [1])
+  let #(runs, units, foes) = defended_wave(event)
+  let assert [first_unit, second_unit] = units
+  list.each(
+    [#("does not start", NotStarted(first_unit)), #("ends", Lost(first_unit))],
+    fn(row) {
+      let #(_, cancelled) = after(runs, [#(8000, row.1)])
+      assert told(cancelled) == [#(player(1), ended(293, ScriptCancel))]
+        as row.0
+      assert by_number(retired(cancelled)) == by_number([second_unit, ..foes])
+        as row.0
+    },
+  )
+  let #(runs, _) = after(runs, [#(8000, Killed(first_unit, []))])
+  let #(runs, gone) = after(runs, [#(9000, Lost(first_unit))])
+  assert gone == [] as "a dead unit's body that goes changes nothing"
+  assert rule.holds(runs:, player: player(1))
+}
+
+pub fn each_way_to_attack_gives_its_ring_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The rows of the defended units in each attacker's ring: the first wave's, and a later
+  // wave's once the unit of row 2 is dead.
+  list.each(
+    [
+      #(Players, [[], [], [], []], [[], [], []]),
+      #(EachDefended, [[1, 2, 3], [2, 3, 1], [3, 1, 2], [1, 2, 3]], [
+        [1, 3],
+        [3, 1],
+        [3, 1],
+      ]),
+      #(OneDefended, [[1, 2, 3], [1, 2, 3], [1, 2, 3], [1, 2, 3]], [
+        [1, 3],
+        [1, 3],
+        [1, 3],
+      ]),
+    ],
+    fn(row) {
+      let #(attacks, first_rings, later_rings) = row
+      let event = defence(attacks:, units: 3, waves: [4, 3])
+      let #(runs, pressed) = after(rule.new(), [#(1000, press(1, event))])
+      let units = defenders(pressed)
+      let numbered = list.index_map(units, fn(key, index) { #(key, index + 1) })
+      let rows = fn(effects) {
+        list.map(rings(effects), fn(ring) {
+          list.filter_map(ring.1, list.key_find(numbered, _))
+        })
+      }
+      let #(runs, first) = after(runs, [#(7000, Due)])
+      assert rows(first) == first_rings
+      let assert [_, second_unit, _] = units
+      let #(runs, _) = after(runs, [#(8000, Killed(second_unit, []))])
+      let #(_, later) = after(runs, [#(37_000, Due)])
+      assert rows(later) == later_rings
+    },
+  )
+}
+
+pub fn every_end_retires_the_defended_units_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let event = defence(attacks: EachDefended, units: 2, waves: [1])
+  let #(runs, units, foes) = defended_wave(event)
+  let assert [first_unit, second_unit] = units
+  let assert [attacker] = foes
+  let all = [first_unit, second_unit, attacker]
+  list.each(
+    [
+      #("won", [#(8000, Killed(attacker, []))], units),
+      #(
+        "lost",
+        [#(8000, Killed(first_unit, [])), #(9000, Killed(second_unit, []))],
+        foes,
+      ),
+      #("time", [#(271_000, Due)], all),
+      #("left", [#(8000, Left(player(1)))], all),
+      #("dead", [#(8000, Died(player(1)))], all),
+      #("cancelled", [#(8000, Lost(attacker))], units),
+    ],
+    fn(row) {
+      let #(name, inputs, leaving) = row
+      let #(runs, effects) = after(runs, inputs)
+      assert by_number(retired(effects)) == by_number(leaving) as name
+      assert !rule.holds(runs:, player: player(1)) as name
+    },
+  )
+}
+
+pub fn a_lost_defend_event_can_be_started_again_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let event = defence(attacks: EachDefended, units: 1, waves: [1])
+  let #(runs, units, _) = defended_wave(event)
+  let assert [unit] = units
+  let #(runs, _) = after(runs, [#(8000, Killed(unit, []))])
+  let #(runs, again) = after(runs, [#(9000, press(1, event))])
+  let assert [new_unit] = defenders(again)
+  assert new_unit != unit
+  assert told(again) == [#(player(1), status(293, InitialDelay, 0, 0, 0))]
+  assert rule.standing(runs:, event_id: event.id) == Ok([new_unit])
 }

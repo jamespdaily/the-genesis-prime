@@ -9,7 +9,9 @@
 //// table below, then sends the creature `ToldCreature` with the sender the relay named,
 //// never the payload's. The creature's news of its own unit is no payload: it
 //// goes as a `Broadcast` or a `Snapshot`, which the map relays through the relation it
-//// holds for each viewer, so no news reaches a viewer that the relation does not name.
+//// holds for each viewer, so no news reaches a viewer that the relation does not name. A
+//// unit a Soldier event defends answers an attacker's strike with `AnswerCreature`, which the
+//// map passes to the attacker as `StrikeAnswered` under the same check.
 ////
 //// ```
 //// creature                 map                                        player's connection
@@ -38,6 +40,7 @@
 //// | `KillCredit` | the credit for the kill | a unit of this run | none |
 //// | `Gathered` | the player broke a harvest node | a unit of this run | none |
 //// | `Fight` | the creature's threat, release or strike of the player | a unit of this run | none |
+//// | `Fight` to a brought unit | an attacker's strike on a unit its event defends, which goes to that unit's creature as a `Strike`; every other fight tell ends at the map | a running creature, defended in the sender's run of the event | the sender is a running attacker of that run |
 //// | `PushedOff` | the creature's ledger replaced casts of the player | a unit of this run | none |
 //// | `Strike` | a player's strike on the creature | the running creature | none here: the strike names its own sender, which the map checks against the relay |
 //// | `TargetMoved` | where a player that may be on the creature's threat list stands | the running creature | the sender is a unit of this run |

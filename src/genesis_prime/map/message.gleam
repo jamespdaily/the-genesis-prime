@@ -236,6 +236,18 @@ pub type Told {
   /// (one that left or ended is not: the tell is dropped), and sends it as `Relayed` to
   /// `Unit(to)` (`relayed`).
   Relay(unit_id: Int, life: Int, to: UnitAddress, payload: Payload)
+  /// The brought unit `unit_id` of life `life` answers the blow of the creature `to_unit_id`
+  /// of life `to_life`, whose attack cast `spell4_id` (genesis_prime/map/soldier_event). A
+  /// tell, from a creature. The map sends that creature `ToldCreature` with the answer when
+  /// the two are of one Soldier event's run, and drops it otherwise (`blow_answered`).
+  AnswerCreature(
+    unit_id: Int,
+    life: Int,
+    to_unit_id: Int,
+    to_life: Int,
+    spell4_id: Spell4Id,
+    answered: Answered,
+  )
   /// The creature `unit_id` of life `life` lay dead or despawned until its corpse timer
   /// and stops now. A tell, from a creature. A live spawn of that unit and life becomes
   /// `Respawning`; when the creature has ended the map starts its next life
@@ -736,7 +748,8 @@ pub type Notice {
 /// What a map tells a player of a Soldier event it takes part in.
 pub type SoldierNews {
   /// The event's whole state (0x67b): `event_unit_id` is its starter's unit, `stage_ms` the
-  /// time spent in this stage and `since_start_ms` the time since the event began.
+  /// time spent in this stage and `since_start_ms` the time since the event began. `units` holds
+  /// the unit id of each defended unit that lives, which the map writes in: the rule gives none.
   SoldierStatus(
     event_id: PathSoldierEventId,
     event_unit_id: Int,
@@ -745,6 +758,7 @@ pub type SoldierNews {
     boss: Bool,
     stage_ms: Int,
     since_start_ms: Int,
+    units: List(Int),
   )
   /// The next wave (0x679).
   SoldierNextWave(event_id: PathSoldierEventId, wave_index: Int, boss: Bool)
