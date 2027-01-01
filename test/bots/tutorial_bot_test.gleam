@@ -10532,7 +10532,7 @@ fn refused_run(
         ),
         told,
       )),
-      sources: wilds_sources([creature_id]),
+      sources: wilds_sources([11_061, 11_063]),
       turn: quests_only,
       watching: unwatched(),
       answer: fn(sent) {

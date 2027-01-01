@@ -14,6 +14,7 @@
 ////   still gives its report.
 
 import bots/aside_kind
+import bots/bag_keeping
 import bots/bot_frames
 import bots/bot_worker
 import bots/game_client
@@ -481,7 +482,8 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
-    | aside_kind.RepeatedDeath -> Bot
+    | aside_kind.RepeatedDeath
+    | aside_kind.BagsFull -> Bot
     aside_kind.NoUnitStands
     | aside_kind.UnitsFighting
     | aside_kind.StuckAfterTheLanding
@@ -538,9 +540,9 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     tutorial_bot.NoUnitStands(..)
     | tutorial_bot.UnitsStayedFighting(..)
     | tutorial_bot.StuckAfterTheLanding(..)
-    | tutorial_bot.ServerRefused(..)
     | tutorial_bot.RideRefused(..)
     | tutorial_bot.ChargeNotBroken(..) -> NotSettled
+    tutorial_bot.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
     tutorial_bot.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)
       |> option.map(kind_tag)
