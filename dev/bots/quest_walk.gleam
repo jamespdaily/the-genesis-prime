@@ -23,6 +23,7 @@ import bots/game_client.{type Game}
 import bots/quest_plan
 import bots/quest_walk/expect.{type Expectation, type Plan, Unwalkable, Walkable}
 import bots/quest_walk/gate.{type Line, Line}
+import bots/route_bot/stops
 import bots/tutorial_bot
 import exception.{type Exception}
 import genesis_prime/data/gap
@@ -228,7 +229,7 @@ pub fn walk(
           <> one_line(aside.reason)
         Error(Nil) ->
           case played.stopped {
-            Some(stop) -> one_line(tutorial_bot.describe(stop:))
+            Some(stop) -> one_line(stops.describe(stop:))
             None -> "the plan ended"
           }
       }
@@ -244,9 +245,7 @@ pub fn walk(
             "the quest stands in state " <> int.to_string(state) <> "; " <> why,
           )
         None, expect.Accepts ->
-          case
-            string.contains(why, tutorial_bot.gave_no_quest_state(quest_id:))
-          {
+          case string.contains(why, stops.gave_no_quest_state(quest_id:)) {
             True ->
               Line(
                 quest_id:,

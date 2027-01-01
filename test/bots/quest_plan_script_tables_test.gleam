@@ -13,7 +13,7 @@ import bots/quest_plan.{
   AwaitUpdate, DestroyTurret, HeldObjective, NoToolUnit, NoVirtualWay, Press,
   PressOneOf, Slay, StandIn, Stop, UnhandledObjective, UseTool, UseUnit, Visit,
 }
-import bots/tutorial_bot
+import bots/route_bot/moving
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/place_objective
@@ -524,7 +524,7 @@ fn has_a_way(
 
 /// Whether a player standing where the bot presses a tool's button at the creature is within
 /// the spell's limits by the server's own test (`activate.range_of`). The bot stands
-/// `tutorial_bot.tool_distance` from the creature's place; the player's radius is a
+/// `moving.tool_distance` from the creature's place; the player's radius is a
 /// Human's (1.2, the same for the eight player races) and the creature's is the largest
 /// hit radius among the displays of its group, since the one it stands with is the first
 /// of them, a server choice: the widest is the worst case for the minimum range.
@@ -554,7 +554,7 @@ fn stands_in_reach(
   activate.range_of(
     limits:,
     caster: activate.Body(
-      place: at(tutorial_bot.tool_distance(limits:)),
+      place: at(moving.tool_distance(limits:)),
       radius: hit_radius.of_playing(tables:, race_id: RaceId(1)),
     ),
     target: activate.Body(place: at(0.0), radius: target_radius),

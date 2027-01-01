@@ -11,6 +11,7 @@
 import bots/game_client.{type Game}
 import bots/login_client
 import bots/quest_plan
+import bots/route_bot/stops
 import bots/socket_failure.{Silent}
 import bots/socket_read
 import bots/tutorial_bot
@@ -91,7 +92,7 @@ pub fn a_search_for_a_spawned_creature_that_runs_out_crashes_and_never_stops_tes
   assert search(Some(set.from_list([73_735])))
     == Ok(tutorial_bot.Played(
       frames: entry,
-      stopped: Some(tutorial_bot.MissingSpawn(creature_id: 73_419)),
+      stopped: Some(stops.MissingSpawn(creature_id: 73_419)),
       aside: [],
       refusals: Ok(quest_plan.no_refusals),
     ))

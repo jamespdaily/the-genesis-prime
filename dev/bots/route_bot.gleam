@@ -32,7 +32,7 @@
 
 import bots/bot_measure
 import bots/fight_plan
-import bots/tutorial_bot.{type HuntEnd}
+import bots/route_bot/bot_state.{type HuntEnd}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Creature2Id}

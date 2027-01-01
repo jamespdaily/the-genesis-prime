@@ -6,7 +6,7 @@ import bots/route_bot.{
   Hunt, HuntOver, KillBound, Leave, Leg, LegDone, LevelShort, Limits,
   MinuteBound, NoPrey, Quest, QuestBound, Reached, Stop, Travel,
 }
-import bots/tutorial_bot
+import bots/route_bot/bot_state
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   Creature2Id, PrerequisiteId, TaxiNodeId, WorldLocation2Id,
@@ -179,10 +179,10 @@ pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil
       Facts(
         ..facts(),
         has_quest: False,
-        hunt_over: Some(tutorial_bot.DiedTooOften),
+        hunt_over: Some(bot_state.DiedTooOften),
       ),
       limits(),
-      Stop(LevelShort(HuntOver(tutorial_bot.DiedTooOften))),
+      Stop(LevelShort(HuntOver(bot_state.DiedTooOften))),
     ),
     #(
       "the last leg with nothing left",
