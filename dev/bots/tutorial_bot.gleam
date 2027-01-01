@@ -4744,7 +4744,7 @@ fn started(
     _ -> {
       let bot = Bot(..bot, holdouts: dict.delete(bot.holdouts, event.id))
       use bot <- result.try(used_starter(bot, starter:, cast_ms:))
-      let bot = answered(bot, event_id: event.id, waited_ms: 0)
+      let bot = answered(bot, event_id: event.id)
       case dict.has_key(bot.holdouts, event.id) {
         True -> Ok(#(bot, at))
         False if uses < soldier_hold.most_uses ->
@@ -4789,24 +4789,26 @@ fn used_starter(
   }
 }
 
-/// The bot after it read until the server told of the event, `soldier_hold.answer_wait_ms` of
-/// its time at most.
-fn answered(
-  bot: Bot,
-  event_id event_id: PathSoldierEventId,
-  waited_ms waited_ms: Int,
-) -> Bot {
-  use <- bool.guard(
-    when: dict.has_key(bot.holdouts, event_id)
-      || waited_ms >= soldier_hold.answer_wait_ms,
-    return: bot,
-  )
-  bot.env.advance(rest_step_ms)
-  answered(
-    settle_answering_controls(bot),
-    event_id:,
-    waited_ms: waited_ms + rest_step_ms,
-  )
+/// The bot after it read for what the server tells of the event: at once, then after
+/// `soldier_hold.answer_wait_ms` of the bot's time. Under an open silence an absence is still
+/// pending until that wait ends.
+fn answered(bot: Bot, event_id event_id: PathSoldierEventId) -> Bot {
+  let told = fn(bot: Bot) { dict.has_key(bot.holdouts, event_id) }
+  let bot = settle(bot)
+  use <- bool.guard(when: told(bot), return: bot)
+  bot.env.advance(soldier_hold.answer_wait_ms)
+  let bot = settle(bot)
+  use <- bool.guard(when: told(bot), return: bot)
+  case
+    waited_out_since(
+      bot:,
+      since: silence.clock(silence: bot.env.silence),
+      found: told,
+    )
+  {
+    Ok(bot) -> bot
+    Error(unfound) -> unfound.state
+  }
 }
 
 /// Fights the running event until the server ends it: `None` for a win, else the result of the
