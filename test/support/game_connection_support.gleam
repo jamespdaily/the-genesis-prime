@@ -132,6 +132,7 @@ import genesis_prime/shared/creature/static_object.{type Created}
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/class_start
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/sprint as sprint_rule
@@ -169,6 +170,7 @@ import support/map_spawn_support as spawns
 import support/message_support
 import support/place_support
 import support/planted_table
+import support/strike_record_support
 import support/unit_driver
 import support/world_support
 import unit/cast/cast_support
@@ -2237,7 +2239,7 @@ pub fn created_for(
       ).1,
     )
     as "the player's connection builds the arriving viewer its unit_create_player"
-  without_the_sprint_cast(unit:)
+  without_the_entry_casts(unit:)
 }
 
 /// The `unit_create_player` (0x0262) the tests' player's connection builds for the arriving viewer
@@ -2259,12 +2261,19 @@ pub fn created_at(
     )
   let assert [PeerNews(news: Appeared(unit:, ..), ..)] = snapshot_items(taken)
     as "the player's connection builds the arriving viewer its unit_create_player"
-  without_the_sprint_cast(unit:)
+  without_the_entry_casts(unit:)
 }
 
-/// The unit without the sprint's cast in its list of live casts: a player out of combat at the
-/// default Sprint setting holds that cast, and the tests of other casts read the list without it.
-pub fn without_the_sprint_cast(
+/// The spells every player enters the world casting: its class's start passive, the shield spell
+/// each of the six passives starts (Spell4 29461) and, out of combat at the default Sprint
+/// setting, the sprint.
+pub fn entry_spells() -> List(Int) {
+  [sprint_spell, 29_461, ..class_start.spell4_ids()]
+}
+
+/// The unit without the casts of `entry_spells` in its list of live casts: the tests of other
+/// casts read the list without them.
+pub fn without_the_entry_casts(
   unit unit: UnitCreatePlayer,
 ) -> UnitCreatePlayer {
   UnitCreatePlayer(
@@ -2272,7 +2281,7 @@ pub fn without_the_sprint_cast(
     tail: UnitCreateTail(
       ..unit.tail,
       casts: list.filter(unit.tail.casts, fn(cast) {
-        cast.spell4_id != sprint_spell
+        !list.contains(entry_spells(), cast.spell4_id)
       }),
     ),
   )
@@ -4016,20 +4025,15 @@ pub fn a_creatures_blow(
       ),
       from: fighter(),
       striker: spawn_support.beast_striker(),
-      offence: Offence(
-        blows: [
-          Blow(
-            spell4_effects_id: 62_159,
-            damage_type:,
-            damage: Worked(damage),
-            delay_ms: 0,
-            threat_multiplier: 1.0,
-          ),
-        ],
-        crit_chance: 0.0,
-        crit_severity: 1.5,
-        strikethrough: 0.0,
-      ),
+      offence: Offence(..strike_record_support.offence, blows: [
+        Blow(
+          spell4_effects_id: 62_159,
+          damage_type:,
+          damage: Worked(damage),
+          delay_ms: 0,
+          threat_multiplier: 1.0,
+        ),
+      ]),
       controls: [],
       gates: [],
       stack: None,

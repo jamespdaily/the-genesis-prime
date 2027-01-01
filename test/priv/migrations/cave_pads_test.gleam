@@ -4,8 +4,9 @@
 //// - `WorldZone.worldLocation2IdExit`: the marker a room is entered at.
 //// - `QuestDirection` entries of quest 8354: the pad to take in each room of the Core.
 //// - The Nursery's pairs and the Conduit's marker 34947: bezgelor's records.
-//// - The ways back of the Core's (The Core's too) and the Phagelabs' pads and the Nursery
-////   hall's rows: this server's guesses.
+//// - The ways back of the Core's (The Core's too) and the Phagelabs' pads, the way out of
+////   Exo-Lab 71 and the Nursery hall's rows: this server's guesses.
+//// - `QuestDirection` 600, of quest 8804: the door of Exo-Lab 71.
 //// - `PublicEvent`: the world and the zone of each cave's event.
 //// - `WorldLocation2`: each cave's exit marker and arrival marker (`pad_support.caves`).
 //// - `WorldZone`: the zone above a cave is inside the zone the cave's zone is inside. Those of
@@ -124,6 +125,8 @@ const teleporter_pairs = [
   #(42_417, 42_418),
   #(34_949, 34_947),
   #(40_998, 40_996),
+  // The door of Exo-Lab 71 on Everstar Grove's hillside and the lab's exit marker.
+  #(21_761, 21_763),
 ]
 
 /// The Nursery hall's two rows, each stored one way: the Crumbling Floor (40798) leads into
@@ -227,6 +230,17 @@ pub fn the_directions_of_a_quest_name_each_pad_on_the_way_test() -> Nil {
     assert marker(pad).world_zone_id == room as name
     assert marker(landing_of(rows, from: pad)).world_zone_id == next as name
   })
+  // Quest 8804's second goal, from outside Exo-Lab 71: its direction names the door, which
+  // leads into the lab's zone 2569.
+  let assert Ok(blooms) =
+    quest_objective.get(tables:, id: QuestObjectiveId(15_807))
+  assert list.contains(
+    list.map(place_count.places(tables:, objective: blooms), fn(place) {
+      place.id
+    }),
+    21_761,
+  )
+  assert marker(landing_of(rows, from: 21_761)).world_zone_id == 2569
 }
 
 pub fn no_landing_is_within_reach_of_another_pad_test() -> Nil {

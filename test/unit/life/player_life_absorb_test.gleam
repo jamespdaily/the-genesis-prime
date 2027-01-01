@@ -32,6 +32,7 @@ import genesis_prime/unit/life/player_life.{
 import gleam/list
 import gleam/option.{None}
 import shared/creature/spawn_support
+import support/strike_record_support
 import tools/owned_test
 import unit/life/player_life_support
 
@@ -402,7 +403,7 @@ pub fn a_deflected_strike_leaves_the_absorbs_and_writes_no_stat_22_test() -> Nil
         stack: None,
       ),
       states: [],
-      rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+      rolls: strike_record_support.rolls,
       place: player_life_support.place(),
     )
   assert player_life.absorption(life: deflected) == 164

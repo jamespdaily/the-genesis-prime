@@ -55,7 +55,7 @@ import unit/cast/cast_support
 
 const medic = 4
 
-/// The Faction2 id of the player these tests hold: 166, the Dominion (the id `quest.allowed_factions`
+/// The Faction2 id of the player these tests hold: 166, the Dominion (the id `quest_row.allowed_factions`
 /// gives for a quest's `questPlayerFactionEnum` 1).
 pub const player_faction = 166
 

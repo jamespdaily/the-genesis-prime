@@ -45,6 +45,7 @@ import gleam/option.{None, Some}
 import map/map_support
 import shared/creature/spawn_support
 import support/place_support
+import support/strike_record_support
 import tools/owned_test
 
 fn beast() -> creature_life.Body {
@@ -68,20 +69,15 @@ fn strike_of(
   Strike(
     key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 20),
     from: step.Unit(map_support.address(number: 2)),
-    offence: Offence(
-      blows: [
-        Blow(
-          spell4_effects_id: 1,
-          damage_type: 3,
-          damage: Worked(damage),
-          delay_ms: 0,
-          threat_multiplier: 1.0,
-        ),
-      ],
-      crit_chance: 0.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
-    ),
+    offence: Offence(..strike_record_support.offence, blows: [
+      Blow(
+        spell4_effects_id: 1,
+        damage_type: 3,
+        damage: Worked(damage),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]),
     striker: strike_tell.PlayerStriker(
       unit_id: 1,
       group_id: 0,
@@ -103,7 +99,7 @@ fn strike_of(
   )
 }
 
-const no_luck = Rolls(crit: 0.5, deflect: 0.5, glance: 0.5)
+const no_luck = strike_record_support.rolls
 
 pub fn a_hit_that_leaves_health_sends_the_new_health_and_no_death_test() -> Nil {
   use <- owned_test.run(5000)
@@ -144,20 +140,15 @@ pub fn a_creatures_life_passes_no_absorb_test() -> Nil {
         body: beast(),
         strike: Strike(
           ..strike_of(damage: 18, rolls: no_luck, cast_id: 1),
-          offence: Offence(
-            blows: [
-              Blow(
-                spell4_effects_id: 1,
-                damage_type:,
-                damage: Worked(18),
-                delay_ms: 0,
-                threat_multiplier: 1.0,
-              ),
-            ],
-            crit_chance: 0.0,
-            crit_severity: 1.5,
-            strikethrough: 0.0,
-          ),
+          offence: Offence(..strike_record_support.offence, blows: [
+            Blow(
+              spell4_effects_id: 1,
+              damage_type:,
+              damage: Worked(18),
+              delay_ms: 0,
+              threat_multiplier: 1.0,
+            ),
+          ]),
         ),
       )
     let assert Answered(outcome: Landed(descriptions: [description], ..), ..) =
@@ -288,7 +279,7 @@ pub fn a_deflected_strike_changes_no_health_and_sends_no_news_test() -> Nil {
       body: beast(),
       strike: strike_of(
         damage: 18,
-        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
         cast_id: 1,
       ),
     )
@@ -378,7 +369,7 @@ pub fn a_deflected_blow_left_to_the_creature_changes_no_health_test() -> Nil {
       body: beast(),
       strike: max_health_strike(
         factor: 0.25,
-        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
       ),
     )
   assert reaction.answer.outcome == Deflected(gates_passed: [])
@@ -662,7 +653,7 @@ pub fn a_blow_that_moves_the_shield_tells_the_shield_then_the_health_and_one_tha
       body:,
       strike: strike_of(
         damage: 18,
-        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
         cast_id: 1,
       ),
     )
@@ -752,7 +743,7 @@ pub fn a_blow_that_lowers_the_shield_or_the_health_starts_the_reboot_and_the_nex
       body: shielded(health: 52, max_shield: 100),
       strike: strike_of(
         damage: 18,
-        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
         cast_id: 1,
       ),
     )

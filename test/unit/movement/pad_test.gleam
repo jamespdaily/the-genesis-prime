@@ -21,6 +21,11 @@
 ////   the six chambers of quest 9016 (bezgelor).
 //// - `WorldLocation2` 33436 and 33753: the Inner Core Chamber's pad, which QuestDirection
 ////   489 names, in World 1061, and The Core's exit marker (`WorldZone` 2306), in World 1982.
+//// - `WorldLocation2` 21761 and 21763: the door of Exo-Lab 71 on Everstar Grove's hillside,
+////   which `QuestDirection` 600 names, and the lab's exit marker (`WorldZone` 1477), in World
+////   990. `QuestObjective` 15806 and 13594 are type 17 goals of zone 1477.
+//// - The world database's spawn row 10688: Creature2 28454 on that hillside, at height
+////   -942.2574.
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/content/refusal.{RowId}
@@ -332,13 +337,22 @@ fn landing_from(pads pads: Pads, location_id location_id: Int) -> Place {
 
 pub fn the_phagelab_pod_lands_in_the_goals_zone_test() -> Nil {
   use <- owned_test.run(30_000)
+  // #(goal, the zone it asks for, the pad on the way to it)
+  lands_in_the_goals_zone([#(16_181, 2299, 33_429), #(15_231, 2819, 33_463)])
+}
+
+pub fn the_door_of_exo_lab_71_lands_in_the_goals_zone_test() -> Nil {
+  use <- owned_test.run(30_000)
+  // #(goal, the zone it asks for, the pad on the way to it): quest 8804's and 7499's first
+  // goal.
+  lands_in_the_goals_zone([#(15_806, 1477, 21_761), #(13_594, 1477, 21_761)])
+}
+
+/// Each row's goal asks for its zone, and the stored pad at its marker lands in that zone or
+/// in one under it.
+fn lands_in_the_goals_zone(rows: List(#(Int, Int, Int))) -> Nil {
   let tables = fixture_tables.shared()
   let pads = pad_support.stored_teleporters()
-  // #(goal, the zone it asks for, the pad on the way to it)
-  let rows = [
-    #(16_181, 2299, 33_429),
-    #(15_231, 2819, 33_463),
-  ]
   list.each(rows, fn(row) {
     let #(objective_id, zone_id, pad_marker) = row
     let name = "QuestObjective " <> int.to_string(objective_id)
@@ -351,6 +365,34 @@ pub fn the_phagelab_pod_lands_in_the_goals_zone_test() -> Nil {
       top_zone.chain(tables:, world_zone_id: start_place.world_zone_id(landing))
     assert list.contains(zones, goal.data)
       as "the landing's zone or one above it is the goal's"
+  })
+}
+
+pub fn a_step_onto_the_door_of_exo_lab_71_moves_the_player_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let pads = pad_support.stored_teleporters()
+  let hillside = quest_plan_support.place_of(21_761)
+  let lab = quest_plan_support.place_of(21_763)
+  // The height of Creature2 28454 on the hillside (spawn row 10688 of the world database),
+  // 4.7 below its marker.
+  let ground =
+    pad_support.off(
+      place: hillside,
+      x: 0.0,
+      y: -942.2574 -. start_place.y(hillside),
+      z: 0.0,
+    )
+  let at = fn(place, x) { pad_support.off(place:, x:, y: 0.0, z: 0.0) }
+  // #(case, from, to, where it is moved)
+  let rows = [
+    #("in from the hillside", at(ground, 6.0), at(ground, 1.0), here(lab)),
+    #("back out from inside", at(lab, 6.0), at(lab, 1.0), here(hillside)),
+    #("beside the door", at(ground, 6.0), at(ground, 2.5), None),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, from, to, expected) = row
+    assert pad.walked(entered: player_at(from), pads:, from:, to:) == expected
+      as name
   })
 }
 

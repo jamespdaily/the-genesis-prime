@@ -1156,23 +1156,24 @@ pub fn connection_is_told(
   )
 }
 
-/// The ids of the sprint's casts a frame names: a 0x7ff of Spell4 80529 names its own, a 0x262
-/// lists those of its unit.
-fn sprint_cast_ids_of(frame frame: Frame) -> List(Int) {
+/// The ids of the casts of `connection_support.entry_spells` a frame names: a 0x7ff of one of
+/// those spells names its own, a 0x262 lists those of its unit.
+fn entry_cast_ids_of(frame frame: Frame) -> List(Int) {
   case frame.message_id {
-    0x07FF ->
-      case spell_started.decode(frame.body) {
-        Ok(started) if started.spell4_id == connection_support.sprint_spell -> [
-          started.cast_id,
-        ]
-        _ -> []
+    0x07FF -> {
+      let assert Ok(started) = spell_started.decode(frame.body)
+        as "a 0x7ff the connection wrote decodes"
+      case list.contains(connection_support.entry_spells(), started.spell4_id) {
+        True -> [started.cast_id]
+        False -> []
       }
+    }
     0x0262 -> {
       let assert Ok(created) = unit_create_player.decode(frame.body)
         as "a 0x262 the connection wrote decodes"
       created.tail.casts
       |> list.filter(fn(cast) {
-        cast.spell4_id == connection_support.sprint_spell
+        list.contains(connection_support.entry_spells(), cast.spell4_id)
       })
       |> list.map(fn(cast) { cast.cast_id })
     }
@@ -1180,31 +1181,31 @@ fn sprint_cast_ids_of(frame frame: Frame) -> List(Int) {
   }
 }
 
-/// The frames the connection wrote that are not the sprint's casts: a player out of combat at
-/// the default Sprint setting holds that cast, and the tests of other casts read the frames
-/// without it. A sprint cast is one that a 0x7ff names as Spell4 80529 or that the casts of a
-/// 0x262 list under that spell; its 0x7f4, 0x7fe and 0x811 name the same cast id.
-fn frames_but_the_sprints(
+/// The frames the connection wrote that are not of the casts every player enters with
+/// (`connection_support.entry_spells`): the tests of other casts read the frames without them.
+/// Such a cast is one that a 0x7ff names as one of those spells or that the casts of a 0x262
+/// list under one; its 0x7f4, 0x7fe and 0x811 name the same cast id.
+fn frames_but_the_entry_casts(
   scene scene: Scene,
   connection connection: Int,
 ) -> List(Frame) {
   let frames = frames_of(scene:, connection:)
-  let sprint_casts = list.flat_map(frames, sprint_cast_ids_of)
+  let entry_casts = list.flat_map(frames, entry_cast_ids_of)
   list.filter(frames, fn(frame) {
     case cast_of(frame:) {
-      Ok(cast_id) -> !list.contains(sprint_casts, cast_id)
+      Ok(cast_id) -> !list.contains(entry_casts, cast_id)
       Error(Nil) -> True
     }
   })
 }
 
 /// The ids of the cast frames (0x7ff, 0x7f4, 0x7fe, 0x811) the connection wrote, in order,
-/// the sprint's casts left out.
+/// the entry casts left out.
 pub fn cast_frames(
   scene scene: Scene,
   connection connection: Int,
 ) -> List(Int) {
-  list.filter_map(frames_but_the_sprints(scene:, connection:), fn(frame) {
+  list.filter_map(frames_but_the_entry_casts(scene:, connection:), fn(frame) {
     case frame.message_id {
       0x07FF | 0x07F4 | 0x07FE | 0x0811 -> Ok(frame.message_id)
       _ -> Error(Nil)
@@ -1212,10 +1213,10 @@ pub fn cast_frames(
   })
 }
 
-/// The unit ids the connection's 0x7f4 frames name as targets, in order, the sprint's casts
+/// The unit ids the connection's 0x7f4 frames name as targets, in order, the entry casts
 /// left out.
 pub fn go_targets(scene scene: Scene, connection connection: Int) -> List(Int) {
-  list.flat_map(frames_but_the_sprints(scene:, connection:), fn(frame) {
+  list.flat_map(frames_but_the_entry_casts(scene:, connection:), fn(frame) {
     case frame.message_id {
       0x07F4 -> {
         let assert Ok(go) = spell_go.decode(frame.body)

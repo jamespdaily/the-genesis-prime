@@ -167,6 +167,7 @@ fn play(
         sources: row_data.sources(tables:, settings:, veteran_landing: landing),
         silence: silence.Final,
         heard: fn(_, _) { Nil },
+        respawn_waited: fn(_, _) { Nil },
       ),
       route_start: 10_513,
       start_zone:,

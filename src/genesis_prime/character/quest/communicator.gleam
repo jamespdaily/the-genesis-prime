@@ -147,7 +147,9 @@ pub fn delivering_row_ids(
   delivering_rows(tables:, quest_id:) |> list.map(fn(row) { row.id })
 }
 
-fn delivering_rows(
+/// The CommunicatorMessages rows whose questIdDelivered is the quest, whatever their
+/// flags, in id order.
+pub fn delivering_rows(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(CommunicatorMessages) {
@@ -213,7 +215,7 @@ fn state_holds(
 }
 
 /// What the client's reading of one row gives.
-type Verdict {
+pub type Verdict {
   /// Every condition holds (`0x14043d3d0` returns 0).
   Holds
   /// A condition fails, with the code the client returns.
@@ -317,14 +319,29 @@ fn unread(pair: #(Int, Verdict)) -> Result(Refusal, Nil) {
   }
 }
 
-/// One row against the player, in the order of `0x14043d3d0`: the first condition that does
-/// not hold decides.
+/// One row against the player for a quest in the log: the row's conditions, then its
+/// creature.
 fn verdict(
   row row: CommunicatorMessages,
   quest subject: Quest2,
   asker asker: quest.Asker,
   tables tables: table_store.Tables,
   receivers receivers: List(#(Int, Int)),
+) -> Verdict {
+  case conditions(row:, asker:, tables:) {
+    Holds -> creature(row:, quest: subject, asker:, tables:, receivers:)
+    Fails(code:) -> Fails(code:)
+    NotRead(gap:) -> NotRead(gap:)
+    Unloadable(error:) -> Unloadable(error:)
+  }
+}
+
+/// The conditions of one row against the player, its creature apart, in the order of
+/// `0x14043d3d0`: the first that does not hold decides.
+pub fn conditions(
+  row row: CommunicatorMessages,
+  asker asker: quest.Asker,
+  tables tables: table_store.Tables,
 ) -> Verdict {
   let player = asker.player
   let unset_or = fn(column, holds) { column == 0 || holds }
@@ -362,14 +379,7 @@ fn verdict(
   ]
   case first_failed(checks) {
     Ok(code) -> Fails(code:)
-    Error(Nil) ->
-      prerequisite_then_creature(
-        row:,
-        quest: subject,
-        asker:,
-        tables:,
-        receivers:,
-      )
+    Error(Nil) -> prerequisite(row:, asker:, tables:)
   }
 }
 
@@ -404,13 +414,11 @@ fn first_failed(checks: List(#(Int, Bool))) -> Result(Int, Nil) {
   })
 }
 
-/// The row's prerequisite (0xc), then its creature (`0x14043d650`).
-fn prerequisite_then_creature(
+/// The row's prerequisite (0xc).
+fn prerequisite(
   row row: CommunicatorMessages,
-  quest subject: Quest2,
   asker asker: quest.Asker,
   tables tables: table_store.Tables,
-  receivers receivers: List(#(Int, Int)),
 ) -> Verdict {
   case
     quest.prerequisite_holds(
@@ -423,7 +431,7 @@ fn prerequisite_then_creature(
     Error(quest.PrerequisiteUnread(gap:)) ->
       NotRead(PrerequisiteCondition(row_id: row.id, gap:))
     Error(quest.PrerequisiteBroken(error:)) -> Unloadable(error:)
-    Ok(Nil) -> creature(row:, quest: subject, asker:, tables:, receivers:)
+    Ok(Nil) -> Holds
   }
 }
 

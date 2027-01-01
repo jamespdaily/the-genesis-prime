@@ -15,12 +15,18 @@
 ////   and Engineer 47881 / 41504 and Stalker 46074 / 45058, all behind Prerequisite
 ////   39778 (type 1, comparison 4, value 6), and Stalker 38782 / 46059 behind 39779
 ////   (value 10); `0x1405e73e0` unlocks a slot only when its gate passes.
+//// - `Spell4Effects` of the six "On Start" spells (46707, 58450, 75261, 52081, 70634,
+////   69704): every row not listed here is a Proc of a kind the server raises or the Proxy
+////   of the shield spell 29461. The rows listed are Procs of the kinds (dataBits00) 249 (a
+////   glance), 6, 251 and 253 (a multi-hit), 197, 206, 95, 4 and 214.
 //// Skipped where the client's tables are not on the machine.
 
 import genesis_prime/data/table/class
 import genesis_prime/data/table/id
 import genesis_prime/data/table/prerequisite as prerequisite_table
+import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/unit/spell/effect_row_read
 import gleam/int
 import gleam/list
 import gleam/set
@@ -200,4 +206,44 @@ pub fn the_starting_ability_report_names_the_unraised_event_not_an_issue_test() 
     )
     == "Proc effect 178239 of Spell4 38784 is left out by the plan (its kind 57 is not raised: the holder entering combat, or its health or shield crossing a value), so the Spell4 72838 it casts is not counted"
     as "the line names the kind and the event the server does not raise, and no issue"
+}
+
+pub fn each_class_start_passive_is_in_the_starting_set_and_lists_the_rows_it_leaves_out_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("coverage")
+  use <- unitest.guard(client_tables.present())
+  let reached = reached_ids()
+  let tables = client_tables.shared()
+  let sources = spell_plan.sources_of(tables:)
+  let place_of =
+    effect_row_read.places(tables:, effects: spell4_effects.all(tables))
+  list.each(
+    [
+      #(46_707, [119_202, 230_417]),
+      #(58_450, [139_875, 178_862, 187_651, 204_049]),
+      #(75_261, [194_025]),
+      #(52_081, [130_893, 141_665, 203_650, 210_374]),
+      #(70_634, []),
+      #(69_704, [228_820, 228_831]),
+    ],
+    fn(passive) {
+      let #(spell4_id, left_out) = passive
+      let why = "start passive " <> int.to_string(spell4_id)
+      assert set.contains(reached, spell4_id)
+        as { why <> " is in the starting set" }
+      let unread =
+        spell_plan.effects_of(sources:, spell4_id:)
+        |> list.filter(fn(effect) {
+          !effect_row_read.is_read(
+            tables:,
+            sources:,
+            place: place_of(spell4_id),
+            effect:,
+          )
+        })
+        |> list.map(fn(effect) { effect.id })
+        |> list.sort(int.compare)
+      assert unread == left_out as { why <> " leaves out these rows" }
+    },
+  )
 }

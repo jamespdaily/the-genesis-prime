@@ -73,6 +73,7 @@ import shared/quest/prerequisite_support
 import support/fixture_tables
 import support/player_state_support
 import support/spell_tables
+import support/strike_record_support
 import tools/owned_test
 import unit/cast/cast_support as support
 import unit/spell/strike_support
@@ -891,8 +892,8 @@ pub fn gate_rolls_follow_each_units_hit_rolls_in_row_then_selection_order_test()
     })
   assert rolls
     == [
-      Rolls(crit: 0.25, deflect: 0.0, glance: 0.0),
-      Rolls(crit: 0.5, deflect: 0.0, glance: 0.75),
+      Rolls(..strike_record_support.every_roll(0.0), crit: 0.25),
+      Rolls(..strike_record_support.every_roll(0.0), crit: 0.5, glance: 0.75),
     ]
     as "each unit's hit rolls are read at the offsets they have with no gate"
   // A player primary target with a heal row behind caster apply 3286 and target apply 860:

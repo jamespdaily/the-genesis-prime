@@ -14,10 +14,12 @@
 ////   still gives its report.
 
 import bots/aside_kind
+import bots/bag_keeping
 import bots/bot_frames
 import bots/bot_worker
 import bots/game_client
 import bots/quest_plan
+import bots/refusal_kind
 import bots/route_bot
 import bots/tutorial_bot
 import genesis_prime/character/quest/quest_turn_in
@@ -88,6 +90,8 @@ pub type Note {
   Heard(frames: List(Frame), aside: List(quest_plan.Aside))
   Stood(stand_in: StandIn)
   StartZone(zone: Int, left: ZoneLeft)
+  /// The bot waited this long for a unit of one of these creatures to respawn.
+  Waited(creature_ids: List(Int), ms: Int)
   LegEnded(
     zone: Int,
     moved_on: Bool,
@@ -126,6 +130,7 @@ pub opaque type Gathered {
     marked: Set(Int),
     aside: List(quest_plan.Aside),
     stand_ins: List(StandIn),
+    waits: List(#(List(Int), Int)),
     start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
@@ -164,6 +169,7 @@ pub fn new() -> Gathered {
     marked: set.new(),
     aside: [],
     stand_ins: [],
+    waits: [],
     start_zones: [],
     legs: [],
     peak_bytes: 0,
@@ -175,6 +181,8 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     Heard(frames:, aside:) ->
       list.fold(frames, with_aside(gathered, aside), heard_frame)
     Stood(stand_in:) -> stood(gathered, stand_in)
+    Waited(creature_ids:, ms:) ->
+      Gathered(..gathered, waits: [#(creature_ids, ms), ..gathered.waits])
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {
@@ -416,7 +424,12 @@ pub fn never_offered(
         quest_plan.Declined(quest_id:, code:) if code == prerequisite_row_code ->
           Ok(#("Prerequisite row", quest_id))
         quest_plan.Declined(quest_id:, code:) ->
-          Ok(#("refused with client code " <> int.to_string(code), quest_id))
+          case refusal_kind.of_code(code:) {
+            Ok(refusal_kind.NotMentioned) ->
+              Ok(#("its call has not rung", quest_id))
+            _ ->
+              Ok(#("refused with client code " <> int.to_string(code), quest_id))
+          }
         quest_plan.GiverNotSpawned(quest_id:, ..) ->
           Ok(#("giver not spawned", quest_id))
         quest_plan.GiverHidden(quest_id:, hidden:) ->
@@ -469,8 +482,10 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
-    | aside_kind.RepeatedDeath -> Bot
+    | aside_kind.RepeatedDeath
+    | aside_kind.BagsFull -> Bot
     aside_kind.NoUnitStands
+    | aside_kind.UnitsFighting
     | aside_kind.StuckAfterTheLanding
     | aside_kind.HeldObjective
     | aside_kind.NoCollectSource
@@ -523,9 +538,11 @@ fn stop_tag(stop: tutorial_bot.Stop) -> Tag {
     | tutorial_bot.TurretFlowNotOnARealClock(..) -> Bot
     tutorial_bot.MissingSpawn(..) | tutorial_bot.QuestGranted(..) -> Server
     tutorial_bot.NoUnitStands(..)
+    | tutorial_bot.UnitsStayedFighting(..)
     | tutorial_bot.StuckAfterTheLanding(..)
     | tutorial_bot.RideRefused(..)
     | tutorial_bot.ChargeNotBroken(..) -> NotSettled
+    tutorial_bot.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
     tutorial_bot.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)
       |> option.map(kind_tag)
@@ -659,12 +676,23 @@ pub fn render(
     ],
     start_zone_section(gathered),
     section("Stand-ins", stand_in_lines(gathered)),
+    section("Respawn waits", wait_lines(gathered)),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
     list.flat_map(list.reverse(gathered.legs), leg_lines(tables, gathered, _)),
   ]
   |> list.flatten
   |> string.join("\n")
+}
+
+/// One line for each wait for a removed unit to respawn, in the order waited.
+fn wait_lines(gathered: Gathered) -> List(String) {
+  list.map(list.reverse(gathered.waits), fn(wait) {
+    let #(creature_ids, ms) = wait
+    int.to_string(ms)
+    <> " ms for Creature2 "
+    <> string.join(list.map(creature_ids, int.to_string), " or ")
+  })
 }
 
 fn section(title: String, lines: List(String)) -> List(String) {

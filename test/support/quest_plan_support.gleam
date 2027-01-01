@@ -114,6 +114,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     zone_family: None,
     scripts: scripts(),
     reused: set.new(),
+    teleporters: [],
   )
 }
 
@@ -343,6 +344,7 @@ fn family_over(
   Family(
     zones: top_zone.chain_or_zone(tables:, world_zone_id: zone),
     spawned:,
+    past_exit: set.new(),
     units: [],
     race_id: RaceId(1),
     class_id: ClassId(4),

@@ -43,6 +43,7 @@ import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/spell_tier
+import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/pinata_look
 import genesis_prime/shared/unit/unit_properties
@@ -60,6 +61,10 @@ import gleam/set.{type Set}
 
 /// Each derived value. A feature whose rule reads a value of the tables that
 /// is costly to build adds it here.
+/// - The telegraph links: the Spell4Telegraph rows of each spell, which the telegraph draws,
+///   the spell areas and a creature's attack read for one spell
+///   (genesis_prime/shared/spell/telegraph_entries). It comes before every derivation that
+///   reads an area.
 /// - The appearance index: the factions of the labels and the rows the
 ///   character list's bodies are taken from (genesis_prime/shared/item/appearance).
 /// - The loadouts: each class and faction's Novice weapon, abilities and gear
@@ -202,6 +207,7 @@ pub fn texts_of(file file: String) -> work_order.Texts {
 /// test whose tables have no client text file.
 pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
   [
+    telegraph_entries.links_derivation(),
     generic_unlock.derivation(),
     guild_perk_bonus.derivation(),
     loot_bag.derivation(),

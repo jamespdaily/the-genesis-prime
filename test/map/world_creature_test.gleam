@@ -30,7 +30,6 @@ import genesis_prime/map/message as map_message
 import genesis_prime/map/registry.{type MapProcess}
 import genesis_prime/platform/service/service
 import genesis_prime/platform/step/step
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/combat/strike_tell.{Answered}
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/spell/activate
@@ -65,6 +64,7 @@ import support/place_support
 import support/planted_table.{Integer}
 import support/shown_creature_support
 import support/spell_tables
+import support/strike_record_support
 import support/world_support.{type Message, type World, ForUnit, Marker}
 import support/world_watch_support
 import tools/open_wait
@@ -854,7 +854,7 @@ fn struck_with_states(
           seq: 1,
           hit_radius: place_support.player_hit_radius,
           dead: False,
-          rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+          rolls: strike_record_support.rolls,
         ),
         controls:,
       ),

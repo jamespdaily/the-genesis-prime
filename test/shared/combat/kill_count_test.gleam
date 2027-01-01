@@ -14,13 +14,14 @@
 
 import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/shared/combat/damage
-import genesis_prime/shared/combat/hit.{type Blow, Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/hit.{type Blow, Blow, Offence, Worked}
 import genesis_prime/shared/spell/spell_area
 import gleam/float
 import gleam/list
 import gleam/option.{None}
 import support/attacker_support
 import support/client_tables
+import support/strike_record_support
 import tools/owned_test
 import unitest
 
@@ -86,12 +87,7 @@ fn kill_loop(
             max_shield: 0,
           ),
           absorbs: [],
-          offence: Offence(
-            blows:,
-            crit_chance: 0.0,
-            crit_severity: 1.5,
-            strikethrough: 0.0,
-          ),
+          offence: Offence(..strike_record_support.offence, blows:),
           defence: hit.Defence(
             deflect_chance: 0.016,
             crit_deflect_chance: 0.0,
@@ -105,7 +101,7 @@ fn kill_loop(
             tech_taken: hit.as_dealt,
             magic_taken: hit.as_dealt,
           ),
-          rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+          rolls: strike_record_support.rolls,
           least_health: 0,
         )
         as "no roll deflects"

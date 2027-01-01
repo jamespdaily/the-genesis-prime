@@ -71,6 +71,7 @@ import support/place_support
 import support/player_state_support
 import support/properties_support
 import support/spell_tables
+import support/strike_record_support
 import support/worn_item_support
 import tools/owned_test
 import unit/cast/cast_support as support
@@ -212,21 +213,25 @@ pub fn a_go_that_strikes_several_creatures_tells_each_in_selection_order_with_it
         3,
         Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id: 10),
         step.Unit(map_support.address(number: 2)),
-        Rolls(crit: 0.0, deflect: 0.5, glance: 0.0),
+        Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5),
       ),
       #(
         11,
         3,
         Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id: 11),
         step.Unit(map_support.address(number: 2)),
-        Rolls(crit: 0.25, deflect: 0.75, glance: 0.5),
+        Rolls(
+          ..strike_record_support.every_roll(0.5),
+          crit: 0.25,
+          deflect: 0.75,
+        ),
       ),
       #(
         12,
         3,
         Key(cast_id: 5, occasion: strike_tell.AtGo(phase: 0), unit_id: 12),
         step.Unit(map_support.address(number: 2)),
-        Rolls(crit: 0.0, deflect: 0.0, glance: 0.0),
+        strike_record_support.every_roll(0.0),
       ),
     ]
     as "one strike for each selected unit in selection order, each with its own 12 bytes of the caster's seed as three fractions of 2^32, named as from the caster's unit address, which the answer is relayed to"
@@ -332,7 +337,7 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
     as "one strike for the one selected unit"
   assert offence
     == Offence(
-      blows: [
+      ..strike_record_support.striking([
         Blow(
           spell4_effects_id: 96_125,
           damage_type: 2,
@@ -347,7 +352,7 @@ pub fn a_strike_carries_the_casters_blows_by_the_clients_formula_with_its_gear_a
           delay_ms: 0,
           threat_multiplier: 2.0,
         ),
-      ],
+      ]),
       crit_chance: 0.0,
       crit_severity: 1.5,
       strikethrough: 0.0,
@@ -2739,8 +2744,9 @@ pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() 
       least_health: 0,
     )
   }
-  let crit_roll = Rolls(crit: 0.1, deflect: 0.5, glance: 0.5)
-  let deflect_roll = Rolls(crit: 0.1, deflect: 0.05, glance: 0.5)
+  let crit_roll = Rolls(..strike_record_support.rolls, crit: 0.1)
+  let deflect_roll =
+    Rolls(..strike_record_support.rolls, crit: 0.1, deflect: 0.05)
   let assert hit.Landed(descriptions: [unworn], ..) = outcome([], crit_roll)
   assert unworn.damage.combat_result == combat_result.Hit
     as "nothing worn: 0.1 is above the crit chance 0.05"
@@ -2766,7 +2772,7 @@ pub fn a_blow_of_a_strike_with_a_worn_rating_lands_on_the_raised_chances_test() 
 /// halves 17.5 and 178.5 rounded up, at level 1 (rating 50), 10 (500) and 50 (2500).
 pub fn a_crit_at_severity_one_and_three_quarters_deals_the_clients_damage_test() -> Nil {
   use <- owned_test.run(60_000)
-  let crit_roll = Rolls(crit: 0.0, deflect: 0.5, glance: 0.5)
+  let crit_roll = Rolls(..strike_record_support.rolls, crit: 0.0)
   list.each([1, 10, 50], fn(level) {
     let offence =
       offence_of_player(
@@ -2822,7 +2828,7 @@ pub fn a_planted_100_percent_crit_modifier_makes_every_blow_crit_test() -> Nil {
   // The hit rule: a blow is critical when the crit roll is below the crit chance
   // (genesis_prime/shared/combat/hit), at a severity of 1.5. A roll of 0.99 never crits at a
   // chance of 0.0 and always at a chance of 1.0.
-  let roll = Rolls(crit: 0.99, deflect: 0.5, glance: 0.5)
+  let roll = Rolls(..strike_record_support.rolls, crit: 0.99)
   let outcome = fn(properties) {
     hit.apply(
       target: damage.Vitals(
@@ -2964,7 +2970,7 @@ pub fn each_tick_rolls_the_hit_rule_on_the_value_of_its_time_test() -> Nil {
         10,
         3,
         tick_key(go: 1, tick: 1),
-        Rolls(crit: 0.0, deflect: 0.5, glance: 0.0),
+        Rolls(..strike_record_support.every_roll(0.0), deflect: 0.5),
         [surge_tick_blow(damage: 8)],
       ),
     ]
@@ -3010,7 +3016,11 @@ pub fn each_tick_rolls_the_hit_rule_on_the_value_of_its_time_test() -> Nil {
         10,
         3,
         tick_key(go: 1, tick: 2),
-        Rolls(crit: 0.25, deflect: 0.75, glance: 0.5),
+        Rolls(
+          ..strike_record_support.every_roll(0.5),
+          crit: 0.25,
+          deflect: 0.75,
+        ),
         [surge_tick_blow(damage: 14)],
       ),
     ]
