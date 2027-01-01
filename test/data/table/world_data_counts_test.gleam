@@ -140,6 +140,7 @@ import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
+import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
@@ -1145,6 +1146,7 @@ pub fn the_surface_corruptions_hold_distinct_checklist_bits_test() -> Nil {
           unit: spawn.shown_unit(creature:, faction_id: row.faction_id),
         )
       }),
+      counted: place_count.counted_groups(tables:),
     )
   let bits = dict.values(indexes)
   assert list.all(bits, fn(bit) { bit >= 0 && bit < 32 })

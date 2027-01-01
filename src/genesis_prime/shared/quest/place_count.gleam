@@ -1,24 +1,27 @@
-//// The objectives of the place-counted checklists and their places: a type 14 objective
-//// whose units the client never offers is counted by presence, at the places of its
-//// QuestDirection. The character counts a unit standing in a place the player reached
-//// (`place_objective.indexes_counted`), and the map stands the units it places at those
-//// places (`objective_spawn`).
+//// The objectives of the place-counted checklists and their places: a checklist whose units
+//// the client never offers is counted by presence, at the places of its QuestDirection. The
+//// character counts a unit standing in a place the player reached
+//// (`place_objective.indexes_counted`), the map stands the units it places at those places
+//// (`objective_spawn`), and the load gives each unit its checklist index
+//// (`data/world/checklist_index`).
 ////
 //// ```
-//// the tables, an objective ─▶ is_place_counted ─▶ places ─▶ the WorldLocation2 rows
+//// the tables, an objective ─▶ counted_group ─▶ places ─▶ the WorldLocation2 rows
 //// ```
 ////
-//// - A type 14 objective whose TargetGroup holds only creatures the client never
-////   offers (no activate spell, no prerequisite on one, no questAnimStateId and no
-////   prerequisiteIdAnimState on their Creature2 row) and whose questDirectionId is not 0
-////   is counted by presence: the places of its QuestDirection are the rows its
-////   QuestDirectionEntry rows name, and the unit that stands in a place the player
-////   reached is the one counted (`QuestObjective.21294.places`).
+//// - An objective is counted by presence when its questDirectionId is not 0 and its group
+////   holds only creatures the client never offers (no activate spell, no prerequisite on
+////   one, no questAnimStateId and no prerequisiteIdAnimState on their Creature2 row): the
+////   TargetGroup in the data of a type 14 objective, and the TargetGroup of the reward pane
+////   of a type 10 objective whose data is 0, which names no unit otherwise.
+//// - The places of its QuestDirection are the rows its QuestDirectionEntry rows name, and
+////   the unit that stands in a place the player reached is the one counted
+////   (`QuestObjective.21294.places`).
 
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  QuestDirectionEntryId, QuestDirectionId, WorldLocation2Id,
+  type TargetGroupId, QuestDirectionEntryId, QuestDirectionId, WorldLocation2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest_direction
@@ -29,10 +32,12 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/spell/activate
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/list
+import gleam/pair
+import gleam/result
 
-/// The objectives a unit standing in a place counts: type 14, with a questDirectionId,
-/// over a TargetGroup of creature ids that the client never offers.
+/// The objectives a unit standing in a place counts (`counted_group`).
 pub fn place_counted(
   tables tables: table_store.Tables,
 ) -> List(QuestObjective) {
@@ -40,17 +45,48 @@ pub fn place_counted(
   |> list.filter(fn(row) { is_place_counted(tables:, objective: row) })
 }
 
+/// The group of each objective `place_counted` lists, by the objective's id.
+pub fn counted_groups(
+  tables tables: table_store.Tables,
+) -> Dict(Int, TargetGroupId) {
+  quest_objective.all(tables)
+  |> list.filter_map(fn(row) {
+    counted_group(tables:, objective: row)
+    |> result.map(pair.new(row.id, _))
+  })
+  |> dict.from_list
+}
+
 /// Whether the objective is one `place_counted` lists.
 pub fn is_place_counted(
   tables tables: table_store.Tables,
   objective objective: QuestObjective,
 ) -> Bool {
-  use <- bool.guard(objective.quest_direction_id == 0, False)
-  // A type 10 objective with a group is a use-each checklist too, but only the server's
+  result.is_ok(counted_group(tables:, objective:))
+}
+
+/// The TargetGroup whose units a place counts for the objective, or an error for one that
+/// no place counts: the data of a type 14 objective and the reward pane of a type 10
+/// objective with data 0, each with a questDirectionId and a group the client never offers.
+pub fn counted_group(
+  tables tables: table_store.Tables,
+  objective objective: QuestObjective,
+) -> Result(TargetGroupId, Nil) {
+  use <- bool.guard(objective.quest_direction_id == 0, Error(Nil))
+  // A type 10 objective whose data names a group is a checklist too, but only the server's
   // guess counts it (a use or a kill), and no place does.
-  case objective_kind.used_each_group(objective_kind.of_row(objective)) {
-    Ok(group) -> never_offers(tables:, group: group.value)
-    Error(Nil) -> False
+  use group <- result.try(
+    objective_kind.used_each_group(objective_kind.of_row(objective))
+    |> result.lazy_or(fn() {
+      case objective_kind.is_type_10(objective) && objective.data == 0 {
+        True -> Ok(quest_objective.target_group_id_reward_pane(objective))
+        False -> Error(Nil)
+      }
+    }),
+  )
+  case never_offers(tables:, group: group.value) {
+    True -> Ok(group)
+    False -> Error(Nil)
   }
 }
 

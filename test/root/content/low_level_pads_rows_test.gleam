@@ -15,7 +15,6 @@
 //// - `checklist_index`: the index of a unit that is a checklist's target, which saved progress
 ////   is read by.
 
-import envoy
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/place_objective
@@ -39,6 +38,7 @@ import genesis_prime/shared/creature/creature_faction
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/shared/quest/place_count
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -53,7 +53,6 @@ import support/content_support
 import support/database_support
 import support/whole_data
 import support/world_content_support
-import tools/import_world_data
 import tools/owned_test
 import unitest
 
@@ -125,28 +124,17 @@ type Measured {
 /// server's load reads, which takes no place's record.
 fn whole_database() -> String {
   database_support.once("low_level_pads_database", fn() {
-    imported(database_support.new_database(on: database_support.shared()))
-  })
-}
-
-/// The database with the whole world database imported into it.
-fn imported(database: String) -> String {
-  let assert Ok(world_data) = envoy.get("GENESIS_WORLD_DATA")
-    as "the guard saw GENESIS_WORLD_DATA"
-  let assert Ok(_) =
-    import_world_data.import_spawns(
-      db: content_support.connect(database:),
-      folder: world_data,
+    world_content_support.with_world_database(
+      database_support.new_database(on: database_support.shared()),
     )
-    as "the world database imports"
-  database
+  })
 }
 
 fn measured() -> Measured {
   database_support.once("low_level_pads_measured", fn() {
     // Every place's stored rows stand too, as on a server.
     let database =
-      imported(
+      world_content_support.with_world_database(
         database_support.new_database_with_places(on: database_support.shared()),
       )
     let db = content_support.connect(database:)
@@ -378,6 +366,7 @@ pub fn no_stored_unit_changes_its_checklist_index_by_the_goals_creatures_test() 
     checklist_index.assign(
       tables: measured.tables,
       candidates: candidates(selection),
+      counted: place_count.counted_groups(tables: measured.tables),
     )
   }
   let with_them = indexes(measured.standing)
@@ -394,6 +383,7 @@ pub fn no_stored_unit_changes_its_checklist_index_by_the_goals_creatures_test() 
     checklist_index.checklists(
       tables: measured.tables,
       candidates: candidates(selection),
+      counted: place_count.counted_groups(tables: measured.tables),
     )
   }
   let before = checklists(measured.low_level_standing)
