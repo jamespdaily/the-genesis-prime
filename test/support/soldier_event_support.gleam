@@ -11,7 +11,7 @@ import bots/fight_plan
 import character/world_entry_support
 import genesis_prime/character/character
 import genesis_prime/character/character_rule
-import genesis_prime/character/quest/quest_log
+import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/id.{
   Creature2Id, PathSoldierEventId, Spell4BaseId,
 }
@@ -43,9 +43,11 @@ import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/out
 import genesis_prime/unit/player/copies
+import genesis_prime/unit/sight/viewers
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/tell as unit_tell
+import genesis_prime/unit/unit_settings.{UnitSettings}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -167,13 +169,36 @@ pub fn fired(
   )
 }
 
-/// The log once the character has taken what these tells of its unit send it.
+/// The player's quest log once their unit is told the map's notice and the character has
+/// taken what the unit sends it, as a player of `level`.
+pub fn told_to_the_log(
+  tables tables: table_store.Tables,
+  level level: Int,
+  log log: QuestLog,
+  notice notice: map_message.Notice,
+) -> QuestLog {
+  let #(_, outs) =
+    viewers.map_sent(
+      entered: holding(quest_log.view(log:)),
+      unit_settings: UnitSettings(
+        ..world_entry_support.unit_settings(),
+        tables:,
+      ),
+      now: world_entry_support.now(),
+      notice:,
+    )
+  counted(tables:, level:, log:, outs:)
+}
+
+/// The log once the character has taken what these tells of its unit send it, as a player
+/// of `level`.
 pub fn counted(
   tables tables: table_store.Tables,
-  log log: quest_log.QuestLog,
+  level level: Int,
+  log log: QuestLog,
   outs outs: List(out.Out),
-) -> quest_log.QuestLog {
-  let #(player, rules) = driver.a_player_in(tables:, level: 12, quests: [])
+) -> QuestLog {
+  let #(player, rules) = driver.a_player_in(tables:, level:, quests: [])
   let held =
     character.State(
       ..player.character,
