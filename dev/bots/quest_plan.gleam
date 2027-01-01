@@ -68,8 +68,8 @@
 ////   first that is open or offered is played in its place; with none, the slot stops.
 //// - **Presses.** A scripted slot that a spell effect advances is the press of the creature
 ////   of its pane whose spell holds that effect. A kill of creatures whose standing units are
-////   all Friendly to the bot is their press, since the client refuses an attack on them. A press is judged
-////   for a player who holds no effect (`first_column_of`).
+////   all Friendly to the bot is their press, since the client refuses an attack on them. A
+////   press is judged for a player who holds no effect (`first_column_of`).
 //// - **Visibility.** A giver whose `prerequisiteIdVisibility` fails for the bot's log does not
 ////   stand (`visibility.hidden`), and a quest the log holds completed is not offered again.
 //// - **The judgement** of an action reads the folded log only: the slot it was for gained
