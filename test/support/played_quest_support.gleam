@@ -24,7 +24,7 @@ import pog
 import support/character_support
 import support/character_tables
 import support/driven_time
-import support/game_wire_support.{read_settled, send_play}
+import support/game_wire_support
 import support/login_support
 
 /// A connection in play, and the bytes read beyond what was decoded.
@@ -42,7 +42,7 @@ pub type Play {
 
 /// What `quest_bot` reads with, on the driven clock.
 pub fn reading(time: driven_time.Time) -> quest_bot.Reading {
-  fn(game, have) { read_settled(time:, game:, have:) }
+  fn(game, have) { game_wire_support.read_settled(time:, game:, have:) }
 }
 
 /// A level 45 player of the faction who holds the quests with nothing done, entered at the
@@ -118,10 +118,10 @@ pub fn entered(
       |> pog.execute(pool)
       as "the quest is held"
   })
-  send_play(game:, character_id: character)
+  game_wire_support.send_play(game:, character_id: character)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
-  let #(settled, have) = read_settled(time:, game:, have:)
+  let #(settled, have) = game_wire_support.read_settled(time:, game:, have:)
   let seen = list.append(entry, settled)
   let player = game_client.unit_create_player_in(frames: seen).unit_id
   #(Play(time:, game:, have:, seen:, player:, cast_id: 1), started)
@@ -130,7 +130,11 @@ pub fn entered(
 /// The play after what the server has written by now.
 pub fn read_on(play: Play) -> Play {
   let #(frames, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
   Play(..play, have:, seen: list.append(play.seen, frames))
 }
 
@@ -142,7 +146,11 @@ pub fn moved(
 ) -> #(Play, List(Frame)) {
   game_client.move_to(game: play.game, clock:, x: to.0, y: to.1, z: to.2)
   let #(frames, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
   #(Play(..play, have:, seen: list.append(play.seen, frames)), frames)
 }
 
@@ -165,7 +173,11 @@ pub fn killed(
     clock:,
   )
   let #(turned, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
   let assert Ok(#(fight, have)) =
     fight_bot.presses_until_the_target_dies(
       ability: fight_bot.paralytic_surge,
@@ -184,7 +196,8 @@ pub fn killed(
     as { "the player kills Creature2 " <> int.to_string(creature) }
   // The global cooldown of the last press runs out.
   driven_time.advance(time: play.time, ms: 2000)
-  let #(after, have) = read_settled(time: play.time, game: play.game, have:)
+  let #(after, have) =
+    game_wire_support.read_settled(time: play.time, game: play.game, have:)
   let frames = list.flatten([turned, fight, after])
   #(
     Play(
