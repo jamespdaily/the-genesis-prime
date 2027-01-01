@@ -562,10 +562,14 @@ pub fn a_place_counted_objective_counts_its_placed_units_at_its_places_test() ->
         objective_spawn.rows_of(placement_of(real)),
       ),
     )
+  // 14042 and 14573 (type 10, data 0) are place-counted and have no outcome: their kind
+  // names no unit, so the placement never looks at them.
   let placed_counted =
     place_count.place_counted(tables: real.tables)
     |> list.filter(fn(row) {
-      group_of(real:, objective_id: row.id) == objective_spawn.StepPlaced
+      list.any(real.outcomes, fn(one) {
+        one.objective_id == row.id && one.group == objective_spawn.StepPlaced
+      })
     })
   // Quests 6279 and 6512 (QuestObjective 9730 and 10099, count 5, QuestDirection 2489), and
   // 9537 (18202, count 6).
