@@ -5,7 +5,7 @@ import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{
-  type Bot, type Halt, type Point, Barred, Blocked, Bot, Stopped,
+  type Bot, type Halt, type Point, Barred, Blocked, Bot, Going, Stopped,
 }
 import bots/route_bot/finding.{PlacedByObjective}
 import bots/route_bot/hearing
@@ -17,9 +17,12 @@ import bots/route_bot/stops.{
 import bots/route_bot/waiting
 import bots/silence
 import bots/soldier_hold
+import bots/telegraph_step
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/class
+import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/unit/unit_fields
@@ -406,10 +409,10 @@ pub fn ready_at(
   from from: Point,
   killer killer: fight_plan.Press,
 ) -> Result(Ready, Halt) {
-  let bot = moving.stand(bot:, from:, facing: unit)
-  bot.env.advance(int.max(killer.wait_ms, bot.held_ms))
+  let bot = aimed(moving.stand(bot:, from:, facing: unit), at: unit, killer:)
+  let wait_ms = int.max(killer.wait_ms, bot.held_ms)
   ready_to_strike(
-    bot: hearing.settle(Bot(..bot, held_ms: 0)),
+    bot: waited(Bot(..bot, held_ms: 0), ms: wait_ms),
     unit_id:,
     press: killer,
     from:,
@@ -575,6 +578,12 @@ fn fight_turns(
       moving.place_now(bot:, unit_id: struck, seen_at:)
     _ -> unit
   }
+  // A step out of a shape moved the bot: it fights on from where it stands.
+  let from = case bot.going {
+    Some(_) -> bot.at
+    None -> from
+  }
+  let bot = aimed(bot, at:, killer:)
   let ready =
     ready_to_strike(
       bot:,
@@ -638,11 +647,12 @@ fn fight_turns(
     )
   let health_then = health_told(bot, unit_id: struck)
   use #(bot, spent) <- result.try(case fight_plan.turn(bar:, seen:) {
-    None -> {
-      bot.env.advance(turn_wait_ms)
-      Ok(#(hearing.settle(bot), True))
-    }
-    Some(ability) -> pressed_in_turn(bot, unit_id: struck, from:, ability:)
+    None -> Ok(#(waited(bot, ms: turn_wait_ms), True))
+    Some(ability) ->
+      case may_press(bot, lands_ms: ability.lands_ms) {
+        True -> pressed_in_turn(bot, unit_id: struck, from:, ability:)
+        False -> Ok(#(waited(bot, ms: turn_wait_ms), True))
+      }
   })
   let again = fn(bot, turns, progress) {
     fight_turns(bot, unit_id:, from:, unit:, killer:, turns:, progress:)
@@ -653,6 +663,7 @@ fn fight_turns(
       let #(bot, turned) = case spent {
         True -> {
           let fought_ms = bot.foes.fought_ms + ms
+          bot.env.told(bot_state.Fought(ms:, dealt: 0, taken: 0))
           #(
             Bot(..bot, foes: fight_plan.Foes(..bot.foes, fought_ms:)),
             fight_plan.Struck(health:, ms:),
@@ -768,12 +779,29 @@ fn pressed_in_turn(
       death.1 && { death.0 == unit_id || death.0 == bot.own }
     })
   }
-  let #(frames, have) =
+  // A route waits for the landing in slices, and takes each read as it comes.
+  let route = option.is_some(bot.going)
+  let #(bot, frames, have) =
     fight_bot.press_through_a_hold(
       bag_index: ability.bag_index,
       cast_ms: ability.lands_ms,
       reading: bot.env.reading,
-      advance: bot.env.advance,
+      state: bot,
+      landing: case route {
+        True -> sliced_landing
+        False ->
+          fight_bot.one_read(
+            game: bot.game,
+            reading: bot.env.reading,
+            advance: bot.env.advance,
+          )
+      },
+      heard: fn(bot, frames, have) {
+        case route {
+          True -> hearing.took(bot:, frames:, have:)
+          False -> bot
+        }
+      },
       game: bot.game,
       have: bot.have,
       cast_id:,
@@ -782,7 +810,11 @@ fn pressed_in_turn(
       waiting_for: "the answer to the press with client cast id "
         <> int.to_string(cast_id),
     )
-  let bot = Bot(..hearing.took(bot:, frames:, have:), cast_id: cast_id + 1)
+  let bot = case route {
+    True -> bot
+    False -> hearing.took(bot:, frames:, have:)
+  }
+  let bot = Bot(..bot, cast_id: cast_id + 1)
   use <- bool.guard(
     when: !answered(frames),
     return: Error(Blocked(
@@ -797,15 +829,14 @@ fn pressed_in_turn(
   }
   case fight_bot.refusals_in(frames:, cast_id:) {
     [] -> {
-      bot.env.advance(int.max(0, ability.free_ms - ability.lands_ms))
       let bot = Bot(..bot, strikes_refused: 0)
-      // Only a recharge holds the ability back: the wait above has spent the rest.
-      let bot =
-        hearing.settle(case ability.recharge_ms {
-          0 -> bot
-          recharge_ms ->
-            held_until(bot, pressed_ms + ability.lands_ms + recharge_ms)
-        })
+      // Only a recharge holds the ability back: the wait below spends the rest.
+      let bot = case ability.recharge_ms {
+        0 -> bot
+        recharge_ms ->
+          held_until(bot, pressed_ms + ability.lands_ms + recharge_ms)
+      }
+      let bot = waited(bot, ms: int.max(0, ability.free_ms - ability.lands_ms))
       Ok(#(bot, True))
     }
     results -> {
@@ -845,6 +876,169 @@ fn pressed_in_turn(
       }
     }
   }
+}
+
+/// The bot once `ms` of the clock have passed and it has read. A route cuts the wait into
+/// slices of the bot's reaction time, and looks at its warnings after each read, so that it
+/// is never blind for long.
+pub fn waited(bot: Bot, ms ms: Int) -> Bot {
+  case bot.going {
+    None -> {
+      bot.env.advance(ms)
+      hearing.settle(bot)
+    }
+    Some(_) -> {
+      let slice = int.min(ms, telegraph_step.reaction_ms)
+      bot.env.advance(slice)
+      let bot = looked(hearing.settle(bot))
+      case ms > slice {
+        True -> waited(bot, ms: ms - slice)
+        False -> bot
+      }
+    }
+  }
+}
+
+/// The longest wait up to a landing that stays in one piece; a longer one is cut.
+const whole_landing_ms = 500
+
+/// A route's wait for a press to land, its frames among the press's. A long one is cut into
+/// slices (`waited`).
+fn sliced_landing(
+  bot: Bot,
+  ms: Int,
+  have: BitArray,
+) -> #(Bot, List(Frame), BitArray) {
+  let began = list.length(bot.chunks)
+  let bot = case ms > whole_landing_ms {
+    True -> waited(Bot(..bot, have:), ms:)
+    False -> {
+      bot.env.advance(ms)
+      looked(hearing.settle(Bot(..bot, have:)))
+    }
+  }
+  #(bot, hearing.read_since(bot:, began:), bot.have)
+}
+
+/// The bot's warnings placed where the units stand now, each strike it stands in judged, and
+/// one step taken out of a shape it can leave (`telegraph_step.step`).
+fn looked(bot: Bot) -> Bot {
+  case bot.going, bot_state.is_dead(bot:) {
+    Some(going), False -> {
+      let place_of = fn(unit_id) {
+        dict.get(bot.units.others, unit_id)
+        |> result.map(fn(seen_at) { moving.place_now(bot:, unit_id:, seen_at:) })
+      }
+      let telegraphs =
+        telegraph_step.placed(
+          telegraphs: going.telegraphs,
+          own: bot.own,
+          at: bot.at,
+          place_of:,
+        )
+        |> telegraph_step.judged(
+          at: bot.at,
+          now_ms: bot.env.now(),
+          held: immobile(bot),
+        )
+      let now_ms = bot.env.now()
+      let bot = Bot(..bot, going: Some(Going(..going, telegraphs:)))
+      let next =
+        telegraph_step.step(
+          telegraphs:,
+          at: bot.at,
+          now_ms:,
+          held: immobile(bot),
+        )
+        |> option.then(telegraph_step.paced(
+          from: bot.at,
+          to: _,
+          since_ms: now_ms - going.stepped_ms,
+        ))
+      case next {
+        Some(place) -> stepped(moving.move(bot, to: place), now_ms:)
+        None -> bot
+      }
+    }
+    _, _ -> bot
+  }
+}
+
+/// The bot that has stepped at `now_ms`.
+fn stepped(bot: Bot, now_ms now_ms: Int) -> Bot {
+  let going =
+    option.map(bot.going, fn(going) { Going(..going, stepped_ms: now_ms) })
+  Bot(..bot, going:)
+}
+
+/// The bot that knows what its step keeps to: the unit at `at`, where its killer strikes it
+/// from, the hostile units not fighting and their ring, and a holdout's starter.
+fn aimed(bot: Bot, at at: Point, killer killer: fight_plan.Press) -> Bot {
+  case bot.going {
+    None -> bot
+    Some(going) -> {
+      let idle =
+        finding.hostile_units(bot)
+        |> result.unwrap([])
+        |> list.filter(fn(held) { !set.contains(bot.units.fighting, held.0) })
+        |> list.map(pair.second)
+      let fight =
+        telegraph_step.Fight(
+          target: at,
+          reach_metres: killer.reach_metres,
+          idle:,
+          ring_metres: bot.env.rows.aggro_range_metres,
+          held_near: option.map(bot.holding, fn(starter) {
+            #(starter, soldier_hold.hold_metres)
+          }),
+        )
+      let telegraphs =
+        telegraph_step.Telegraphs(..going.telegraphs, fight: Some(fight))
+      Bot(..bot, going: Some(Going(..going, telegraphs:)))
+    }
+  }
+}
+
+/// Whether the press may start, which a play that is no route always may.
+fn may_press(bot: Bot, lands_ms lands_ms: Int) -> Bool {
+  case bot.going {
+    None -> True
+    Some(going) ->
+      telegraph_step.may_press(
+        telegraphs: going.telegraphs,
+        at: bot.at,
+        now_ms: bot.env.now(),
+        lands_ms:,
+        held: immobile(bot),
+      )
+  }
+}
+
+/// Whether a strike still to come holds the place, which a play that is no route never sees.
+fn in_a_shape(bot: Bot, place place: Point) -> Bool {
+  case bot.going {
+    None -> False
+    Some(going) ->
+      telegraph_step.holds(
+        telegraphs: going.telegraphs,
+        at: place,
+        now_ms: bot.env.now(),
+      )
+  }
+}
+
+/// Whether a state the server put on the bot's unit keeps it where it stands.
+fn immobile(bot: Bot) -> Bool {
+  list.any(dict.values(bot.foes.held), fn(state) {
+    case state {
+      crowd_control_state.Stun
+      | crowd_control_state.Sleep
+      | crowd_control_state.Root
+      | crowd_control_state.Hold
+      | crowd_control_state.Knockdown -> True
+      _ -> False
+    }
+  })
 }
 
 /// How many rest steps a save waits for a fight to end, a guess.
@@ -1058,9 +1252,8 @@ fn ready_to_strike(
   case approach {
     fight_plan.Strike -> Ok(Ready(bot:, from:))
     fight_plan.Wait -> {
-      bot.env.advance(approach_wait_ms)
       ready_to_strike(
-        bot: hearing.settle(bot),
+        bot: waited(bot, ms: approach_wait_ms),
         unit_id:,
         press:,
         from:,
@@ -1076,14 +1269,12 @@ fn ready_to_strike(
           stand_metres: press.stand_metres,
         ))
         |> option.unwrap(place)
-      ready_to_strike(
-        bot: moving.stand(bot:, from: place, facing: unit),
-        unit_id:,
-        press:,
-        from: place,
-        unit:,
-        tries: tries - 1,
-      )
+      // The bot does not move back into a shape it is about to be struck in.
+      let #(bot, from) = case in_a_shape(bot, place:) {
+        True -> #(waited(bot, ms: approach_wait_ms), bot.at)
+        False -> #(moving.stand(bot:, from: place, facing: unit), place)
+      }
+      ready_to_strike(bot:, unit_id:, press:, from:, unit:, tries: tries - 1)
     }
   }
 }

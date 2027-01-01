@@ -1197,6 +1197,8 @@ pub type Foes {
     /// The damage the walker's casts did, and the time it spent in the turns of its fights.
     dealt: Int,
     fought_ms: Int,
+    /// The damage the casts of others did on the walker.
+    taken: Int,
   )
 }
 
@@ -1212,6 +1214,7 @@ pub fn no_foes() -> Foes {
     barred: set.new(),
     dealt: 0,
     fought_ms: 0,
+    taken: 0,
   )
 }
 
@@ -1243,6 +1246,7 @@ pub fn heard(
             damage ->
               Foes(
                 ..foes,
+                taken: foes.taken + damage,
                 strikers: set.insert(foes.strikers, caster),
                 struck: dict.upsert(foes.struck, caster, fn(held) {
                   case held {
