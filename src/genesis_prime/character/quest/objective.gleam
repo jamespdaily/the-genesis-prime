@@ -2090,7 +2090,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "the real trigger of 27 goals the player never sees and nothing in the game can count, each hidden and with no marker: the server finishes each once the quest's other required goals are done, as a temporary guess. 26 name no creature, reward pane or unit (types 10 and 14 with data 0 and type 32); one (QuestObjective 8565 of quest 5633, Into the Wild) is linked by one creature that has no spawn. A text says what 14 of the 26 counted; for the others that is not known",
+      missing: "the real trigger of 26 goals the player never sees and nothing in the game can count, each hidden and with no marker: the server finishes each once the quest's other required goals are done, as a temporary guess. 25 name no creature, reward pane or unit (types 10 and 14 with data 0 and type 32); one (QuestObjective 8565 of quest 5633, Into the Wild) is linked by one creature that has no spawn. A text says what 14 of the 25 counted; for the others that is not known",
     ),
     gap.Entry(
       area: "Quest objectives",
@@ -2103,6 +2103,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest objectives",
       missing: "what the Field Journal Pages of quests 7752 and 8076 count: using one counts nothing",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a way to finish quest 9958: its hidden goal 19035, which Pele's Torso, Leg and Arm (Creature2 70247 to 70249) link, counts no use of them",
     ),
     gap.Entry(
       area: "Quest objectives",
