@@ -472,6 +472,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // Acolyte Maros of migration 0195, whose two other stands are static objects of
         // world 22
         + 1
+        // the rows of the creatures migration 0199's standing_creature rows name, which the
+        // load starts though Friendly to both: 13 stored or placed, and 33183's stand
+        + 14
         + 8
         + 13
         + 180
@@ -656,8 +659,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5459, 0, 0]
-    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one; and 3 for the Calmwater chanters of migration 0184, which the load starts for their creature set and this selection, which reads no sets, leaves out), no service link, and no row dead"
+    == [5460, 0, 0]
+    as "the rows left out in all worlds: Friendly to both (5510 less the 28 rows of the creatures that fight on sight, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows, and 1 for Fragment Zero's Life-Overseer, whose own row is Friendly to both: this selection reads no creature_faction row of the database, and the load gives it one; and 3 for the Calmwater chanters of migration 0184, which the load starts for their creature set and this selection, which reads no sets, leaves out; and 1 for the stand of Creature2 33183 of migration 0199, which the load starts as a standing creature and this selection, which is given none, leaves out), no service link, and no row dead"
   // The world database's spawn rows (`spawn.tsv`, counted by entity type): 171
   // type 4, 4,380 type 8, 17,904 type 10, 491 type 11, 101 type 12, 241 type 13,
   // 79 type 14 and 1,178 type 32 spawns, every one passing the client's checks,
@@ -675,7 +678,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
   assert list.map(spawn.object_types, of_type(objects, _))
     == [
       171 + 11 + 31 + 4 + 3 + 6,
-      4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13,
+      // + 12: the Memory Core Fragments of migration 0199.
+      4380 + 135 + 9 + 13 + 33 + 1 + 59 + 13 + 12,
       17_904 + 71 + 1 + 6 + 15 + 312 + 1 + 530 + 3 + 2 + 10 + 1 + 5 + 82 + 19 + 2,
       491 + 4 + 20,
       101,
@@ -744,8 +748,8 @@ pub fn the_trainers_and_the_taxi_creatures_start_and_no_row_is_a_service_link_te
       [spawn.FriendlyToBoth, spawn.ServiceLink, spawn.Dead],
       spawn_support.left_out_in_all(selection:, reason: _),
     )
-    == [5459, 0, 0]
-    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, and the 3 Calmwater chanters, whose creature set it does not read, no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
+    == [5460, 0, 0]
+    as "the rows left out in all worlds: Fragment Zero's Life-Overseer, whose own row is Friendly to both and whose creature_faction row this selection does not read, and the 3 Calmwater chanters, whose creature set it does not read, and the stand of Creature2 33183, a standing creature this selection is given none of, no service link, the 5 taxi rows, the 19 vendbot rows and the 3 converter rows Friendly to both start, and no row is dead, a captured health of 0 standing at full"
   let started_all = started_in_all(selection:)
   let started =
     list.map(started_all, fn(one) { #(one.0, { one.2.creature_id }.value) })

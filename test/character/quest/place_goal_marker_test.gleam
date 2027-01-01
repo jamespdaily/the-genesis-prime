@@ -9,10 +9,8 @@
 
 import genesis_prime/character/quest/objective.{SendProgress}
 import genesis_prime/character/quest/place_objective
-import genesis_prime/data/table/id.{WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/start_place.{type Place}
+import genesis_prime/data/world/start_place
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -21,7 +19,7 @@ import gleam/list
 import gleam/set
 import shared/creature/spawn_support
 import support/fixture_tables
-import support/place_support
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 
@@ -40,27 +38,6 @@ fn stored_places() -> dict.Dict(Int, List(Int)) {
     #(12_971, [26_552]),
     #(12_974, [26_555]),
   ])
-}
-
-fn marker(location: Int) -> world_location2.WorldLocation2 {
-  let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location),
-    )
-    as int.to_string(location)
-  row
-}
-
-fn centre(location: Int) -> Place {
-  let row = marker(location)
-  place_support.at(
-    world_id: row.world_id,
-    world_zone_id: row.world_zone_id,
-    x: row.position0,
-    y: row.position1,
-    z: row.position2,
-  )
 }
 
 /// The index of the goal among the quest's objectives.
@@ -95,7 +72,7 @@ fn counted_at(
       materials: [],
       tradeskills: [],
       zones:,
-      place: centre(location),
+      place: quest_plan_support.place_of(location),
       standing: fn() { [] },
       numbers: spawn_support.numbers,
       arrival_objectives: set.new(),
@@ -118,7 +95,9 @@ fn counted_at(
 fn reported_at(location: Int) -> List(Int) {
   top_zone.chain_or_zone(
     tables: fixture_tables.shared(),
-    world_zone_id: marker(location).world_zone_id,
+    world_zone_id: start_place.world_zone_id(quest_plan_support.place_of(
+      location,
+    )),
   )
 }
 
