@@ -488,3 +488,11 @@ pub fn unit_of(
     set_id: 0,
   )
 }
+
+/// The zones the client reports at the WorldLocation2 row of the fixture.
+pub fn zones_reported_at(location_id location_id: Int) -> List(Int) {
+  top_zone.chain_or_zone(
+    tables: fixture_tables.shared(),
+    world_zone_id: start_place.world_zone_id(place_of(location_id)),
+  )
+}

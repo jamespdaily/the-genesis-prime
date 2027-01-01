@@ -14,7 +14,6 @@
 import bots/game_client
 import bots/quest_bot
 import genesis_prime/data/message/client_activate_unit.{ClientActivateUnit}
-import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
 import genesis_prime/data/message/unit_create_portal
 import genesis_prime/data/table/loader/store as table_store
@@ -22,7 +21,6 @@ import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/list
 import support/character_tables
-import support/driven_time
 import support/game_wire_support.{read_settled}
 import support/login_support
 import support/played_wire_support.{type Play}
@@ -157,7 +155,11 @@ fn played(side: Side, tables: table_store.Tables) -> Nil {
   let #(settled, have) = read_settled(time: play.time, game:, have:)
   let seen = list.append(entry, settled)
   let own = game_client.unit_create_player_in(frames: seen)
-  assert stands_at(seen, landing) as "the login is where the player left"
+  assert game_wire_support.player_stands_at(
+    frames: seen,
+    place: quest_plan_support.place_of(landing),
+  )
+    as "the login is where the player left"
   let play =
     played_wire_support.Play(..play, game:, have:, seen:, player: own.unit_id)
   game_client.send_world(
@@ -189,26 +191,19 @@ fn played(side: Side, tables: table_store.Tables) -> Nil {
 /// The one change of world the server writes next, to `to`, and the frames from it on: the
 /// player stands at the WorldLocation2 row `at`.
 fn crossed(play: Play, to to: Int, at at: Int) -> #(Play, List(Frame)) {
-  let #(first, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
-  driven_time.advance(time: play.time, ms: 1)
-  let #(second, have) = read_settled(time: play.time, game: play.game, have:)
-  let arrived = list.append(first, second)
-  let assert [change] = game_wire_support.of_id(arrived, enter_world.message_id)
-    as "the player changes world once"
-  let assert Ok(change) = enter_world.decode(change.body)
-  assert change.world_id == to
-  assert stands_at(arrived, at) as "at the place"
-  #(played_wire_support.Play(..play, have:), arrived)
-}
-
-fn stands_at(frames: List(Frame), location: Int) -> Bool {
-  let own = game_client.unit_create_player_in(frames:)
-  let place = quest_plan_support.place_of(location)
-  game_wire_support.is_near(
-    left: game_client.placed_by_tail(tail: own.tail),
-    right: #(start_place.x(place), start_place.y(place), start_place.z(place)),
+  let #(arrived, have) =
+    game_wire_support.changed_to(
+      world_id: to,
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
+  assert game_wire_support.player_stands_at(
+    frames: arrived,
+    place: quest_plan_support.place_of(at),
   )
+    as "at the place"
+  #(played_wire_support.Play(..play, have:), arrived)
 }
 
 fn loaded() -> BitArray {

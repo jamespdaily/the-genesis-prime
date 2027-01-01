@@ -21,27 +21,23 @@
 
 import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest.{Asker}
-import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/communicator_messages
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  CommunicatorMessagesId, Creature2Id, PrerequisiteId, Quest2Id,
+  CommunicatorMessagesId, Creature2Id, Quest2Id,
 }
 import genesis_prime/data/table/quest2
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/creature/spawn.{type Row}
 import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/player/zone_exit
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
-import genesis_prime/shared/quest/visibility
 import genesis_prime/unit/movement/pad
 import genesis_prime/unit/state as unit_state
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
-import gleam/set
 import shared/quest/prerequisite_support
 import support/achievement_support
 import support/character_tables
@@ -153,25 +149,6 @@ fn stored_stands() -> List(Row) {
   content_support.stored_spawns(database:)
 }
 
-/// Whether the player who holds this log is shown the creature.
-fn shown(creature creature: Int, log log: QuestLog) -> Bool {
-  let tables = character_tables.shared()
-  let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
-    as "the fixture holds the portal"
-  let assert Ok(gate) =
-    prerequisite.load(
-      id: PrerequisiteId(row.prerequisite_id_visibility),
-      lookups: prerequisite.lookups_of(tables:),
-    )
-    as "the fixture holds the visibility prerequisite"
-  let subject =
-    prerequisite.Subject(
-      ..prerequisite_support.holding(held: [], second_unit: None),
-      quests: Some(quest_log.view(log:)),
-    )
-  visibility.hidden([gate], subject) == set.new()
-}
-
 pub fn a_portal_shows_only_while_its_quest_is_accepted_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
@@ -193,12 +170,18 @@ pub fn a_portal_shows_only_while_its_quest_is_accepted_test() -> Nil {
           False -> Error(Nil)
         }
       })
-    assert !shown(portal.creature, quest_support.log_of(rows: []))
+    assert !prerequisite_support.creature_shown(
+      portal.creature,
+      quest_support.log_of(rows: []),
+    )
       as { name <> " is hidden with no quest" }
     list.each(pair, fn(quest_id) {
-      assert shown(portal.creature, held(quest_id))
+      assert prerequisite_support.creature_shown(
+        portal.creature,
+        held(quest_id),
+      )
         as { name <> " is shown while a quest of its pair is accepted" }
-      assert !shown(
+      assert !prerequisite_support.creature_shown(
         portal.creature,
         quest_support.log_of(rows: [
           quest_support.active(
@@ -215,7 +198,10 @@ pub fn a_portal_shows_only_while_its_quest_is_accepted_test() -> Nil {
     })
     let assert Ok(other) =
       list.find(portals, fn(other) { other.gate != portal.gate })
-    assert !shown(portal.creature, held(other.quest_id))
+    assert !prerequisite_support.creature_shown(
+      portal.creature,
+      held(other.quest_id),
+    )
       as { name <> " is hidden by another pair's quest" }
   })
 }
@@ -280,16 +266,6 @@ pub fn a_player_who_lands_in_a_story_world_stays_until_a_step_off_and_on_test() 
 
 // ---- the last goal ----
 
-/// The zones the client reports at the WorldLocation2 row.
-fn reported_at(location: Int) -> List(Int) {
-  top_zone.chain_or_zone(
-    tables: fixture_tables.shared(),
-    world_zone_id: start_place.world_zone_id(quest_plan_support.place_of(
-      location,
-    )),
-  )
-}
-
 pub fn a_last_goal_of_drusera_waits_for_the_arrival_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
@@ -315,8 +291,20 @@ pub fn a_last_goal_of_drusera_waits_for_the_arrival_test() -> Nil {
       quest_support.logged(tables:, quest_id: portal.quest_id, done: [])
     assert !last_done(accepted) as { name <> " at the accept" }
     let capital = capital_marker(portal.faction)
-    let beside = settled(accepted, capital, 0.0, reported_at(capital))
-    let beside = settled(beside, capital, 0.0, reported_at(capital))
+    let beside =
+      settled(
+        accepted,
+        capital,
+        0.0,
+        quest_plan_support.zones_reported_at(capital),
+      )
+    let beside =
+      settled(
+        beside,
+        capital,
+        0.0,
+        quest_plan_support.zones_reported_at(capital),
+      )
     assert exo_lab_support.done(
       log: beside,
       tables:,
@@ -328,10 +316,21 @@ pub fn a_last_goal_of_drusera_waits_for_the_arrival_test() -> Nil {
     // The zone the client is in arrives with the landing, or one report late, by which time
     // the player has walked 1.5 m off.
     let at_once =
-      settled(beside, portal.landing, 0.0, reported_at(portal.landing))
+      settled(
+        beside,
+        portal.landing,
+        0.0,
+        quest_plan_support.zones_reported_at(portal.landing),
+      )
     assert last_done(at_once) as { name <> " at the landing" }
     let first = settled(beside, portal.landing, 0.0, [])
-    let late = settled(first, portal.landing, 1.5, reported_at(portal.landing))
+    let late =
+      settled(
+        first,
+        portal.landing,
+        1.5,
+        quest_plan_support.zones_reported_at(portal.landing),
+      )
     assert last_done(late) as { name <> " when the zone is told late" }
   })
 }
