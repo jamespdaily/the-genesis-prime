@@ -256,7 +256,7 @@ fn place_stands() -> List(Row) {
 
 /// The one stored stand of the creature.
 fn stand_of(rows rows: List(Row), creature creature: Int) -> Row {
-  let assert [row] = list.filter(rows, fn(row) { row.creature_id == creature })
+  let assert [row] = collect.of_creature(rows:, creature:)
     as { "one stored stand of " <> int.to_string(creature) }
   row
 }
