@@ -91,11 +91,22 @@ fn advanced(
   event event: objective_event.Event,
   tools tools: List(Int),
 ) -> objective.Advanced {
+  advanced_reusing(log:, tables:, event:, tools:, reused: set.new())
+}
+
+/// `advanced` where the objectives in `reused` count a unit again.
+fn advanced_reusing(
+  log log: quest_log.QuestLog,
+  tables tables: table_store.Tables,
+  event event: objective_event.Event,
+  tools tools: List(Int),
+  reused reused: set.Set(Int),
+) -> objective.Advanced {
   objective.advance(
     log:,
     tables:,
     event:,
-    reused: set.new(),
+    reused:,
     scripts: tool_rows(objectives: tools),
     now_ms: 0,
   )
@@ -120,25 +131,6 @@ const corruption_goal = 13_987
 const cleansing_spell = 41_170
 
 const corruption = 39_082
-
-/// The log and effects after the event, with the tool table holding the goal and the
-/// objectives in `reused` counting a unit again.
-fn pressed_goal(
-  log log: quest_log.QuestLog,
-  tables tables: table_store.Tables,
-  event event: objective_event.Event,
-  goal goal: Int,
-  reused reused: set.Set(Int),
-) -> objective.Advanced {
-  objective.advance(
-    log:,
-    tables:,
-    event:,
-    reused:,
-    scripts: tool_rows(objectives: [goal]),
-    now_ms: 0,
-  )
-}
 
 /// The objectives whose units are too few, with this many spawns of each creature.
 fn reused_with(
@@ -168,13 +160,7 @@ pub fn a_press_at_a_surface_corruption_sets_its_bit_once_test() -> Nil {
       checklist_index: 5,
     )
   let press = fn(log) {
-    pressed_goal(
-      log:,
-      tables:,
-      event:,
-      goal: corruption_goal,
-      reused: set.new(),
-    )
+    advanced(log:, tables:, event:, tools: [corruption_goal])
   }
   let open =
     quest_support.logged(tables:, quest_id: corruption_quest, done: [0])
@@ -221,8 +207,7 @@ pub fn a_press_counts_a_named_goal_once_and_not_twice_test() -> Nil {
       creature: first_server,
       unit_id: 1,
     )
-  let press =
-    pressed_goal(log:, tables:, event:, goal: served_goal, reused: set.new())
+  let press = advanced(log:, tables:, event:, tools: [served_goal])
   assert press.effects
     == [SendProgress(quest_id: served_quest, objective_index: 0, progress: 1)]
     as "the press of 39619 at a unit of pane 6776 counts one"
@@ -255,12 +240,13 @@ pub fn the_same_unit_counts_once_for_a_tool_goal_test() -> Nil {
       creature: first_server,
       unit_id: 1,
     )
-  let first = pressed_goal(log:, tables:, event:, goal: served_goal, reused:)
-  assert pressed_goal(
+  let first =
+    advanced_reusing(log:, tables:, event:, tools: [served_goal], reused:)
+  assert advanced_reusing(
       log: first.log,
       tables:,
       event:,
-      goal: served_goal,
+      tools: [served_goal],
       reused:,
     )
     == Advanced(log: first.log, effects: [])
@@ -308,7 +294,7 @@ pub fn a_press_outside_the_group_counts_nothing_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let log = quest_support.logged(tables:, quest_id: corruption_quest, done: [0])
-  assert pressed_goal(
+  assert advanced(
       log:,
       tables:,
       event: quest_support.cast_at_bit(
@@ -317,8 +303,7 @@ pub fn a_press_outside_the_group_counts_nothing_test() -> Nil {
         unit_id: 1,
         checklist_index: 5,
       ),
-      goal: corruption_goal,
-      reused: set.new(),
+      tools: [corruption_goal],
     )
     == Advanced(log:, effects: [])
     as "Creature2 35889 is not in TargetGroup 4906, and the client refuses the press at it (89)"

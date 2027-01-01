@@ -1090,18 +1090,6 @@ fn with_tools(
   )
 }
 
-/// A 0x361 of the client's reader for the objective at `index` of this quest.
-fn progress_at(
-  quest quest: Int,
-  index index: Int,
-  progress progress: Int,
-) -> #(Int, BitArray) {
-  #(
-    0x0361,
-    message_support.packed([#(15, quest), #(32, index), #(32, progress)]),
-  )
-}
-
 /// The 0x97 right-click of the unit, inside the client's 0x038C.
 fn right_click(
   unit_id unit_id: Int,
@@ -1274,7 +1262,11 @@ pub fn the_button_of_a_named_goal_comes_counts_and_goes_test() -> Nil {
     )
   assert used
     == [
-      progress_at(quest: corruption_quest, index: 0, progress: 1),
+      message_support.quest_progress_frame(
+        quest: corruption_quest,
+        index: 0,
+        progress: 1,
+      ),
       cleansing_button(1),
     ]
     as "the use finishes objective 14590 and opens 13987: its button comes"
@@ -1287,7 +1279,13 @@ pub fn the_button_of_a_named_goal_comes_counts_and_goes_test() -> Nil {
       client_cast_id: 4,
     )
   assert cleansed
-    == [progress_at(quest: corruption_quest, index: 1, progress: 1)]
+    == [
+      message_support.quest_progress_frame(
+        quest: corruption_quest,
+        index: 1,
+        progress: 1,
+      ),
+    ]
     as "opcode.0x361 {7782, 1, 1}: the unit's checklist index 0 sets bit 0"
   // The log as it is stored then: objective 14590 done (bit 0), 13987 at 1 of 8.
   let #(_, relogged) =
