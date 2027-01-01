@@ -4812,7 +4812,7 @@ fn pressed_in_turn(
     })
   }
   let #(frames, have) =
-    fight_bot.press_once(
+    fight_bot.press_through_a_hold(
       bag_index: ability.bag_index,
       cast_ms: ability.lands_ms,
       reading: bot.env.reading,
