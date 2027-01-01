@@ -16,13 +16,13 @@ import genesis_prime/data/kind/objective_kind.{
   CollectItem, CollectVirtualItem, CraftItem, FinishQuest, GroupOf,
   KillByCluster, KillByDifficulty, KillCreature, KillGroup, LearnTradeskills,
   ObtainSchematic, OneCreature, Placeholder, ReachPlace, Scripted,
-  ServerChecklist, ServerGroupChecklist, TalkTo, Unconditional, UnitOfSoldier,
-  UnitsOfGroup, Unread, UseCreature, UseGroup, VisitZone,
+  ServerChecklist, ServerGroupChecklist, SoldierEvent, TalkTo, Unconditional,
+  UnitOfSoldier, UnitsOfGroup, Unread, UseCreature, UseGroup, VisitZone,
 }
 import genesis_prime/data/table/id.{
-  Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId, Quest2Id,
-  QuestObjectiveId, Spell4Id, TargetGroupId, TradeskillSchematic2Id,
-  VirtualItemId, WorldZoneId,
+  Creature2DifficultyId, Creature2Id, Item2Id, PathSoldierActivateId,
+  PathSoldierEventId, Quest2Id, QuestObjectiveId, Spell4Id, TargetGroupId,
+  TradeskillSchematic2Id, VirtualItemId, WorldZoneId,
 }
 import genesis_prime/data/table/path_soldier_activate
 import genesis_prime/data/table/quest_objective
@@ -72,6 +72,7 @@ pub fn objective_kind_decodes_each_handled_type_to_its_variant_test() -> Nil {
     // QuestObjective row 9305: type 38, data 272 (a work order for a schematic).
     #(38, ObtainSchematic(TradeskillSchematic2Id(data))),
     #(46, KillByDifficulty(Creature2DifficultyId(data))),
+    #(25, SoldierEvent(PathSoldierEventId(data))),
   ]
   list.each(expected, fn(entry) {
     let #(type_number, kind) = entry
@@ -88,8 +89,6 @@ pub fn objective_kind_decodes_each_handled_type_to_its_variant_test() -> Nil {
 
 pub fn objective_kind_gives_unread_the_number_for_a_type_it_does_not_handle_test() -> Nil {
   use <- owned_test.run(10_000)
-  assert objective_kind.kind_of(type_number: 25, data:) == Unread(25)
-    as "QuestObjective.type.25 (win a Soldier event) is a type no rule reads"
   assert objective_kind.kind_of(type_number: 39, data:) == Unread(39)
     as "QuestObjective.type.39 is a type no rule reads"
 }
