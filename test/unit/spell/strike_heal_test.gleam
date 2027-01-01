@@ -14,7 +14,9 @@
 ////   go lists the units in selection order; an answer for a round that is closed or a
 ////   place that is filled is dropped.
 
-import genesis_prime/data/table/id.{Spell4EffectsId, Spell4Id, UnitProperty2Id}
+import genesis_prime/data/table/id.{
+  type UnitProperty2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+}
 import genesis_prime/platform/step/step.{Now}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/damage
@@ -31,7 +33,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
 import genesis_prime/shared/unit/faction_level
-import genesis_prime/shared/unit/unit_properties
+import genesis_prime/shared/unit/unit_properties.{type Properties}
 import genesis_prime/unit/cast/state.{GoAsked} as cast_state
 import genesis_prime/unit/sight/player_address.{
   type PlayerAddress, PlayerAddress,
@@ -1688,6 +1690,26 @@ const a_quarter = 1_073_741_824
 /// deflect of 0.1).
 const a_fifth = 858_993_459
 
+/// `properties` with `flat` added to `property` by the effect `effect_id` of cast 163.
+fn with_flat(
+  properties properties: Properties,
+  property property: UnitProperty2Id,
+  flat flat: Float,
+  effect_id effect_id: Int,
+) -> Properties {
+  properties_support.with_modifier(
+    properties:,
+    source: cast_support.source_of(cast_id: 163, effect_id:),
+    modifier: unit_properties.Change(
+      property:,
+      mode: 1,
+      multiplier: 0.0,
+      flat:,
+      per_level: 0.0,
+    ),
+  )
+}
+
 /// The caster `healer` with a crit chance of `chance` at the severity 1.5 (Spell4Effects
 /// 62019 x 1.5: 121 is 182).
 fn critical_healer(
@@ -1695,28 +1717,11 @@ fn critical_healer(
   chance chance: Float,
 ) -> Attacker {
   let base = healer(sight:)
-  let with_property = fn(properties, property, flat, effect_id) {
-    properties_support.with_modifier(
-      properties:,
-      source: cast_support.source_of(cast_id: 163, effect_id:),
-      modifier: unit_properties.Change(
-        property:,
-        mode: 1,
-        multiplier: 0.0,
-        flat:,
-        per_level: 0.0,
-      ),
-    )
-  }
   strike.Attacker(
     ..base,
     properties: base.properties
-      |> with_property(unit_properties.base_crit_chance, chance, 1901)
-      |> with_property(
-        unit_properties.critical_hit_severity_multiplier,
-        1.5,
-        1902,
-      ),
+      |> with_flat(unit_properties.base_crit_chance, chance, 1901)
+      |> with_flat(unit_properties.critical_hit_severity_multiplier, 1.5, 1902),
   )
 }
 
@@ -3424,24 +3429,11 @@ pub fn a_delayed_heal_at_the_area_is_read_for_each_ally_test() -> Nil {
 /// (`UnitProperty2` 154) and 0.3 (112), which an unfitted unit's properties hold as 0.
 fn multi_healer() -> Attacker {
   let base = critical_healer(sight: [ally(unit_id: 9)], chance: 0.25)
-  let with_property = fn(properties, property, flat, effect_id) {
-    properties_support.with_modifier(
-      properties:,
-      source: cast_support.source_of(cast_id: 163, effect_id:),
-      modifier: unit_properties.Change(
-        property:,
-        mode: 1,
-        multiplier: 0.0,
-        flat:,
-        per_level: 0.0,
-      ),
-    )
-  }
   strike.Attacker(
     ..base,
     properties: base.properties
-      |> with_property(unit_properties.base_multi_hit_chance, 0.05, 1903)
-      |> with_property(unit_properties.base_multi_hit_amount, 0.3, 1904),
+      |> with_flat(unit_properties.base_multi_hit_chance, 0.05, 1903)
+      |> with_flat(unit_properties.base_multi_hit_amount, 0.3, 1904),
   )
 }
 
