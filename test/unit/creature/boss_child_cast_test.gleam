@@ -261,15 +261,30 @@ pub fn a_proxy_row_a_boss_cannot_cast_is_left_out_and_any_other_refuses_the_star
       spell4_effects_id: 119_505,
       why: creature_attack.ProxyTargetsNotRead(target_flags: 8),
     ))
-  use tables <- fixture_tables.changed(
-    table: "Spell4Effects",
-    id: 119_504,
-    with: [#("effectType", Integer(26)), #("dataBits00", Integer(blind))],
-  )
-  assert refused(tables, bellow)
+  // A chain of three levels: 50232 starts Blind (51974), whose row 122772 starts the spin.
+  let three_levels = {
+    use tables <- fixture_tables.changes(edits: [
+      #("Spell4Effects", 119_504, [
+        #("effectType", Integer(26)),
+        #("dataBits00", Integer(blind)),
+      ]),
+      #("Spell4Effects", 122_772, [
+        #("effectType", Integer(26)),
+        #("dataBits00", Integer(spin)),
+      ]),
+    ])
+    refused(tables, bellow)
+  }
+  assert three_levels
     == Error(creature_attack.ProxyNotCast(
       spell4_effects_id: 119_505,
-      why: creature_attack.ChildStartsChild(spell4_effects_id: 119_504),
+      why: creature_attack.ChildNotTaken(
+        spell4_id: subdue,
+        error: creature_attack.ProxyNotCast(
+          spell4_effects_id: 119_504,
+          why: creature_attack.ChildStartsChild(spell4_effects_id: 122_772),
+        ),
+      ),
     ))
   // State 19 (Tether) is one the load reads no client rule for.
   use tables <- fixture_tables.changed(

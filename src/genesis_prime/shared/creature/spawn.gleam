@@ -694,6 +694,8 @@ pub type SpawnError {
   /// (genesis_prime/shared/spell/spell_plan `spell_alone`); the special's own check refuses such a
   /// row at the load, so this is the plan failing for a spell it read before.
   SpecialNotPlanned(creature_id: Creature2Id, spell4_id: Int, error: PlanError)
+  /// A special of the creature's kind, or a child of one, has no plan.
+  SpecialWithNoPlan(creature_id: Creature2Id, spell4_id: Int)
 }
 
 /// The client's rule a creature's row fails (`0x140485790`).
@@ -1463,6 +1465,16 @@ pub fn summon_checks(
     factions:,
     vendor_creatures:,
   )
+}
+
+/// Whether the load planned the special, or the child, `spell4_id` by this reading.
+pub fn planned_special(
+  checks _checks: SummonChecks,
+  creature_id _creature_id: Creature2Id,
+  spell4_id _spell4_id: Int,
+  reading _reading: creature_attack.Reading,
+) -> Result(Nil, SpawnError) {
+  Ok(Nil)
 }
 
 /// Why a summon makes no spawn.
@@ -4335,6 +4347,7 @@ fn describe_left_out(reason: LeftOut) -> String {
 /// and the message the start stops with.
 pub fn describe(error error: SpawnError) -> String {
   case error {
+    SpecialWithNoPlan(..) -> ""
     NoCreatureRow(creature_id: Creature2Id(creature_id)) ->
       "Creature2 " <> int.to_string(creature_id) <> " has no row"
     NotLoadedByTheClient(creature_id: Creature2Id(creature_id), rule:) ->

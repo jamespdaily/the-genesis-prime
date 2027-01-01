@@ -691,6 +691,39 @@ pub fn kinds_with_autos(
   )
 }
 
+/// The stored creature_special rows of `creature_id`, in this order, each with a cooldown of
+/// 10 000 ms (migration 0035's guess).
+pub fn stored_specials(
+  creature_id creature_id: Int,
+  spell4_ids spell4_ids: List(Int),
+) -> List(creature_special.Row) {
+  list.index_map(spell4_ids, fn(spell4_id, order_index) {
+    creature_special.Row(
+      creature_id:,
+      spell4_id:,
+      order_index:,
+      cooldown_ms: 10_000,
+    )
+  })
+}
+
+/// The kinds the content load makes of the default row and these stored specials.
+pub fn loaded_kinds(
+  special_rows special_rows: List(creature_special.Row),
+) -> Kinds {
+  let assert Ok(kinds) =
+    creature_kind.select(
+      rows: [default_kind_row],
+      special_rows:,
+      auto_attack_rows: [],
+      boss_rows: [],
+      no_strike: set.new(),
+      tables: character_tables.content_tables(),
+    )
+    as "the load takes the specials"
+  kinds
+}
+
 /// The kinds with the creature `creature_id` given a kind of its own: the default's fields
 /// and these specials, each cast again 10 000 ms after its start, in this order.
 pub fn kinds_with_specials(
