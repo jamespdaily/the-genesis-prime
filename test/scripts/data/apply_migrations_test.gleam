@@ -676,7 +676,7 @@ pub fn places_go_out_before_the_soldier_table_exists_test() -> Nil {
   use <- unitest.tag("real_process")
   let shared = database_support.shared()
   let database = database_support.new_database(on: shared)
-  let next = [#("9999_next", "select 1;")]
+  let next = [#("9999_next.sql", "select 1;")]
   let stood = fn() {
     database_support.printed(
       shared:,
@@ -695,6 +695,9 @@ pub fn places_go_out_before_the_soldier_table_exists_test() -> Nil {
   assert stood() == "a:92"
   // A database from before the tables: the places go out before the migration that makes
   // them, so the run must not delete from a table that is not there.
+  let assert Ok(tables) =
+    simplifile.read("priv/migrations/0193_soldier_events.sql")
+    as "the migration that makes the tables"
   let before = database_support.new_database(on: shared)
   let assert Ok(_) =
     run_with_places(shared, before, [], [#("b", place_file([3]))])
@@ -703,12 +706,19 @@ pub fn places_go_out_before_the_soldier_table_exists_test() -> Nil {
     database_support.psql(with: shared.settings, database: before, arguments: [
       "-c",
       "drop table content.soldier_event_attacker, content.soldier_event",
+      "-c",
+      "delete from schema_migration where name = '0193_soldier_events'",
     ])
-    as "the tables are dropped"
-  let assert Ok(_) =
-    run_with_places(shared, before, next, [#("b", place_file([3]))])
+    as "the tables and their record are gone"
+  let assert Ok(printed) =
+    run_with_places(
+      shared,
+      before,
+      [#("0193_soldier_events.sql", tables), ..next],
+      [#("b", place_file([3]))],
+    )
     as "the run succeeds with no Soldier table"
-  Nil
+  assert string.contains(printed, "applying 0193_soldier_events") as printed
 }
 
 pub fn a_bad_line_is_named_and_leaves_every_place_as_it_was_test() -> Nil {
