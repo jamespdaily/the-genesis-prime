@@ -56,7 +56,8 @@
 //// - quest 6794: slot 0 a use, slot 1 11491 (held, `held_objective`), slot 4 11509 (type 10,
 ////   count 9, hidden), which Creature2 31416 links (questAnimStateId 6794, index 4), as
 ////   31557 and 31558 do in the client's table.
-//// - quest 7759 slot 2 (18011): hidden, with a marker and TargetGroup 8911 as its data.
+//// - quest 7759 slot 2 (18011): hidden, with a marker and TargetGroup 8911 as its data. It
+////   is the quest's to finish only behind the touch goal of slot 1 (`support/touch_support`).
 
 import character/world_entry_support
 import genesis_prime/character/quest/communicator
@@ -105,6 +106,7 @@ import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/quest_support
 import support/settle_support
+import support/touch_support
 import tools/owned_test
 import unit/movement/pad_support
 import unitest
@@ -1450,7 +1452,7 @@ fn rows_standing(
     uncountable_hidden: objective.uncountable_hidden(
       tables:,
       standing: set.from_list(standing),
-      touches: [],
+      touches: touch_support.goals(),
     ),
   )
 }
@@ -1812,7 +1814,7 @@ pub fn a_hidden_goal_nothing_can_count_waits_while_another_goal_is_open_test() -
 pub fn a_hidden_goal_with_a_marker_a_group_or_a_pane_is_not_done_with_the_quest_test() -> Nil {
   use <- owned_test.run(60_000)
   // Each case: the edits, the quest and slot, what the server does with it, and why.
-  // 6479 slot 1 is 16571 and 7759 slot 2 is 18011.
+  // 6479 slot 1 is 16571.
   let cases = [
     #(
       [],
@@ -1821,7 +1823,6 @@ pub fn a_hidden_goal_with_a_marker_a_group_or_a_pane_is_not_done_with_the_quest_
       objective.StandInWithQuest,
       "16571 as the client holds it names nothing",
     ),
-    #([], 7759, 2, objective.NotScripted, "18011 has a marker and a group"),
     #(
       [#(16_571, "targetGroupIdRewardPane", 6413)],
       6479,
@@ -1849,6 +1850,16 @@ pub fn a_hidden_goal_with_a_marker_a_group_or_a_pane_is_not_done_with_the_quest_
       == expected
       as why
   })
+  // 18011 has a marker and a group too, and the client offers a use of nothing in it: the
+  // shards' touch goal is what makes it the quest's to finish.
+  let tables = character_tables.shared()
+  assert script(
+      tables:,
+      quest_id: 7759,
+      index: 2,
+      rows: rows_standing(tables:, standing: []),
+    )
+    == objective.StandInWithQuest
 }
 
 pub fn the_goals_closed_behind_a_hidden_goal_open_once_it_is_done_test() -> Nil {
