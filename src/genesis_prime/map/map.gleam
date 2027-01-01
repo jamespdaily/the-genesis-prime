@@ -1829,7 +1829,8 @@ fn retire_told(
   }
 }
 
-/// How a run-only creature spawn is checked: `spawn.summoned` or `spawn.called`.
+/// How a run-only creature spawn is checked: `spawn.summoned`, `spawn.called`, or
+/// `spawn.brought` with its duty.
 type SummonCheck =
   fn(spawn.SummonChecks, spawn_source.Summoned) ->
     Result(creature_spawn.Spawn, spawn.SummonRefusal)

@@ -1502,7 +1502,7 @@ pub fn summoned(
   }
 }
 
-/// The run-only spawn of a creature that an event brings: checked as `summoned` checks, and an
+/// The run-only spawn of a creature that a Soldier event brings: checked as `summoned` checks, and an
 /// event's attacker takes part in combat by `combatant.attacker_fights`. A destructible or a
 /// harvest node fights no one by its unit type (`load_checks`), which no event changes. The map,
 /// the creature's start and the load's check all build it here, so the three hold the same spawn.
