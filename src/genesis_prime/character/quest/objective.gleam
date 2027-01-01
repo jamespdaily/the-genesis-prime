@@ -1235,9 +1235,9 @@ pub type ScriptRows {
     virtual_panes: Set(Int),
     /// The hidden objectives no creature can count (`uncountable_hidden`).
     uncountable_hidden: Set(Int),
-    /// The WorldLocation2 rows stored for a place objective, by its QuestObjective id, which
-    /// count it beside its own markers (genesis_prime/character/quest/place_goal_marker).
-    stored_places: Dict(Int, List(Int)),
+    /// The places stored for a place objective, by its QuestObjective id, which count it
+    /// beside its own markers (genesis_prime/character/quest/place_goal_marker).
+    stored_places: Dict(Int, List(place_objective.StoredPlace)),
     /// The goals a player meets by moving through a creature
     /// (genesis_prime/data/world/touch_goal).
     touches: List(TouchGoal),
@@ -1798,7 +1798,7 @@ fn required_sibling_arrived(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
-  stored stored: Dict(Int, List(Int)),
+  stored stored: Dict(Int, List(place_objective.StoredPlace)),
   optional optional: quest_row.Objective,
 ) -> Bool {
   optional.data != 0

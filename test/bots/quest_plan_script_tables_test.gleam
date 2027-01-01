@@ -43,7 +43,7 @@ import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
@@ -675,7 +675,14 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
 pub fn the_bot_walks_to_a_place_goals_stored_place_test() -> Nil {
   use <- owned_test.run(30_000)
   let sources = quest_plan_support.sources()
-  let stored = dict.from_list([#(9088, [24_938]), #(12_734, [25_459, 25_993])])
+  let stored_at = fn(id) {
+    place_objective.StoredPlace(world_location2_id: id, reach: None)
+  }
+  let stored =
+    dict.from_list([
+      #(9088, [stored_at(24_938)]),
+      #(12_734, [stored_at(25_459), stored_at(25_993)]),
+    ])
   let sources =
     quest_plan.Sources(
       ..sources,

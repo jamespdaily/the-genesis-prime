@@ -16,6 +16,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/set
 import shared/creature/spawn_support
 import support/fixture_tables
@@ -25,7 +26,7 @@ import tools/owned_test
 
 const unix_ms = 1_745_526_400_000
 
-fn stored_places() -> dict.Dict(Int, List(Int)) {
+fn stored_places() -> dict.Dict(Int, List(place_objective.StoredPlace)) {
   dict.from_list([
     #(8489, [20_522]),
     #(8609, [20_521]),
@@ -38,6 +39,12 @@ fn stored_places() -> dict.Dict(Int, List(Int)) {
     #(12_971, [26_552]),
     #(12_974, [26_555]),
   ])
+  |> dict.map_values(fn(_, ids) {
+    list.map(ids, place_objective.StoredPlace(
+      world_location2_id: _,
+      reach: None,
+    ))
+  })
 }
 
 /// The index of the goal among the quest's objectives.

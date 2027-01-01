@@ -18,6 +18,9 @@
 //// | the same goal and place twice | the load stops, naming the row |
 
 import genesis_prime/character/quest/objective_row
+import genesis_prime/character/quest/place_objective.{
+  type StoredPlace, StoredPlace,
+}
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/content/refusal.{type Refusal, Refusal, RowId}
 import genesis_prime/data/gap
@@ -28,7 +31,7 @@ import genesis_prime/shared/quest/quest_row
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option
+import gleam/option.{type Option}
 import gleam/set.{type Set}
 import gleam/string
 
@@ -55,7 +58,7 @@ pub fn gaps() -> List(gap.Entry) {
 
 /// A row of the place_goal_marker table.
 pub type Row {
-  Row(objective_id: Int, world_location2_id: Int)
+  Row(objective_id: Int, world_location2_id: Int, reach: Option(Float))
 }
 
 /// The places of each goal, in the rows' order, or every row the load refuses. `exit_goals`
@@ -64,7 +67,7 @@ pub fn select(
   rows rows: List(Row),
   tables tables: table_store.Tables,
   exit_goals exit_goals: Set(Int),
-) -> Result(Dict(Int, List(Int)), List(Refusal)) {
+) -> Result(Dict(Int, List(StoredPlace)), List(Refusal)) {
   let listed = case rows {
     [] -> dict.new()
     _ -> quest_log.listed_objectives(tables:)
@@ -99,7 +102,12 @@ pub fn select(
       case broken {
         [] -> #(
           dict.upsert(places, row.objective_id, fn(held) {
-            list.append(option.unwrap(held, []), [row.world_location2_id])
+            list.append(option.unwrap(held, []), [
+              StoredPlace(
+                world_location2_id: row.world_location2_id,
+                reach: row.reach,
+              ),
+            ])
           }),
           seen,
           refusals,

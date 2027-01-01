@@ -2929,7 +2929,7 @@ fn first_marker(
 /// a unit at: a marker, and for a goal with none a stored place.
 fn first_place(
   tables tables: table_store.Tables,
-  stored_places stored_places: Dict(Int, List(Int)),
+  stored_places stored_places: Dict(Int, List(place_objective.StoredPlace)),
   objective_id objective_id: Int,
 ) -> Result(Place, Nil) {
   use row <- result.try(quest_objective.get(
