@@ -27,7 +27,7 @@ import gleam/bit_array
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None}
 import map/map_support
 import support/attacker_support
 import support/place_support
@@ -86,6 +86,7 @@ pub fn heal_strike(
         amount: heal.1,
         critical: False,
         delay_ms: 0,
+        extra: None,
       )
     }),
   )

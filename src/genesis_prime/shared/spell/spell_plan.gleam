@@ -780,6 +780,8 @@ pub type Trigger {
   LandsHeal
   /// 251: a direct strike of the holder's lands a multi-hit.
   LandsMultiHit
+  /// 253: a direct heal of the holder's lands a multi-heal.
+  LandsMultiHeal
   /// 147: a heal of the holder's lands as a critical (`proc_event`, raised for the caster's
   /// own heal of a go or a tick, which is the one heal rolled a critical).
   LandsCriticalHeal

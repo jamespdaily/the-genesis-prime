@@ -26,6 +26,7 @@ import genesis_prime/shared/unit/unit_news.{type PeerNews, Appeared, PeerNews}
 import genesis_prime/unit/exchange.{type Request}
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import map/map_support
 import support/fixture_tables
 import support/game_connection_support as support
@@ -175,12 +176,14 @@ pub fn a_heals_answer_precedes_the_targets_own_news_in_the_maps_stream_test() ->
           vital: effect_kind.Shield,
           split: Split(amount: 10, shield: 2, health: 0, overheal: 8),
           critical: False,
+          extra: None,
         ),
         HealLanded(
           effect_id: Spell4EffectsId(62_020),
           vital: effect_kind.Health,
           split: Split(amount: 40, shield: 0, health: 1, overheal: 39),
           critical: False,
+          extra: None,
         ),
       ]),
     )

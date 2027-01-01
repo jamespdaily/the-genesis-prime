@@ -66,7 +66,7 @@ import genesis_prime/unit/life/heal_split
 import gleam/dict
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None}
 import gleam/result
 
 /// The periodic damage rows of the go on each creature the round hit or found immune,
@@ -154,14 +154,15 @@ pub fn healed_on(
   caster caster: Caster,
   passed_in passed_in: Option(Float),
   struck struck: List(Struck),
-  heal_roll heal_roll: Option(Float),
+  heal_roll heal_roll: hit.HealDraw,
 ) -> #(Product, List(Effect)) {
   case row, unit_id == caster.unit_id {
     spell_plan.Heal(effect_id:, vital:, formula:, delay_ms:, ..), True -> {
       let rolled =
         hit.heal_rolled(
-          roll: heal_roll,
+          draw: heal_roll,
           critical: caster.critical,
+          multi: caster.multi_hit,
           amount: damage.amount_on_caster(
             formula:,
             caster: on_caster_of(caster:, passed_in:),
@@ -175,6 +176,7 @@ pub fn healed_on(
           amount: rolled.amount,
           split: split_of(vital:, amount: rolled.amount, caster:),
           critical: rolled.critical,
+          extra: None,
         )),
         [],
       )
@@ -206,6 +208,7 @@ pub fn applied(landed landed: strike_tell.HealLanded) -> Healed {
     amount: landed.split.amount,
     split: landed.split,
     critical: landed.critical,
+    extra: None,
   )
 }
 
@@ -378,7 +381,12 @@ fn heal_armed(
 ) -> #(State, List(Effect)) {
   let source = unit_properties.Source(cast_id:, effect_id: healed.effect_id)
   let change =
-    Heal(vital: healed.vital, amount: healed.amount, critical: healed.critical)
+    Heal(
+      vital: healed.vital,
+      amount: healed.amount,
+      critical: healed.critical,
+      multi: None,
+    )
   case healed.delay_ms > 0 {
     True -> {
       let #(cast, _, start) =

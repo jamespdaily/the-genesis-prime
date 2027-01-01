@@ -353,9 +353,30 @@ pub fn rolls_of(bytes bytes: BitArray) -> Result(Rolls, Nil) {
   }
 }
 
-/// A heal after its critical roll: whether it is critical and its amount.
+/// The draws of one heal, each a fraction in [0, 1) from the caster's seed: its critical roll
+/// and its multi-heal roll, none for one that was not drawn.
+pub type HealDraw {
+  HealDraw(critical: Option(Float), multi: Option(Float))
+}
+
+/// A heal that drew nothing: plain, and no multi-heal.
+pub const no_heal_draw = HealDraw(critical: None, multi: None)
+
+/// A heal after its rolls: whether it is critical, its amount, and the amount of the extra
+/// heal of a multi-heal, none without one.
 pub type HealRoll {
-  HealRoll(critical: Bool, amount: Int)
+  HealRoll(critical: Bool, amount: Int, extra: Option(Int))
+}
+
+/// The seed bytes of the draws of `count` heals: a 4-byte word for each critical roll, then
+/// one for each multi-heal roll.
+pub fn heal_draw_bytes(count count: Int) -> Int {
+  count * 8
+}
+
+/// The draws the words of a seed of `heal_draw_bytes` make, one for each heal in order.
+pub fn heal_draws_of(bytes _bytes: BitArray) -> List(HealDraw) {
+  []
 }
 
 /// A heal of `amount` after its critical roll: critical when `roll` is below the healer's
@@ -369,29 +390,31 @@ pub type HealRoll {
 /// rolls them is the server's choice (the client's heal path is not traced:
 /// RaiseDamageOrHealingDone 0x140429630 reads a critical result, not its roll).
 pub fn heal_rolled(
-  roll roll: Option(Float),
+  draw draw: HealDraw,
   critical critical: rating.Critical,
+  multi _multi: rating.MultiHit,
   amount amount: Int,
 ) -> HealRoll {
-  case roll {
+  case draw.critical {
     Some(roll) if roll <. critical.chance ->
       HealRoll(
         critical: True,
         amount: float.round(int.to_float(amount) *. critical.severity),
+        extra: None,
       )
-    _ -> HealRoll(critical: False, amount:)
+    _ -> HealRoll(critical: False, amount:, extra: None)
   }
 }
 
-/// The next critical roll of a list of heal rolls, and those left: none when the list is
-/// empty. The go and the tick of the caster's own heals take their rolls this way
+/// The next heal draw of a list, and those left: no draw when the list is empty. The go and
+/// the tick of the caster's own heals take their draws this way
 /// (`cast_heal.heal_rolls_needed`).
 pub fn heal_roll_taken(
-  rolls rolls: List(Float),
-) -> #(Option(Float), List(Float)) {
+  rolls rolls: List(HealDraw),
+) -> #(HealDraw, List(HealDraw)) {
   case rolls {
-    [roll, ..rest] -> #(Some(roll), rest)
-    [] -> #(None, [])
+    [draw, ..rest] -> #(draw, rest)
+    [] -> #(no_heal_draw, [])
   }
 }
 

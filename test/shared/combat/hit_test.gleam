@@ -126,12 +126,16 @@ pub fn a_crit_lands_only_when_its_roll_is_below_the_crit_chance_test() -> Nil {
   assert struck(0.1).raw_damage == 18
 }
 
+/// A healer with no chance of a multi-heal.
+const no_multi_heal = rating.MultiHit(chance: 0.0, size: 0.0)
+
 pub fn a_heal_is_critical_only_when_its_roll_is_below_the_healers_crit_chance_test() -> Nil {
   use <- owned_test.run(5000)
   let rolled = fn(roll, chance) {
     hit.heal_rolled(
-      roll: Some(roll),
+      draw: hit.HealDraw(critical: Some(roll), multi: None),
       critical: rating.Critical(chance:, severity: 1.5),
+      multi: no_multi_heal,
       amount: 100,
     )
   }
@@ -170,23 +174,29 @@ pub fn a_critical_heal_is_its_amount_times_the_healers_severity_rounded_test() -
   use <- owned_test.run(5000)
   let heal = fn(roll, severity, amount) {
     hit.heal_rolled(
-      roll: Some(roll),
+      draw: hit.HealDraw(critical: Some(roll), multi: None),
       critical: rating.Critical(chance: 0.25, severity:),
+      multi: no_multi_heal,
       amount:,
     )
   }
-  assert heal(0.0, 1.5, 121) == hit.HealRoll(critical: True, amount: 182)
+  assert heal(0.0, 1.5, 121)
+    == hit.HealRoll(critical: True, amount: 182, extra: None)
     as "121 x 1.5 = 181.5 rounds to 182"
-  assert heal(0.0, 2.0, 60) == hit.HealRoll(critical: True, amount: 120)
-  assert heal(0.0, 1.25, 100) == hit.HealRoll(critical: True, amount: 125)
-  assert heal(0.9, 1.5, 121) == hit.HealRoll(critical: False, amount: 121)
+  assert heal(0.0, 2.0, 60)
+    == hit.HealRoll(critical: True, amount: 120, extra: None)
+  assert heal(0.0, 1.25, 100)
+    == hit.HealRoll(critical: True, amount: 125, extra: None)
+  assert heal(0.9, 1.5, 121)
+    == hit.HealRoll(critical: False, amount: 121, extra: None)
     as "a plain heal keeps its amount"
   assert hit.heal_rolled(
-      roll: None,
+      draw: hit.no_heal_draw,
       critical: rating.Critical(chance: 1.0, severity: 1.5),
+      multi: no_multi_heal,
       amount: 121,
     )
-    == hit.HealRoll(critical: False, amount: 121)
+    == hit.HealRoll(critical: False, amount: 121, extra: None)
     as "a heal that took no roll is plain whatever the chance"
 }
 

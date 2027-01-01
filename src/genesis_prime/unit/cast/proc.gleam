@@ -373,13 +373,6 @@ pub fn resources_spent(
   })
 }
 
-/// How the damage of a round came to its units: by a go of the spell, or by a tick of one
-/// of its periodic rows.
-pub type Application {
-  Direct
-  Periodic
-}
-
 /// The events a strike round's units give the holder, in the round's order: for each
 /// description of the damage that landed on a creature, a hit, a melee hit when the spell is
 /// of school 1, a critical when the description's combat result is a critical (and a finisher
@@ -394,7 +387,7 @@ pub type Application {
 pub fn hit_events(
   spell spell: Spell,
   struck struck: List(Struck),
-  application application: Application,
+  application application: cast_state.Application,
 ) -> List(proc_event.Event) {
   let on = fn(unit_id, trigger) {
     event_of_spell(spell:, other_unit: Some(unit_id), trigger:)
@@ -691,7 +684,7 @@ pub fn event_spell_of_facts(
 fn hit_triggers(
   spell spell: Spell,
   description description: hit.Description,
-  application application: Application,
+  application application: cast_state.Application,
 ) -> List(spell_plan.Trigger) {
   let critical = hit.is_critical(description)
   list.flatten([
@@ -705,8 +698,8 @@ fn hit_triggers(
       False -> []
     },
     case application, description.damage.hits {
-      Direct, [_, ..] -> [spell_plan.LandsMultiHit]
-      Direct, [] | Periodic, _ -> []
+      cast_state.Direct, [_, ..] -> [spell_plan.LandsMultiHit]
+      cast_state.Direct, [] | cast_state.Periodic, _ -> []
     },
     case description.damage.killed != 0 {
       True -> [spell_plan.Kills]

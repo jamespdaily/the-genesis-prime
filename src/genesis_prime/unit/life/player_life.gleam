@@ -1498,6 +1498,7 @@ pub fn healed(
   life life: Life,
   vital vital: effect_kind.Vital,
   amount amount: Int,
+  extra _extra: Option(Int),
   properties properties: Properties,
 ) -> #(Life, List(Effect)) {
   let #(life, _, effects) =
@@ -1613,6 +1614,7 @@ pub fn heals_taken(
                 vital: row.vital,
                 split:,
                 critical: row.critical,
+                extra: None,
               ),
               ..landed
             ],

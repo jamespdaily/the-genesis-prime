@@ -23,6 +23,7 @@ import genesis_prime/unit/life/player_life
 import genesis_prime/unit/out.{type Out}
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
+import gleam/option.{type Option}
 
 /// The player's `vital` heals by `amount` (genesis_prime/unit/cast/cast `Heal`): the life is
 /// kept and what it decided is written to the player's client and told to its viewers.
@@ -32,12 +33,14 @@ pub fn healed(
   now now: Now,
   vital vital: effect_kind.Vital,
   amount amount: Int,
+  extra extra: Option(Int),
 ) -> #(unit_state.State, List(Out)) {
   life_effect.life_changed(entered:, unit_settings:, now:, change: fn(entered) {
     player_life.healed(
       life: entered.life,
       vital:,
       amount:,
+      extra:,
       properties: entered.properties,
     )
   })

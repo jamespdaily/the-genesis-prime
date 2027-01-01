@@ -378,7 +378,7 @@ pub fn ticks_due(
   cast_id cast_id: Int,
   start_child start_child: fn(State, Caster, Holder, Proxy, Int) ->
     #(State, List(Effect)),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
 ) -> #(State, List(Effect)) {
   let #(cast, landed, fired, _) =
     due_ticks_landed(
@@ -492,10 +492,10 @@ fn due_ticks_landed(
   cast_id cast_id: Int,
   start_child start_child: fn(State, Caster, Holder, Proxy, Int) ->
     #(State, List(Effect)),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   landed landed: List(Effect),
   fired fired: Set(TickKey),
-) -> #(State, List(Effect), Set(TickKey), List(Float)) {
+) -> #(State, List(Effect), Set(TickKey), List(hit.HealDraw)) {
   let due = case cast_state.holder_of(cast:, cast_id:) {
     Ok(holder) ->
       earliest_due(ticking: holder.ticking, now_ms:)
@@ -587,8 +587,8 @@ fn tick_landed(
   tick tick: Int,
   start_child start_child: fn(State, Caster, Holder, Proxy, Int) ->
     #(State, List(Effect)),
-  heal_rolls heal_rolls: List(Float),
-) -> #(State, Caster, List(Effect), List(Float)) {
+  heal_rolls heal_rolls: List(hit.HealDraw),
+) -> #(State, Caster, List(Effect), List(hit.HealDraw)) {
   case dict.get(holder.ticking, key) {
     Error(Nil) -> #(cast, caster, [], heal_rolls)
     Ok(row) -> {
@@ -600,7 +600,7 @@ fn tick_landed(
         )
       {
         True -> hit.heal_roll_taken(rolls: heal_rolls)
-        False -> #(None, heal_rolls)
+        False -> #(hit.no_heal_draw, heal_rolls)
       }
       let asking = fn(what) {
         #(
@@ -858,13 +858,14 @@ fn healed_by_tick(
   vital vital: effect_kind.Vital,
   formula formula: damage.Formula,
   passed_in passed_in: Option(Float),
-  heal_roll heal_roll: Option(Float),
+  heal_roll heal_roll: hit.HealDraw,
 ) -> #(Caster, List(Effect)) {
   use <- bool.guard(when: caster.dead, return: #(caster, []))
   let rolled =
     hit.heal_rolled(
-      roll: heal_roll,
+      draw: heal_roll,
       critical: caster.critical,
+      multi: caster.multi_hit,
       amount: damage.amount_on_caster(
         formula:,
         caster: cast_heal.on_caster_of(caster:, passed_in:),
@@ -880,6 +881,7 @@ fn healed_by_tick(
       amount:,
       split:,
       critical: rolled.critical,
+      extra: None,
     )
   #(
     cast_heal.raised_by(caster:, split:),
@@ -890,7 +892,7 @@ fn healed_by_tick(
       [
         CasterChangeStarts(
           source: unit_properties.Source(cast_id:, effect_id:),
-          change: Heal(vital:, amount:, critical: healed.critical),
+          change: Heal(vital:, amount:, critical: healed.critical, multi: None),
         ),
       ],
     ]),

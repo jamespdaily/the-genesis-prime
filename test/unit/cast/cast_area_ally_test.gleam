@@ -434,6 +434,7 @@ pub fn the_go_lists_an_allys_delayed_heal_with_its_delay_test() -> Nil {
             overheal: 0,
           ),
           critical: False,
+          extra: None,
         ),
       ]),
     )

@@ -460,6 +460,7 @@ pub type HealTell {
     amount: Int,
     critical: Bool,
     delay_ms: Int,
+    extra: Option(Int),
   )
 }
 
@@ -503,6 +504,7 @@ pub type HealLanded {
     vital: effect_kind.Vital,
     split: heal_parts.Split,
     critical: Bool,
+    extra: Option(heal_parts.Split),
   )
 }
 

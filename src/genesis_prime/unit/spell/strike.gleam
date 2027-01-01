@@ -1644,8 +1644,13 @@ fn heal_tell(
 ) -> strike_tell.HealTell {
   let rolled =
     hit.heal_rolled(
-      roll:,
+      draw: hit.HealDraw(critical: roll, multi: None),
       critical: rating.critical_of(
+        formulas:,
+        level: attacker.stats.level,
+        properties: attacker.properties,
+      ),
+      multi: rating.multi_hit_of(
         formulas:,
         level: attacker.stats.level,
         properties: attacker.properties,
@@ -1665,6 +1670,7 @@ fn heal_tell(
     amount: rolled.amount,
     critical: rolled.critical,
     delay_ms:,
+    extra: None,
   )
 }
 

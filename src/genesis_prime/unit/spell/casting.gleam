@@ -1445,6 +1445,11 @@ pub fn caster_of(
       level:,
       properties: entered.properties,
     ),
+    multi_hit: rating.multi_hit_of(
+      formulas: rating.formulas(tables:),
+      level:,
+      properties: entered.properties,
+    ),
     quests: unit_state.quests_of(entered:),
     schematics: entered.copies.schematics,
     collected: entered.copies.collected,
@@ -2518,10 +2523,17 @@ fn effect_carried(
         change: player_change.Applies(change:),
       )
     cast_state.CasterChangeStarts(
-      change: cast_state.Heal(vital:, amount:, ..),
+      change: cast_state.Heal(vital:, amount:, multi:, ..),
       ..,
     ) ->
-      connection_healing.healed(entered:, unit_settings:, now:, vital:, amount:)
+      connection_healing.healed(
+        entered:,
+        unit_settings:,
+        now:,
+        vital:,
+        amount:,
+        extra: option.map(multi, fn(multi) { multi.amount }),
+      )
     cast_state.CasterChangeStarts(source:, change: cast_state.Look(disguise:)) ->
       connection_look.started(entered:, source:, disguise:)
     cast_state.CasterChangeEnds(source:) ->
@@ -2744,9 +2756,14 @@ const proc_word_bytes = 4
 fn heal_rolls_drawn(
   entered entered: unit_state.State,
   count count: Int,
-) -> #(unit_state.State, List(Float)) {
+) -> #(unit_state.State, List(hit.HealDraw)) {
   let #(entered, bytes) = drawn(entered:, count: count * proc_word_bytes)
-  #(entered, list.map(random.words(bytes:), random.fraction))
+  #(
+    entered,
+    list.map(random.words(bytes:), fn(word) {
+      hit.HealDraw(critical: Some(random.fraction(word)), multi: None)
+    }),
+  )
 }
 
 /// The throw of the creature `unit_id` of `life`, told through the player's map as a
@@ -3174,6 +3191,7 @@ pub fn bot_shields(
           now:,
           vital: healed.vital,
           amount: healed.amount,
+          extra: option.map(healed.extra, fn(extra) { extra.amount }),
         )
       #(
         entered,
