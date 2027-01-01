@@ -30,6 +30,7 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/public_event as content_public_event
 import genesis_prime/root/content/server_proxy as content_server_proxy
@@ -1083,6 +1084,7 @@ pub fn selection_of(
     vendor_creatures: set.new(),
     factions: creature_faction.none(),
     sets:,
+    standing_creatures: set.new(),
     bound_of: spawn.no_bound,
     grounds: dict.new(),
   )
@@ -1132,6 +1134,7 @@ pub fn planned_on(
       vendor_creatures: set.new(),
       factions: creature_faction.none(),
       sets: creature_set.none(),
+      standing_creatures: set.new(),
       bound_of:,
       grounds: dict.from_list([#(3460, ground)]),
     )
@@ -1317,6 +1320,7 @@ fn put_worlds(
   content_loot_bag_content.put(key:, contents: loot_bag_content.none())
   content_store_catalog.put(key:, catalog: store_catalog.none())
   content_creature_set.put(key:, sets: creature_set.none())
+  content_place_goal_marker.put(key:, places: dict.new())
   content_harvest.put(key:, harvest: harvest_yield.none())
   content_public_event.put(key:, records: events)
   content_creature_kind.put(

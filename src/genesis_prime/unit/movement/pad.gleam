@@ -624,7 +624,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Teleporter pads",
-      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels, the Core's floors and The Core, or out of Exo-Lab 71 on Everstar Grove: that each goes both ways is the server's choice.",
+      missing: "No record names the ways back of the pads between the pod, the Divergence, the Phagelabs' levels, the Core's floors and The Core, or out of Exo-Lab 71 on Everstar Grove, or of the pads of the quests of levels 8 to 17 and of the three sim cores: that each goes both ways is the server's choice.",
     ),
     gap.Entry(
       area: "Teleporter pads",

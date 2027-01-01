@@ -127,6 +127,23 @@ const teleporter_pairs = [
   #(40_998, 40_996),
   // The door of Exo-Lab 71 on Everstar Grove's hillside and the lab's exit marker.
   #(21_761, 21_763),
+  // The pads of the quests of levels 8 to 17 and of the three sim cores.
+  #(18_545, 20_522),
+  #(18_762, 20_521),
+  #(19_426, 20_523),
+  #(24_937, 24_938),
+  #(24_935, 24_936),
+  #(25_080, 25_081),
+  #(25_082, 25_083),
+  #(25_084, 25_464),
+  #(25_763, 25_764),
+  #(41_154, 38_357),
+  #(16_051, 16_000),
+  #(25_326, 26_540),
+  #(25_383, 26_552),
+  #(25_453, 26_555),
+  #(38_355, 38_356),
+  #(41_717, 41_718),
 ]
 
 /// The Nursery hall's two rows, each stored one way: the Crumbling Floor (40798) leads into

@@ -173,6 +173,12 @@ pub fn of_row(row: QuestObjective) -> Kind {
   kind_of(type_number: row.type_, data: row.data)
 }
 
+/// Whether the row is of type 11 itself (`QuestObjective.type.11`), which `cast_spell`
+/// does not tell from types 35 and 36.
+pub fn is_type_11(row: QuestObjective) -> Bool {
+  row.type_ == 11
+}
+
 /// The creature a use objective names: type 12 (`QuestObjective.type.12`).
 pub fn used_creature(kind: Kind) -> Result(Creature2Id, Nil) {
   case kind {

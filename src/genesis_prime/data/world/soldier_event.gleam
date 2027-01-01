@@ -5,7 +5,8 @@
 //// wave, who attacks in each wave, whom they go for and which units are defended.
 ////
 //// ```
-//// rows ─▶ select ─▶ events ─▶ indexed ─▶ the load's key ─▶ of_event, is_starter
+//// rows ─▶ select ─▶ events ─▶ indexed ─▶ the load's key ─▶ of_event, is_starter,
+////                                                          talk_starter, started_by_talk
 //// ```
 
 import genesis_prime/data/content/refusal.{type Refusal}
@@ -387,4 +388,38 @@ pub fn is_starter(
   creature_id creature_id: Creature2Id,
 ) -> Bool {
   set.contains(read(tables).starters, creature_id.value)
+}
+
+/// The starter of the event, when a talk with it starts the event: its Creature2 row names
+/// no activate spell, so that no use of it could. That a talk starts such an event is a
+/// guess of this server.
+pub fn talk_starter(
+  tables tables: table_store.Tables,
+  event_id event_id: PathSoldierEventId,
+) -> Result(Creature2Id, Nil) {
+  use event <- result.try(of_event(tables:, event_id:))
+  // A starter has its row: the load refuses an event without one.
+  use row <- result.try(creature2.get(tables:, id: event.starter))
+  case
+    row.spell4_id_activate00,
+    row.spell4_id_activate01,
+    row.spell4_id_activate02,
+    row.spell4_id_activate03
+  {
+    0, 0, 0, 0 -> Ok(event.starter)
+    _, _, _, _ -> Error(Nil)
+  }
+}
+
+/// The events a talk with the creature starts.
+pub fn started_by_talk(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> List(PathSoldierEventId) {
+  use <- bool.guard(when: !is_starter(tables:, creature_id:), return: [])
+  use event <- list.filter_map(dict.values(read(tables).by_id))
+  case talk_starter(tables:, event_id: event.id) == Ok(creature_id) {
+    True -> Ok(event.id)
+    False -> Error(Nil)
+  }
 }

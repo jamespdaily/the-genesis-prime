@@ -60,6 +60,10 @@ fn builds() -> List(Build) {
     Build(family: "flight_paths_key(without:)", measure: Open),
     Build(family: "\"item_sweep_run\"", measure: Ahead(tag: "item_sweep")),
     Build(family: "\"join_support_start\"", measure: Open),
+    // The whole world database imported with no place's rows deleted, and the two selections
+    // over its rows (the second's time holds its wait for the client tables).
+    Build(family: "\"low_level_pads_database\"", measure: Measured(14_813)),
+    Build(family: "\"low_level_pads_measured\"", measure: Measured(28_294)),
     Build(family: "\"message_codec_test.committed\"", measure: Open),
     Build(family: "\"message_codec_test.generated\"", measure: Open),
     // `spell_tables.selected_proxies`: the server's Proxies of the seed row (35 ms), and

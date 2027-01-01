@@ -69,6 +69,7 @@ import genesis_prime/root/content/game_number as content_game_number
 import genesis_prime/root/content/harvest as content_harvest
 import genesis_prime/root/content/loot_bag_content as content_loot_bag_content
 import genesis_prime/root/content/objective_set
+import genesis_prime/root/content/place_goal_marker as content_place_goal_marker
 import genesis_prime/root/content/projector_landing as content_projector_landing
 import genesis_prime/root/content/server_proxy as content_server_proxy
 import genesis_prime/root/content/spawn as content_spawn
@@ -1016,6 +1017,7 @@ fn game_connection_settings(
         key: spawns,
         table: objective.uncountable_hidden_table,
       ),
+      stored_places: content_place_goal_marker.places(key: spawns),
     ),
   )
 }

@@ -119,6 +119,7 @@ import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/unit_standing
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -611,6 +612,7 @@ pub fn counts(
         == Some(objective.objective_id)
         && place_objective.is_unmarked(
           tables:,
+          stored: scripts.stored_places,
           objective_id: objective.objective_id,
         )
       }
@@ -1208,6 +1210,9 @@ pub type ScriptRows {
     virtual_panes: Set(Int),
     /// The hidden objectives no creature can count (`uncountable_hidden`).
     uncountable_hidden: Set(Int),
+    /// The WorldLocation2 rows stored for a place objective, by its QuestObjective id, which
+    /// count it beside its own markers (genesis_prime/character/quest/place_goal_marker).
+    stored_places: Dict(Int, List(Int)),
   )
 }
 
@@ -1219,6 +1224,7 @@ pub fn no_rows() -> ScriptRows {
     tools: set.new(),
     virtual_panes: set.new(),
     uncountable_hidden: set.new(),
+    stored_places: dict.new(),
   )
 }
 
@@ -1645,6 +1651,7 @@ fn arrivals(
       }
       && place_objective.at_marker(
         tables:,
+        stored: scripts.stored_places,
         objective_id: objective.objective_id,
         place:,
       )
@@ -1670,6 +1677,7 @@ fn arrivals(
         quest:,
         tables:,
         place:,
+        stored: scripts.stored_places,
         optional: objective,
       )
     })
@@ -1730,6 +1738,7 @@ fn required_sibling_arrived(
   quest quest: quest_row.Quest,
   tables tables: table_store.Tables,
   place place: Place,
+  stored stored: Dict(Int, List(Int)),
   optional optional: quest_row.Objective,
 ) -> Bool {
   optional.data != 0
@@ -1749,6 +1758,7 @@ fn required_sibling_arrived(
     >= objective.count
     && place_objective.at_marker(
       tables:,
+      stored:,
       objective_id: objective.objective_id,
       place:,
     )

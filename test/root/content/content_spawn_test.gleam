@@ -51,8 +51,8 @@ fn rows_of_a_migrated_database() -> List(spawn.Row) {
 pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test() -> Nil {
   use <- owned_test.run(60_000)
   let rows = rows_of_a_migrated_database()
-  assert list.length(rows) == 1275
-    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, migration 0186 the 20 lifts of Grimvault, migration 0191 the 33 quest creatures and objects of worlds 22 and 51, migration 0195 the 3 starters of Soldier holdouts, and nothing else"
+  assert list.length(rows) == 1289
+    as "migration 0008 inserts the 27 Daguns, migration 0072 the Coldburrow Xenobreeder, migrations 0102, 0107 and 0115 the 96 rows, the 11 doors and Gurka of the Ruins of Kel Voreth, migration 0103 the plot's exit pad, migration 0124 the 44 pads of the hidden caves, migrations 0126 and 0127 the 156 creatures and the 36 doors, exits and pads of those two dungeons, migration 0129 the 89 rows of Skullcano, migrations 0138 and 0139 the 34 rows of Infestation, migrations 0147 and 0148 the 423 rows and the 6 doors of Fragment Zero, migration 0152 the 99 crates, eggs, recordings and panels of its bonus goals, migration 0155 the Captain Hugo of the way back and the six Skeech that lie in wait for him, migration 0169 the 185 units of the optional goals of the four open dungeons, migration 0184 the three Calmwater chanters, migration 0186 the 20 lifts of Grimvault, migration 0191 the 33 quest creatures and objects of worlds 22 and 51, migration 0195 the 3 starters of Soldier holdouts, migration 0199 the Red Caretaker below and the 12 Memory Core Fragments, migration 0201 the starter of the Defend event of quest 6421, and nothing else"
   let #(quest_units, rows) =
     list.partition(rows, fn(row) {
       list.contains(
@@ -69,13 +69,25 @@ pub fn the_one_query_reads_every_row_of_a_migrated_database_the_27_daguns_test()
     == [13, 20]
     && list.length(quest_units) == 33
     as "the quest creatures and objects of migration 0191"
+  let #(low_level, rows) =
+    list.partition(rows, fn(row) {
+      list.contains([33_183, 33_847], row.creature_id)
+    })
+  assert list.map([#(33_183, 51), #(33_847, 22)], fn(stand) {
+      list.count(low_level, fn(row) {
+        #(row.creature_id, row.world_id) == stand
+      })
+    })
+    == [1, 12]
+    && list.length(low_level) == 13
+    as "the stands of migration 0199"
   let #(starters, rows) =
     list.partition(rows, fn(row) {
-      list.contains([23_394, 30_248, 32_551], row.creature_id)
+      list.contains([23_394, 28_632, 30_248, 32_551], row.creature_id)
     })
   assert list.map(starters, fn(row) { #(row.creature_id, row.world_id) })
-    == [#(30_248, 22), #(32_551, 22), #(23_394, 51)]
-    as "the holdout starters of migration 0195"
+    == [#(30_248, 22), #(32_551, 22), #(28_632, 22), #(23_394, 51)]
+    as "the holdout starters of migration 0195 and the Defend starter of 0201"
   let #(lifts, rows) =
     list.partition(rows, fn(row) { row.creature_id == 43_196 })
   assert list.length(lifts) == 20

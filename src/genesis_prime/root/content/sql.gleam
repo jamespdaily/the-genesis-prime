@@ -1477,6 +1477,44 @@ order by table_name, objective_id;
   |> pog.execute(db)
 }
 
+/// A row you get from running the `load_place_goal_markers` query
+/// defined in `./src/genesis_prime/root/content/sql/load_place_goal_markers.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadPlaceGoalMarkersRow {
+  LoadPlaceGoalMarkersRow(objective_id: Int, world_location2_id: Int)
+}
+
+/// Every row of the place_goal_marker table, in the order of the goal and then the place: the
+/// one query the load makes of the table at start (genesis_prime/root/content/place_goal_marker).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_place_goal_markers(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadPlaceGoalMarkersRow), pog.QueryError) {
+  let decoder = {
+    use objective_id <- decode.field(0, decode.int)
+    use world_location2_id <- decode.field(1, decode.int)
+    decode.success(LoadPlaceGoalMarkersRow(objective_id:, world_location2_id:))
+  }
+
+  "-- Every row of the place_goal_marker table, in the order of the goal and then the place: the
+-- one query the load makes of the table at start (genesis_prime/root/content/place_goal_marker).
+select
+  place_goal_marker.objective_id,
+  place_goal_marker.world_location2_id
+from place_goal_marker
+order by place_goal_marker.objective_id, place_goal_marker.world_location2_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
 /// A row you get from running the `load_projector_landings` query
 /// defined in `./src/genesis_prime/root/content/sql/load_projector_landings.sql`.
 ///
@@ -2173,6 +2211,44 @@ from spawn_route
 join spawn on spawn.id = spawn_route.spawn_id
 where spawn.retired_by_import is null
 order by spawn_route.spawn_id;
+"
+  |> pog.query
+  |> pog.returning(decoder)
+  |> pog.execute(db)
+}
+
+/// A row you get from running the `load_standing_creatures` query
+/// defined in `./src/genesis_prime/root/content/sql/load_standing_creatures.sql`.
+///
+/// > 🐿️ This type definition was generated automatically using v4.7.0 of the
+/// > [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub type LoadStandingCreaturesRow {
+  LoadStandingCreaturesRow(creature_id: Int, objective_id: Int)
+}
+
+/// Every row of the standing_creature table, in creature id order: the one query the load
+/// makes of the table at start (genesis_prime/root/content/standing_creature).
+///
+/// > 🐿️ This function was generated automatically using v4.7.0 of
+/// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
+///
+pub fn load_standing_creatures(
+  db: pog.Connection,
+) -> Result(pog.Returned(LoadStandingCreaturesRow), pog.QueryError) {
+  let decoder = {
+    use creature_id <- decode.field(0, decode.int)
+    use objective_id <- decode.field(1, decode.int)
+    decode.success(LoadStandingCreaturesRow(creature_id:, objective_id:))
+  }
+
+  "-- Every row of the standing_creature table, in creature id order: the one query the load
+-- makes of the table at start (genesis_prime/root/content/standing_creature).
+select
+  standing_creature.creature_id,
+  standing_creature.objective_id
+from standing_creature
+order by standing_creature.creature_id;
 "
   |> pog.query
   |> pog.returning(decoder)

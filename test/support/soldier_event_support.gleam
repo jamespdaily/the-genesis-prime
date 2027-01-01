@@ -276,6 +276,28 @@ pub fn won_alone(
   )
 }
 
+/// The health the event's defended units start with, each as the load's checks make it.
+pub fn defended_health(
+  content content: table_store.Key,
+  event event: Event,
+) -> Float {
+  list.fold(event.defended, 0.0, fn(sum, unit) {
+    let assert Ok(built) =
+      spawn.brought(
+        checks: content_spawn.summon_checks(content),
+        summoned: spawn_source.Summoned(
+          id: SpawnId(-1),
+          creature_id: unit.creature_id,
+          level: Some(unit.level),
+          place: unit.place,
+        ),
+        duty: spawn_source.Defended(unit.health_share),
+      )
+      as "the load's checks take the defended unit"
+    sum +. int.to_float(built.max_health) *. unit.health_share
+  })
+}
+
 /// An attacker as the fight reads it: its health and what it strikes for a second.
 type Foe {
   Foe(health: Int, damage_per_second: Float)
