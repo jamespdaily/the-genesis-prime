@@ -10469,6 +10469,81 @@ pub fn the_bot_ends_the_fight_beside_a_unit_before_it_presses_test() -> Nil {
     as { name <> ": the fight the bot cannot end sets the quest aside" }
 }
 
+pub fn a_press_that_destroys_its_unit_is_waited_to_its_death_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5583 kills two tanks of Creature2 24255 and 24452, which are Friendly, so the press
+  // is the kill. Its Spell4 35719 casts for 1,000 ms, and its damage row (Spell4Effects
+  // 104399) destroys the tank 3,000 ms after the go: the server counts the kill then.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let tables = fixture_tables.shared()
+  let sources =
+    quest_plan_support.dominion_zone_sources_over(tables:, spawned: set.new())
+    |> quest_plan_support.with_units(
+      units: list.map([24_255, 24_452], fn(creature) {
+        quest_plan_support.unit_of(tables:, creature:)
+      }),
+    )
+  let asked = process.new_subject()
+  let pressed = process.new_subject()
+  let passed = process.new_subject()
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flatten([
+          quest_plan_support.holding(quest: 5583, credits: [#(0, 0)]),
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2001,
+            creature_id: 24_255,
+          ),
+        ]),
+      ),
+      sources:,
+      turn: fn(_) {
+        let turns = count(of: asked)
+        process.send(asked, Nil)
+        case turns {
+          0 -> tutorial_bot.PlayQuest
+          _ -> tutorial_bot.EndRoute
+        }
+      },
+      watching: Watching(
+        ..raw_socket(),
+        socket_in_settled: True,
+        passing: fn(ms) { process.send(passed, ms) },
+      ),
+      answer: fn(sent) {
+        case activations_in(sent:), count(of: pressed) {
+          [press, ..], _ -> {
+            let _before =
+              already_there.drained(
+                from: passed,
+                because: "the run moved its clock in this process",
+              )
+            process.send(pressed, Nil)
+            [
+              confirmed_press(
+                client_cast_id: press.client_cast_id,
+                spell4_id: 35_719,
+              ),
+            ]
+          }
+          [], 0 -> []
+          [], _ ->
+            case int.sum(recorded(in: passed)) >= 4000 {
+              True -> [
+                quest_plan_support.credited(quest: 5583, slot: 0, progress: 1),
+              ]
+              False -> []
+            }
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert list.map(played.aside, fn(aside) { aside.quest_id }) == []
+    as string.inspect(played.aside)
+}
+
 pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest 5881 slot 2 (QuestObjective 8966, pane TargetGroup 3958: Creature2 26100) is a
