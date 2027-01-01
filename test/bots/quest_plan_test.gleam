@@ -31,6 +31,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4_effects
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -3814,6 +3815,56 @@ pub fn a_zone_goal_whose_marker_is_in_another_world_needs_a_ride_test() -> Nil {
     )
 }
 
+pub fn a_zone_goal_behind_a_teleporter_is_a_visit_of_the_teleporter_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 8804 slot 0 (QuestObjective 15806) and 7499 slot 0 (13594), both type 17,
+  // WorldZone 1477. Their marker, WorldLocation2 21761, lies in WorldZone 1415 of World 990,
+  // outside 1477; WorldLocation2 21763 lies in zone 2569, under it.
+  let hillside = quest_plan_support.place_of(location_id: 21_761)
+  let lab = quest_plan_support.place_of(location_id: 21_763)
+  let assert Ok(another_world) =
+    start_place.place(
+      world_id: 51,
+      world_zone_id: 2569,
+      x: start_place.x(lab),
+      y: start_place.y(lab),
+      z: start_place.z(lab),
+      facing: start_place.unturned,
+    )
+    as "World 51 is a world"
+  let to = fn(landing) { [cave_pads.PlacePad(pad: hillside, landing:)] }
+  // #(case, quest, the stored teleporters, whether the bot rides)
+  let rows = [
+    #("the Aurin's quest", 8804, to(lab), True),
+    #("the Mordesh's quest", 7499, to(lab), True),
+    #("no stored teleporter", 8804, [], False),
+    #("a teleporter that lands in another zone", 8804, to(hillside), False),
+    #("a teleporter to another world", 8804, to(another_world), False),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, quest, teleporters, rides) = row
+    let sources =
+      quest_plan.Sources(
+        ..quest_plan_support.in_world(
+          sources: exile_in_zone(zone: 1414),
+          world_id: 990,
+        ),
+        teleporters:,
+      )
+    let action = slot_plan(sources:, quest:, slot: 0)
+    case rides {
+      True -> {
+        assert action == VisitZone(quest, 0, hillside, 2569) as name
+      }
+      False -> {
+        let assert Stop(NeedsRide(..)) = action as name
+        Nil
+      }
+    }
+  })
+}
+
 pub fn a_zone_goal_with_no_marker_is_a_stop_of_its_own_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
@@ -3887,6 +3938,96 @@ pub fn a_finish_goal_whose_quest_was_set_aside_is_a_stop_that_names_it_test() ->
   let assert Stop(WaitsOnQuest(6603, 0, 6607)) =
     quest_plan.taking(sources:, log:, row:)
   assert string.contains(quest_plan.describe(reason:), "quest 6607")
+}
+
+/// The next action of an Exile in Everstar Grove (WorldZone 1414 of World 990) whose log
+/// holds the quests of `held` as accepted and those of `done` as completed, over `tables`.
+fn in_everstar(
+  tables tables: table_store.Tables,
+  held held: List(Int),
+  done done: List(Int),
+) -> Action {
+  let sources =
+    quest_plan_support.in_world(
+      sources: quest_plan.Sources(..exile_in_zone(zone: 1414), tables:),
+      world_id: 990,
+    )
+    // The kill goals of 6303 and 6305 (QuestObjective 9684 and 13520, type 32), which the
+    // server counts.
+    |> quest_plan_support.counting(panes: [9684, 13_520])
+  let log =
+    quest_plan_support.heard(frames: list.append(
+      list.map(done, quest_plan_support.told(quest: _, state: 3)),
+      list.map(held, quest_plan_support.told(quest: _, state: 1)),
+    ))
+    |> quest_plan.in_the_zone
+    |> quest_plan.with_level(level: 3)
+  quest_plan.next(sources:, log:)
+}
+
+/// Whether the action is the pass of quest 7540, which waits on 6305.
+fn waits_on_6305(action: Action) -> Bool {
+  case action {
+    Pass(quest_id: 7540, reason:, ..) -> string.contains(reason, "quest 6305")
+    _ -> False
+  }
+}
+
+pub fn the_quests_before_a_quest_to_finish_are_taken_first_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 7540's slot 0 (QuestObjective 13654) finishes 6305, which follows 6303
+  // (preq_quest0); 6303 follows 6302 and is offered while 7540 is held (Prerequisite 14130).
+  // Creature2 27725 gives 6303 and 6305.
+  let tables = fixture_tables.shared()
+  let offered = in_everstar(tables:, held: [7540], done: [6302])
+  let assert Accept(quest_id: 6303, ..) = offered as string.inspect(offered)
+  let held = in_everstar(tables:, held: [7540, 6303], done: [6302])
+  assert option.map(quest_plan.named(action: held), fn(at) { at.0 })
+    == Some(6303)
+    as string.inspect(held)
+  // 6305 is offered only once its communicator call rang (flag 0x400), which is not this
+  // test's matter: without the flag it is offered, and taken itself.
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 6305,
+    with: [#("flags", Integer(12))],
+    body: fn(tables) {
+      let next = in_everstar(tables:, held: [7540], done: [6302, 6303])
+      let assert Accept(quest_id: 6305, ..) = next as string.inspect(next)
+      Nil
+    },
+  )
+  // With 6303 done and 6305's call not rung, nothing before it is left to take.
+  let waiting = in_everstar(tables:, held: [7540], done: [6302, 6303])
+  assert waits_on_6305(waiting) as string.inspect(waiting)
+}
+
+pub fn two_quests_that_wait_on_each_other_end_the_search_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 6303 made to follow 6305, which follows it: neither is offered.
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 6303,
+    with: [#("preq_quest0", Integer(6305))],
+    body: fn(tables) {
+      let action = in_everstar(tables:, held: [7540], done: [6302])
+      assert waits_on_6305(action) as string.inspect(action)
+    },
+  )
+  // The search goes on past the pair: 6303 also follows 6304, which the log holds.
+  fixture_tables.changed(
+    table: "Quest2",
+    id: 6303,
+    with: [#("preq_quest0", Integer(6305)), #("preq_quest01", Integer(6304))],
+    body: fn(tables) {
+      let action = in_everstar(tables:, held: [7540, 6304], done: [6302])
+      assert option.map(quest_plan.named(action:), fn(at) { at.0 })
+        == Some(6304)
+        as string.inspect(action)
+    },
+  )
 }
 
 /// The sources of an Exile standing in `zone`, with every creature spawned.

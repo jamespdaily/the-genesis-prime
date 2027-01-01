@@ -23,6 +23,7 @@ import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
 import map/map_support
+import support/strike_record_support
 import tools/owned_test
 import unit/life/player_life_support as support
 
@@ -49,7 +50,9 @@ fn defence() -> Defence {
   Defence(..hit.unprotected, shield_mitigation_max: 0.625, deflect_chance: 0.5)
 }
 
-const plain = Rolls(crit: 0.9, deflect: 0.9, glance: 0.9)
+fn plain() -> Rolls {
+  strike_record_support.every_roll(0.9)
+}
 
 /// A Magic blow of `damage` with a crit chance of 0.5 from the opponent, on its `rolls`,
 /// against `defence`, while the struck unit's own draw is `own`.
@@ -139,16 +142,16 @@ pub fn a_players_blow_uses_the_strikers_rolls_test() -> Nil {
   list.each(
     [
       // 100 - 45 absorbed = 55, the shield's round(55 x 0.625) = 34, health 21.
-      #(plain, 715, 416, "a plain blow through the absorb and the shield"),
+      #(plain(), 715, 416, "a plain blow through the absorb and the shield"),
       // 150 - 45 = 105, the shield's round(65.625) = 66, health 39.
-      #(Rolls(..plain, crit: 0.0), 697, 384, "a critical blow"),
-      #(Rolls(..plain, deflect: 0.0), 736, 450, "a deflect"),
+      #(Rolls(..plain(), crit: 0.0), 697, 384, "a critical blow"),
+      #(Rolls(..plain(), deflect: 0.0), 736, 450, "a deflect"),
     ],
     fn(row) {
       let #(rolls, health, shield, why) = row
-      let other = case rolls == plain {
-        True -> Rolls(crit: 0.0, deflect: 0.0, glance: 0.0)
-        False -> plain
+      let other = case rolls == plain() {
+        True -> strike_record_support.every_roll(0.0)
+        False -> plain()
       }
       let #(by_foe, told) =
         struck_by_the_foe(
@@ -176,7 +179,7 @@ pub fn the_opponents_last_blow_answers_then_yields_once_test() -> Nil {
   let low = duelling(player(health: 50))
   let shield_gone = Defence(..defence(), shield_mitigation_max: 0.0)
   let blow = fn(life, defence, damage) {
-    struck_by_the_foe(life:, defence:, damage:, rolls: plain, own: plain)
+    struck_by_the_foe(life:, defence:, damage:, rolls: plain(), own: plain())
   }
   let #(yielded, effects) = blow(low, shield_gone, 80)
   assert player_life.health(yielded) == 1
@@ -206,7 +209,7 @@ pub fn the_opponents_last_blow_answers_then_yields_once_test() -> Nil {
   assert !list.contains(next, player_life.Yield)
 
   let #(killed, _) =
-    struck_by_the_beast(life: yielded, damage: 800, rolls: plain)
+    struck_by_the_beast(life: yielded, damage: 800, rolls: plain())
   assert player_life.state(killed) == player_life.Dead
     as "a creature's blow has no floor"
 
@@ -259,8 +262,8 @@ pub fn a_duel_holds_both_in_combat_test() -> Nil {
       life:,
       defence: defence(),
       damage: 10,
-      rolls: plain,
-      own: plain,
+      rolls: plain(),
+      own: plain(),
     )
   let #(_, fight) =
     player_life.threatened(
@@ -270,7 +273,7 @@ pub fn a_duel_holds_both_in_combat_test() -> Nil {
       gone: set.new(),
     )
     |> fn(threatened) {
-      struck_by_the_beast(life: threatened.0, damage: 10, rolls: plain)
+      struck_by_the_beast(life: threatened.0, damage: 10, rolls: plain())
     }
   assert support.timers(blows) == support.timers(fight)
 
@@ -295,7 +298,7 @@ pub fn a_duel_holds_both_in_combat_test() -> Nil {
 
   // A creature kills a duellist: one 0x89a off, and the duel's end writes none.
   let #(dead, died) =
-    struck_by_the_beast(life: fighting, damage: 2000, rolls: plain)
+    struck_by_the_beast(life: fighting, damage: 2000, rolls: plain())
   assert combat(died) == list.append(flag(on: False), [player_life.CombatLeft])
   let #(_, ended) = player_life.duel_ended(life: dead)
   assert combat(ended) == []

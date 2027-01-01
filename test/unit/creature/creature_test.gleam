@@ -97,6 +97,7 @@ import support/map_spawn_support
 import support/place_support
 import support/route_walk_support as route_support
 import support/spell_tables
+import support/strike_record_support
 import support/world_watch_support
 import tools/owned_test
 import unit/cast/cast_support
@@ -497,20 +498,15 @@ fn typed_strike(
   creature.Strike(tell: Strike(
     key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
     from: step.Unit(map_support.address(number: 2)),
-    offence: Offence(
-      blows: [
-        Blow(
-          spell4_effects_id: 1,
-          damage_type:,
-          damage: Worked(damage),
-          delay_ms: 0,
-          threat_multiplier: 1.0,
-        ),
-      ],
-      crit_chance: 0.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
-    ),
+    offence: Offence(..strike_record_support.offence, blows: [
+      Blow(
+        spell4_effects_id: 1,
+        damage_type:,
+        damage: Worked(damage),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]),
     striker: strike_tell.PlayerStriker(
       unit_id: 1,
       group_id: 0,
@@ -524,7 +520,7 @@ fn typed_strike(
       seq: 1,
       hit_radius: place_support.player_hit_radius,
       dead: False,
-      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+      rolls: strike_record_support.rolls,
     ),
     controls: [],
     gates: [],
@@ -2615,7 +2611,7 @@ pub fn deflected_strike_still_answers_the_gates_it_passed_test() -> Nil {
         ..tell,
         striker: strike_tell.PlayerStriker(
           ..striker,
-          rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+          rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
         ),
         gates: [
           gate(effect_id: 11, condition: #(1, 1, 0, 1)),
@@ -4781,7 +4777,7 @@ pub fn a_deflected_or_refused_strike_tags_nobody_and_a_first_strike_that_kills_t
         ..tell,
         striker: strike_tell.PlayerStriker(
           ..striker,
-          rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+          rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
         ),
       ),
     )
@@ -4931,7 +4927,7 @@ fn deflecting(strike strike: creature.Message) -> creature.Message {
       ..tell,
       striker: strike_tell.PlayerStriker(
         ..striker,
-        rolls: Rolls(crit: 0.5, deflect: 0.01, glance: 0.5),
+        rolls: Rolls(..strike_record_support.rolls, deflect: 0.01),
       ),
     ),
   )

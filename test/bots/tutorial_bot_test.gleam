@@ -52,10 +52,12 @@ import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/message/currency_changed.{CurrencyChanged}
 import genesis_prime/data/message/damage_type
 import genesis_prime/data/message/float32
+import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_delete
-import genesis_prime/data/message/item_place.{ItemPlace}
+import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/player_health.{PlayerHealth}
 import genesis_prime/data/message/player_movement
@@ -94,6 +96,7 @@ import genesis_prime/data/table/id.{Quest2Id, Spell4Id}
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
@@ -9362,6 +9365,99 @@ pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Ni
     as string.inspect(#(reports, played.aside))
 }
 
+pub fn the_bot_is_heard_after_a_teleporter_moved_it_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server answers a step onto a teleporter with a 0x636 and drops the player's moves
+  // until the 0x635 of its echo value (`unit/movement/movement_step`, `opcode.0x635`).
+  // Quest2 8804 slot 0 is a ride from WorldLocation2 21761 into zone 2569; the next goal's
+  // unit (quest 8986's) stands where the player started, so the bot moves again.
+  let hillside = quest_plan_support.place_of(location_id: 21_761)
+  let door =
+    cave_pads.PlacePad(
+      pad: hillside,
+      landing: quest_plan_support.place_of(location_id: 21_763),
+    )
+  let onto_the_door = moved_to_x(sent: _, x: start_place.x(hillside))
+  let reported = fn(sent) {
+    list.any(sent, fn(frame: Frame) {
+      frame.message_id == world_zone_changed.message_id
+      && result.map(world_zone_changed.decode(frame.body), fn(report) {
+        report.new_world_zone_id
+      })
+      == Ok(2569)
+    })
+  }
+  // #(when the 0x636 is read, what of the bot's frames the peer writes it after)
+  let rows = [
+    #("with the move's answer", onto_the_door),
+    #("only after the zone's report", reported),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, granted_after) = row
+    let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+    let #(run, _) =
+      route_run(
+        peer:,
+        entry: ready_entry(
+          list.flatten([
+            [quest_plan_support.told(quest: 8804, state: 1)],
+            tutorial_bot_support.standing_beside_the_player(
+              unit_id: 0x2700,
+              creature_id: 51_673,
+            ),
+            [quest_plan_support.told(quest: 8986, state: 1)],
+          ]),
+        ),
+        sources: quest_plan.Sources(
+          ..quest_plan_support.in_world(
+            sources: wilds_sources([51_673]),
+            world_id: 990,
+          ),
+          teleporters: [door],
+        ),
+        turn: quests_only,
+        watching: Watching(
+          ..unwatched(),
+          places: dict.from_list([#(51_673, [#(4600.65, -7.571, 494.996)])]),
+        ),
+        answer: fn(sent) {
+          list.flatten([
+            case granted_after(sent) {
+              True -> [control(unit_id: 1, echo_value: 31)]
+              False -> []
+            },
+            case reported(sent), presses_at(sent:, unit: 0x2700) {
+              True, _ -> [
+                quest_plan_support.credited(quest: 8804, slot: 0, progress: 1),
+                quest_plan_support.told(quest: 8804, state: 3),
+              ]
+              False, [client_cast_id, ..] -> [
+                confirmed_press(client_cast_id:, spell4_id: 42_386),
+                quest_plan_support.told(quest: 8986, state: 3),
+              ]
+              False, [] -> []
+            },
+          ])
+        },
+      )
+    let assert Played(played) = run.ended as string.inspect(run.ended)
+    assert played.stopped == None as name
+    let after_the_ride =
+      list.drop_while(run.sent, fn(frame) { !onto_the_door([frame]) })
+      |> list.drop(1)
+    let #(before_the_next_move, next_move) =
+      list.split_while(after_the_ride, fn(frame) { frame.message_id != 0x0637 })
+    assert next_move != [] as name
+    assert list.any(before_the_next_move, fn(frame) {
+      frame.message_id == client_control_echoed.message_id
+      && client_control_echoed.decode(frame.body)
+      |> result.map(fn(echoed) { echoed.echo_value })
+      == Ok(31)
+    })
+      as name
+  })
+}
+
 pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> Nil {
   use <- owned_test.run(60_000)
   // Quest2 8986 slot 0 (five uses of Creature2 51673, activate spell 42386): a refused press
@@ -10379,5 +10475,234 @@ fn positions_before_the_press(
         Ok(#(metres(x), metres(y), metres(z)))
       _ -> Error(Nil)
     }
+  })
+}
+
+/// A creature's drop at this place of the bags (a 0x111 of reason 15, at location 1).
+fn looted(index index: Int, id id: Int) -> Frame {
+  loadout_support.added_for(
+    item: loadout_support.item(location: 1, index:, id:),
+    reason: 15,
+  )
+}
+
+/// A route that makes one hunt and ends. The first press kills the prey, and the bot's loot
+/// vacuum (0x1ad) is answered with `vacuumed`.
+fn hunt_then_vacuum(vacuumed vacuumed: List(Frame)) -> PeerRun {
+  let hunts = process.new_subject()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 1)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry(tutorial_bot_support.standing_at(
+        unit_id: 0x2400,
+        creature_id: 11_070,
+        x: 4600.65,
+      )),
+      sources: wilds_sources([]),
+      turn: fn(_) {
+        case count(of: hunts) {
+          0 -> {
+            process.send(hunts, Nil)
+            tutorial_bot.HuntOne([11_070])
+          }
+          _ -> tutorial_bot.EndRoute
+        }
+      },
+      watching: raw_socket(),
+      answer: fn(sent) {
+        let vacuum =
+          list.any(sent, fn(frame) {
+            frame.message_id == loot_vacuum.message_id
+          })
+        case vacuum, pressed_killer(sent) {
+          True, _ -> vacuumed
+          False, True -> [
+            go_of(cast_id: 90, units: [0x2400]),
+            death(unit_id: 0x2400, dead: 1),
+          ]
+          False, False -> []
+        }
+      },
+    )
+  run
+}
+
+/// The places the run's deletions (0x149) name, in the order sent.
+fn deleted_places(run run: PeerRun) -> List(ItemPlace) {
+  list.map(sent_of(run:, id: item_delete.message_id), fn(frame) {
+    let assert Ok(deletion) = item_delete.decode(frame.body) as "0x149 decodes"
+    deletion.place
+  })
+}
+
+pub fn the_items_a_hunt_vacuums_are_deleted_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The ids are those a run in the play server's world read after its kills: Item2 50874,
+  // 50830 and 8144 in the bags (location 1). At location 4 an item is an ability, its id the
+  // Spell4Base id (opcode.0x111.ability_bag): 25530 was added at a level.
+  let money =
+    message_support.encoded_frame(
+      currency_changed.message_id,
+      currency_changed.encode(CurrencyChanged(
+        kind: 1,
+        total: 25,
+        field_3: 0,
+        field_4: 0,
+      )),
+    )
+  let ability =
+    loadout_support.added(item: loadout_support.item(
+      location: 4,
+      index: 3,
+      id: 25_530,
+    ))
+  let rows = [
+    #("one item", [looted(index: 2, id: 50_874)], [ItemPlace(1, 2)]),
+    #(
+      "two items from one vacuum",
+      [looted(index: 2, id: 50_830), looted(index: 3, id: 8144)],
+      [ItemPlace(1, 2), ItemPlace(1, 3)],
+    ),
+    #("money only", [money], []),
+    #("an ability added at a level", [ability], []),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, vacuumed, deleted) = row
+    let run = hunt_then_vacuum(vacuumed:)
+    let assert Played(_) = run.ended as { label <> ": the route ends" }
+    assert list.length(sent_of(run:, id: loot_vacuum.message_id)) == 1
+      as { label <> ": the hunt vacuumed its loot" }
+    assert deleted_places(run:) == deleted as label
+  })
+}
+
+pub fn a_quest_item_a_hunt_vacuums_is_kept_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 6912 is of Item2Family 24, the client's quest items: an open quest may count it.
+  // Item2 50874 of the same vacuum is not.
+  let run =
+    hunt_then_vacuum(vacuumed: [
+      looted(index: 2, id: 6912),
+      looted(index: 3, id: 50_874),
+    ])
+  let assert Played(_) = run.ended as "the route ends"
+  assert deleted_places(run:) == [ItemPlace(1, 3)]
+    as "the quest item stays and the other item is deleted"
+}
+
+/// A route over Quest2 3480, which Creature2 11061 gives and 11063 receives. With the quest
+/// held as achieved the bot hands it in, else it accepts it. A 0x106 of `on_talk` answers a
+/// talk and one of `on_send` answers the accept (0x35B) or the hand-in (0x35D); nothing else
+/// is answered.
+fn refused_run(
+  achieved achieved: Bool,
+  on_talk on_talk: Option(Int),
+  on_send on_send: Option(Int),
+) -> PeerRun {
+  let refusal = fn(code: Option(Int)) {
+    case code {
+      Some(code) -> [
+        message_support.encoded_frame(
+          generic_error.message_id,
+          generic_error.encode(GenericError(code:)),
+        ),
+      ]
+      None -> []
+    }
+  }
+  let #(creature_id, told) = case achieved {
+    True -> #(11_063, [quest_plan_support.told(quest: 3480, state: 2)])
+    False -> #(11_061, [])
+  }
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(list.append(
+        tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2300,
+          creature_id:,
+        ),
+        told,
+      )),
+      sources: wilds_sources([11_061, 11_063]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        let sent_id = fn(id) {
+          list.any(sent, fn(frame) { frame.message_id == id })
+        }
+        case
+          sent_id(quest_accept.message_id) || sent_id(quest_turn_in.message_id),
+          sent_id(0x07EA)
+        {
+          True, _ -> refusal(on_send)
+          False, True -> refusal(on_talk)
+          False, False -> []
+        }
+      },
+    )
+  run
+}
+
+pub fn a_refused_hand_in_is_set_aside_with_the_servers_code_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 0x106 is the server's generic error (opcode.0x106), and its code 27 is
+  // Item_InventoryFull. Each row: whether the quest is achieved, the code answering the talk,
+  // the code answering the accept or the hand-in, and how the reason the quest is set aside
+  // with begins and ends.
+  let rows = [
+    #(
+      "a hand-in refused for full bags",
+      True,
+      None,
+      Some(27),
+      "stuck at 3480: turn in at ",
+      ": refused with code 27: the bags are full",
+    ),
+    #(
+      "a hand-in refused with another code",
+      True,
+      None,
+      Some(23),
+      "stuck at 3480: turn in at ",
+      ": refused with code 23",
+    ),
+    #(
+      "a hand-in the server answers nothing to",
+      True,
+      None,
+      None,
+      "stuck at 3480: turn in at ",
+      ": brought no relevant change",
+    ),
+    #(
+      "an error read before the hand-in was sent is not the hand-in's",
+      True,
+      Some(27),
+      None,
+      "stuck at 3480: turn in at ",
+      ": brought no relevant change",
+    ),
+    #(
+      "an accept refused with a code",
+      False,
+      None,
+      Some(23),
+      "stuck at 3480: accept from 11061",
+      ": refused with code 23",
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, achieved, on_talk, on_send, begins, ends) = row
+    let run = refused_run(achieved:, on_talk:, on_send:)
+    let assert Played(played) = run.ended as { label <> ": the route goes on" }
+    let assert Ok(aside) =
+      list.find(played.aside, fn(aside) { aside.quest_id == 3480 })
+      as { label <> ": the quest is set aside" }
+    assert string.starts_with(aside.reason, begins)
+      && string.ends_with(aside.reason, ends)
+      as { label <> ": " <> aside.reason }
   })
 }

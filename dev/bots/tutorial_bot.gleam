@@ -35,13 +35,15 @@
 ////
 //// - a third death on a quest sets the quest aside and goes on; deaths in a hunt are counted
 ////   for each level, where the third ends that level's hunt;
-//// - a quest set aside is abandoned, and the items a turn-in adds to the bags are deleted, so
-////   that neither the quest log nor the bags fill;
+//// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
+////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
+////   (`bag_keeping`);
 //// - the fight plan is made again at each level;
 //// - between actions the frames read so far are dropped, and what the bot goes on reading of
 ////   them is kept (`Kept`), so that a long run holds no more frames than one action reads.
 
 import bots/aside_kind
+import bots/bag_keeping
 import bots/bot_frames
 import bots/death_answer
 import bots/fight_bot
@@ -68,7 +70,6 @@ import genesis_prime/data/message/half_float
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/item_added
-import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
@@ -97,7 +98,6 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
-import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/rapid_transport
@@ -208,6 +208,9 @@ pub type Stop {
   UnitsStayedFighting(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
+  /// The server refused the step's accept or hand-in with a generic error (0x106) of this
+  /// code.
+  ServerRefused(step: String, code: Int)
   /// The bot's unit died this many times on this quest (the limit is a guess that a bot
   /// dying three times at one place will not get through); `killer` is as in
   /// `PressRefusedDead`.
@@ -387,6 +390,11 @@ pub fn describe(stop stop: Stop) -> String {
       <> " ms"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+    ServerRefused(step:, code:) ->
+      describe(stop: StuckAfterTheLanding(
+        step:,
+        reason: bag_keeping.words(code:),
+      ))
     RepeatedDeath(quest_id:, deaths:, killer:) ->
       "the bot's unit died "
       <> int.to_string(deaths)
@@ -452,6 +460,7 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     NoUnitStands(..) -> Some(aside_kind.NoUnitStands)
     UnitsStayedFighting(..) -> Some(aside_kind.UnitsFighting)
     StuckAfterTheLanding(..) -> Some(aside_kind.StuckAfterTheLanding)
+    ServerRefused(code:, ..) -> Some(bag_keeping.kind(code:))
     Unplayable(reason:) -> quest_plan.set_aside_kind(reason:)
     QuestGranted(..)
     | NoFightingAbility(..)
@@ -793,6 +802,9 @@ pub opaque type Bot {
     waited: Set(Int),
     /// The quest and slot the action being carried out works on, none for a hunt.
     working: Option(#(Int, Option(Int))),
+    /// How many chunks had been read when the step sent its accept or hand-in, none for a
+    /// step that has sent neither.
+    asked: Option(Int),
     /// The leg's zone, while the last report names a zone the bot visited for a goal.
     visiting_from: Option(Int),
     /// The World of the last 0xAD read, none when none was.
@@ -1301,7 +1313,8 @@ fn after_a_respawn(
 /// gives up hunting at the level: a guess.
 const failed_hunts_limit = 3
 
-/// One kill of a creature of these, the money of it taken. With no unit at any of their places
+/// One kill of a creature of these, its loot taken and the items of it deleted
+/// (`delete_added`), so that only the money stays. With no unit at any of their places
 /// the bot waits one respawn and looks once more; a wait its first look made for a unit it
 /// had used up is that one.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
@@ -1322,7 +1335,10 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   case hunted {
     Ok(bot) -> {
       game_client.loot_vacuum(game: bot.game)
-      let bot = heard_since(bot: settle(bot), began:)
+      let vacuumed = list.length(bot.chunks)
+      let bot = settle(bot)
+      let bot = delete_added(bot, frames: read_since(bot:, began: vacuumed))
+      let bot = heard_since(bot:, began:)
       let kills = kills_since(units: bot.units, creatures:, before:)
       let bot = counted(bot, level:, kills:)
       case is_dead(bot:) {
@@ -2176,7 +2192,7 @@ fn carry_out(
   action action: quest_plan.Action,
 ) -> Result(Bot, Halt) {
   use bot <- result.try(followed(bot))
-  let bot = working_on(bot, action:)
+  let bot = Bot(..working_on(bot, action:), asked: None)
   let bot = Bot(..bot, log: quest_plan.sent(log: bot.log, action:))
   let before = bot.log
   let began = list.length(bot.chunks)
@@ -2231,9 +2247,30 @@ fn carry_out(
         reason: "an action that ends the plan was carried out",
       ))
   }
-  use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
-  judged(bot: heard_since(bot:, began:), action:, before:)
-  |> result.map(mounted(_, since: began))
+  {
+    use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
+    judged(bot: heard_since(bot:, began:), action:, before:)
+    |> result.map(mounted(_, since: began))
+  }
+  |> result.map_error(naming_the_refusal(_, action:))
+}
+
+/// The halt of a step whose accept or hand-in the server answered with a generic error, which
+/// names the error's code; any other halt as it is.
+fn naming_the_refusal(
+  halt halt: Halt,
+  action action: quest_plan.Action,
+) -> Halt {
+  let bot = halted_bot(halt)
+  let refusal =
+    option.to_result(bot.asked, Nil)
+    |> result.try(fn(began) { bag_keeping.refusal_in(read_since(bot:, began:)) })
+  case refusal, bot.landed {
+    Error(Nil), _ -> halt
+    Ok(code), True ->
+      Stopped(bot:, stop: ServerRefused(step: name_of(action:), code:))
+    Ok(code), False -> Blocked(bot:, reason: bag_keeping.words(code:))
+  }
 }
 
 /// On a route, the bot with the units already used for the action's quest and slot as the
@@ -2569,6 +2606,7 @@ fn at_the_entry(
       used: dict.new(),
       waited: set.new(),
       working: None,
+      asked: None,
       visiting_from: None,
       now_world: None,
       control: None,
@@ -3579,6 +3617,7 @@ fn accept_from(
     True -> mentioned(bot, quest_id:)
     False -> bot
   }
+  let bot = asking(bot)
   let #(accepted, have) =
     quest_bot.accept(
       game: bot.game,
@@ -3748,6 +3787,11 @@ fn turns_in_by_call(
   && quest_plan.hands_in_by_call(tables: bot.env.sources.tables, quest_id:)
 }
 
+/// The bot about to send its step's accept or hand-in.
+fn asking(bot: Bot) -> Bot {
+  Bot(..bot, asked: Some(list.length(bot.chunks)))
+}
+
 /// The bot after it turned the quest in (0x35D), at a creature or by the communicator.
 fn rewarded(
   bot: Bot,
@@ -3768,6 +3812,7 @@ fn rewarded(
     |> list.first
     |> result.map(fn(reward) { reward.id })
     |> result.unwrap(or: 0)
+  let bot = asking(bot)
   // Past the landing a turn-in the server refuses is a step that changed nothing, not a wait.
   let #(turned, have) = case bot.landed {
     True ->
@@ -3795,16 +3840,13 @@ fn rewarded(
   }
 }
 
-/// The bot with every item the frames added to its bags deleted.
+/// The bot with the items the frames added to its bags deleted, as `bag_keeping` picks them.
 fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
-  game_client.items_in(frames:)
-  |> list.filter(fn(item) { item.location == bank_place.inventory_location })
-  |> list.each(fn(item) {
-    item_bot.send_delete(
-      game: bot.game,
-      place: ItemPlace(location: item.location, bag_index: item.bag_index),
-    )
-  })
+  bag_keeping.deleted(
+    tables: bot.env.sources.tables,
+    items: game_client.items_in(frames:),
+  )
+  |> list.each(item_bot.send_delete(game: bot.game, place: _))
   bot
 }
 
@@ -4117,15 +4159,18 @@ fn pressed_for_goal(
 }
 
 /// Walks to the marker of a zone goal and reports the zone it entered (0x63A), from the one it
-/// last reported.
+/// last reported. A marker that is a teleporter's pad moves the player, so the 0x636 of that
+/// move is answered, and one read after the report too: the server drops the bot's moves
+/// until it is.
 fn visit_zone(
   bot bot: Bot,
   place place: Point,
   zone zone: Int,
 ) -> Result(Bot, Halt) {
   use bot <- result.map(visit(bot:, place:))
+  echo_controls(bot:, frames: newest_read(bot:))
   game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
-  settle(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
+  settle_answering_controls(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
 }
 
 /// The bot that moved on from a zone it visited for a goal, its leg's zone reported again:

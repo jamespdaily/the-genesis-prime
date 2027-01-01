@@ -25,7 +25,7 @@ import genesis_prime/platform/step/step.{
   type QuietServiceStep, CreatureStart, OwnEffect, OwnEvent,
 }
 import genesis_prime/shared/combat/forced_move
-import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/hit.{Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell.{Key, PlayerStriker, Strike}
 import genesis_prime/shared/creature/creature_path
 import genesis_prime/shared/creature/creature_route
@@ -53,6 +53,7 @@ import support/creature_news_support
 import support/map_spawn_support
 import support/owned_key
 import support/place_support
+import support/strike_record_support
 
 /// The world of the Battle Beast tests (`spawn_support.battle_beast`).
 pub const world_id = 3460
@@ -540,22 +541,17 @@ pub fn strike(
       seq: 1,
       hit_radius: place_support.player_hit_radius,
       dead: False,
-      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+      rolls: strike_record_support.rolls,
     ),
-    offence: Offence(
-      blows: [
-        Blow(
-          spell4_effects_id: 1,
-          damage_type: 3,
-          damage: Worked(damage),
-          delay_ms: 0,
-          threat_multiplier: 1.0,
-        ),
-      ],
-      crit_chance: 0.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
-    ),
+    offence: Offence(..strike_record_support.offence, blows: [
+      Blow(
+        spell4_effects_id: 1,
+        damage_type: 3,
+        damage: Worked(damage),
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]),
     controls:,
     gates: [],
     stack: None,

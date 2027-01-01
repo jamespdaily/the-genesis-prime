@@ -23,7 +23,7 @@ import genesis_prime/platform/step/step.{
   Send, StartCreature, StartServiceTimer, Started, Stop, TimerId,
 }
 import genesis_prime/shared/combat/damage
-import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/hit.{Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell.{
   Answered, Despawned, Key, Landed, Refused, Strike,
 }
@@ -49,6 +49,7 @@ import support/creature_news_support
 import support/fixture_tables
 import support/place_support
 import support/spell_tables
+import support/strike_record_support
 import tools/owned_test
 
 const iron_node = 18_563
@@ -144,12 +145,7 @@ fn strike(
   Strike(
     key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
     from: step.Unit(map_support.address(number: 2)),
-    offence: Offence(
-      blows:,
-      crit_chance: 1.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
-    ),
+    offence: Offence(..strike_record_support.offence, blows:, crit_chance: 1.0),
     striker: strike_tell.PlayerStriker(
       unit_id: 1,
       group_id: 0,
@@ -163,7 +159,7 @@ fn strike(
       seq: 1,
       hit_radius: place_support.player_hit_radius,
       dead: False,
-      rolls: Rolls(crit: 0.0, deflect: 0.0, glance: 0.0),
+      rolls: strike_record_support.every_roll(0.0),
     ),
     controls: [],
     gates: [],

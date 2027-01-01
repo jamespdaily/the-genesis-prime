@@ -37,7 +37,6 @@
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/objective_action
 import genesis_prime/character/quest/objective_row
-import genesis_prime/character/quest/quest
 import genesis_prime/data/content/refusal.{type Refusal}
 import genesis_prime/data/gap
 import genesis_prime/data/table/creature2
@@ -46,6 +45,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4_effects
 import genesis_prime/shared/quest/objective_link
+import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/effect_kind
 import genesis_prime/shared/unit/faction_level
@@ -107,14 +107,14 @@ pub fn select(
 }
 
 /// The player factions the quest allows, each with its name: 0 Exile, 1 Dominion, 2 either
-/// (`quest.allowed_factions`).
+/// (`quest_row.allowed_factions`).
 fn players_of(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> List(#(Int, String)) {
   let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
     as "a quest an objective is listed in has its Quest2 row"
-  list.map(quest.allowed_factions(quest: row), fn(faction) {
+  list.map(quest_row.allowed_factions(quest: row), fn(faction) {
     case faction == faction_level.exile_faction {
       True -> #(faction, "Exile")
       False -> #(faction, "Dominion")

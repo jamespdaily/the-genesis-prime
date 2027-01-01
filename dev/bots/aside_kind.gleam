@@ -56,6 +56,9 @@ pub type Kind {
   WaitsOnQuest
   /// A cast goal with no unit to aim at and no marker to press it at.
   NoCastPlace
+  /// The server refused a step of the quest with 0x106 code 27 (Item_InventoryFull): the
+  /// bot's bags had no room.
+  BagsFull
 }
 
 /// Every kind, once.
@@ -81,6 +84,7 @@ pub fn all() -> List(Kind) {
     NoZoneMarker,
     WaitsOnQuest,
     NoCastPlace,
+    BagsFull,
   ]
 }
 
@@ -107,6 +111,7 @@ pub fn name(kind kind: Kind) -> String {
     NoZoneMarker -> "no_zone_marker"
     WaitsOnQuest -> "waits_on_quest"
     NoCastPlace -> "no_cast_place"
+    BagsFull -> "bags_full"
   }
 }
 

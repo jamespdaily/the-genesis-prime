@@ -114,6 +114,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     zone_family: None,
     scripts: scripts(),
     reused: set.new(),
+    teleporters: [],
   )
 }
 
