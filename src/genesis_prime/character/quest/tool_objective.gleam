@@ -204,10 +204,13 @@ fn tables_broken(
           index:,
           objective: listed_objective,
         ),
-        // A goal with no pane and one spell is judged by the spell's plan (`aim_broken`).
-        case listed_objective.reward_pane, link {
-          0, Ok(_) -> []
-          _, _ ->
+        // A goal with no pane takes a spell cast on the caster, which needs no creature.
+        case
+          listed_objective.reward_pane == 0
+          && casts_link_on_caster(tables:, link:)
+        {
+          True -> []
+          False ->
             objective_row.pane_broken(
               tables:,
               objective: listed_objective,
@@ -347,13 +350,6 @@ fn aim_broken(
         tool_link.counted_group(objective: listed_objective)
       {
         Ok(target_mechanic.OnTheCaster), 0 -> []
-        Ok(target_mechanic.TakesAUnit), 0 -> [
-          "QuestObjective "
-          <> int.to_string(listed_objective.objective_id)
-          <> " has no reward pane, so no unit is the one to use the tool at, and spell "
-          <> int.to_string(spell4_id)
-          <> " takes a unit the press names",
-        ]
         Ok(target_mechanic.TakesAUnit), _ -> []
         Ok(target_mechanic.OnTheCaster), _ -> [
           not_aimed(
@@ -372,6 +368,18 @@ fn not_aimed(spell4_id spell4_id: Int, why why: String) -> String {
   <> int.to_string(spell4_id)
   <> " is not one a press can aim at a unit: "
   <> why
+}
+
+/// Whether the link's one spell is cast on the caster.
+fn casts_link_on_caster(
+  tables tables: table_store.Tables,
+  link link: Result(tool_link.Link, tool_link.Why),
+) -> Bool {
+  link
+  |> result.map(fn(link) {
+    target_mechanic.casts_on_caster(tables:, spell4_id: link.spell4_id)
+  })
+  |> result.unwrap(False)
 }
 
 /// Whether a press of the linked spell at the creature can pass the client's cast-group test

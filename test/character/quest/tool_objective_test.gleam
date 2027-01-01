@@ -464,7 +464,7 @@ pub fn every_row_of_the_tool_table_passes_the_load_check_over_the_client_tables_
     as "each row is a visible, required, marked goal that no item that casts a spell names and no other table holds, with one spell a press can finish it by, over the client's own rows"
 }
 
-pub fn the_tool_migration_seeds_14_server_choice_rows_test() -> Nil {
+pub fn the_tool_migrations_seed_server_choice_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   let #(database, rows) = migrated()
   assert objective_set.ids(rows:, table: tool_objective.table)
