@@ -5,6 +5,8 @@
 //// - `QuestObjective.type.3` (12706 names 32970, 12715 names 33183) and `.type.11` (10369's
 ////   reward pane, TargetGroup 3509, lists 30808).
 //// - Creature2 32975 (faction 363): a Friendly creature that no row of the ones passed names.
+//// - `QuestObjective.type.18`: goal 8209 of quest 5544 counts each unit of TargetGroup 4163,
+////   which lists Creature2 24358 to 24362 and not 32970.
 
 import genesis_prime/character/quest/standing_creature.{Row}
 import genesis_prime/data/content/refusal.{RowId}
@@ -93,4 +95,17 @@ pub fn a_standing_creature_row_the_client_would_not_allow_is_refused_by_the_load
       )
       as { "a goal of type " <> int.to_string(kind) }
   })
+}
+
+pub fn a_checklist_goal_names_only_its_groups_creatures_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let named = Row(creature_id: 24_359, objective_id: 8209)
+  assert standing_creature.select(rows: [named], tables:)
+    == Ok(set.from_list([24_359]))
+    as "TargetGroup 4163 lists 24359"
+  let other = Row(creature_id: 32_970, objective_id: 8209)
+  let assert Error([refusal]) = standing_creature.select(rows: [other], tables:)
+    as "TargetGroup 4163 does not list 32970"
+  assert refusal.row == RowId(32_970)
 }

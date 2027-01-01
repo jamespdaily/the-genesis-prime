@@ -110,7 +110,13 @@ pub fn the_stored_place_and_creature_rows_are_taken_by_the_load_test() -> Nil {
   let assert Ok(standing) = standing_creature.select(rows: creatures, tables:)
     as "the load takes every stored creature"
   assert standing
-    == set.from_list([30_808, 31_721, 32_970, 32_971, 32_975, 32_994, 33_183])
+    == set.from_list([
+      30_808, 31_721, 32_970, 32_971, 32_975, 32_994, 33_183, 13_663, 13_809,
+      13_993, 30_224, 39_374, 48_657, 58_572, 71_582, 24_119, 24_120, 24_121,
+      24_122, 24_358, 24_359, 24_360, 24_361, 24_362, 24_376, 26_210, 26_286,
+      26_717, 31_054, 33_720, 33_887, 35_625, 34_727, 37_790, 41_796, 42_418,
+      47_030, 51_479, 58_989, 62_404, 62_418, 63_359, 70_251,
+    ])
 }
 
 const row_9088 =

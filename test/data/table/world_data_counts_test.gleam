@@ -459,6 +459,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 1
         // the Defend starter of migration 0201
         + 1
+        // the quest people of migration 0203's standing_creature rows
+        + 8
         + placed_started_in(22)
         + stands_started_in(22)
         + 40
@@ -478,6 +480,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the rows of the creatures migration 0199's standing_creature rows name, which the
         // load starts though Friendly to both: 13 stored or placed, and 33183's stand
         + 14
+        // the quest people of migration 0203's standing_creature rows
+        + 51
         + 8
         + 13
         + 180
@@ -500,6 +504,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + placed_started_in(1061)
         + stands_started_in(1061)
         + 39
+        // the quest people of migration 0203's standing_creature rows, Creature2 58989 twice:
+        // this database holds no place's row, so it stands at two goals' markers
+        + 12
         + 856
         // the rows captured at a health of 0
         + 86
