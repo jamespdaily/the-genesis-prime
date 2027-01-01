@@ -3760,6 +3760,7 @@ fn defended_member(state: State, key: soldier.Key) -> Result(RingMember, Nil) {
   )
 }
 
+/// The state with the brought creature `key` and its spawn `spawn` out of both maps.
 fn soldier_unkeyed(state: State, key: soldier.Key, spawn: SpawnId) -> State {
   State(
     ..state,
