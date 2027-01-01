@@ -9595,6 +9595,39 @@ pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> N
     as string.inspect(played.aside)
 }
 
+pub fn a_routes_press_refused_with_result_100_is_pressed_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 8986 slot 0: the press on Creature2 51673 is refused with result 100
+  // (TargetIsNotUseable) and then with 91, which ends the goal.
+  let refused = process.new_subject()
+  let run =
+    goal_route(
+      quest: 8986,
+      held: [],
+      units: [#(0x2700, 51_673)],
+      reused: [],
+      answer: fn(sent) {
+        case presses_at(sent:, unit: 0x2700) {
+          [client_cast_id, ..] -> {
+            let result = case count(of: refused) {
+              0 -> 100
+              _ -> 91
+            }
+            process.send(refused, Nil)
+            [refused_with(client_cast_id:, spell4_id: 42_386, result:)]
+          }
+          [] -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as string.inspect(played.stopped)
+  assert count(of: refused) == 2 as "the press refused with 100 is made again"
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.slot) })
+    == [#(8986, Some(0))]
+    as string.inspect(played.aside)
+}
+
 pub fn a_refused_button_press_ends_a_play_that_is_no_route_test() -> Nil {
   use <- owned_test.run(60_000)
   // Only a route sets a quest aside for a refused press: past the landing of the tutorial's
@@ -10082,6 +10115,28 @@ fn hunting_run(
   presses presses: Int,
   answer answer: fn(Frame) -> List(Frame),
 ) -> #(PeerRun, List(bot_state.Standing)) {
+  hunting_run_watching(
+    level:,
+    bag:,
+    beasts:,
+    hunts:,
+    presses:,
+    watching: raw_socket(),
+    answer: fn(sent) { list.flat_map(sent, answer) },
+  )
+}
+
+/// `hunting_run` with what is watched of the run, and with `answer` given all the bot sent
+/// since the last read, at each read.
+fn hunting_run_watching(
+  level level: Int,
+  bag bag: List(#(Int, Int)),
+  beasts beasts: Int,
+  hunts hunts: Int,
+  presses presses: Int,
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> #(PeerRun, List(bot_state.Standing)) {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   pongs(peer:, presses:)
   let turned = process.new_subject()
@@ -10114,12 +10169,148 @@ fn hunting_run(
       }
     },
     moved: fn(_) { None },
-    watching: raw_socket(),
-    answer: fn(sent) { list.flat_map(sent, answer) },
+    watching:,
+    answer:,
   )
 }
 
-/// The go on the unit and its death, after the press's confirmation.
+/// A 0x908 of the unit's threat on the player.
+fn targets_the_player(unit_id unit_id: Int) -> Frame {
+  message_support.encoded_frame(
+    unit_target.message_id,
+    unit_target.encode(UnitTarget(unit_id:, target_unit_id: player, threat: 1)),
+  )
+}
+
+/// Whether a move (0x637) among the messages is to a place further than 50 metres along x
+/// from the one the beasts stand at.
+fn walked_off(sent: List(Frame)) -> Bool {
+  list.flat_map(sent, moved_xs)
+  |> list.any(fn(x) { float.absolute_value(x -. 4600.65) >. 50.0 })
+}
+
+pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // One hunt of one Battle Beast (unit 0x2001). Its kill leaves the player in a fight (0x89a).
+  let killed = fn(frame, unit) {
+    list.append(killed_by(press: frame, unit:), [own_health(health: 1)])
+  }
+
+  // A second unit of it strikes: it is struck too, and the health rests to full, which the
+  // server tells after the rest's first wait.
+  let pressed = process.new_subject()
+  let waited = process.new_subject()
+  let waits = fn(waited) {
+    Watching(..raw_socket(), passing: fn(ms) {
+      case ms {
+        1000 -> process.send(waited, Nil)
+        _ -> Nil
+      }
+    })
+  }
+  let #(run, _) =
+    hunting_run_watching(
+      level: 3,
+      bag: tutorial_bot_support.medic_bag,
+      beasts: 1,
+      hunts: 1,
+      presses: 2,
+      watching: waits(waited),
+      answer: fn(sent) {
+        let answers =
+          list.flat_map(sent, fn(frame) {
+            case frame.message_id {
+              0x009A -> {
+                let nth = count(of: pressed)
+                process.send(pressed, Nil)
+                case nth {
+                  0 ->
+                    list.flatten([
+                      tutorial_bot_support.standing_beside_the_player(
+                        unit_id: 0x2002,
+                        creature_id: battle_beast,
+                      ),
+                      [
+                        combat(unit_id: player, in_combat: 1),
+                        combat(unit_id: 0x2002, in_combat: 1),
+                        targets_the_player(unit_id: 0x2002),
+                      ],
+                      killed(frame, 0x2001),
+                    ])
+                  _ ->
+                    list.append(killed(frame, 0x2002), [
+                      combat(unit_id: 0x2002, in_combat: 0),
+                      combat(unit_id: player, in_combat: 0),
+                    ])
+                }
+              }
+              _ -> []
+            }
+          })
+        case count(of: pressed) >= 2 && count(of: waited) >= 1 {
+          True -> list.append(answers, [own_health(health: 1_000_000)])
+          False -> answers
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None as "a second attacker: the route goes on"
+  assert list.length(killer_cast_ids(run.sent)) == 2
+    as "a second attacker: it is struck too"
+  assert list.contains(run.advances, 1000)
+    as "a second attacker: the bot rests after the fights"
+
+  // The player stays in a fight with no unit the bot can strike: it walks off. The fight
+  // ends after `ends_after` waits of a second, or never.
+  let rows = [
+    #("an attacker out of reach: the bot walks off", Some(15), 1),
+    #("the bound is reached: the try ends", None, 0),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, ends_after, kills) = row
+    let waited = process.new_subject()
+    let #(run, stood) =
+      hunting_run_watching(
+        level: 3,
+        bag: tutorial_bot_support.medic_bag,
+        beasts: 1,
+        hunts: 1,
+        presses: 1,
+        watching: waits(waited),
+        answer: fn(sent) {
+          let answers =
+            list.flat_map(sent, fn(frame) {
+              case frame.message_id {
+                0x009A -> [
+                  combat(unit_id: player, in_combat: 1),
+                  ..killed_by(press: frame, unit: 0x2001)
+                ]
+                _ -> []
+              }
+            })
+          case ends_after {
+            Some(after) ->
+              case count(of: waited) >= after {
+                True ->
+                  list.append(answers, [
+                    combat(unit_id: player, in_combat: 0),
+                    own_health(health: 1_000_000),
+                  ])
+                False -> answers
+              }
+            None -> answers
+          }
+        },
+      )
+    let assert Played(played) = run.ended as string.inspect(run.ended)
+    assert played.stopped == None as name
+    assert walked_off(run.sent) as name
+    let assert Ok(last) = list.last(stood) as name
+    assert last.kills_in_leg == kills as name
+    assert count(of: waited) <= 30 as name
+  })
+}
+
 fn killed_by(press press: Frame, unit unit: Int) -> List(Frame) {
   [
     confirmed_press(client_cast_id: cast_id_of(press), spell4_id: 58_832),

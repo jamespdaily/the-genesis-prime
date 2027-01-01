@@ -17,6 +17,7 @@ import bots/aside_kind
 import bots/bag_keeping
 import bots/bot_frames
 import bots/bot_worker
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/refusal_kind
@@ -90,6 +91,10 @@ pub type Unused {
 pub type Note {
   Heard(frames: List(Frame), aside: List(quest_plan.Aside))
   Stood(stand_in: StandIn)
+  /// The bot's unit died doing this, at this level, struck by units of these creatures.
+  Fell(died: bot_state.Died, level: Int, strikers: List(Int))
+  /// The bot left the creature out of its fights.
+  LeftAlone(creature_id: Int, why: fight_plan.LeftOut)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -132,6 +137,8 @@ pub opaque type Gathered {
     aside: List(quest_plan.Aside),
     stand_ins: List(StandIn),
     waits: List(#(List(Int), Int)),
+    deaths: List(#(bot_state.Died, Int, List(Int))),
+    left_alone: List(#(Int, fight_plan.LeftOut)),
     start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
@@ -171,6 +178,8 @@ pub fn new() -> Gathered {
     aside: [],
     stand_ins: [],
     waits: [],
+    deaths: [],
+    left_alone: [],
     start_zones: [],
     legs: [],
     peak_bytes: 0,
@@ -182,6 +191,12 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     Heard(frames:, aside:) ->
       list.fold(frames, with_aside(gathered, aside), heard_frame)
     Stood(stand_in:) -> stood(gathered, stand_in)
+    Fell(died:, level:, strikers:) ->
+      Gathered(..gathered, deaths: [#(died, level, strikers), ..gathered.deaths])
+    LeftAlone(creature_id:, why:) -> {
+      let left = list.key_set(gathered.left_alone, creature_id, why)
+      Gathered(..gathered, left_alone: left)
+    }
     Waited(creature_ids:, ms:) ->
       Gathered(..gathered, waits: [#(creature_ids, ms), ..gathered.waits])
     StartZone(zone:, left:) ->
@@ -484,6 +499,7 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     aside_kind.UnhandledObjective
     | aside_kind.NoToolUnit
     | aside_kind.GroupCreature
+    | aside_kind.NothingToFight
     | aside_kind.RepeatedDeath
     | aside_kind.BagsFull -> Bot
     aside_kind.NoUnitStands
@@ -538,6 +554,7 @@ fn stop_tag(stop: stops.Stop) -> Tag {
     | stops.ChoiceRefused(..)
     | stops.RepeatedDeath(..)
     | stops.GroupCreature(..)
+    | stops.NoCreatureToFight(..)
     | stops.BarRefused(..)
     | stops.TurretFlowNotOnARealClock(..) -> Bot
     stops.MissingSpawn(..)
@@ -685,6 +702,8 @@ pub fn render(
     start_zone_section(gathered),
     section("Stand-ins", stand_in_lines(gathered)),
     section("Respawn waits", wait_lines(gathered)),
+    section("Deaths", death_lines(gathered)),
+    section("Creatures left out", left_alone_lines(gathered)),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
     list.flat_map(list.reverse(gathered.legs), leg_lines(tables, gathered, _)),
@@ -700,6 +719,36 @@ fn wait_lines(gathered: Gathered) -> List(String) {
     int.to_string(ms)
     <> " ms for Creature2 "
     <> string.join(list.map(creature_ids, int.to_string), " or ")
+  })
+}
+
+/// One line for each death of the bot's unit, in the order died.
+fn death_lines(gathered: Gathered) -> List(String) {
+  list.map(list.reverse(gathered.deaths), fn(death) {
+    let #(died, level, strikers) = death
+    let doing = case died {
+      bot_state.OnStep(quest_id: Some(quest_id)) ->
+        "on quest " <> int.to_string(quest_id)
+      bot_state.OnStep(quest_id: None) -> "on a step of no quest"
+      bot_state.Hunting(..) -> "hunting"
+      bot_state.AtExit -> "at the exit"
+    }
+    let by = case strikers {
+      [] -> "no unit the bot read of"
+      _ -> "Creature2 " <> string.join(list.map(strikers, int.to_string), ", ")
+    }
+    doing <> " at level " <> int.to_string(level) <> ", struck by " <> by
+  })
+}
+
+/// One line for each creature left out of a slay.
+fn left_alone_lines(gathered: Gathered) -> List(String) {
+  list.map(gathered.left_alone, fn(left) {
+    "Creature2 "
+    <> int.to_string(left.0)
+    <> ": "
+    <> fight_plan.left_words(why: left.1)
+    <> " it"
   })
 }
 

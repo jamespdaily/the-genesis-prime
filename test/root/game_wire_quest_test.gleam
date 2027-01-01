@@ -181,6 +181,7 @@ fn run_row(
         silence: silence.Final,
         heard: fn(_, _) { Nil },
         respawn_waited: fn(_, _) { Nil },
+        told: fn(_) { Nil },
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
       start_zone: setup.start_zone,

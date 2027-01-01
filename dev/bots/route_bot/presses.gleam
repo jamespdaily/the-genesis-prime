@@ -8,7 +8,7 @@ import bots/press_clearing
 import bots/quest_bot
 import bots/quest_plan
 import bots/route_bot/bot_state.{
-  type Bot, type Halt, type Point, Blocked, Bot, Stopped,
+  type Bot, type Halt, type Point, Blocked, Bot, Stopped, Units,
 }
 import bots/route_bot/fights
 import bots/route_bot/finding.{StoredSpawn}
@@ -16,6 +16,7 @@ import bots/route_bot/hearing
 import bots/route_bot/moving
 import bots/route_bot/stops.{PressRefused}
 import bots/route_bot/waiting
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/quest_objective_progress.{
@@ -443,11 +444,26 @@ fn facing(bot: Bot, unit_id unit_id: Int) -> Bot {
   }
 }
 
+/// How often a route presses again a unit whose press was refused as no usable target, and
+/// how long it waits before: guesses.
+const presses_again = 3
+
+const press_again_ms = 1000
+
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
-/// gives what the server confirmed of the cast and the creature of the unit pressed.
+/// gives what the server confirmed of the cast and the creature of the unit pressed. A route
+/// presses again after a refusal with result 100 (TargetIsNotUseable).
 pub fn pressed(
   bot: Bot,
   creatures creatures: List(Int),
+) -> Result(#(Bot, Int, Int), Halt) {
+  pressed_with(bot, creatures:, again: presses_again)
+}
+
+fn pressed_with(
+  bot: Bot,
+  creatures creatures: List(Int),
+  again again: Int,
 ) -> Result(#(Bot, Int, Int), Halt) {
   use #(bot, unit_id) <- result.try(finding.approach_one_of(
     bot,
@@ -504,8 +520,29 @@ pub fn pressed(
     )
   case answered {
     PressConfirmed(server_cast_id:) -> Ok(#(bot, server_cast_id, creature))
-    PressRefusedWith(results:) ->
-      Error(Stopped(bot:, stop: fights.refusal(bot:, client_cast_id:, results:)))
+    PressRefusedWith(results:) -> {
+      let not_useable = cast_result.to_value(cast_result.TargetIsNotUseable)
+      case
+        option.is_some(bot.going)
+        && again > 0
+        && list.contains(results, not_useable)
+      {
+        True -> {
+          bot.env.advance(press_again_ms)
+          let spent = set.delete(bot.units.spent, unit_id)
+          pressed_with(
+            hearing.settle(Bot(..bot, units: Units(..bot.units, spent:))),
+            creatures:,
+            again: again - 1,
+          )
+        }
+        False ->
+          Error(Stopped(
+            bot:,
+            stop: fights.refusal(bot:, client_cast_id:, results:),
+          ))
+      }
+    }
     PressUnanswered ->
       Error(Blocked(
         bot:,

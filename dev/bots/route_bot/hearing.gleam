@@ -1,6 +1,7 @@
 //// What the quest bot reads: each read folded into the bot, and the answers a read asks for.
 
 import bots/bot_frames
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{type Bot, type Halt, type Units, Bot, Units}
@@ -10,10 +11,13 @@ import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/leave_ride_request
+import genesis_prime/data/message/unit_cc_state_applied
+import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -103,6 +107,7 @@ pub fn took(
     have:,
     chunks: [frames, ..bot.chunks],
     units: hear(units: bot.units, frames:),
+    foes: foes_after(bot, frames:),
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
     max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
     health: bot_frames.own_health_in(frames:, own: bot.own, or: bot.health),
@@ -126,6 +131,73 @@ pub fn took(
       Ok(_) -> None
       Error(Nil) -> bot.offer
     },
+  )
+}
+
+/// The bot's foes after the frames: each new creature's health, the crowd control put on the
+/// bot's unit and ended, and what the fight events say. A death of the bot's unit and a world
+/// entry end every state on it with no 0x880.
+fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
+  let told =
+    list.fold(frames, bot.foes, fn(foes, frame) {
+      case frame.message_id {
+        0x0262 ->
+          case game_client.created_unit(body: frame.body) {
+            Ok(game_client.CreatureCreated(unit:)) ->
+              unit_fields.stat(
+                tail: unit.tail,
+                stat_id: unit_fields.health_stat,
+              )
+              |> result.map(fn(health) {
+                let health = dict.insert(foes.health, unit.unit_id, health)
+                fight_plan.Foes(..foes, health:)
+              })
+              |> result.unwrap(foes)
+            _ -> foes
+          }
+        _ -> foes
+      }
+    })
+  let told =
+    list.fold(
+      bot_frames.decoded(
+        frames,
+        unit_cc_state_applied.message_id,
+        unit_cc_state_applied.decode,
+      ),
+      told,
+      fn(foes, applied) {
+        use <- bool.guard(when: applied.unit_id != bot.own, return: foes)
+        let held = dict.insert(foes.held, applied.instance_id, applied.state)
+        fight_plan.Foes(..foes, held:)
+      },
+    )
+  let told =
+    list.fold(
+      bot_frames.decoded(
+        frames,
+        unit_cc_state_ended.message_id,
+        unit_cc_state_ended.decode,
+      ),
+      told,
+      fn(foes, ended) {
+        use <- bool.guard(when: ended.unit_id != bot.own, return: foes)
+        let held = dict.delete(foes.held, ended.instance_id)
+        fight_plan.Foes(..foes, held:)
+      },
+    )
+  let cleared =
+    list.contains(game_client.deaths_in(frames:), #(bot.own, True))
+    || option.is_some(world_in(frames:))
+  let told = case cleared {
+    True -> fight_plan.Foes(..told, held: dict.new())
+    False -> told
+  }
+  fight_plan.heard(
+    foes: told,
+    events: game_client.fight_in(frames:),
+    own: bot.own,
+    now_ms: bot.env.now(),
   )
 }
 

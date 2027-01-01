@@ -35,6 +35,8 @@ pub type Kind {
   NoTerminal
   /// A quest that completes without being taken has no creature that receives it.
   NoReceiver
+  /// Every creature a slay of the quest could kill is one the bot leaves out of its fights.
+  NothingToFight
   /// A creature the quest needs has no spawn row in the landing world's data.
   NoSpawnRow
   /// No unit of a creature the quest needs stands within sight of its spawn rows' places the
@@ -80,6 +82,7 @@ pub fn all() -> List(Kind) {
     UnknownQuest,
     NoTerminal,
     NoReceiver,
+    NothingToFight,
     NoSpawnRow,
     NoUnitStands,
     UnitsFighting,
@@ -110,6 +113,7 @@ pub fn name(kind kind: Kind) -> String {
     UnknownQuest -> "unknown_quest"
     NoTerminal -> "no_terminal"
     NoReceiver -> "no_receiver"
+    NothingToFight -> "nothing_to_fight"
     NoSpawnRow -> "no_spawn_row"
     NoUnitStands -> "no_unit_stands"
     UnitsFighting -> "units_fighting"
