@@ -2706,6 +2706,304 @@ const despawn_timer = TimerId(3)
 
 const corpse_timer = TimerId(1)
 
+// ---- a press that destroys the creature (Spell4Effects 104399, the Hellfire Tank's) ----
+//
+// The Beast stands for the tank: the players of connections 2 and 5 press it.
+
+/// The player of connection 5 as the creature takes its press: unit 4, in group 9.
+fn presser_five() -> kill_share.Hit {
+  kill_share.Hit(
+    ..striker_of_two(),
+    address: map_support.address(number: 5),
+    unit_id: 4,
+    group_id: 9,
+  )
+}
+
+/// A death by the press of `presser`, whose go was at `went_at_ms`.
+fn pressed_death(
+  presser presser: kill_share.Hit,
+  delay_ms delay_ms: Int,
+  went_at_ms went_at_ms: Int,
+) -> creature.Message {
+  creature.PressedDeath(delay_ms:, went_at_ms:, presser:)
+}
+
+/// The watched Beast with the death by connection 2's press pending since its go at 6000,
+/// due at 9000, and the step that took it.
+fn dying_at_9000() -> #(State, QuietServiceStep(creature.Outgoing)) {
+  told_raw(
+    state: watched_by_two(),
+    at_ms: 6000,
+    message: pressed_death(
+      presser: striker_of_two(),
+      delay_ms: 3000,
+      went_at_ms: 6000,
+    ),
+  )
+}
+
+/// The despawn timer fires at this time.
+fn due(
+  state state: State,
+  at_ms at_ms: Int,
+) -> #(State, QuietServiceStep(creature.Outgoing)) {
+  feed_raw(
+    state:,
+    at_ms:,
+    event: OwnEvent(step.ServiceTimerFired(despawn_timer)),
+  )
+}
+
+/// The hits of each kill the step shares.
+fn hitters_shared(
+  taken: QuietServiceStep(creature.Outgoing),
+) -> List(List(kill_share.Hit)) {
+  list.filter_map(creature_news_support.kills_shared(taken), fn(sent) {
+    case sent {
+      creature.KillShared(hits:, ..) -> Ok(hits)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// What a death by press tells the map: the kill, shared before its news, then the health,
+/// the death and the tag once for every viewer, with no 0x355.
+const a_death_told = [
+  "slain 7 of life 3", "share of 7 of life 3", "0x937(0) to all", "0x88c to all",
+  "0x93e(1) to all",
+]
+
+pub fn a_used_tank_dies_after_its_delay_test() -> Nil {
+  use <- owned_test.run(10_000)
+  let #(dying, pressed) = dying_at_9000()
+  assert timers_started(pressed) == [#(despawn_timer, 3000)]
+    as "one timer, for the go plus the delay"
+  assert creature_news_support.said_to_the_map(pressed) == []
+    as "nothing is told at the press"
+
+  let #(_, just_before) =
+    told(state: dying, at_ms: 8999, message: strike_of(damage: 1, cast_id: 7))
+  let assert Landed(..) = answer_of(just_before)
+    as "just before 3,000 ms the creature lives and takes a blow"
+
+  let #(dead, fell) = due(state: dying, at_ms: 9000)
+  assert creature_news_support.said_to_the_map(fell) == a_death_told
+    as "at 3,000 ms it dies as of a killing blow"
+  assert hitters_shared(fell) == [[striker_of_two()]]
+    as "the presser is the hit of the kill"
+  assert timers_started(fell) == [#(corpse_timer, 60_000)]
+    as "the corpse lies for the kind's respawn time"
+  assert timers_cancelled(fell) == [] as "the timer that fired is not cancelled"
+
+  let #(_, again) =
+    told_raw(
+      state: dead,
+      at_ms: 9100,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 0,
+        went_at_ms: 9100,
+      ),
+    )
+  assert support.effects_of(again) == []
+    as "a press on a tank that died by a press: no second kill and no second corpse timer"
+  let #(_, stale) = due(state: dead, at_ms: 9200)
+  assert support.effects_of(stale) == [] as "nor does a queued fire do anything"
+
+  every_presser_before_the_death_is_in_its_hits()
+  a_removal_and_a_pressed_death_meet_by_their_due_times()
+  a_killing_blow_or_a_retire_ends_a_pending_pressed_death()
+  no_guard_and_no_held_state_stops_a_pressed_death()
+}
+
+fn no_guard_and_no_held_state_stops_a_pressed_death() -> Nil {
+  use #(what, state) <- list.each([
+    #("a guard", guarded_by_two()),
+    #("a state that blocks hostile effects", invulnerable_by_two()),
+  ])
+  let #(_, fell) =
+    told_raw(
+      state:,
+      at_ms: 7000,
+      message: pressed_death(
+        presser: striker_of_two(),
+        delay_ms: 0,
+        went_at_ms: 7000,
+      ),
+    )
+  assert list.contains(
+      creature_news_support.said_to_the_map(fell),
+      "0x88c to all",
+    )
+    && hitters_shared(fell) == [[striker_of_two()]]
+    as { what <> " does not stop the death" }
+}
+
+fn every_presser_before_the_death_is_in_its_hits() -> Nil {
+  let #(dying, _) = dying_at_9000()
+  let #(both, second) =
+    told_raw(
+      state: dying,
+      at_ms: 7000,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 3000,
+        went_at_ms: 7000,
+      ),
+    )
+  assert support.effects_of(second) == []
+    as "a press due later joins and the due time stands"
+  let #(_, fell) = due(state: both, at_ms: 9000)
+  assert hitters_shared(fell) == [[striker_of_two(), presser_five()]]
+    as "two pressers, both in the hits"
+
+  let #(out_of_sight, _) =
+    told(
+      state: both,
+      at_ms: 8000,
+      message: creature_news_support.unseen(by: ConnectionId(5)),
+    )
+  let #(_, fell) = due(state: out_of_sight, at_ms: 9000)
+  assert hitters_shared(fell) == [[striker_of_two(), presser_five()]]
+    as "a presser out of sight is still in the hits"
+
+  let #(sooner, reset) =
+    told_raw(
+      state: dying,
+      at_ms: 6500,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 1000,
+        went_at_ms: 6500,
+      ),
+    )
+  assert timers_cancelled(reset) == [despawn_timer]
+    && timers_started(reset) == [#(despawn_timer, 1000)]
+    as "a press due earlier sets the timer again"
+  let #(_, fell) = due(state: sooner, at_ms: 7500)
+  assert hitters_shared(fell) == [[striker_of_two(), presser_five()]]
+
+  let #(_, at_once) =
+    told_raw(
+      state: dying,
+      at_ms: 6500,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 0,
+        went_at_ms: 6500,
+      ),
+    )
+  assert hitters_shared(at_once) == [[striker_of_two(), presser_five()]]
+    && timers_cancelled(at_once) == [despawn_timer]
+    as "a press with no delay kills at once, with the pressers that waited"
+
+  let #(wounded, _) =
+    told(state: dying, at_ms: 7000, message: strike_of(damage: 1, cast_id: 8))
+  let #(_, fell) = due(state: wounded, at_ms: 9000)
+  assert list.contains(
+    creature_news_support.said_to_the_map(fell),
+    "0x88c to all",
+  )
+    as "a blow that does not kill leaves the death standing"
+}
+
+fn a_removal_and_a_pressed_death_meet_by_their_due_times() -> Nil {
+  let #(dying, _) = dying_at_9000()
+
+  let #(removing, sooner) =
+    told_raw(
+      state: dying,
+      at_ms: 6500,
+      message: despawn_at(delay_ms: 500, went_at_ms: 6500),
+    )
+  assert timers_cancelled(sooner) == [despawn_timer]
+    && timers_started(sooner) == [#(despawn_timer, 500)]
+  let #(_, left) = due(state: removing, at_ms: 7000)
+  assert creature_news_support.said_to_the_map(left)
+    |> list.contains("0x355 to all")
+    && creature_news_support.kills_shared(left) == []
+    && !list.contains(
+      creature_news_support.said_to_the_map(left),
+      "0x88c to all",
+    )
+    as "a removal due earlier wins and pays nobody"
+
+  list.each([9000, 11_000], fn(removal_due) {
+    let #(kept, later) =
+      told_raw(
+        state: dying,
+        at_ms: 6500,
+        message: despawn_at(delay_ms: removal_due - 6500, went_at_ms: 6500),
+      )
+    assert support.effects_of(later) == []
+    let #(_, fell) = due(state: kept, at_ms: 9000)
+    assert creature_news_support.said_to_the_map(fell) == a_death_told
+      as "a removal due later or at the same time does not win"
+  })
+
+  let #(removing, _) = despawning_at_10_000()
+  let #(still, later) =
+    told_raw(
+      state: removing,
+      at_ms: 6500,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 5000,
+        went_at_ms: 6500,
+      ),
+    )
+  assert support.effects_of(later) == []
+  let #(_, left) = due(state: still, at_ms: 10_000)
+  assert creature_news_support.kills_shared(left) == []
+    as "a press due after a pending removal pays nobody"
+
+  let #(killing, reset) =
+    told_raw(
+      state: removing,
+      at_ms: 6500,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 3500,
+        went_at_ms: 6500,
+      ),
+    )
+  assert support.effects_of(reset) == []
+    as "a press due at the same time: the death stands on the same timer"
+  let #(_, fell) = due(state: killing, at_ms: 10_000)
+  assert hitters_shared(fell) == [[presser_five()]]
+}
+
+fn a_killing_blow_or_a_retire_ends_a_pending_pressed_death() -> Nil {
+  let #(dying, _) =
+    told_raw(
+      state: watched_by_two(),
+      at_ms: 6000,
+      message: pressed_death(
+        presser: presser_five(),
+        delay_ms: 3000,
+        went_at_ms: 6000,
+      ),
+    )
+  let #(dead, killed) =
+    told_raw(
+      state: dying,
+      at_ms: 7000,
+      message: strike_of(damage: 60, cast_id: 1),
+    )
+  assert list.contains(timers_cancelled(killed), despawn_timer)
+    as "a killing blow first cancels the timer"
+  assert hitters_shared(killed) == [[striker_of_two()]]
+    as "and pays only its hitters"
+  let #(_, stale) = due(state: dead, at_ms: 9000)
+  assert support.effects_of(stale) == []
+
+  let #(_, retired) =
+    feed_raw(state: dying, at_ms: 7000, event: OwnEvent(Told(Retire)))
+  assert effects_named(retired) == ["stop"]
+    as "a use that released the unit stops it, and the death is lost"
+}
+
 pub fn a_despawn_of_delay_0_removes_the_creature_for_each_viewer_and_starts_its_respawn_test() -> Nil {
   use <- owned_test.run(5000)
   let #(_, taken) =

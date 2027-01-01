@@ -595,7 +595,11 @@ pub fn a_players_tell_is_delivered_to_a_running_creature_unchanged_and_dropped_f
       from: map_support.address(number: 1),
       unit_id: 2,
       life: 1,
-      payload: map_message.Despawn(delay_ms: 0, went_at_ms: 6000),
+      payload: map_message.Despawn(
+        delay_ms: 0,
+        went_at_ms: 6000,
+        end: map_message.Dies(unit_id: 1, group_id: 0),
+      ),
     )
   assert support.effects_of(dropped) == []
     as "a tell dropped by the map writes no line and sends nothing"

@@ -45,7 +45,7 @@
 //// | `ModifierStarts` | a property modifier of a player's spell starts on the creature | the running creature | the sender is a unit of this run |
 //// | `ModifierEnds` | the modifier of a source ends | the running creature | none |
 //// | `Thrown` | a ForcedMove effect of a player's cast throws the creature | the running creature | none |
-//// | `Despawn` | a DespawnUnit effect of a player's cast removes the creature | the running creature | none |
+//// | `Despawn` | an effect of a player's cast ends the creature: it is removed, or it dies | the running creature | none |
 //// | `UnitStates` | the UnitStateSet rows of a player's cast hold on the creature | the running creature | none |
 //// | `CastViewSet` | what a player's cast holds on the creature | the running creature | the sender is a unit of this run |
 //// | `CastViewEnds` | a cast holds nothing on the creature any more | the running creature | none |

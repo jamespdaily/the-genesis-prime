@@ -1929,8 +1929,6 @@ pub const short_checklist_objectives: List(Int) = [
   7207,
   7341,
   7355,
-  7894,
-  8222,
   9522,
   9964,
   10_011,

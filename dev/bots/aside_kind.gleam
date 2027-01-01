@@ -40,6 +40,8 @@ pub type Kind {
   /// No unit of a creature the quest needs stands within sight of its spawn rows' places the
   /// bot went to.
   NoUnitStands
+  /// Every unit found of a creature a press needs out of combat stayed in a fight.
+  UnitsFighting
   /// A step past the landing could not go on and names no evidence.
   StuckAfterTheLanding
   /// A creature the quest needs is made for a group, and the bot plays alone.
@@ -71,6 +73,7 @@ pub fn all() -> List(Kind) {
     NoReceiver,
     NoSpawnRow,
     NoUnitStands,
+    UnitsFighting,
     StuckAfterTheLanding,
     GroupCreature,
     RepeatedDeath,
@@ -96,6 +99,7 @@ pub fn name(kind kind: Kind) -> String {
     NoReceiver -> "no_receiver"
     NoSpawnRow -> "no_spawn_row"
     NoUnitStands -> "no_unit_stands"
+    UnitsFighting -> "units_fighting"
     StuckAfterTheLanding -> "stuck_after_the_landing"
     GroupCreature -> "group_creature"
     RepeatedDeath -> "repeated_death"

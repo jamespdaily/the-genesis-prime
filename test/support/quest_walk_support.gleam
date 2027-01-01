@@ -100,17 +100,17 @@ pub fn start_adding(
   )
 }
 
-/// Takes the stands the migrations put in Worlds 51 and 1061 out of the database, so a planted world
-/// holds of it what its folder names: with one stand there the server also stands the givers
+/// Takes the stands the migrations put in Worlds 22, 51 and 1061 out of the database, so a planted
+/// world holds of it what its folder names: with one stand there the server also stands the givers
 /// and the units of that world's quests, and the walk would be of another world with each such
 /// migration.
 fn leave_the_open_worlds_to_the_folder(db: pog.Connection) -> Nil {
   let assert Ok(_) =
     pog.query(
-      "delete from content.spawn where world_id in (51, 1061) and source_row is null",
+      "delete from content.spawn where world_id in (22, 51, 1061) and source_row is null",
     )
     |> pog.execute(db)
-    as "the migrations' stands of the two worlds go"
+    as "the migrations' stands of the three worlds go"
   Nil
 }
 
@@ -443,6 +443,7 @@ pub fn env(
     sources:,
     silence: silence.Final,
     heard:,
+    respawn_waited: fn(_, _) { Nil },
   )
 }
 

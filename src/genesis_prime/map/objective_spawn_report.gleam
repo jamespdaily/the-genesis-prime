@@ -243,7 +243,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the units of the checklist steps (types 14, 18 and 10 with a group) that name no circle: 47 type 14 objectives with a creature-list group and no stored spawn of it have no circle, and 10 more have circles only through their QuestDirection and no indicator circle of their own; nothing is placed for them",
+      missing: "the units of the checklist steps (types 14, 18 and 10 with a group) that name no circle: 47 type 14 objectives with a creature-list group and no stored spawn of it have no circle, and 9 more have circles only through their QuestDirection and no indicator circle of their own; nothing is placed for them",
     ),
     gap.Entry(
       area: "Objective creature placement",

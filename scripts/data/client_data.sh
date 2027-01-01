@@ -9,6 +9,8 @@
 #                                       (owner/name) into the new folder DIR, for CI
 #   scripts/data/client_data.sh unpack DIR [HOME]  checks DIR's stamp, then unpacks it under HOME
 #                                       (default $HOME) in the layout ./check reads
+#   scripts/data/client_data.sh key CODE DATA    the last part of publish: gives CI its read-only key to the
+#                                       repository DATA when CODE's secret or DATA's key is missing
 #
 # What is packed, from this machine's settings (scripts/setup/environment.sh, so env.sh):
 #   tables        every file of $GENESIS_TABLE_DIR (scripts/setup/extract_tables.py fills it)
@@ -37,9 +39,11 @@
 # GENESIS_CLIENT_DATA_FETCH_SECONDS (120).
 #
 # publish packs, creates the private repository when it is missing, pushes the pack as the
-# repository's only commit (history is replaced, so old copies do not pile up), adds a new
-# read-only deploy key, stores its private half as the secret CLIENT_DATA_KEY of this
-# repository, then removes the deploy keys it replaced. A second run replaces the first's key.
+# repository's only commit (history is replaced, so old copies do not pile up), and sees that CI
+# can read it: one deploy key of the title "CI read-only" and the secret CLIENT_DATA_KEY of this
+# repository are kept as they are, since GitHub mails the owner about each new key. When either is
+# missing, or there are two such keys, it adds a new read-only key, stores its private half as the
+# secret and removes the keys it replaced. To change the key, delete it on GitHub and publish.
 # It needs gh logged in with rights to create repositories, deploy keys and secrets.
 set -euo pipefail
 
@@ -155,7 +159,7 @@ unpack() {
 }
 
 publish() {
-  local work code_repo data_repo old_keys id
+  local work code_repo data_repo
   work=$(mktemp -d)
   trap "rm -rf '$work'" EXIT
   umask 077
@@ -170,20 +174,38 @@ publish() {
   git -C "$work/pack" commit -q -m "The client's data"
   git -C "$work/pack" -c credential.helper= -c "credential.helper=!gh auth git-credential" push --force \
     "https://github.com/$data_repo.git" main
+  read_key "$code_repo" "$data_repo"
+  echo "published $data_repo"
+}
+
+# read_key CODE DATA: CI of the repository CODE holds a read-only key to the repository DATA. In a
+# shell of its own, whose exit removes the new key's files beside publish's own folder.
+read_key() (
+  code_repo=${1:-} data_repo=${2:-}
+  [ -n "$data_repo" ] || fail "key needs both repositories: scripts/data/client_data.sh key CODE DATA"
   old_keys=$(gh api "repos/$data_repo/keys" --jq ".[] | select(.title == \"$key_title\") | .id")
+  secrets=$(gh secret list --repo "$code_repo" --json name --jq '.[].name')
+  if [ "$(wc -w <<<"$old_keys")" -eq 1 ] && grep -qx CLIENT_DATA_KEY <<<"$secrets"; then
+    echo "CI keeps its read-only key to $data_repo"
+    exit 0
+  fi
+  umask 077
+  work=$(mktemp -d)
+  trap "rm -rf '$work'" EXIT
   ssh-keygen -q -t ed25519 -N "" -C "$key_title" -f "$work/key"
   gh repo deploy-key add "$work/key.pub" --repo "$data_repo" --title "$key_title"
   gh secret set CLIENT_DATA_KEY --repo "$code_repo" <"$work/key"
   for id in $old_keys; do
     gh api -X DELETE "repos/$data_repo/keys/$id"
   done
-  echo "published $data_repo; CI's secret CLIENT_DATA_KEY on $code_repo holds its read-only key"
-}
+  echo "CI's secret CLIENT_DATA_KEY on $code_repo holds a new read-only key to $data_repo"
+)
 
 case "${1:-}" in
   pack) pack "${2:-}" ;;
   fetch) fetch "${2:-}" "${3:-}" ;;
   unpack) unpack "${2:-}" "${3:-}" ;;
   publish) publish ;;
-  *) fail "usage: scripts/data/client_data.sh pack DIR | fetch REPO DIR | unpack DIR [HOME] | publish" ;;
+  key) read_key "${2:-}" "${3:-}" ;;
+  *) fail "usage: scripts/data/client_data.sh pack DIR | fetch REPO DIR | unpack DIR [HOME] | key CODE DATA | publish" ;;
 esac

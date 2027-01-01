@@ -258,7 +258,7 @@ const excluded = 9
 
 const episode_holds_back = 10
 
-const not_mentioned = 11
+pub const not_mentioned = 11
 
 const prerequisite_unmet = 12
 

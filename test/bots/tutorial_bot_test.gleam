@@ -7741,17 +7741,25 @@ pub fn the_bot_faces_where_a_unit_that_runs_has_got_to_test() -> Nil {
 
 /// The yaws of the turns the bot sent before its first press (0x97), in order.
 fn turns_before_the_press(run run: PeerRun) {
+  commands_before(run:, press: 0x0097)
+  |> list.filter_map(fn(command) {
+    case command {
+      movement_command.Rotation(rotation) -> Ok(rotation.yaw)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The movement commands the bot sent before its first frame of the press, in order.
+fn commands_before(
+  run run: PeerRun,
+  press press: Int,
+) -> List(movement_command.MovementCommand) {
   let #(before_the_press, _) =
-    list.split_while(run.sent, fn(frame) { frame.message_id != 0x0097 })
+    list.split_while(run.sent, fn(frame) { frame.message_id != press })
   list.flat_map(before_the_press, fn(frame) {
     case player_movement.decode(frame.body) {
-      Ok(report) if frame.message_id == 0x0637 ->
-        list.filter_map(report.commands, fn(command) {
-          case command {
-            movement_command.Rotation(rotation) -> Ok(rotation.yaw)
-            _ -> Error(Nil)
-          }
-        })
+      Ok(report) if frame.message_id == 0x0637 -> report.commands
       _ -> []
     }
   })
@@ -8941,6 +8949,209 @@ pub fn a_unit_the_server_counts_once_is_not_pressed_twice_for_one_goal_test() ->
   assert sent_uses(sent: run.sent) == [0x2600] as "used once"
 }
 
+pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4784: slot 1 talks to Creature2 17215 and slot 2 uses it. Here the server removes
+  // the unit after the talk and brings it back a respawn later, as it does the Eldan Terminal
+  // (Creature2 26135) that quests 5857 and 5868 both use: the bot, which used the unit
+  // itself, waits one respawn (60 000 ms) and looks again, as it does for a hunted creature.
+  let waited = process.new_subject()
+  let gone = process.new_subject()
+  let back = process.new_subject()
+  let unit = tutorial_bot_support.standing_beside_the_player(0x2500, 17_215)
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 4784, state: 1)],
+          unit,
+          [quest_plan_support.credited(quest: 4784, slot: 0, progress: 1)],
+        ]),
+      ),
+      sources: wilds_sources([17_215]),
+      turn: quests_only,
+      watching: Watching(
+        ..unwatched(),
+        places: dict.from_list([#(17_215, [#(4600.65, -7.571, 494.996)])]),
+        passing: fn(ms) {
+          case ms == 60_000 {
+            True -> process.send(waited, Nil)
+            False -> Nil
+          }
+        },
+      ),
+      answer: fn(sent) {
+        let talked =
+          list.any(sent, fn(frame) {
+            frame.message_id == interaction_request.message_id
+          })
+        let removed = case talked {
+          True -> {
+            process.send(gone, Nil)
+            [
+              quest_plan_support.credited(quest: 4784, slot: 1, progress: 1),
+              destroyed(unit_id: 0x2500),
+            ]
+          }
+          False -> []
+        }
+        let returned = case count(of: waited) > 0 && count(of: back) == 0 {
+          True -> {
+            process.send(back, Nil)
+            unit
+          }
+          False -> []
+        }
+        let used = case presses_at(sent:, unit: 0x2500) {
+          [client_cast_id, ..] -> [
+            confirmed_press(client_cast_id:, spell4_id: 1817),
+            quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
+            quest_plan_support.told(quest: 4784, state: 3),
+          ]
+          [] -> []
+        }
+        list.flatten([removed, returned, used])
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.aside == [] as string.inspect(played.aside)
+  assert count(of: gone) == 1 as "the unit was talked to and removed"
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
+    as "one respawn's wait"
+  assert list.length(presses_at(sent: run.sent, unit: 0x2500)) == 1
+    as "the unit that came back is used"
+}
+
+pub fn a_hunt_of_a_creature_the_bot_used_waits_one_respawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 4784 talks to Creature2 17215 and uses it. The server removes the unit after the
+  // use and never brings it back, so the hunt of the same creature finds none: the bot waits
+  // one respawn for it, not one in each of the hunt's looks.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 4784, state: 1)],
+          tutorial_bot_support.standing_beside_the_player(0x2500, 17_215),
+          [quest_plan_support.credited(quest: 4784, slot: 0, progress: 1)],
+        ]),
+      ),
+      sources: wilds_sources([17_215]),
+      turn: fn(standing) {
+        case standing.has_quest, standing.hunt_over {
+          True, _ -> tutorial_bot.PlayQuest
+          False, None -> tutorial_bot.HuntOne([17_215])
+          False, Some(_) -> tutorial_bot.EndRoute
+        }
+      },
+      watching: unwatched(),
+      answer: fn(sent) {
+        let talked =
+          list.any(sent, fn(frame) {
+            frame.message_id == interaction_request.message_id
+          })
+        let talk = case talked {
+          True -> [
+            quest_plan_support.credited(quest: 4784, slot: 1, progress: 1),
+          ]
+          False -> []
+        }
+        let used = case presses_at(sent:, unit: 0x2500) {
+          [client_cast_id, ..] -> [
+            confirmed_press(client_cast_id:, spell4_id: 1817),
+            quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
+            quest_plan_support.told(quest: 4784, state: 3),
+            destroyed(unit_id: 0x2500),
+          ]
+          [] -> []
+        }
+        list.append(talk, used)
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
+    as "one respawn's wait"
+}
+
+pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot presses Northern Wilds' exit (unit 0x2400) and is moved to another world, where
+  // unit ids start again: 0x2400 is there a unit of Creature2 17215, which is removed. The
+  // talk of 4784 to that creature finds none, and the bot used none of them in this world.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run_moved(
+      peer:,
+      entry: ready_entry(
+        list.append(
+          tutorial_bot_support.standing_beside_the_player(
+            unit_id: 0x2400,
+            creature_id: wilds_exit,
+          ),
+          [quest_plan_support.told(quest: 3963, state: 1)],
+        ),
+      ),
+      sources: wilds_sources([wilds_exit]),
+      turn: quests_only,
+      moved: fn(world_id) {
+        case world_id == 870 {
+          True ->
+            Some(tutorial_bot.Onward(
+              zone: 35,
+              sources: wilds_sources([]),
+              spawns: None,
+              places: dict.new(),
+            ))
+          False -> None
+        }
+      },
+      watching: unwatched(),
+      answer: fn(sent) {
+        let pressed = list.any(sent, fn(frame) { frame.message_id == 0x0097 })
+        case pressed, yeses_in(sent) {
+          True, _ -> [
+            confirmed_press(client_cast_id: 1, spell4_id: wilds_exit_spell4),
+          ]
+          False, 1 -> {
+            tutorial_bot_support.write_frames(
+              peer:,
+              frames: list.flatten([
+                moved_home(),
+                tutorial_bot_support.standing_beside_the_player(0x2400, 17_215),
+                [
+                  destroyed(unit_id: 0x2400),
+                  quest_plan_support.told(quest: 4784, state: 1),
+                  quest_plan_support.credited(quest: 4784, slot: 0, progress: 1),
+                ],
+              ]),
+            )
+            [
+              quest_plan_support.credited(quest: 3963, slot: 0, progress: 1),
+              quest_plan_support.told(quest: 3963, state: 3),
+            ]
+          }
+          False, _ -> []
+        }
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.kind) })
+    == [#(4784, aside_kind.NoUnitStands)]
+    as string.inspect(played.aside)
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == []
+    as "no respawn is waited for a unit the bot did not use here"
+}
+
+/// The 0x355 that removes a unit.
+fn destroyed(unit_id unit_id: Int) -> Frame {
+  message_support.encoded_frame(
+    0x0355,
+    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0)),
+  )
+}
+
 /// The units of the client's uses (0xB3) among these messages, in order.
 fn sent_uses(sent sent: List(Frame)) -> List(Int) {
   list.map(
@@ -9899,4 +10110,274 @@ pub fn a_refused_press_does_not_end_the_route_test() -> Nil {
       }
     })
     == [Pressed(2), Pressed(0)]
+}
+
+/// A route past the landing of a character that holds 9426 Achieved, with these creatures
+/// spawned and these frames beside it: what the run left.
+fn simple_samples_run(
+  beside beside: List(Frame),
+  spawned spawned: List(Int),
+) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry([
+        quest_plan_support.told(quest: 9426, state: 2),
+        ..beside
+      ]),
+      sources: wilds_sources(spawned),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        case
+          list.any(sent, fn(frame) {
+            frame.message_id == quest_turn_in.message_id
+          })
+        {
+          True -> [quest_plan_support.told(quest: 9426, state: 3)]
+          False -> []
+        }
+      },
+    )
+  run
+}
+
+/// The quest and the by-communicator bit of each 0x35D sent.
+fn turn_ins(run run: PeerRun) -> List(#(Int, Int)) {
+  list.map(sent_of(run:, id: quest_turn_in.message_id), fn(frame) {
+    let assert Ok(turned) = quest_turn_in.decode(frame.body) as "0x35D decodes"
+    #(turned.quest_id, turned.by_communicator)
+  })
+}
+
+pub fn a_quest_with_no_receiver_in_the_world_is_handed_in_by_the_communicator_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 9426 holds flags 8 (`Quest2.flags.0x8`) and the one receiver Creature2 25811,
+  // which stands nowhere: the turn-in goes by the communicator (0x35D with its
+  // by-communicator bit, `opcode.0x35d`).
+  let run = simple_samples_run(beside: [], spawned: [])
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert turn_ins(run:) == [#(9426, 1)]
+  assert sent_of(run:, id: 0x07EA) == [] as "no unit is talked to"
+}
+
+pub fn a_quest_whose_receiver_stands_is_handed_in_at_the_receiver_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The same quest with a spawn of its receiver, a unit of which stands beside the player.
+  let run =
+    simple_samples_run(
+      beside: tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2600,
+        creature_id: 25_811,
+      ),
+      spawned: [25_811],
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert turn_ins(run:) == [#(9426, 0)]
+  assert talked_to(sent: run.sent, unit: 0x2600)
+}
+
+/// What an accepted quest 5881 holds with only its slot 2 open (QuestObjective 8966, a press
+/// of Spell4 31721 at a unit of TargetGroup 3958, Creature2 26100, out of combat), and one
+/// unit of it beside the player, in a fight.
+fn a_fighting_unit_of_5881() -> List(Frame) {
+  list.flatten([
+    quest_plan_support.holding(quest: 5881, credits: [
+      #(0, quest_plan_support.done_progress(quest: 5881, slot: 0)),
+      #(1, quest_plan_support.done_progress(quest: 5881, slot: 1)),
+    ]),
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: 0x2001,
+      creature_id: 26_100,
+    ),
+    [combat(unit_id: 0x2001, in_combat: 1)],
+  ])
+}
+
+pub fn a_tool_goal_whose_every_unit_stays_in_a_fight_is_set_aside_naming_the_fight_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot waits three times 10 000 ms for the fight to end, which is its own guess.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(a_fighting_unit_of_5881()),
+      sources: wilds_sources([26_100]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(_) { [] },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  let assert [aside] = played.aside as string.inspect(played.aside)
+  assert aside.quest_id == 5881 && string.contains(aside.reason, "in a fight")
+    as string.inspect(aside)
+  assert list.filter(run.advances, fn(ms) { ms == 10_000 })
+    == [10_000, 10_000, 10_000]
+    as "three waits, then the quest is set aside"
+  assert tool_presses_in(sent: run.sent) == [] as "no fighting unit is pressed"
+}
+
+pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Before the landing, where the bot's search for a unit it cannot see waits for one to be
+  // made: with the only unit fighting, the bot waits for the fight instead.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let waited = process.new_subject()
+  let over = process.new_subject()
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 5881,
+      entry: list.append(
+        tutorial_bot_support.entry_with(
+          quest_id: 5881,
+          bag: tutorial_bot_support.medic_bag,
+        ),
+        a_fighting_unit_of_5881(),
+      ),
+      watching: Watching(
+        ..unwatched(),
+        until: fn(log) {
+          quest_plan.progress_of(log:, quest_id: 5881, slot: 2) >= 1
+        },
+        passing: fn(ms) {
+          case ms == 10_000 {
+            True -> process.send(waited, Nil)
+            False -> Nil
+          }
+        },
+      ),
+      answer: fn(sent) {
+        let ended = case count(of: waited) > 0 && count(of: over) == 0 {
+          True -> {
+            process.send(over, Nil)
+            [combat(unit_id: 0x2001, in_combat: 0)]
+          }
+          False -> []
+        }
+        let pressed = case tool_presses_in(sent:) {
+          [client_cast_id, ..] -> {
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 5881, slot: 2, progress: 1),
+            ])
+            [confirmed_press(client_cast_id:, spell4_id: 31_721)]
+          }
+          [] -> []
+        }
+        list.append(ended, pressed)
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.length(tool_presses_in(sent: run.sent)) == 1
+  assert list.filter(run.advances, fn(ms) { ms == 10_000 }) == [10_000]
+    as "one wait, in which the fight ended"
+}
+
+pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 5881 slot 2 (QuestObjective 8966, pane TargetGroup 3958: Creature2 26100) is a
+  // press of Spell4 31721, whose target conditions (Spell4Conditions 17, mask 227, value 0)
+  // ask for a target out of combat (108). Two units of the pane stand, the nearer one in a
+  // fight, and a unit of a hostile faction stands where the bot would press the other from.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let calm_x = 4610.65
+  let hostile = [
+    tutorial_bot_support.created_creature_of_faction(
+      unit_id: 0x2003,
+      creature_id: battle_beast,
+      faction_id: quest_plan_support.dominion,
+    ),
+    tutorial_bot_support.moved_to(unit_id: 0x2003, x: calm_x +. 24.0),
+  ]
+  let entry =
+    list.flatten([
+      tutorial_bot_support.entry_with(
+        quest_id: 5881,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      quest_plan_support.holding(quest: 5881, credits: [
+        #(0, quest_plan_support.done_progress(quest: 5881, slot: 0)),
+        #(1, quest_plan_support.done_progress(quest: 5881, slot: 1)),
+      ]),
+      tutorial_bot_support.standing_beside_the_player(
+        unit_id: 0x2001,
+        creature_id: 26_100,
+      ),
+      [combat(unit_id: 0x2001, in_combat: 1)],
+      tutorial_bot_support.standing_at(
+        unit_id: 0x2002,
+        creature_id: 26_100,
+        x: calm_x,
+      ),
+      hostile,
+    ])
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 5881,
+      entry:,
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.progress_of(log:, quest_id: 5881, slot: 2) >= 1
+      }),
+      answer: fn(sent) {
+        case tool_presses_in(sent:) {
+          [client_cast_id, ..] -> {
+            tutorial_bot_support.write_frames(peer:, frames: [
+              quest_plan_support.credited(quest: 5881, slot: 2, progress: 1),
+            ])
+            [confirmed_press(client_cast_id:, spell4_id: 31_721)]
+          }
+          [] -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as string.inspect(run.ended)
+  assert list.map(
+      bot_frames.decoded(
+        run.sent,
+        cast_objective_ability.message_id,
+        cast_objective_ability.decode,
+      ),
+      fn(press) { press.target_unit_id },
+    )
+    == [0x2002]
+    as "the calm unit is pressed, the fighting one is not"
+  let assert Ok(danger) = dict.get(heard(hostile).others, 0x2003)
+    as "the hostile unit has a place"
+  let assert Ok(stood) = list.last(positions_before_the_press(run:))
+    as "the bot moved before it pressed"
+  assert squared_metres(stood, danger) >. 100.0
+    as {
+      "the bot presses from outside the hostile unit's aggro range of 10: "
+      <> string.inspect(stood)
+    }
+}
+
+fn squared_metres(
+  left: #(Float, Float, Float),
+  right: #(Float, Float, Float),
+) -> Float {
+  let square = fn(number) { number *. number }
+  square(left.0 -. right.0)
+  +. square(left.1 -. right.1)
+  +. square(left.2 -. right.2)
+}
+
+/// The places the bot moved to before its first tool press, in order.
+fn positions_before_the_press(
+  run run: PeerRun,
+) -> List(#(Float, Float, Float)) {
+  let metres = fn(bits) {
+    let assert Ok(value) = float32.bits(bits) |> result.try(float32.value)
+      as "a position is a finite float"
+    value
+  }
+  commands_before(run:, press: cast_objective_ability.message_id)
+  |> list.filter_map(fn(command) {
+    case command {
+      movement_command.Position(UnitPositionCommand(x:, y:, z:, ..)) ->
+        Ok(#(metres(x), metres(y), metres(z)))
+      _ -> Error(Nil)
+    }
+  })
 }

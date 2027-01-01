@@ -341,25 +341,27 @@ pub fn play(
       game: entered.game,
       have: entered.have,
       entry: entered.entry,
-      env: quest_walk_support.env(
-        world:,
-        rows: row_data.rows(tables: world.tables, settings:),
-        sources: case play.prepared {
-          None -> setup.sources
-          Some(#(leg, _)) -> leg_sources(route, leg)
-        },
-        spawns: entered.spawns,
-        places: entered.places,
-        settled: fn(unit_id) {
-          character_support.creature_settled(
-            settings:,
-            world_id: held(route.now).world_id,
-            unit_id:,
-          )
-        },
-        heard: fn(frames, aside) {
-          arrived(route.now, frames)
-          tell(report.Heard(frames:, aside:))
+      env: tutorial_bot.Env(
+        ..quest_walk_support.env(
+          world:,
+          rows: row_data.rows(tables: world.tables, settings:),
+          sources: leg_sources(route, entered.first),
+          spawns: entered.spawns,
+          places: entered.places,
+          settled: fn(unit_id) {
+            character_support.creature_settled(
+              settings:,
+              world_id: held(route.now).world_id,
+              unit_id:,
+            )
+          },
+          heard: fn(frames, aside) {
+            arrived(route.now, frames)
+            tell(report.Heard(frames:, aside:))
+          },
+        ),
+        respawn_waited: fn(creature_ids, ms) {
+          tell(report.Waited(creature_ids:, ms:))
         },
       ),
       start_zone: entered.start_zone,
@@ -580,8 +582,9 @@ fn arrived(now: Subject(Now), frames: List(Frame)) -> Nil {
   }
 }
 
-/// The leg's zones and world in place of the landing's, the player's facts kept. The start leg
-/// of the creation's landing is that landing itself, so its family is the creation's.
+/// The leg's zones and world in place of the landing's, the player's facts kept, with the
+/// creatures spawned where the leg's exit lands. The start leg of the creation's landing is
+/// that landing itself, so its family is the creation's.
 fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
   let family = case leg.level == 1 && leg.world == route.family.world_id {
     True -> route.family
@@ -602,7 +605,14 @@ fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
         zone: leg.zone,
       )
   }
-  quest_plan.Sources(..route.sources, zone_family: Some(family))
+  let past_exit = case leg.exit {
+    Some(exit) -> spawned(route.world, exit.lands_in.world)
+    None -> set.new()
+  }
+  quest_plan.Sources(
+    ..route.sources,
+    zone_family: Some(quest_plan.Family(..family, past_exit:)),
+  )
 }
 
 fn spawned(world: World, world_id: Int) -> Set(Int) {
