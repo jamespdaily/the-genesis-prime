@@ -8,32 +8,46 @@
 //// - A decision of 2026-12-30: one player of the quest's level can win a guessed wave alone.
 //// - Events 92, 97, 98, 148, 156, 285, 289 and 334 come from recordings of retail or its
 ////   beta, so players won them; the waves of the others are guesses.
+//// - Events 293 (PathSoldierEvent type 1) and 316 are Defend events, of quests 6648 and
+////   7000. The recordings show a defended unit of 293 falling to its attackers when no one
+////   helps it.
 
 import genesis_prime
 import genesis_prime/data/content/refusal
-import genesis_prime/data/table/id.{PathSoldierEventId}
+import genesis_prime/data/table/id.{type Creature2Id, PathSoldierEventId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place
 import genesis_prime/map/soldier_event as rule
+import genesis_prime/platform/address/map_id
 import genesis_prime/platform/address/spawn_source
+import genesis_prime/platform/step/step
 import genesis_prime/root/content/content
+import genesis_prime/root/content/creature_kind as content_creature_kind
 import genesis_prime/root/content/spawn as content_spawn
+import genesis_prime/shared/combat/hit
+import genesis_prime/shared/combat/strike_tell
+import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_set
+import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
+import genesis_prime/unit/creature/creature
 import gleam/dict
 import gleam/float
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/string
 import map/map_support
 import shared/creature/spawn_support
 import simplifile
 import support/character_tables
 import support/collect_placement_support as collect
+import support/connection_rule_support as rule_support
 import support/content_support
+import support/creature_news_support
 import support/database_support
 import support/owned_key
 import support/place_support
@@ -75,7 +89,12 @@ const events = [
   #(162, 25, 25_039, Dominion),
   #(165, 25, 34_206, Dominion),
   #(173, 25, 34_207, Dominion),
+  #(293, 12, 35_857, Dominion),
+  #(316, 9, 33_075, Exile),
 ]
+
+/// The Defend events: they are won by keeping a unit alive, not only by killing.
+const defences = [293, 316]
 
 /// The place files of the events, without `.sql`.
 const places = [
@@ -233,10 +252,10 @@ pub fn an_attacker_that_never_strikes_fails_the_load_and_is_named_test() -> Nil 
 pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
-  // PathSoldierEvent 4 is a defence (pathSoldierEventType 1), not a holdout.
+  // PathSoldierEvent 11 is timed (pathSoldierEventType 2): neither a holdout nor a defence.
   content_support.change(
     database:,
-    sql: "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (4, 17748, 5000, 'server_choice');",
+    sql: "insert into soldier_event (event_id, starter_creature_id, pause_ms, source) values (11, 17748, 5000, 'server_choice');",
   )
   // Event 92 has the waves 1, 2 and 3: here the last one comes in another world.
   content_support.change(
@@ -249,9 +268,289 @@ pub fn a_bad_event_row_fails_the_load_and_is_named_test() -> Nil {
   assert list.map(refusals, fn(refused) { #(refused.table, refused.row) })
     |> list.unique
     == [
-      #("soldier_event", refusal.RowId(4)),
+      #("soldier_event", refusal.RowId(11)),
       #("soldier_event", refusal.RowId(92)),
     ]
+}
+
+/// An attacker of each of these waves of the event, at `x` in World `world`.
+fn attackers_of(event_id: Int, waves: List(Int), world: Int, x: Int) -> String {
+  "insert into soldier_event_attacker (event_id, wave_index, creature_id, level, world_id, world_zone_id, x, y, z, boss, source) values "
+  <> string.join(
+    list.map(waves, fn(wave) {
+      "("
+      <> string.join(
+        list.map([event_id, wave, 17_974, 9, world, 21, x], int.to_string),
+        ", ",
+      )
+      <> ", 0, 0, false, 'server_choice')"
+    }),
+    ", ",
+  )
+  <> ";"
+}
+
+/// A defended unit of the event at this level in World `world`.
+fn defended_of(event_id: Int, level: Int, world: Int) -> String {
+  "insert into soldier_event_defended (event_id, position, creature_id, level, world_id, world_zone_id, x, y, z, source) values ("
+  <> string.join(
+    list.map([event_id, 1, 33_385, level, world, 21], int.to_string),
+    ", ",
+  )
+  <> ", 0, 0, 0, 'server_choice');"
+}
+
+fn event_row(event_id: Int, starter: Int, attacks: String) -> String {
+  "insert into soldier_event (event_id, starter_creature_id, pause_ms, attacks, source) values ("
+  <> int.to_string(event_id)
+  <> ", "
+  <> int.to_string(starter)
+  <> ", 5000, '"
+  <> attacks
+  <> "', 'server_choice');"
+}
+
+/// The events the load refuses of a database with these statements.
+fn refused_events(statements: List(String)) -> List(Int) {
+  let database = database_support.new_database(on: database_support.shared())
+  content_support.change(database:, sql: string.join(statements, " "))
+  let #(result, _) = content_support.load(database:)
+  let assert Error(content.Refused(refusals:)) = result
+    as "the load refuses the rows"
+  list.map(refusals, fn(refused) {
+    let assert refusal.RowId(event_id) = refused.row as refused.rule
+    event_id
+  })
+  |> list.unique
+  |> list.sort(int.compare)
+}
+
+pub fn an_event_row_that_does_not_fit_its_kind_fails_the_load_and_is_named_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 11 is timed. 316 is a Defend event with no unit to defend. 92 and 97 are holdouts: one
+  // has a unit to defend, one attackers that go for defended units. 293 defends a unit in
+  // another world than its attackers'.
+  assert refused_events([
+      event_row(11, 17_748, "players"),
+      attackers_of(11, [0], 51, 0),
+      event_row(316, 18_341, "players"),
+      attackers_of(316, [0, 1], 51, 0),
+      event_row(92, 18_342, "players"),
+      attackers_of(92, [1, 2, 3], 51, 0),
+      defended_of(92, 9, 51),
+      event_row(97, 20_727, "each_defended"),
+      attackers_of(97, [0, 1], 51, 0),
+      event_row(293, 35_857, "each_defended"),
+      attackers_of(293, [0, 1, 2, 3, 4], 51, 0),
+      defended_of(293, 9, 22),
+    ])
+    == [11, 92, 97, 293, 316]
+  // 316 defends a unit the load cannot make: no CreatureLevel row is 999. The attackers of
+  // 4 stand 100 m from the unit they go for, past the leash of 55 m.
+  assert refused_events([
+      event_row(316, 33_075, "players"),
+      attackers_of(316, [0, 1], 51, 0),
+      defended_of(316, 999, 51),
+      event_row(4, 18_341, "each_defended"),
+      attackers_of(4, [0, 1], 51, 100),
+      defended_of(4, 9, 51),
+    ])
+    == [4, 316]
+}
+
+/// A creature of the Defend event, started by its creature's rule as the map starts it.
+fn brought_creature(
+  content content: table_store.Key,
+  creature_id creature_id: Creature2Id,
+  level level: Int,
+  place place: start_place.Place,
+  duty duty: spawn_source.Duty,
+  unit_id unit_id: Int,
+) -> #(creature_spawn.Spawn, creature.State) {
+  let summoned =
+    spawn_source.Summoned(
+      id: spawn_source.first_run_only_id,
+      creature_id:,
+      level: Some(level),
+      place:,
+    )
+  let assert Ok(built) =
+    spawn.brought(
+      checks: content_spawn.summon_checks(content),
+      summoned:,
+      duty:,
+    )
+    as "the load's checks take the creature"
+  let state =
+    creature.new(creature.Settings(
+      creature: step.CreatureStart(
+        map: map_id.MapId(world_id: 22, instance: 0),
+        incarnation: 1,
+        unit_id:,
+        life: 1,
+        spawn: spawn_source.OfEvent(summoned:, duty:),
+        clock_origin_ms: 0,
+        viewers: [],
+        ring: [],
+      ),
+      spawn: built,
+      kind: creature_kind.kind_of(
+        kinds: content_creature_kind.kinds(content),
+        creature2_id: creature_id.value,
+      ),
+      numbers: spawn_support.numbers,
+      route: None,
+      ground: None,
+    ))
+  let #(state, _) =
+    creature.step(
+      state,
+      rule_support.input_at_ms(ms: 0, event: step.OwnEvent(step.Started)),
+    )
+  #(built, state)
+}
+
+/// A walk of at most 40 m, from an attacker's place to the unit it goes for.
+const walk_ms = 10_000
+
+/// One blow of the attacker of `row`, at `at_ms`.
+type Blow {
+  Blow(at_ms: Int, row: Int, attacker: creature_spawn.Spawn)
+}
+
+pub fn the_defended_units_die_when_no_one_helps_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(content, tables) = loaded()
+  let event = held(tables, 293)
+  // Each unit by its row, as long as it lives.
+  let units =
+    list.index_map(event.defended, fn(unit, row) {
+      let #(_, state) =
+        brought_creature(
+          content:,
+          creature_id: unit.creature_id,
+          level: unit.level,
+          place: unit.place,
+          duty: spawn_source.Defended(unit.health_share),
+          unit_id: 100 + row,
+        )
+      #(row, state)
+    })
+    |> dict.from_list
+  let count = dict.size(units)
+  assert count == 4
+  // No attacker dies, so each wave comes at the longest gap after the last. Each attacker
+  // walks to its unit and strikes it at its attack's pace until the event ends.
+  let blows =
+    list.index_map(event.waves, fn(wave, index) {
+      let released = event.first_ms + index * event.longest_gap_ms
+      list.index_map(wave.attackers, fn(attacker, number) {
+        let #(built, _) =
+          brought_creature(
+            content:,
+            creature_id: attacker.creature_id,
+            level: attacker.level,
+            place: attacker.place,
+            duty: spawn_source.Attacker,
+            unit_id: 200,
+          )
+        let interval =
+          creature_kind.kind_of(
+            kinds: content_creature_kind.kinds(content),
+            creature2_id: attacker.creature_id.value,
+          ).attack_interval_ms
+        let first = released + walk_ms
+        list.repeat(Nil, { event.limit_ms - first } / interval)
+        |> list.index_map(fn(_, strike) {
+          Blow(
+            at_ms: first + { strike + 1 } * interval,
+            row: number % count,
+            attacker: built,
+          )
+        })
+      })
+      |> list.flatten
+    })
+    |> list.flatten
+    |> list.sort(fn(first, second) { int.compare(first.at_ms, second.at_ms) })
+  let #(left, _, lost_ms) =
+    list.fold(blows, #(units, 1, 0), fn(so_far, blow) {
+      let #(units, cast_id, lost_ms) = so_far
+      // Its own unit while that lives, then the first that does.
+      let rows = [blow.row, ..list.sort(dict.keys(units), int.compare)]
+      case list.find(rows, dict.has_key(units, _)) {
+        Error(Nil) -> so_far
+        Ok(row) -> {
+          let assert Ok(unit) = dict.get(units, row)
+          let #(unit, taken) =
+            creature.step(
+              unit,
+              rule_support.input_at_ms(
+                ms: blow.at_ms,
+                event: step.OwnEvent(
+                  step.Told(
+                    creature.Strike(tell: blow_of(
+                      blow.attacker,
+                      cast_id:,
+                      unit_id: 100 + row,
+                    )),
+                  ),
+                ),
+              ),
+            )
+          let slain =
+            list.any(creature_news_support.to_the_map(taken), fn(sent) {
+              case sent {
+                creature.Slain(..) -> True
+                _ -> False
+              }
+            })
+          case slain {
+            True -> #(dict.delete(units, row), cast_id + 1, blow.at_ms)
+            False -> #(dict.insert(units, row, unit), cast_id + 1, lost_ms)
+          }
+        }
+      }
+    })
+  assert dict.is_empty(left) as "every defended unit dies"
+  assert lost_ms <= event.limit_ms
+}
+
+/// A blow of the attacker's own attack on the unit, without the rows that ask something of a
+/// struck player.
+fn blow_of(
+  attacker: creature_spawn.Spawn,
+  cast_id cast_id: Int,
+  unit_id unit_id: Int,
+) -> strike_tell.Tell {
+  let attack = attacker.combat.attack
+  strike_tell.Strike(
+    key: strike_tell.Key(
+      cast_id:,
+      occasion: strike_tell.AtGo(phase: 0),
+      unit_id:,
+    ),
+    from: step.Creature(
+      map: map_id.MapId(world_id: 22, instance: 0),
+      incarnation: 1,
+      unit_id: 200,
+      life: 1,
+    ),
+    striker: strike_tell.CreatureStriker(
+      unit_id: 200,
+      spell4_id: attack.spell4_id,
+    ),
+    offence: hit.Offence(
+      ..attack.offence,
+      blows: list.filter(attack.offence.blows, fn(blow) {
+        !dict.has_key(attack.gates, blow.spell4_effects_id)
+      }),
+    ),
+    controls: [],
+    gates: [],
+    stack: None,
+  )
 }
 
 pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
@@ -287,9 +586,13 @@ pub fn the_guessed_event_is_no_harder_than_the_recorded_ones_test() -> Nil {
   let health = fn(fight: support.Fight) {
     int.to_float(fight.damage_taken) /. int.to_float(fight.health)
   }
+  // A Defend event's player fights only the attackers that turn to it, so the measure of a
+  // player they all strike says nothing of one.
   let others =
     list.map(events, fn(one) { one.0 })
-    |> list.filter(fn(id) { !list.contains(from_recordings, id) })
+    |> list.filter(fn(id) {
+      !list.contains(from_recordings, id) && !list.contains(defences, id)
+    })
   let harder =
     list.flat_map(others, fn(id) {
       let guessed = fights([id])
