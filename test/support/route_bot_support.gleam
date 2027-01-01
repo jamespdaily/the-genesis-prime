@@ -18,6 +18,7 @@ import bots/bot_measure
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot.{type Leg}
+import bots/route_bot/bot_state
 import bots/route_bot/report
 import bots/row_data
 import bots/tutorial_bot
@@ -113,7 +114,7 @@ type Route {
     sources: quest_plan.Sources,
     family: quest_plan.Family,
     tell: fn(report.Note) -> Nil,
-    stood: fn(tutorial_bot.Standing) -> Nil,
+    stood: fn(bot_state.Standing) -> Nil,
     started_ms: Int,
     now: Subject(Now),
   )
@@ -293,7 +294,7 @@ pub fn play(
   world world: World,
   play play: Play,
   tell tell: fn(report.Note) -> Nil,
-  stood stood: fn(tutorial_bot.Standing) -> Nil,
+  stood stood: fn(bot_state.Standing) -> Nil,
 ) -> report.Ending {
   let started_ms = runtime.monotonic_ms()
   let settings = world.started.settings
@@ -341,7 +342,7 @@ pub fn play(
       game: entered.game,
       have: entered.have,
       entry: entered.entry,
-      env: tutorial_bot.Env(
+      env: bot_state.Env(
         ..quest_walk_support.env(
           world:,
           rows: row_data.rows(tables: world.tables, settings:),
@@ -366,7 +367,7 @@ pub fn play(
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
-      route: tutorial_bot.Route(
+      route: bot_state.Route(
         turn: fn(standing) { turn(route, standing) },
         moved: fn(world_id) { moved(route, world_id) },
         left: fn(refusals, aside) { left(route, refusals, aside) },
@@ -411,7 +412,7 @@ pub fn fight(world world: World, fight fight: Fight) -> Fought {
 pub fn fight_with(
   world world: World,
   fight fight: Fight,
-  changed changed: fn(tutorial_bot.Env) -> tutorial_bot.Env,
+  changed changed: fn(bot_state.Env) -> bot_state.Env,
 ) -> Fought {
   let started = world.started
   let settings = started.settings
@@ -501,7 +502,7 @@ pub fn fight_with(
       ),
       start_zone: fight.world_zone_id,
       begin: tutorial_bot.Prepared(level: fight.level),
-      route: tutorial_bot.Route(
+      route: bot_state.Route(
         turn: fn(_) {
           case
             already_there.drained(
@@ -511,11 +512,11 @@ pub fn fight_with(
           {
             [] -> {
               process.send(turned, Nil)
-              tutorial_bot.HuntOne(creatures: [fight.creature])
+              bot_state.HuntOne(creatures: [fight.creature])
             }
             [_, ..] -> {
               process.send(turned, Nil)
-              tutorial_bot.EndRoute
+              bot_state.EndRoute
             }
           }
         },
@@ -805,7 +806,7 @@ fn giver_place(
 
 /// Where the server's move takes the route: on in the leg's exit's landing, when the world
 /// is that leg's.
-fn moved(route: Route, world_id: Int) -> Option(tutorial_bot.Onward) {
+fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
   case held(route.now).leg.exit {
     Some(exit) if exit.lands_in.world == world_id -> {
       let to = exit.lands_in
@@ -848,10 +849,7 @@ fn left(
 }
 
 /// What the leg's exit is for this bot: none for a leg with no exit.
-fn exit_now(
-  leg: Leg,
-  standing: tutorial_bot.Standing,
-) -> Option(report.Unused) {
+fn exit_now(leg: Leg, standing: bot_state.Standing) -> Option(report.Unused) {
   option.map(leg.exit, fn(exit) {
     case
       standing.exit_tried,
@@ -865,7 +863,7 @@ fn exit_now(
 }
 
 /// The rule's facts at this turn, and its order as the bot carries it out.
-fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
+fn turn(route: Route, standing: bot_state.Standing) -> bot_state.Turn {
   route.stood(standing)
   let world = route.world
   let leg = held(route.now).leg
@@ -904,11 +902,11 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       limits: route.play.limits,
     )
   case order {
-    route_bot.Quest -> tutorial_bot.PlayQuest
-    route_bot.Hunt -> tutorial_bot.HuntOne(creatures: prey)
+    route_bot.Quest -> bot_state.PlayQuest
+    route_bot.Hunt -> bot_state.HuntOne(creatures: prey)
     route_bot.Travel(to: _, grant:) if grant > 0 -> {
       route.tell(report.Stood(report.Granted(credits: grant)))
-      tutorial_bot.AskCredits(total: standing.credits + grant)
+      bot_state.AskCredits(total: standing.credits + grant)
     }
     route_bot.Travel(to:, grant: _) -> {
       let how =
@@ -916,10 +914,10 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
       sent_on(route, to, how)
       travel(route, standing, from: leg, to:)
     }
-    route_bot.Leave(by:) -> tutorial_bot.LeaveBy(creature: by.creature)
+    route_bot.Leave(by:) -> bot_state.LeaveBy(creature: by.creature)
     route_bot.Stop(reason:) -> {
       hold(route.now, fn(now) { Now(..now, reason: Some(reason)) })
-      tutorial_bot.EndRoute
+      bot_state.EndRoute
     }
   }
 }
@@ -928,15 +926,15 @@ fn turn(route: Route, standing: tutorial_bot.Standing) -> tutorial_bot.Turn {
 /// stand-in.
 fn travel(
   route: Route,
-  standing: tutorial_bot.Standing,
+  standing: bot_state.Standing,
   from from: Leg,
   to to: Leg,
-) -> tutorial_bot.Turn {
+) -> bot_state.Turn {
   let world = route.world
   let assert Some(node_id) = to.node as "a leg of the route has a taxi node"
   let onward = onward_to(route, to)
   case to.fare > 0 {
-    True -> tutorial_bot.RideTo(node_id:, onward:)
+    True -> bot_state.RideTo(node_id:, onward:)
     False -> {
       let place = node_place(world.tables, node_id)
       let assert Ok(metres) =
@@ -953,14 +951,14 @@ fn travel(
           metres:,
         )),
       )
-      tutorial_bot.WalkTo(place:, onward:)
+      bot_state.WalkTo(place:, onward:)
     }
   }
 }
 
 /// The leg's zone, with what the bot loads for it.
-fn onward_to(route: Route, to: Leg) -> tutorial_bot.Onward {
-  tutorial_bot.Onward(
+fn onward_to(route: Route, to: Leg) -> bot_state.Onward {
+  bot_state.Onward(
     zone: to.zone,
     sources: leg_sources(route, to),
     spawns: Some(spawned(route.world, to.world)),

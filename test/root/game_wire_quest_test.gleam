@@ -21,6 +21,8 @@ import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
 import bots/quest_plan
+import bots/route_bot/bot_state
+import bots/route_bot/stops
 import bots/row_data
 import bots/silence
 import bots/tutorial_bot
@@ -162,7 +164,7 @@ fn run_row(
       game:,
       have:,
       entry:,
-      env: tutorial_bot.Env(
+      env: bot_state.Env(
         advance: fn(ms) { driven_time.advance(time:, ms:) },
         now: fn() { driven_time.now(time:).monotonic_ms },
         rows: row_data.rows(tables:, settings: started.settings),
@@ -199,7 +201,7 @@ fn run_row(
     bot_measure.ended(
       faction_id: row.faction_id,
       reached:,
-      stopped: option.map(played.stopped, tutorial_bot.describe),
+      stopped: option.map(played.stopped, stops.describe),
     )
     as { row.key <> ": a run that stopped nowhere did not reach the landing" }
   let finishes =

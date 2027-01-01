@@ -6,6 +6,7 @@
 //// each file ──► character_rule.gleam ───────────► at most 2,000 lines
 ////               character/**/*_step.gleam ──────► at most 2,000 lines
 ////               dev/bots/tutorial_bot.gleam ────► at most 2,000 lines
+////               dev/bots/route_bot/*.gleam ─────► at most 2,000 lines
 ////               any other ──────────────────────► no ceiling
 //// ```
 ////
@@ -28,6 +29,8 @@ const step_ceiling = 2000
 
 const quest_bot = "dev/bots/tutorial_bot.gleam"
 
+const quest_bot_folder = "dev/bots/route_bot/"
+
 const quest_bot_ceiling = 2000
 
 /// A breach for each file of the character that has more lines than its ceiling.
@@ -42,7 +45,8 @@ pub fn breaches(files files: List(SourceFile)) -> List(Breach) {
 
 /// The ceiling of the file and what to do past it, or none for a file with no ceiling.
 fn ceiling(path: String) -> Option(#(Int, String)) {
-  let quest_bot_module = path == quest_bot
+  let quest_bot_module =
+    path == quest_bot || string.starts_with(path, quest_bot_folder)
   let step =
     string.starts_with(path, folder) && string.ends_with(path, "_step.gleam")
   let feature = "put a feature's code in that feature's step module"

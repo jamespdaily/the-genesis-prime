@@ -10,10 +10,10 @@
 import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_plan
+import bots/route_bot/bot_state
 import bots/silence
 import bots/socket_failure
 import bots/socket_read
-import bots/tutorial_bot
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict.{type Dict}
 import gleam/list
@@ -53,8 +53,8 @@ pub fn env(
   spawns spawns: Option(Set(Int)),
   places places: Dict(Int, List(#(Float, Float, Float))),
   heard heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
-) -> tutorial_bot.Env {
-  tutorial_bot.Env(
+) -> bot_state.Env {
+  bot_state.Env(
     advance: fn(ms) {
       case ms > 0 {
         True -> sleep(ms)

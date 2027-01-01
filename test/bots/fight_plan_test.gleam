@@ -13,8 +13,8 @@
 //// - The creatures' aggro ring is the server's `aggro_range` of 10 metres.
 
 import bots/fight_plan.{Plan, Press}
+import bots/route_bot/stops
 import bots/row_data
-import bots/tutorial_bot
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2_difficulty
@@ -462,18 +462,17 @@ pub fn a_creature_for_a_group_sets_the_quest_aside_before_the_first_press_test()
       )
       as "the fixture holds the difficulty row"
     let stop =
-      tutorial_bot.group_stop(
+      stops.group_stop(
         creature_id: 7,
         strength: fight_plan.strength_of(difficulty:),
       )
     let name = "Creature2Difficulty " <> int.to_string(id)
     case players {
       Some(players) -> {
-        assert stop
-          == Some(tutorial_bot.GroupCreature(creature_id: 7, players:))
+        assert stop == Some(stops.GroupCreature(creature_id: 7, players:))
           as name
         let assert Some(stop) = stop
-        assert option.is_some(tutorial_bot.sets_quest_aside(stop:))
+        assert option.is_some(stops.sets_quest_aside(stop:))
           as { name <> " sets the quest aside and the run goes on" }
       }
       None -> {

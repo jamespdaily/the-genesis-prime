@@ -12,6 +12,7 @@ import bots/quest_walk
 import bots/quest_walk/expect.{type Expectation, type Plan}
 import bots/quest_walk/gate.{type Line}
 import bots/quest_walk/gear
+import bots/route_bot/bot_state
 import bots/row_data
 import bots/silence
 import bots/spell_sweep
@@ -428,9 +429,9 @@ pub fn env(
   places places: Dict(Int, List(#(Float, Float, Float))),
   settled settled: fn(Int) -> Nil,
   heard heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
-) -> tutorial_bot.Env {
+) -> bot_state.Env {
   let time = world.time
-  tutorial_bot.Env(
+  bot_state.Env(
     advance: fn(ms) { driven_time.advance(time:, ms:) },
     now: fn() { driven_time.now(time:).monotonic_ms },
     rows:,
