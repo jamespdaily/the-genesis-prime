@@ -1077,8 +1077,9 @@ pub fn settle_on(
 /// call. That a completion is what sets it is read from the objective's text and title,
 /// not from client code.
 ///
-/// `standing` is read only when the player stands at a place a place-counted objective
-/// names, so a player elsewhere never has its units worked out.
+/// `standing` is read only for a place-counted objective that the player could reach a
+/// place of (`place_objective.indexes_counted`), so a player elsewhere never has its units
+/// worked out.
 pub fn settle(
   log log: QuestLog,
   tables tables: table_store.Tables,
@@ -1752,9 +1753,6 @@ fn arrivals(
     })
   let counted =
     quest_log.open_objectives(log: with_siblings.log, quest:)
-    |> list.filter(fn(open) {
-      result.is_ok(objective_kind.used_checklist_group({ open.1 }.kind))
-    })
     |> list.fold(with_siblings, fn(settling, open) {
       place_objective.indexes_counted(
         tables:,
@@ -2176,7 +2174,19 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "what raises the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress",
+      missing: "what raises 35 of the 37 type 10 rows with data 0, the 5 type 10 rows whose data names no TargetGroup row and the 3 type 13 rows: their data names no unit, so no use or kill counts for them and only the server sets their progress; the other two type 10 rows with data 0 count a Flank Point that stands at a place",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a Flank Point of the quests 7664 and 8054 is secured on foot, from 4 m past its hit radius and at any height, all three guesses: retail is only known to count it in the quest's tank",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the tank of the quests 7664 and 8054 cannot be driven and cannot fight, its stomp does nothing, and the roots and Leachers of the quests do not come",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a counted Flank Point stays in sight: the six of a side vanish together when the goal is done, since the server hides a unit by its prerequisite and not by its own bit",
     ),
     gap.Entry(
       area: "Quest objectives",

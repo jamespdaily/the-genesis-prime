@@ -470,13 +470,15 @@ pub fn every_checklist_objective_in_a_quest_has_distinct_indexes_for_its_count_t
     ]
     as "the objectives that count no creature are the twenty-five listed above, and no others"
   let count_of = fn(outcome) { list.length(of_outcome(outcome)) }
+  // Two of the distinct ones, 14042 and 14573, are type 10 with data 0, whose units are
+  // their reward panes' (`place_count.counted_group`).
   assert #(
       count_of("distinct"),
       count_of("no creature counted"),
       count_of("count above 32"),
       count_of("shared"),
     )
-    == #(442, 25, 2, 0)
+    == #(444, 25, 2, 0)
     as "objectives by outcome: distinct, listed with no creature counted, listed with a count above 32 (7207 and 7355), sharing indexes"
 }
 

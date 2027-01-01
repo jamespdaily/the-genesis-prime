@@ -672,8 +672,13 @@ pub fn standing(
   |> list.filter_map(fn(entry) {
     let #(unit_id, shown) = entry
     use #(unit, checklist_index) <- result.try(target_of(tables:, shown:))
+    use hit_radius <- result.try(case shown {
+      ShownObject(hit_radius:, ..) | ShownCreature(hit_radius:, ..) ->
+        Ok(hit_radius)
+      ShownPlayer(..) | ShownPet(..) -> Error(Nil)
+    })
     use place <- result.map(place_of(picture:, unit_id:, now_ms:))
-    unit_standing.at(unit:, checklist_index:, place:)
+    unit_standing.at(unit:, checklist_index:, place:, hit_radius:)
   })
 }
 

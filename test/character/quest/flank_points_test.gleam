@@ -21,6 +21,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite.{Subject}
 import genesis_prime/shared/quest/quest_view
@@ -40,6 +41,9 @@ import support/place_support
 import support/quest_support
 import tools/owned_test
 
+/// World 1061 and its zone 2119.
+const grimvault = #(1061, 2119)
+
 const dominion_point = 38_456
 
 const exile_point = 40_419
@@ -52,27 +56,45 @@ const at_30708 = #(2698.025, -968.324, 29.691)
 
 const at_32641 = #(613.495, -919.65, -194.458)
 
-/// A Flank Point standing at the position in World 1061, with the checklist index.
-fn point(
+/// The place at the position in a world and zone.
+fn spot(
+  world world: #(Int, Int),
+  at position: #(Float, Float, Float),
+) -> Place {
+  place_support.at(
+    world_id: world.0,
+    world_zone_id: world.1,
+    x: position.0,
+    y: position.1,
+    z: position.2,
+  )
+}
+
+/// A unit of the creature standing at the place, with the checklist index and a hit radius
+/// of 1.0.
+fn unit(
   creature creature: Int,
   index checklist_index: Int,
-  at position: #(Float, Float, Float),
+  at place: Place,
 ) -> shown.Shown {
   ShownObject(
     spawn_id: SpawnId(checklist_index + 1),
     creature_id: Creature2Id(creature),
     faction_id: 219,
     checklist_index:,
-    place: place_support.at(
-      world_id: 1061,
-      world_zone_id: 2119,
-      x: position.0,
-      y: position.1,
-      z: position.2,
-    ),
+    place:,
     hit_radius: 1.0,
     hostile_to: Hostile(exile: False, dominion: False),
   )
+}
+
+/// A Flank Point standing at the position in Grimvault.
+fn point(
+  creature creature: Int,
+  index checklist_index: Int,
+  at position: #(Float, Float, Float),
+) -> shown.Shown {
+  unit(creature:, index: checklist_index, at: spot(grimvault, position))
 }
 
 /// Three Dominion points at 30706, 30707 and 30708, with the indexes 0, 1 and 2.
@@ -84,23 +106,15 @@ fn three_points() -> List(shown.Shown) {
   ]
 }
 
-/// The log settled for a player standing at the position in World 1061, among the units.
+/// The log settled for a player standing at the place, among the units.
 fn settled(
   log log: QuestLog,
   tables tables: table_store.Tables,
-  at position: #(Float, Float, Float),
+  at place: Place,
   units units: List(shown.Shown),
 ) -> Advanced {
   let picture =
     dict.from_list(list.index_map(units, fn(unit, number) { #(number, unit) }))
-  let place =
-    place_support.at(
-      world_id: 1061,
-      world_zone_id: 2119,
-      x: position.0,
-      y: position.1,
-      z: position.2,
-    )
   objective.settle_on(
     log:,
     tables:,
@@ -156,9 +170,14 @@ pub fn a_flank_point_reached_on_foot_sets_its_own_bit_test() -> Nil {
   list.each(cases, fn(row) {
     let #(quest, creature, index, place) = row
     let reached =
-      settled(log: tank_used(tables:, quest:), tables:, at: place, units: [
-        point(creature:, index:, at: place),
-      ])
+      settled(
+        log: tank_used(tables:, quest:),
+        tables:,
+        at: spot(grimvault, place),
+        units: [
+          point(creature:, index:, at: place),
+        ],
+      )
     assert reached.effects
       == [
         SendProgress(
@@ -176,7 +195,7 @@ pub fn three_flank_points_finish_the_goal_and_open_the_kill_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let visit = fn(log, place) {
-    settled(log:, tables:, at: place, units: three_points())
+    settled(log:, tables:, at: spot(grimvault, place), units: three_points())
   }
   let open = fn(log) {
     quest_log.open_objectives(
@@ -204,13 +223,18 @@ pub fn a_flank_point_reached_twice_counts_once_test() -> Nil {
     settled(
       log: tank_used(tables:, quest: 7664),
       tables:,
-      at: at_30706,
+      at: spot(grimvault, at_30706),
       units: three_points(),
     )
   assert first.effects
     == [SendProgress(quest_id: 7664, objective_index: 1, progress: 0b1)]
     as "the first visit counts 1"
-  assert settled(log: first.log, tables:, at: at_30706, units: three_points())
+  assert settled(
+      log: first.log,
+      tables:,
+      at: spot(grimvault, at_30706),
+      units: three_points(),
+    )
     == Advanced(log: first.log, effects: [])
     as "the second visit adds nothing"
 }
@@ -220,7 +244,12 @@ pub fn a_flank_point_counts_nothing_before_the_tank_is_used_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = fixture_tables.shared()
   let untouched = log(tables:, quest: 7664, done: 0, progress: [0, 0, 0])
-  assert settled(log: untouched, tables:, at: at_30706, units: three_points())
+  assert settled(
+      log: untouched,
+      tables:,
+      at: spot(grimvault, at_30706),
+      units: three_points(),
+    )
     == Advanced(log: untouched, effects: [])
     as "flags 3: goal 2 opens only once the tank is used"
 }
@@ -241,7 +270,12 @@ pub fn a_flank_point_counts_up_to_4_metres_past_its_hit_radius_test() -> Nil {
     let #(#(x, y, z), index, away, counts) = row
     let log = tank_used(tables:, quest: 7664)
     let found =
-      settled(log:, tables:, at: #(x +. away, y, z), units: three_points())
+      settled(
+        log:,
+        tables:,
+        at: spot(grimvault, #(x +. away, y, z)),
+        units: three_points(),
+      )
     let expected = case counts {
       True -> [
         SendProgress(
@@ -268,63 +302,20 @@ pub fn a_flank_point_counts_up_to_4_metres_past_its_hit_radius_test() -> Nil {
   let manifestations =
     quest_support.log_of_on(
       rows: [
-        quest_support.active(
-          quest_id: 10_520,
-          state: 1,
-          placeholder: 0,
-          tracked: False,
-          done_mask: 0,
-          progress: [0],
-        ),
+        quest_support.accepted(quest_id: 10_520, progress: [0, 0, 0, 0, 0]),
       ],
       tables:,
     )
-  let place = #(482.6148, -416.2688, 296.1966)
-  let manifestation =
-    ShownObject(
-      spawn_id: SpawnId(1),
-      creature_id: Creature2Id(73_500),
-      faction_id: 0,
-      checklist_index: 1,
-      place: place_support.at(
-        world_id: 3460,
-        world_zone_id: 5968,
-        x: place.0,
-        y: place.1,
-        z: place.2,
-      ),
-      hit_radius: 1.0,
-      hostile_to: Hostile(exile: False, dominion: False),
-    )
-  let near =
-    place_support.at(
-      world_id: 3460,
-      world_zone_id: 5968,
-      x: place.0 +. 1.1,
-      y: place.1,
-      z: place.2,
-    )
+  let core = #(3460, 5968)
+  let #(x, y, z) = #(482.6148, -416.2688, 296.1966)
   let found =
-    objective.settle_on(
+    settled(
       log: manifestations,
       tables:,
-      items: [],
-      materials: [],
-      tradeskills: [],
-      zones: [],
-      facts: unit_facts.Facts(
-        ..facts_support.at(
-          picture: dict.from_list([#(0, manifestation)]),
-          now_ms: 0,
-        ),
-        place: near,
-      ),
-      numbers: spawn_support.numbers,
-      arrival_objectives: set.new(),
-      scripts: objective.no_rows(),
-      held_objectives: set.new(),
-      unix_ms: 0,
-      now_ms: 0,
+      at: spot(core, #(x +. 1.1, y, z)),
+      units: [
+        unit(creature: 73_500, index: 1, at: spot(core, #(x, y, z))),
+      ],
     )
   assert found.effects == [] as "a type 14 goal counts only inside its circle"
 }
@@ -338,7 +329,12 @@ pub fn a_server_checklist_without_a_pane_is_not_counted_by_place_test() -> Nil {
   list.each(edits, fn(edit) {
     use tables <- quest_support.with_objectives(edits: [edit])
     let log = tank_used(tables:, quest: 7664)
-    assert settled(log:, tables:, at: at_30706, units: three_points())
+    assert settled(
+        log:,
+        tables:,
+        at: spot(grimvault, at_30706),
+        units: three_points(),
+      )
       == Advanced(log:, effects: [])
       as { edit.1 <> " " <> int.to_string(edit.2) <> ": no place counts it" }
   })

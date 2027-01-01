@@ -543,6 +543,8 @@ fn standings_of(
       world_id: row.world_id,
       x: row.x,
       z: row.z,
+      // No place of a type 14 objective, the ones these tests count at, reads it.
+      hit_radius: 0.0,
     )
   })
 }
