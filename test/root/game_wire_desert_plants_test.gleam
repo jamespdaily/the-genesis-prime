@@ -20,6 +20,7 @@ import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/string
@@ -105,9 +106,9 @@ fn stand(
       number(creature),
       number(world),
       number(arid_sands),
-      string.inspect(x),
-      string.inspect(player_at.1),
-      string.inspect(z),
+      float.to_string(x),
+      float.to_string(player_at.1),
+      float.to_string(z),
       "0.0",
       "0",
       "0",
@@ -317,8 +318,8 @@ fn played(side: Side) -> Nil {
   let #(handed_in, have) = read_settled(time:, game:, have:)
   assert states_in(handed_in, side.quest_id) == [3] as "the quest is handed in"
 
-  // The giver of the next quest is shown since the entry.
-  let _ = unit_of(shown, side.giver)
+  assert unit_of(shown, side.giver) > 0
+    as "the giver of the next quest is shown since the entry"
   let assert Ok(accept) =
     quest_accept.encode(QuestAccept(
       item: ItemPlace(location: 300, bag_index: 4_294_967_295),
@@ -338,6 +339,6 @@ fn played(side: Side) -> Nil {
 
 // Whole server: the press crosses connection, unit, creature, map, character and store, and no lower layer crosses all of them
 pub fn native_foodstuffs_is_played_to_the_next_quest_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   list.each([exile, dominion], played)
 }
