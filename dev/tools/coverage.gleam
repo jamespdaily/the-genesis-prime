@@ -123,6 +123,7 @@ import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_rows
 import genesis_prime/data/world/touch_goal
 import genesis_prime/platform/store/worker
+import genesis_prime/root/content/cave_entrance as content_cave_entrance
 import genesis_prime/root/content/creature_auto_attack as content_creature_auto_attack
 import genesis_prime/root/content/creature_faction as content_creature_faction
 import genesis_prime/root/content/creature_names
@@ -1100,9 +1101,16 @@ pub fn spawn_coverage(
                 objective_set.rows(db),
                 content_vendor.vendor_rows(db),
                 content_standing_creature.rows(db)
-                |> result.map(fn(standing_rows) {
+                |> result.try(fn(standing_rows) {
+                  use step_ons <- result.map(content_cave_entrance.step_on_rows(
+                    db,
+                  ))
                   #(
-                    standing_creature.select(rows: standing_rows, tables:),
+                    standing_creature.select(rows: standing_rows, tables:)
+                      |> result.map(content_standing_creature.that_must_stand(
+                        standing: _,
+                        step_ons:,
+                      )),
                     touched_goals(rows: standing_rows, tables:),
                   )
                 })
@@ -1114,7 +1122,7 @@ pub fn spawn_coverage(
                   "The spawn coverage needs the vendor table: "
                   <> worker.describe_query_error(error)
                 _, _, Error(error) ->
-                  "The spawn coverage needs the standing_creature table: "
+                  "The spawn coverage needs the standing_creature and step_on_spell tables: "
                   <> worker.describe_query_error(error)
                 _, _, Ok(#(Error(refusals), _)) ->
                   "The spawn coverage needs standing creatures the load takes: "
