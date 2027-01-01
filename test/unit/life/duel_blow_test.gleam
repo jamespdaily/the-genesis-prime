@@ -5,7 +5,6 @@
 //// - A duel's opponent is a foe, so its blow ends what a creature's blow ends.
 
 import genesis_prime/data/message/unit_stealth
-import genesis_prime/shared/combat/hit
 import genesis_prime/shared/spell/spell_plan.{BrokenByDamage}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/exchange
@@ -18,6 +17,7 @@ import map/map_support
 import root/unit_take_support
 import support/path_change_support
 import support/spell_tables
+import support/strike_record_support
 import tools/owned_test
 import unit/cast/cast_support
 import unit/life/player_life_support
@@ -62,7 +62,7 @@ pub fn an_opponents_blow_breaks_stealth_test() -> Nil {
         from: map_support.address(number: 3),
         striker:,
         // Above the player's deflect chance, so the blow lands.
-        rolls: hit.Rolls(crit: 0.9, deflect: 0.9, glance: 0.9),
+        rolls: strike_record_support.every_roll(0.9),
         offence: player_life_support.offence_of(
           damage: 10,
           damage_type: 3,

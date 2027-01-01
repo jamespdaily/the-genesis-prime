@@ -239,11 +239,6 @@ const default_quest_limit = 40
 /// limit on how many a player holds.
 const all_offered = 0xffffffff
 
-/// The Faction2 ids of the player factions.
-const exile = 167
-
-const dominion = 166
-
 /// The client's refusal codes of `CanAcceptQuest`.
 const already_has = 2
 
@@ -263,7 +258,7 @@ const excluded = 9
 
 const episode_holds_back = 10
 
-const not_mentioned = 11
+pub const not_mentioned = 11
 
 const prerequisite_unmet = 12
 
@@ -541,21 +536,10 @@ fn not_held(quest quest: Quest2, asker asker: Asker) -> Result(Nil, Stop) {
   )
 }
 
-/// The player factions the quest lets take it by its questPlayerFactionEnum: 0 Exile,
-/// 1 Dominion, 2 either; any other value lets none.
-pub fn allowed_factions(quest quest: Quest2) -> List(Int) {
-  case quest.quest_player_faction_enum {
-    0 -> [exile]
-    1 -> [dominion]
-    2 -> [exile, dominion]
-    _ -> []
-  }
-}
-
 /// Whether a player of the faction may take the quest by its questPlayerFactionEnum (the client's
 /// faction check, 0x1405529c0): a quest for either (2) is taken by factions 166 and 167 only.
 pub fn allows_faction(quest quest: Quest2, faction faction_id: Int) -> Bool {
-  list.contains(allowed_factions(quest:), faction_id)
+  list.contains(quest_row.allowed_factions(quest:), faction_id)
 }
 
 /// Check 14: the quest's faction (`allows_faction`).

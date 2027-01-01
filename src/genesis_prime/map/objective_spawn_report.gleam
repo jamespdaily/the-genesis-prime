@@ -8,9 +8,10 @@ import genesis_prime/data/gap
 import genesis_prime/data/world/start_place
 import genesis_prime/map/objective_spawn.{
   type Placed, type Skipped, type UnreadLink, CountOverIndexes,
-  EveryReceiverHides, GoalCreatureStored, GroupNotCreatureList, NamesNoCreature,
-  NoCreatureRow, NoMarkerRow, NoObjectiveAtIndex, NoObjectiveRow, NoQuestRow,
-  NoSpawnsInWorld, NotStarted, TestGroup, TurretHasNoKind,
+  EveryReceiverHides, GoalCreatureStored, GroupCreatureStored,
+  GroupNotCreatureList, NamesNoCreature, NoCreatureRow, NoMarkerRow,
+  NoObjectiveAtIndex, NoObjectiveRow, NoQuestRow, NoSpawnsInWorld, NotStarted,
+  TestGroup, TurretHasNoKind,
 }
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -68,6 +69,14 @@ fn describe(noun noun: String, skipped skipped: Skipped) -> String {
       <> ", stored in World "
       <> int.to_string(world_id)
       <> ", counts for"
+    GroupCreatureStored(creature_id:, stored_id:, world_id:) ->
+      objective
+      <> " names Creature2 "
+      <> int.to_string(creature_id)
+      <> ", which is not stood where its group's Creature2 "
+      <> int.to_string(stored_id)
+      <> " is stored in the marker's zone of World "
+      <> int.to_string(world_id)
     CountOverIndexes(count:) ->
       objective
       <> " counts "
@@ -262,6 +271,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
+      missing: "the place of a kill objective's creature that has no stored spawn where another creature of its group is stored in the marker's top zone: the server stands none, so it is nowhere until its own place is known, except one unit of a creature that is all another objective has (about 450 creatures such objectives name, those their count would not reach included, 50 of them of Creature2 difficulty 12, counted over the place files, the migrations, the world database and the imported record)",
+    ),
+    gap.Entry(
+      area: "Objective creature placement",
       missing: "where a checklist step's units stand: the client reads an objective's circle for display only (record QuestObjective.worldLocationsIdIndicator), so the 724 units of 165 objectives stand on their circle's ring, at half its radius and at most 50 m from its centre, the units of a group taking its creatures in turn and the count dealt to the circles one at a time (guesses); the cap also draws in the other units at a circle that stands checklist units. Objectives 9730 and 10099, which count a unit at a place of their QuestDirection (record QuestObjective.21294.places), stand theirs at those places instead: one unit at the centre of each of the seven places (WorldLocation2 52820 to 52826) for a count of five (a guess: which places stood a unit in retail is unknown)",
     ),
     gap.Entry(
@@ -298,11 +311,11 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (298 of the 3,699 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read at their place, among them 2 in World 51, 4 in World 1061, 1 in World 1232 and 98 of the 323 in worlds that hold no stored spawn)",
+      missing: "the ground under the ring of a marker whose centre is not on the ground (more than the client's 2 m lift off the ground read: an interior, a cave, a prop) or has no ground read: its creatures stand at the marker's height, which may be off the ground the client draws (270 of the 2,352 placed rows have no read at their place, 123 of them checklist units; of the 877 receiver and step stands outside World 3460, 106 have no read at their place, among them 2 in World 51, 4 in World 1061, 1 in World 1232 and 98 of the 323 in worlds that hold no stored spawn)",
     ),
     gap.Entry(
       area: "Objective creature placement",
-      missing: "the least gap of 1 m between units of one creature (`least_gap`): the client has no rule, and retail has same-creature siblings within 1 m (260 of 15,671 stored rows, 5th percentile gap 1.7 m); a creature stands once for the receiver circles of one world that lie within one circle's radius of each other, at the smaller circle's centre, so the two circles of Creature2 26071 in World 1387 that are 0.016 m apart (WorldLocation2 19369 and 19614) stand it once, and no two placed rows of one creature in one world stand within 1 m; the ring widens for the most units of one creature only, and it outgrows its circle at the five radius-1 markers that stand a crowd: WorldLocation2 18112 and 44702 (10 units of one creature, ring radius 1.62 m), 32779 and 38258 (8 checklist units of one creature, 1.31 m) and 33429 (16 checklist units of Creature2 41696, 2.56 m), so every creature on such a ring stands outside the circle",
+      missing: "the least gap of 1 m between units of one creature (`least_gap`): the client has no rule, and retail has same-creature siblings within 1 m (260 of 15,671 stored rows, 5th percentile gap 1.7 m); a creature stands once for the receiver circles of one world that lie within one circle's radius of each other, at the smaller circle's centre, so the two circles of Creature2 26071 in World 1387 that are 0.016 m apart (WorldLocation2 19369 and 19614) stand it once, and no two placed rows of one creature in one world stand within 1 m; the ring widens for the most units of one creature only, and it outgrows its circle at the three radius-1 markers that stand a crowd: WorldLocation2 32779 and 38258 (8 checklist units of one creature, 1.31 m) and 33429 (16 checklist units of Creature2 41696, 2.56 m), so every creature on such a ring stands outside the circle",
     ),
     gap.Entry(
       area: "Objective creature placement",

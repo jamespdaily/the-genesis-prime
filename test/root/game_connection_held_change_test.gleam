@@ -85,6 +85,7 @@ import support/fixture_tables
 import support/game_connection_support as support
 import support/place_support
 import support/planted_table
+import support/strike_record_support
 import tools/owned_test
 import unit/cast/cast_support
 
@@ -2123,7 +2124,7 @@ pub fn a_creatures_blow_on_a_player_tells_each_caster_among_its_viewers_the_even
                 seq: 1,
                 hit_radius: place_support.player_hit_radius,
                 dead: False,
-                rolls: hit.Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+                rolls: strike_record_support.rolls,
               ),
               offence: spawn_support.dealing(
                 offence: spawn_support.beast_attack().offence,

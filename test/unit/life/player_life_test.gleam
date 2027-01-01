@@ -61,6 +61,7 @@ import support/fixture_tables
 import support/message_support
 import support/properties_support
 import support/spell_tables
+import support/strike_record_support
 import tools/owned_test
 import unit/cast/cast_support
 import unit/life/player_life_support
@@ -1506,10 +1507,9 @@ fn struck_by_blows(
       ),
       defence:,
       offence: hit.Offence(
+        ..strike_record_support.offence,
         blows:,
-        crit_chance: 0.0,
         crit_severity: 1.0,
-        strikethrough: 0.0,
       ),
       cast_id: 1,
     )
@@ -1639,7 +1639,7 @@ pub fn a_deflected_blow_tells_blow_taken_deflected_and_no_news_test() -> Nil {
       life:,
       defence: hit.Defence(..defence_of(1), deflect_chance: 1.0),
       offence: critical_offence(),
-      rolls: hit.Rolls(crit: 0.5, deflect: 0.0, glance: 0.0),
+      rolls: hit.Rolls(..strike_record_support.rolls, deflect: 0.0, glance: 0.0),
     )
   assert after == life as "a deflected blow changes nothing"
   let assert [

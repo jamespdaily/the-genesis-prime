@@ -3437,9 +3437,12 @@ pub fn every_creature2_row_with_flags_bit_0_and_no_kind_row_or_kill_objective_st
     as "every other row fights as the lying-body rule decides, but for a row whose uiFlags have bit 0x4000, which never does"
   assert list.all(rows, fn(row) {
     combatant.area_pickable(kill_named:, creature: row)
-    == { !drawn_dead(row) || set.contains(kill_named, row.id) }
+    == {
+      !list.contains([58_265, 58_281], row.id)
+      && { !drawn_dead(row) || set.contains(kill_named, row.id) }
+    }
   })
-    as "no row's area pick follows its flags bit 0 or its attack row: only the lying-body rule decides it"
+    as "no row's area pick follows its flags bit 0 or its attack row: the lying-body rule decides it, but for the two Ultraform Reapers, which no area picks"
 }
 
 pub fn a_creature_with_ui_flags_0x4000_keeps_its_area_pick_and_attackable_answers_test() -> Nil {

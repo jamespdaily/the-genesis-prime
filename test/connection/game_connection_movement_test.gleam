@@ -16,6 +16,7 @@ import gleam/option.{Some}
 import shared/player/zone_welcome_support
 import support/connection_rule_support as support
 import support/game_connection_support
+import support/message_support
 import support/place_support
 import tools/owned_test
 
@@ -52,8 +53,24 @@ pub fn terrain_loaded_in_a_welcome_zone_sends_server_tutorial_after_the_entry_bu
       game_connection_support.terrain_loaded_message(648),
     )
   assert game_connection_support.written_ids(loaded)
-    == [0x01BC, 0x01BC, 0x01BC, 0x01BC, 0x0757, 0x0179]
-    as "chat.zone_reach: the place's own zone needs no 0x1da, so the first 0xf2 writes the four channels' 0x1bc, then the call of a quest the zone's row starts (0x757), then the welcome"
+    == [0x01BC, 0x01BC, 0x01BC, 0x01BC, 0x0757, 0x0757, 0x0179]
+    as "chat.zone_reach: the place's own zone needs no 0x1da, so the first 0xf2 writes the four channels' 0x1bc, then the calls the server starts for the zone (0x757), then the welcome"
+  // CommunicatorMessages 2081 and 2082 have flags bit 1, so the client takes them only from
+  // 0x757 (`0x14043b7b0`). They deliver quests 3673 and 4526, both of WorldZone 35, the
+  // parent of 648, and name no zone, so each rings in its quest's (the server's marked
+  // guess). The body is the row in 15 bits and the check bit (`opcode.0x757`).
+  assert list.filter_map(
+      game_connection_support.written(taken: loaded),
+      fn(sent) {
+        case sent.message_id == 0x0757 {
+          True -> Ok(sent.body)
+          False -> Error(Nil)
+        }
+      },
+    )
+    == list.map([2081, 2082], fn(row_id) {
+      message_support.packed([#(15, row_id), #(1, 1)])
+    })
   assert list.last(game_connection_support.written(taken: loaded))
     == Ok(Frame(message_id: 0x0179, body: <<0x4c, 0x01, 0x00, 0x00>>))
     as "0x179 carries Tutorial 332, the Northern Wilds welcome of WorldZone 648"

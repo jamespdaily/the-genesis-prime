@@ -97,13 +97,21 @@ pub fn kill_named(
 }
 
 /// Whether a player's area may pick the creature of the Creature2 row: a creature the client
-/// draws as a lying body is no pick unless a kill objective names it (`kill_named`).
+/// draws as a lying body is no pick unless a kill objective names it (`kill_named`), and one of
+/// `passed_by` is none at all.
 pub fn area_pickable(
   kill_named kill_named: Set(Int),
   creature creature: Creature2,
 ) -> Bool {
-  !drawn_dead(creature:) || set.contains(kill_named, creature.id)
+  !list.contains(passed_by, creature.id)
+  && { !drawn_dead(creature:) || set.contains(kill_named, creature.id) }
 }
+
+/// The Ultraform Reapers (Creature2 58265 and 58281), which no area picks: a server choice.
+/// The client refuses each as a target (uiFlags bit 0x4000) and the server cannot bring one down
+/// to fight, so a kill by an area would pay for no fight. Every kill objective that counts one
+/// counts other creatures of its group too (TargetGroup 9097 and 9096).
+const passed_by = [58_265, 58_281]
 
 /// Whether the client draws the creature of the Creature2 row as a lying body (its uiFlags have
 /// bit 8).
@@ -281,7 +289,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Creatures the client refuses as a target",
-      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. The five kill-named ones with spawns are the Skeledroid Scrappers 26326, 26327 and 26630 (faction 219, kept Hostile and Attackable through `friendly_kill_target`, a server choice) and the Ultraform Reapers 58265 and 58281 (faction 198): an area spell reaches each though none fights",
+      missing: "a creature whose Creature2 uiFlags have bit 0x4000 never aggroes, strikes or holds a threat entry, but its area pick (`area_pickable`) and its `attackable` are as for any other creature: no client rule removes it from an area hit, and no recording shows a player hit one. Of the five kill-named ones with spawns, an area spell reaches the Skeledroid Scrappers 26326, 26327 and 26630 (faction 219, kept Hostile and Attackable through `friendly_kill_target`, a server choice) though none fights, and passes the Ultraform Reapers 58265 and 58281 (faction 198) by, a server choice: the retail record gives a Reaper attacks, and the server never sends the message that changes a unit's flags (0x889), so none comes down to fight",
     ),
     gap.Entry(
       area: "Creatures drawn dead",

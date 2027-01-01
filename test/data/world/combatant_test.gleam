@@ -175,6 +175,23 @@ pub fn a_kill_table_creature_with_no_attack_row_fights_test() -> Nil {
     as "and with its row not accepted it is a body that fights no one"
 }
 
+pub fn an_area_passes_the_ultraform_reapers_by_whatever_names_them_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Creature2 58265 and 58281 have uiFlags bit 0x4000 and TargetGroup 9097 and 9096 name
+  // them for kill objectives. The row of another creature stands in with each id and flag.
+  let row = row_of(tables: fixture_tables.shared(), creature_id: pane_creature)
+  let picked = fn(id) {
+    combatant.area_pickable(
+      kill_named: set.from_list([id]),
+      creature: creature2.Creature2(..row, id:, ui_flags: 0x4000),
+    )
+  }
+  assert !picked(58_265) && !picked(58_281)
+    as "no area picks a Reaper, though a kill objective names it"
+  assert picked(26_326)
+    as "another creature the client refuses as a target, a Skeledroid Scrapper, is still picked"
+}
+
 /// The columns that make Creature2 11061 give and receive quests, each cleared.
 const quest_columns_cleared = [
   #("questIdGiven00", Integer(0)),

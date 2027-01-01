@@ -14,7 +14,6 @@ import genesis_prime/data/message/crowd_control_state.{
   type CrowdControlState, Fear, Polymorph, Root, Snare, Stun, Tether,
 }
 import genesis_prime/platform/step/step
-import genesis_prime/shared/combat/hit.{Offence}
 import genesis_prime/shared/combat/strike_tell.{type ControlTell, Key, Strike}
 import genesis_prime/shared/creature/creature_combat
 import genesis_prime/shared/spell/crowd_control
@@ -27,6 +26,7 @@ import gleam/option.{None}
 import shared/creature/spawn_support
 import shared/spell/crowd_control_support
 import support/fixture_tables
+import support/strike_record_support
 import tools/owned_test
 
 /// The creature holding these states, each landed by its own strike at 0 ms on a
@@ -69,12 +69,7 @@ fn strike_by(
     key: Key(cast_id:, occasion: strike_tell.AtGo(phase: 0), unit_id: 7),
     from: step.Connection(step.ConnectionId(connection)),
     striker: spawn_support.beast_striker(),
-    offence: Offence(
-      blows: [],
-      crit_chance: 0.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
-    ),
+    offence: strike_record_support.offence,
     controls:,
     gates: [],
     stack: None,

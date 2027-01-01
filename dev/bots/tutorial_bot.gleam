@@ -35,13 +35,15 @@
 ////
 //// - a third death on a quest sets the quest aside and goes on; deaths in a hunt are counted
 ////   for each level, where the third ends that level's hunt;
-//// - a quest set aside is abandoned, and the items a turn-in adds to the bags are deleted, so
-////   that neither the quest log nor the bags fill;
+//// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
+////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
+////   (`bag_keeping`);
 //// - the fight plan is made again at each level;
 //// - between actions the frames read so far are dropped, and what the bot goes on reading of
 ////   them is kept (`Kept`), so that a long run holds no more frames than one action reads.
 
 import bots/aside_kind
+import bots/bag_keeping
 import bots/bot_frames
 import bots/death_answer
 import bots/fight_bot
@@ -53,7 +55,6 @@ import bots/quest_plan
 import bots/silence.{type Silence}
 import bots/socket_failure
 import genesis_prime/character/ability/limited_action_set
-import genesis_prime/character/quest/communicator
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/gap
@@ -69,7 +70,6 @@ import genesis_prime/data/message/half_float
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/item_added
-import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
@@ -97,7 +97,6 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_kind
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
-import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/rapid_transport
@@ -150,6 +149,9 @@ pub type Env {
     /// Called with the frames of each read the bot takes in, and the quests it has set aside
     /// so far.
     heard: fn(List(Frame), List(quest_plan.Aside)) -> Nil,
+    /// Called when the bot waited this many milliseconds for a unit of one of these
+    /// creatures to respawn.
+    respawn_waited: fn(List(Int), Int) -> Nil,
   )
 }
 
@@ -200,8 +202,14 @@ pub type Stop {
   /// Past the landing, no unit of these creatures stood within sight of any of the nearest of
   /// their spawn rows' places the bot went to.
   NoUnitStands(creature_ids: List(Int))
+  /// A spell that asks for a calm target had none: the units of these creatures the bot found
+  /// were in a fight at each of its looks (`find_calm`).
+  UnitsStayedFighting(creature_ids: List(Int))
   /// After the landing, the step could not go on and names no evidence: the step and why.
   StuckAfterTheLanding(step: String, reason: String)
+  /// The server refused the step's accept or hand-in with a generic error (0x106) of this
+  /// code.
+  ServerRefused(step: String, code: Int)
   /// The bot's unit died this many times on this quest (the limit is a guess that a bot
   /// dying three times at one place will not get through); `killer` is as in
   /// `PressRefusedDead`.
@@ -371,8 +379,21 @@ pub fn describe(stop stop: Stop) -> String {
       "no unit of Creature2 "
       <> string.join(list.map(creature_ids, int.to_string), " or ")
       <> " stands within sight of its spawn rows"
+    UnitsStayedFighting(creature_ids:) ->
+      "each unit of Creature2 "
+      <> string.join(list.map(creature_ids, int.to_string), " or ")
+      <> " the bot found was still in a fight after "
+      <> int.to_string(calm_waits)
+      <> " waits of "
+      <> int.to_string(calm_wait_ms)
+      <> " ms"
     StuckAfterTheLanding(step:, reason:) ->
       "stuck at " <> step <> ": " <> reason
+    ServerRefused(step:, code:) ->
+      describe(stop: StuckAfterTheLanding(
+        step:,
+        reason: bag_keeping.words(code:),
+      ))
     RepeatedDeath(quest_id:, deaths:, killer:) ->
       "the bot's unit died "
       <> int.to_string(deaths)
@@ -436,7 +457,9 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
   case stop {
     MissingSpawn(..) -> Some(aside_kind.NoSpawnRow)
     NoUnitStands(..) -> Some(aside_kind.NoUnitStands)
+    UnitsStayedFighting(..) -> Some(aside_kind.UnitsFighting)
     StuckAfterTheLanding(..) -> Some(aside_kind.StuckAfterTheLanding)
+    ServerRefused(code:, ..) -> Some(bag_keeping.kind(code:))
     Unplayable(reason:) -> quest_plan.set_aside_kind(reason:)
     QuestGranted(..)
     | NoFightingAbility(..)
@@ -774,8 +797,13 @@ pub opaque type Bot {
     /// The units used up for each slot of each quest: a unit used for one objective still
     /// counts for another, and still takes a turn-in.
     used: Dict(#(Int, Option(Int)), Set(Int)),
+    /// The used units whose respawn the bot has waited for: each is waited for once.
+    waited: Set(Int),
     /// The quest and slot the action being carried out works on, none for a hunt.
     working: Option(#(Int, Option(Int))),
+    /// How many chunks had been read when the step sent its accept or hand-in, none for a
+    /// step that has sent neither.
+    asked: Option(Int),
     /// The leg's zone, while the last report names a zone the bot visited for a goal.
     visiting_from: Option(Int),
     /// The World of the last 0xAD read, none when none was.
@@ -1024,6 +1052,8 @@ pub fn play_route(
     Prepared(level:) -> {
       let log =
         bot.log |> quest_plan.in_the_zone |> quest_plan.with_level(level:)
+      // No frame says this character is in its zone, so the calls that hold are rung here.
+      let log = quest_plan.ring(sources: bot.env.sources, log:)
       use bot <- step(
         Bot(..bot, log:, landed: True),
         "the ability of the entry",
@@ -1254,43 +1284,60 @@ fn moved(
   }
 }
 
-/// The wait for a corpse to respawn, in milliseconds of the server's time.
+/// The wait for a removed unit to respawn, in milliseconds of the server's time.
 const corpse_respawn_ms = 60_000
+
+/// `first`, or, when it found no unit standing, `waits` holds and the bot's unit is alive,
+/// what `again` gives a respawn's wait later.
+fn after_a_respawn(
+  first: Result(found, Halt),
+  waits waits: fn(Bot) -> Bool,
+  again again: fn(Bot) -> Result(found, Halt),
+) -> Result(found, Halt) {
+  case first {
+    Error(Stopped(bot: empty, stop: NoUnitStands(creature_ids:))) -> {
+      use <- bool.guard(
+        when: is_dead(bot: empty) || !waits(empty),
+        return: first,
+      )
+      empty.env.advance(corpse_respawn_ms)
+      empty.env.respawn_waited(creature_ids, corpse_respawn_ms)
+      again(empty)
+    }
+    _ -> first
+  }
+}
 
 /// The hunts that may fail running, for another reason than an empty place, before the bot
 /// gives up hunting at the level: a guess.
 const failed_hunts_limit = 3
 
-/// One kill of a creature of these, the money of it taken. With no unit at any of their places
-/// the bot waits one respawn and looks once more.
+/// One kill of a creature of these, its loot taken and the items of it deleted
+/// (`delete_added`), so that only the money stays. With no unit at any of their places
+/// the bot waits one respawn and looks once more; a wait its first look made for a unit it
+/// had used up is that one.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   let bot =
     Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
   let before = bot.units.deaths
   let level = quest_plan.level(log: bot.log)
   let began = list.length(bot.chunks)
-  let hunted = case
+  let slain = fn(bot) {
     slay(bot:, creatures:, kills: 1, slaying: fight_plan.ForHunt)
-  {
-    Error(Stopped(bot: empty, stop: NoUnitStands(..)) as halt) ->
-      case is_dead(bot: empty) {
-        True -> Error(halt)
-        False -> {
-          empty.env.advance(corpse_respawn_ms)
-          slay(
-            bot: settle(empty),
-            creatures:,
-            kills: 1,
-            slaying: fight_plan.ForHunt,
-          )
-        }
-      }
-    other -> other
   }
+  let hunted =
+    after_a_respawn(
+      slain(bot),
+      waits: fn(empty) { empty.waited == bot.waited },
+      again: fn(empty) { slain(settle(empty)) },
+    )
   case hunted {
     Ok(bot) -> {
       game_client.loot_vacuum(game: bot.game)
-      let bot = heard_since(bot: settle(bot), began:)
+      let vacuumed = list.length(bot.chunks)
+      let bot = settle(bot)
+      let bot = delete_added(bot, frames: read_since(bot:, began: vacuumed))
+      let bot = heard_since(bot:, began:)
       let kills = kills_since(units: bot.units, creatures:, before:)
       let bot = counted(bot, level:, kills:)
       case is_dead(bot:) {
@@ -2144,7 +2191,7 @@ fn carry_out(
   action action: quest_plan.Action,
 ) -> Result(Bot, Halt) {
   use bot <- result.try(followed(bot))
-  let bot = working_on(bot, action:)
+  let bot = Bot(..working_on(bot, action:), asked: None)
   let bot = Bot(..bot, log: quest_plan.sent(log: bot.log, action:))
   let before = bot.log
   let began = list.length(bot.chunks)
@@ -2199,9 +2246,30 @@ fn carry_out(
         reason: "an action that ends the plan was carried out",
       ))
   }
-  use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
-  judged(bot: heard_since(bot:, began:), action:, before:)
-  |> result.map(mounted(_, since: began))
+  {
+    use bot <- result.try(result.map_error(carried, heard_by_halt(_, began:)))
+    judged(bot: heard_since(bot:, began:), action:, before:)
+    |> result.map(mounted(_, since: began))
+  }
+  |> result.map_error(naming_the_refusal(_, action:))
+}
+
+/// The halt of a step whose accept or hand-in the server answered with a generic error, which
+/// names the error's code; any other halt as it is.
+fn naming_the_refusal(
+  halt halt: Halt,
+  action action: quest_plan.Action,
+) -> Halt {
+  let bot = halted_bot(halt)
+  let refusal =
+    option.to_result(bot.asked, Nil)
+    |> result.try(fn(began) { bag_keeping.refusal_in(read_since(bot:, began:)) })
+  case refusal, bot.landed {
+    Error(Nil), _ -> halt
+    Ok(code), True ->
+      Stopped(bot:, stop: ServerRefused(step: name_of(action:), code:))
+    Ok(code), False -> Blocked(bot:, reason: bag_keeping.words(code:))
+  }
 }
 
 /// On a route, the bot with the units already used for the action's quest and slot as the
@@ -2287,18 +2355,20 @@ fn read_since(bot bot: Bot, began began: Int) -> List(Frame) {
 /// The bot with the frames read since `began` chunks ago folded into its log as one read.
 fn heard_since(bot bot: Bot, began began: Int) -> Bot {
   let frames = read_since(bot:, began:)
-  let log = quest_plan.hear(log: bot.log, frames:)
-  Bot(
-    ..bot,
-    log: quest_plan.with_level(
-      log:,
-      level: bot_frames.level_in(
-        frames:,
-        own: bot.own,
-        or: quest_plan.level(log: bot.log),
-      ),
-    ),
-  )
+  let level =
+    bot_frames.level_in(
+      frames:,
+      own: bot.own,
+      or: quest_plan.level(log: bot.log),
+    )
+  let log =
+    quest_plan.hear_ringing(
+      sources: bot.env.sources,
+      log: bot.log,
+      frames:,
+      level:,
+    )
+  Bot(..bot, log:)
 }
 
 /// Goes on once the log shows the change the action was for. Evidence is judged before time.
@@ -2533,7 +2603,9 @@ fn at_the_entry(
       going: None,
       planned_level: 1,
       used: dict.new(),
+      waited: set.new(),
       working: None,
+      asked: None,
       visiting_from: None,
       now_world: None,
       control: None,
@@ -2738,6 +2810,9 @@ fn entered_world(
       at: game_client.placed_at(unit: own),
       zone:,
       visiting_from: None,
+      // Unit ids start again in a new world, so an old one would name another unit.
+      used: dict.new(),
+      waited: set.new(),
       pools: pools_after(dict.new(), frames:, own: own.unit_id),
       map_ahead_ms: ahead(
         of: bot.env.now(),
@@ -3208,6 +3283,117 @@ fn find(
   }
 }
 
+/// The waits for a fight to end before the bot gives a calm target up, and the length of
+/// each in milliseconds: guesses.
+const calm_waits = 3
+
+const calm_wait_ms = 10_000
+
+/// `find` of a unit that is in no fight: each fighting unit found is passed over for this
+/// look. With none left but those, the bot waits for a fight to end and looks again,
+/// `calm_waits` times in all.
+fn find_calm(
+  bot: Bot,
+  creatures: List(Int),
+  passed passed: Set(Int),
+  waited waited: Int,
+) -> Result(#(Bot, Int, Point), Halt) {
+  let spent = bot.units.spent
+  let with_spent = fn(bot: Bot, spent) {
+    Bot(..bot, units: Units(..bot.units, spent:))
+  }
+  let restored = with_spent(_, spent)
+  let hidden = with_spent(bot, set.union(spent, passed))
+  // Before the landing `find` reads until a unit is made, which none need be while the units
+  // that stand fight.
+  let looked = case
+    set.is_empty(passed)
+    || bot.landed
+    || result.is_ok(nearest(units: hidden.units, from: bot.at, creatures:))
+  {
+    True -> find(hidden, creatures, StoredSpawn)
+    False ->
+      Error(Stopped(bot: hidden, stop: NoUnitStands(creature_ids: creatures)))
+  }
+  case looked |> result.map_error(in_halt(_, restored)) {
+    Ok(#(found, unit_id, at)) -> {
+      let found = restored(found)
+      case set.contains(found.units.fighting, unit_id) {
+        True ->
+          find_calm(
+            found,
+            creatures,
+            passed: set.insert(passed, unit_id),
+            waited:,
+          )
+        False -> Ok(#(found, unit_id, at))
+      }
+    }
+    Error(Stopped(bot: empty, stop: NoUnitStands(..)) as halt) -> {
+      use <- bool.guard(
+        when: set.is_empty(passed) || is_dead(bot: empty),
+        return: Error(halt),
+      )
+      use <- bool.guard(
+        when: waited >= calm_waits,
+        return: Error(Stopped(
+          bot: empty,
+          stop: UnitsStayedFighting(creature_ids: creatures),
+        )),
+      )
+      empty.env.advance(calm_wait_ms)
+      find_calm(settle(empty), creatures, passed: set.new(), waited: waited + 1)
+    }
+    Error(halt) -> Error(halt)
+  }
+}
+
+/// The eight directions around a unit a stand is tried in, on the ground's two axes, the
+/// first the one every other stand is made in (`fight_plan.stand_place`).
+const directions = [
+  #(1.0, 0.0),
+  #(0.707, 0.707),
+  #(0.0, 1.0),
+  #(-0.707, 0.707),
+  #(-1.0, 0.0),
+  #(-0.707, -0.707),
+  #(0.0, -1.0),
+  #(0.707, -0.707),
+]
+
+/// The place `metres` from the unit with the fewest living hostile units inside the aggro
+/// ring of it, the first of `directions` among equals.
+fn quiet_place(bot bot: Bot, unit unit: Point, metres metres: Float) -> Point {
+  let hostiles = hostile_units(bot) |> result.unwrap([])
+  let crowd = fn(place) {
+    list.count(hostiles, fn(other) {
+      creature_route.distance(place, other.1)
+      <=. bot.env.rows.aggro_range_metres
+    })
+  }
+  list.map(directions, fn(direction) {
+    #(unit.0 +. direction.0 *. metres, unit.1, unit.2 +. direction.1 *. metres)
+  })
+  |> list.sort(fn(left, right) { int.compare(crowd(left), crowd(right)) })
+  |> list.first
+  |> result.unwrap(fight_plan.stand_place(unit:, stand_metres: metres))
+}
+
+/// The living units hostile to the bot's own, with where each stands; none while the bot
+/// holds no faction of its own.
+fn hostile_units(bot: Bot) -> Result(List(#(Int, Point)), Nil) {
+  use own <- result.map(dict.get(bot.units.factions, bot.own))
+  let levels = faction_level.build(tables: bot.env.sources.tables)
+  list.filter(dict.to_list(bot.units.others), fn(held) {
+    case dict.get(bot.units.factions, held.0) {
+      Ok(faction) ->
+        !set.contains(bot.units.dead, held.0)
+        && faction_level.hostile(levels:, from: own, to: faction)
+      Error(Nil) -> False
+    }
+  })
+}
+
 /// How many of the nearest spawn places of a creature the bot goes to before it stops: a
 /// bound of this bot's own, a guess, so that a creature with many spawn rows ends the walk
 /// (as a recorded stop) instead of crossing the world.
@@ -3233,10 +3419,32 @@ fn find_by_walking(
       )
     })
     |> list.take(places_tried)
-  case nearest(units: bot.units, from: bot.at, creatures:) {
-    Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
-    Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
+  let look = fn(bot: Bot) {
+    case nearest(units: bot.units, from: bot.at, creatures:) {
+      Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
+      Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
+    }
   }
+  let fresh = set.difference(used_units_of(bot, creatures), bot.waited)
+  after_a_respawn(
+    look(bot),
+    waits: fn(_) { !set.is_empty(fresh) },
+    again: fn(empty) {
+      look(Bot(..empty, waited: set.union(empty.waited, fresh)))
+    },
+  )
+}
+
+/// The units of these creatures the bot used up, which the server may have removed for a
+/// respawn: a route keeps them by quest and slot (`working_on`).
+fn used_units_of(bot: Bot, creatures: List(Int)) -> Set(Int) {
+  dict.values(bot.used)
+  |> list.fold(set.new(), set.union)
+  |> set.filter(fn(unit_id) {
+    dict.get(bot.units.creatures, unit_id)
+    |> result.map(list.contains(creatures, _))
+    |> result.unwrap(False)
+  })
 }
 
 fn walk_to_places(
@@ -3331,17 +3539,7 @@ fn loneliest(
   creatures creatures: List(Int),
   stand_metres stand_metres: Float,
 ) -> Result(#(Int, Point), Nil) {
-  use own <- result.try(dict.get(bot.units.factions, bot.own))
-  let levels = faction_level.build(tables: bot.env.sources.tables)
-  let hostiles =
-    list.filter(dict.to_list(bot.units.others), fn(held) {
-      case dict.get(bot.units.factions, held.0) {
-        Ok(faction) ->
-          !set.contains(bot.units.dead, held.0)
-          && faction_level.hostile(levels:, from: own, to: faction)
-        Error(Nil) -> False
-      }
-    })
+  use hostiles <- result.try(hostile_units(bot))
   fight_plan.loneliest(
     wanted: wanted_in_sight(units: bot.units, from: bot.at, creatures:)
       |> list.filter(fn(held) {
@@ -3418,6 +3616,7 @@ fn accept_from(
     True -> mentioned(bot, quest_id:)
     False -> bot
   }
+  let bot = asking(bot)
   let #(accepted, have) =
     quest_bot.accept(
       game: bot.game,
@@ -3563,25 +3762,33 @@ fn turn_in(
   Ok(rewarded(bot, quest_id:, by_communicator: False))
 }
 
-/// Whether the turn-in goes by the communicator: the server moved the bot to another world,
-/// no receiver stands there, and the quest's flags hold the one that lets any receiver call
-/// (`communicator.by_receiver_flag`).
+/// Whether the turn-in goes by the communicator: the server moved the bot to another world
+/// or none of the receivers has a spawn in the leg's world, none is in sight, and the
+/// quest's flags hold the one that lets any receiver call (`quest_plan.hands_in_by_call`).
 fn turns_in_by_call(
   bot bot: Bot,
   quest_id quest_id: Int,
   receivers receivers: List(Int),
 ) -> Bool {
-  bot.now_world != bot.world
+  {
+    bot.now_world != bot.world
+    || quest_plan.none_stands_here(
+      sources: bot.env.sources,
+      log: bot.log,
+      creatures: receivers,
+    )
+  }
   && result.is_error(nearest(
     units: bot.units,
     from: bot.at,
     creatures: receivers,
   ))
-  && case quest2.get(tables: bot.env.sources.tables, id: Quest2Id(quest_id)) {
-    Ok(row) ->
-      quest_row.has_flag(flags: row.flags, flag: communicator.by_receiver_flag)
-    Error(Nil) -> False
-  }
+  && quest_plan.hands_in_by_call(tables: bot.env.sources.tables, quest_id:)
+}
+
+/// The bot about to send its step's accept or hand-in.
+fn asking(bot: Bot) -> Bot {
+  Bot(..bot, asked: Some(list.length(bot.chunks)))
 }
 
 /// The bot after it turned the quest in (0x35D), at a creature or by the communicator.
@@ -3604,6 +3811,7 @@ fn rewarded(
     |> list.first
     |> result.map(fn(reward) { reward.id })
     |> result.unwrap(or: 0)
+  let bot = asking(bot)
   // Past the landing a turn-in the server refuses is a step that changed nothing, not a wait.
   let #(turned, have) = case bot.landed {
     True ->
@@ -3631,16 +3839,13 @@ fn rewarded(
   }
 }
 
-/// The bot with every item the frames added to its bags deleted.
+/// The bot with the items the frames added to its bags deleted, as `bag_keeping` picks them.
 fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
-  game_client.items_in(frames:)
-  |> list.filter(fn(item) { item.location == bank_place.inventory_location })
-  |> list.each(fn(item) {
-    item_bot.send_delete(
-      game: bot.game,
-      place: ItemPlace(location: item.location, bag_index: item.bag_index),
-    )
-  })
+  bag_keeping.deleted(
+    tables: bot.env.sources.tables,
+    items: game_client.items_in(frames:),
+  )
+  |> list.each(item_bot.send_delete(game: bot.game, place: _))
   bot
 }
 
@@ -3815,7 +4020,10 @@ fn unwent(bot bot: Bot, unmet unmet: quest_bot.Unmet) -> Halt {
 
 /// Presses the button of the tool's spell at the nearest unit not yet pressed of any of the
 /// creatures (the client's 0x9d, with the unit's position), lets the cast time pass and reads
-/// what its go counts. A press the server refuses ends the path with its refusal.
+/// what its go counts. A spell that asks for a calm target (`quest_plan.needs_calm_target`)
+/// is not pressed at a unit that fights (`find_calm`), and the bot stands at the place beside
+/// the unit with the fewest hostile units within their aggro range (`quiet_place`). A press
+/// the server refuses ends the path with its refusal.
 fn use_tool(
   bot bot: Bot,
   spell4_id spell4_id: Int,
@@ -3827,9 +4035,19 @@ fn use_tool(
   // read: a unit walks on, and one gone to before the wait would be out of range after it,
   // or would reach the bot and fight.
   use bot <- result.try(cooled(bot:, spell4_id:))
-  use #(bot, unit_id, at) <- result.try(find(bot, creatures, StoredSpawn))
+  let calm =
+    quest_plan.needs_calm_target(tables: bot.env.sources.tables, spell4_id:)
+  use #(bot, unit_id, at) <- result.try(case calm {
+    True -> find_calm(bot, creatures, passed: set.new(), waited: 0)
+    False -> find(bot, creatures, StoredSpawn)
+  })
   let at = place_now(bot:, unit_id:, seen_at: at)
-  let bot = move(bot, to: #(at.0 +. tool_distance(limits:), at.1, at.2))
+  let metres = tool_distance(limits:)
+  let stand = case calm {
+    True -> quiet_place(bot:, unit: at, metres:)
+    False -> fight_plan.stand_place(unit: at, stand_metres: metres)
+  }
+  let bot = move(bot, to: stand)
   let client_cast_id = bot.cast_id
   let bot = press_button(bot:, spell4_id:, unit_id:, at:) |> spend(unit_id)
   played_press(bot:, client_cast_id:, spell4_id:, cast_ms:)
@@ -3940,15 +4158,18 @@ fn pressed_for_goal(
 }
 
 /// Walks to the marker of a zone goal and reports the zone it entered (0x63A), from the one it
-/// last reported.
+/// last reported. A marker that is a teleporter's pad moves the player, so the 0x636 of that
+/// move is answered, and one read after the report too: the server drops the bot's moves
+/// until it is.
 fn visit_zone(
   bot bot: Bot,
   place place: Point,
   zone zone: Int,
 ) -> Result(Bot, Halt) {
   use bot <- result.map(visit(bot:, place:))
+  echo_controls(bot:, frames: newest_read(bot:))
   game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
-  settle(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
+  settle_answering_controls(Bot(..bot, zone:, visiting_from: Some(bot.zone)))
 }
 
 /// The bot that moved on from a zone it visited for a goal, its leg's zone reported again:

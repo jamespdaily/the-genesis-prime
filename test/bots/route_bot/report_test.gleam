@@ -371,3 +371,63 @@ pub fn a_needed_ride_is_tagged_server_and_a_wait_on_a_quest_not_settled_test() -
   assert report.tag(ending: plan(quest_plan.WaitsOnQuest(1, 0, 2)))
     == Some(NotSettled)
 }
+
+pub fn a_quest_whose_call_has_not_rung_is_listed_as_never_offered_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Code 11 of `CanAcceptQuest`: a quest of flag 0x400 whose call never rang.
+  let tables = fixture_tables.shared()
+  let refusals =
+    Refusals(outside: [], held: [], refused: [Declined(3487, 11)], offered: [])
+  assert report.never_offered(tables:, refusals:, aside: [], moved_on: False)
+    == [
+      NeverOffered(
+        reason: "its call has not rung",
+        quests: [3487],
+        experience: total([3487]),
+      ),
+    ]
+}
+
+pub fn each_wait_for_a_respawn_is_listed_with_its_creatures_and_length_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let text =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([heard(entry()), report.Waited([17_215], 60_000)]),
+      ending: report.Overdue(1000),
+    )
+  assert string.contains(text, "60000 ms for Creature2 17215") as text
+}
+
+pub fn a_hand_in_refused_for_full_bags_is_the_bots_fault_in_the_report_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 0x106 code 27 is Item_InventoryFull (opcode.0x106): the bot left its bags full. Any other
+  // code names no fault.
+  let rows = [
+    #(
+      27,
+      Bot,
+      "stuck at 3480: turn in: refused with code 27: the bags are full",
+    ),
+    #(23, NotSettled, "stuck at 3480: turn in: refused with code 23"),
+  ]
+  list.each(rows, fn(row) {
+    let #(code, tag, words) = row
+    let stop = tutorial_bot.ServerRefused(step: "3480: turn in", code:)
+    let assert Some(kind) = tutorial_bot.sets_quest_aside(stop:)
+      as "a refused step sets its quest aside"
+    let aside = [
+      Aside(
+        quest_id: 3480,
+        slot: None,
+        kind:,
+        reason: tutorial_bot.describe(stop:),
+      ),
+    ]
+    let assert [set] = report.set_aside(tables: fixture_tables.shared(), aside:)
+      as "one quest is set aside"
+    assert set.tag == tag as set.words
+    assert set.words == words
+    assert report.tag(report.BotStopped(stop:)) == Some(tag) as words
+  })
+}

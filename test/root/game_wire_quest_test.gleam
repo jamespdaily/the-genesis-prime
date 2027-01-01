@@ -16,6 +16,7 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never
 //// reaches. The tree, the logins and the players come from `game_wire_support`.
 
+import bots/aside_kind
 import bots/bot_frames
 import bots/bot_measure
 import bots/game_client
@@ -177,6 +178,7 @@ fn run_row(
         sources: setup.sources,
         silence: silence.Final,
         heard: fn(_, _) { Nil },
+        respawn_waited: fn(_, _) { Nil },
       ),
       route_start: bot_measure.route_of(row.faction_id).first_quest,
       start_zone: setup.start_zone,
@@ -545,25 +547,26 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
   // A quest the bot cannot play is set aside and the next one is played. Each Exile row plays
   // the type 5 quests of its zone by the class of script the server gives them: 3667 (slot 0,
   // QuestObjective 4770, a place script) and 4526 (slot 0, a place script, then a stand-in) as
-  // played. It sets aside 3673, a checklist whose group lists no creature. It plays 3486,
-  // whose slot 1 is a type 32 objective no creature links: the slot counts by the creatures
-  // of its reward pane (`virtual_pane`). Quest 3668's receiver (Creature2 12737) stands at
-  // the quest's receiver circle, so the bot accepts 3668 and sets it aside at slot 0, whose
-  // creature (Creature2 12484) has no spawn row in this world data. It neither takes nor sets
-  // aside 3487: its one giver, Creature2 12959, is hidden until quest 3673 is done (its
-  // prerequisiteIdVisibility), and this run sets 3673 aside, so the plan is never offered
+  // played. It plays 3486, whose slot 1 is a type 32 objective no creature links: the slot
+  // counts by the creatures of its reward pane (`virtual_pane`). Quest 3668's receiver
+  // (Creature2 12737) stands at the quest's receiver circle, so the bot accepts 3668 and
+  // sets it aside at slot 0, whose creature (Creature2 12484) has no spawn row in this world
+  // data. It does not take quest 3886 before its call rang (CommunicatorMessages 1373, while
+  // 3668 is Achieved), which it never does here, so 3673, which waits for 3886, is not
+  // offered. It neither takes nor sets aside 3487: its one giver, Creature2 12959, is hidden
+  // until quest 3673 is done (its prerequisiteIdVisibility), so the plan is never offered
   // 3487. It sets aside 3781 (slot 0, a stand-in alone) before it is accepted: Quest2 3781
   // names no receiver circle, only an alternate one (WorldLocation2 12354), which gets no
   // stand, so its receivers (Creature2
   // 12959 and 16622) stand in this world only at the receiver circle of quest 3487, and no
-  // unit of them stands within sight of the bot at 3781. Each Dominion row plays quest 5868,
-  // whose receivers (Creature2 26072, 26199, 26200 and 30240) stand at its receiver circle,
-  // finishes the run, and finishes at least 3 quests after the landing. Its only aside is
-  // quest 5856, set aside before it is accepted: Creature2 26025, its receiver, has the
-  // visibility prerequisite 9208 (types 68 and 6 on quest 5868, each comparison 2 "not
-  // found", values 0 and 3), which holds while objective 0 of 5868 is not done, and the
-  // plan plays 5868 first, so 26025 leaves the bot's sight once the bot has pressed 5868's
-  // first objective (the map's `UnitUnseen` for the unit, right after the press).
+  // unit of them stands within sight of the bot at 3781. Each Dominion row finishes the run,
+  // and finishes at least 3 quests after the landing. It does not take quest 5868 before its
+  // call rang (CommunicatorMessages 2679, once 5857 and 5867 are completed), so Creature2
+  // 26025, which receives quest 5856 and which 5868's first objective hides (prerequisite
+  // 9208), still stands and takes 5856. It does 5867, whose three objectives (type 22) are
+  // visits of WorldLocation2 20363 to 20365, so 5868's call rings. Its only aside is quest
+  // 5868 at slot 0: the use of Creature2 26135, which 5857 used and the server removed. A
+  // tutorial play keeps no used units, so it does not wait for that unit to respawn.
   // Quest 8967 completes without being taken (Quest2 flags bit 0) and Creature2 51101
   // ("Suspicious Pile of Rocks - Quest Giver Q8967 - Levian Bay - KLW") gives and receives it:
   // the bot turns it in at once, and does not set it aside. A quest the server
@@ -579,24 +582,27 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
     case string.ends_with(row.key, " Dominion") {
       True -> {
         assert row.ended == bot_measure.Finished
-          as { row.key <> " finishes the run: no stop ends it at 5868" }
+          as { row.key <> " finishes the run: no stop ends it" }
         assert row.after_landing >= 3
           as { row.key <> " finishes at least 3 quests after the landing" }
-        assert sets_aside(5868) == []
+        assert sets_aside(5856) == []
           as {
             row.key
-            <> " plays quest 5868: its receivers stand at its receiver circle, so the bot does not set it aside"
+            <> " does not set aside quest 5856: its receiver, Creature2 26025, stands while 5868 is not taken"
           }
+        assert sets_aside(5867) == []
+          as { row.key <> " plays the place goals of quest 5867" }
         assert sets_aside(8967) == []
           as { row.key <> " does not set aside quest 8967" }
         let assert [aside] = row.set_aside
           as { row.key <> " sets aside one quest only" }
-        assert aside.quest_id == 5856
-          && aside.slot == None
-          && string.contains(aside.reason, "26025")
+        assert aside.quest_id == 5868
+          && aside.slot == Some(0)
+          && aside.kind == aside_kind.NoUnitStands
+          && string.contains(aside.reason, "26135")
           as {
             row.key
-            <> " sets aside 5856 before it is accepted, naming Creature2 26025 (hidden by prerequisite 9208 once 5868's first objective is done): "
+            <> " sets aside 5868 at slot 0, with no unit of Creature2 26135: "
             <> string.inspect(aside)
           }
       }
@@ -642,10 +648,13 @@ fn a_half_matches_the_baseline_and_its_medic_reaches_the_landing(
             row.key
             <> " plays quest 3486: its type 32 slot 1 counts by the creatures of its reward pane, so the bot no longer sets it aside"
           }
-        let assert [aside] = sets_aside(3673)
-          as { row.key <> " still sets aside the checklist 3673 once" }
-        assert aside.slot == Some(0)
-          as { row.key <> " names slot 0 of quest 3673" }
+        assert sets_aside(3886) == []
+          as {
+            row.key
+            <> " does not set aside quest 3886: it is not offered while its call has not rung"
+          }
+        assert sets_aside(3673) == []
+          as { row.key <> " is not offered 3673, which waits for quest 3886" }
       }
     }
   })

@@ -15,7 +15,7 @@ import genesis_prime/platform/service/shell
 import genesis_prime/platform/step/step.{ConnectionId}
 import genesis_prime/platform/store/store.{type Character}
 import genesis_prime/shared/combat/forced_move
-import genesis_prime/shared/combat/hit.{Blow, Offence, Rolls, Worked}
+import genesis_prime/shared/combat/hit.{Blow, Offence, Worked}
 import genesis_prime/shared/combat/strike_tell.{Key, Strike}
 import genesis_prime/shared/creature/creature_path.{type Path}
 import genesis_prime/shared/spell/spell_plan
@@ -41,6 +41,7 @@ import support/driven_time
 import support/event_wait
 import support/join_support
 import support/place_support
+import support/strike_record_support
 import support/world_support.{type Message, type World, ForUnit, Marker}
 import tools/open_wait
 import unit/cast/cast_support
@@ -460,20 +461,15 @@ pub fn strike_message_of(
   creature.Strike(tell: Strike(
     key: Key(cast_id:, occasion:, unit_id:),
     from: step.Unit(from),
-    offence: Offence(
-      blows: [
-        Blow(
-          spell4_effects_id: 1,
-          damage_type:,
-          damage: amount,
-          delay_ms: 0,
-          threat_multiplier: 1.0,
-        ),
-      ],
-      crit_chance: 0.0,
-      crit_severity: 1.5,
-      strikethrough: 0.0,
-    ),
+    offence: Offence(..strike_record_support.offence, blows: [
+      Blow(
+        spell4_effects_id: 1,
+        damage_type:,
+        damage: amount,
+        delay_ms: 0,
+        threat_multiplier: 1.0,
+      ),
+    ]),
     striker: strike_tell.PlayerStriker(
       unit_id: 1,
       group_id: 0,
@@ -487,7 +483,7 @@ pub fn strike_message_of(
       seq: 1,
       hit_radius: place_support.player_hit_radius,
       dead: False,
-      rolls: Rolls(crit: 0.5, deflect: 0.5, glance: 0.5),
+      rolls: strike_record_support.rolls,
     ),
     controls: [],
     gates: [],

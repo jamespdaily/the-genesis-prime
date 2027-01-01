@@ -29,6 +29,7 @@ import gleam/string
 import shared/creature/spawn_support
 import support/fixture_tables
 import support/spell_tables
+import support/strike_record_support
 import tools/tooltip_token.{type Token}
 import unit/cast/cast_support as support
 
@@ -522,12 +523,7 @@ pub fn landing_of(
 }
 
 pub fn hit_offence() -> hit.Offence {
-  hit.Offence(
-    blows: [],
-    crit_chance: 0.0,
-    crit_severity: 0.0,
-    strikethrough: 0.0,
-  )
+  hit.Offence(..strike_record_support.offence, crit_severity: 0.0)
 }
 
 /// The frames the cast wrote with this message id, each with the time since the press.

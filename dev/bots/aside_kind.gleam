@@ -40,6 +40,8 @@ pub type Kind {
   /// No unit of a creature the quest needs stands within sight of its spawn rows' places the
   /// bot went to.
   NoUnitStands
+  /// Every unit found of a creature a press needs out of combat stayed in a fight.
+  UnitsFighting
   /// A step past the landing could not go on and names no evidence.
   StuckAfterTheLanding
   /// A creature the quest needs is made for a group, and the bot plays alone.
@@ -54,6 +56,9 @@ pub type Kind {
   WaitsOnQuest
   /// A cast goal with no unit to aim at and no marker to press it at.
   NoCastPlace
+  /// The server refused a step of the quest with 0x106 code 27 (Item_InventoryFull): the
+  /// bot's bags had no room.
+  BagsFull
 }
 
 /// Every kind, once.
@@ -71,6 +76,7 @@ pub fn all() -> List(Kind) {
     NoReceiver,
     NoSpawnRow,
     NoUnitStands,
+    UnitsFighting,
     StuckAfterTheLanding,
     GroupCreature,
     RepeatedDeath,
@@ -78,6 +84,7 @@ pub fn all() -> List(Kind) {
     NoZoneMarker,
     WaitsOnQuest,
     NoCastPlace,
+    BagsFull,
   ]
 }
 
@@ -96,6 +103,7 @@ pub fn name(kind kind: Kind) -> String {
     NoReceiver -> "no_receiver"
     NoSpawnRow -> "no_spawn_row"
     NoUnitStands -> "no_unit_stands"
+    UnitsFighting -> "units_fighting"
     StuckAfterTheLanding -> "stuck_after_the_landing"
     GroupCreature -> "group_creature"
     RepeatedDeath -> "repeated_death"
@@ -103,6 +111,7 @@ pub fn name(kind kind: Kind) -> String {
     NoZoneMarker -> "no_zone_marker"
     WaitsOnQuest -> "waits_on_quest"
     NoCastPlace -> "no_cast_place"
+    BagsFull -> "bags_full"
   }
 }
 
