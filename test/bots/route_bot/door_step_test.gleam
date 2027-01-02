@@ -107,6 +107,28 @@ fn beside(creature creature: Int, more more: List(Frame)) -> List(Frame) {
   )
 }
 
+/// The place in the lab where the player of the entry stands.
+fn under_the_player() -> Place {
+  let stands =
+    tutorial_bot_support.entry_with(
+      quest_id: 3480,
+      bag: tutorial_bot_support.medic_bag,
+    )
+  let at =
+    game_client.placed_at(unit: game_client.unit_create_player_in(stands))
+  let assert Ok(place) =
+    start_place.place(
+      world_id: lab,
+      world_zone_id: 4240,
+      x: at.0,
+      y: at.1,
+      z: at.2,
+      facing: start_place.unturned,
+    )
+    as "World 1833 is a world"
+  place
+}
+
 /// The client's press count among these messages (0x97).
 fn presses(sent sent: List(Frame)) -> Int {
   game_wire_support.count_of(frames: sent, message_id: 0x0097)
@@ -247,23 +269,7 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
   use <- owned_test.run(60_000)
   // The server moves a player who steps onto a pad, by a timer of 0 ms; a player who stands
   // on it already is not stepping on.
-  let stands =
-    tutorial_bot_support.entry_with(
-      quest_id: 3480,
-      bag: tutorial_bot_support.medic_bag,
-    )
-  let at =
-    game_client.placed_at(unit: game_client.unit_create_player_in(stands))
-  let assert Ok(under_the_player) =
-    start_place.place(
-      world_id: lab,
-      world_zone_id: 4240,
-      x: at.0,
-      y: at.1,
-      z: at.2,
-      facing: start_place.unturned,
-    )
-    as "World 1833 is a world"
+  let under_the_player = under_the_player()
   let away = quest_plan_support.place_of(location_id: 29_589)
   use #(pad, on_it) <- list.each([#(under_the_player, True), #(away, False)])
   let landing = quest_plan_support.place_of(location_id: 32_715)
@@ -566,24 +572,15 @@ pub fn a_move_read_before_the_next_press_or_step_is_followed_test() -> Nil {
   assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
 
   // It comes as the bot steps off the pad it stands on: it does not step on again.
-  let stands =
-    tutorial_bot_support.entry_with(
-      quest_id: 3480,
-      bag: tutorial_bot_support.medic_bag,
-    )
-  let at =
-    game_client.placed_at(unit: game_client.unit_create_player_in(stands))
-  let assert Ok(pad) =
-    start_place.place(
-      world_id: lab,
-      world_zone_id: 4240,
-      x: at.0,
-      y: at.1,
-      z: at.2,
-      facing: start_place.unturned,
-    )
-    as "World 1833 is a world"
-  let sources = with_way_back_at(ground(), pad:)
+  let pad = under_the_player()
+  let sources =
+    planted(exits: [], pads: [
+      cave_pads.PlacePad(
+        pad:,
+        landing: quest_plan_support.place_of(location_id: 32_715),
+        side: None,
+      ),
+    ])
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let reads = counter()
   let stepped = counter()
@@ -614,29 +611,4 @@ pub fn a_move_read_before_the_next_press_or_step_is_followed_test() -> Nil {
     metres(place, spot) <. 0.5
   })
     as "no step onto the pad after the move"
-}
-
-/// `sources` with one way back from the lab, by this pad.
-fn with_way_back_at(
-  sources: quest_plan.Sources,
-  pad pad: Place,
-) -> quest_plan.Sources {
-  quest_plan.Sources(
-    ..sources,
-    doors: doors.of(
-      side: quest_plan_support.exile,
-      exits: [],
-      pads: [
-        cave_pads.PlacePad(
-          pad:,
-          landing: quest_plan_support.place_of(location_id: 32_715),
-          side: None,
-        ),
-      ],
-      stands: dict.from_list([
-        #(1061, set.from_list(quest_plan_support.ground_stands)),
-      ]),
-      legs: route_bot.door_legs(),
-    ),
-  )
 }
