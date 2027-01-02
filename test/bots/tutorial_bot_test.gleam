@@ -79,10 +79,7 @@ import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/message/rapid_transport_request
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
-import genesis_prime/data/message/soldier_event_end.{SoldierEventEnd}
-import genesis_prime/data/message/soldier_event_mode
-import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
-import genesis_prime/data/message/soldier_event_status.{SoldierEventStatus}
+import genesis_prime/data/message/soldier_event_result
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_damage_description.{
   SpellDamageDescription,
@@ -142,7 +139,9 @@ import support/message_support
 import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/soldier_event_support
-import support/tutorial_bot_support
+import support/tutorial_bot_support.{
+  holdout_ended, holdout_running, holdout_starter,
+}
 import tools/owned_test
 
 const battle_beast = 73_464
@@ -12454,11 +12453,8 @@ pub fn a_refused_hand_in_is_set_aside_with_the_servers_code_test() -> Nil {
 /// Where the units beside the player of `ready_entry` stand (`moved_to`).
 const holdout_starter_x = 4600.65
 
-/// The starter's unit of the scripted holdouts.
-const holdout_starter = 0x2001
-
 /// The event of the id with one wave of one attacker of this Creature2.
-fn holdout(
+pub fn holdout(
   event event: Int,
   starter starter: Int,
   attacker attacker: Int,
@@ -12475,39 +12471,12 @@ fn holdout(
   )
 }
 
-/// The 0x67b of a running event.
-fn holdout_running(event event: Int) -> Frame {
-  message_support.encoded_frame(
-    soldier_event_status.message_id,
-    soldier_event_status.encode(SoldierEventStatus(
-      event_id: event,
-      units: [],
-      event_unit_id: holdout_starter,
-      boss: 0,
-      mode: soldier_event_mode.Active,
-      stage_ms: 0,
-      wave_index: 0,
-      defend_health_max: 0,
-      auxiliary_health_max: 0,
-      since_start_ms: 0,
-    )),
-  )
-}
-
-/// The 0x67c that ends an event with this result.
-fn holdout_ended(event event: Int, result result: SoldierEventResult) -> Frame {
-  message_support.encoded_frame(
-    soldier_event_end.message_id,
-    soldier_event_end.encode(SoldierEventEnd(event_id: event, result:)),
-  )
-}
-
 /// A run that reads the scripted server's holdout of `event`: `turns` turns play the quest
 /// told in `held`, beside a unit of the event's starter, and then the route ends. `pressed`
 /// is what the server writes with its confirmation of the `nth` use of a unit, `succeeded`
 /// what it writes to a window's yes, `struck` what it writes to the `strike`th strike after
 /// the `nth` use, and `chosen` to a resurrection choice.
-fn holdout_run(
+pub fn holdout_run(
   event event: soldier_event.Event,
   starter starter: Int,
   held held: List(Frame),
@@ -12551,8 +12520,9 @@ fn holdout_run(
       },
       watching: raw_socket(),
       answer: fn(sent) {
-        let used = case activations_in(sent:) {
-          [press, ..] -> {
+        let talked = tutorial_bot_support.talked_units(sent:)
+        let used = case activations_in(sent:), talked {
+          [press, ..], _ -> {
             process.send(uses, Nil)
             [
               tutorial_bot_support.confirmed_press(
@@ -12562,7 +12532,11 @@ fn holdout_run(
               ..pressed(tutorial_bot_support.count(of: uses))
             ]
           }
-          [] -> []
+          [], [_, ..] -> {
+            process.send(uses, Nil)
+            pressed(tutorial_bot_support.count(of: uses))
+          }
+          [], [] -> []
         }
         let yes =
           bot_frames.decoded(
@@ -12608,7 +12582,7 @@ fn holdout_run(
 }
 
 /// The kill of the unit that a strike of the bot makes.
-fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
+pub fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
   [
     go_of(cast_id: 90, units: [unit_id]),
     tutorial_bot_support.death(unit_id:, dead: 1),
@@ -12617,7 +12591,7 @@ fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
 
 /// The wave of one attacker of event 99 (Creature2 20971) as unit `unit_id`, `metres` from
 /// the starter on the far side of it from the player's line.
-fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
+pub fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
   tutorial_bot_support.standing_at(
     unit_id:,
     creature_id: 20_971,
@@ -12625,7 +12599,7 @@ fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
   )
 }
 
-fn asides_of(
+pub fn asides_of(
   run run: PeerRun,
 ) -> List(#(Int, Option(Int), aside_kind.Kind, String)) {
   let assert Played(played) = run.ended

@@ -30,7 +30,7 @@ pub fn hold(
   bot: Bot,
   quest_id quest_id: Int,
   event event: soldier_event.Event,
-  cast_ms cast_ms: Int,
+  start start: quest_plan.Start,
   lost lost: List(SoldierEventResult),
 ) -> Result(Bot, Halt) {
   use <- bool.guard(
@@ -50,7 +50,7 @@ pub fn hold(
       result.try(fights.rested(bot:, before: None), fights.with_bar)
     }
   })
-  use #(bot, starter) <- result.try(started(bot, event:, cast_ms:, uses: 1))
+  use #(bot, starter) <- result.try(started(bot, event:, start:, uses: 1))
   use #(bot, ending) <- result.try(held(
     bot,
     quest_id:,
@@ -60,8 +60,7 @@ pub fn hold(
   ))
   case ending {
     None -> Ok(bot)
-    Some(result) ->
-      hold(bot, quest_id:, event:, cast_ms:, lost: [result, ..lost])
+    Some(result) -> hold(bot, quest_id:, event:, start:, lost: [result, ..lost])
   }
 }
 
@@ -71,7 +70,7 @@ pub fn hold(
 fn started(
   bot: Bot,
   event event: soldier_event.Event,
-  cast_ms cast_ms: Int,
+  start start: quest_plan.Start,
   uses uses: Int,
 ) -> Result(#(Bot, Point), Halt) {
   let starter = event.starter.value
@@ -81,12 +80,12 @@ fn started(
     Ok(soldier_hold.Running) -> Ok(#(bot, at))
     _ -> {
       let bot = Bot(..bot, holdouts: dict.delete(bot.holdouts, event.id))
-      use bot <- result.try(used_starter(bot, starter:, cast_ms:))
+      use bot <- result.try(used_starter(bot, starter:, start:))
       let bot = waiting.answered(bot, event_id: event.id)
       case dict.has_key(bot.holdouts, event.id) {
         True -> Ok(#(bot, at))
         False if uses < soldier_hold.most_uses ->
-          started(bot, event:, cast_ms:, uses: uses + 1)
+          started(bot, event:, start:, uses: uses + 1)
         False ->
           Error(Stopped(
             bot:,
@@ -97,8 +96,20 @@ fn started(
   }
 }
 
-/// Uses the starter, through to the go of its cast.
+/// Asks the starter to start the event, through to the go of its cast for a use.
 fn used_starter(
+  bot: Bot,
+  starter starter: Int,
+  start start: quest_plan.Start,
+) -> Result(Bot, Halt) {
+  case start {
+    quest_plan.ByTalk -> Ok(bot)
+    quest_plan.ByPress(cast_ms:) -> pressed_starter(bot, starter:, cast_ms:)
+  }
+}
+
+/// Uses the starter, through to the go of its cast.
+fn pressed_starter(
   bot: Bot,
   starter starter: Int,
   cast_ms cast_ms: Int,

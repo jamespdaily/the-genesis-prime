@@ -1376,8 +1376,8 @@ fn carry_out(
     quest_plan.TurnIn(quest_id:, receivers:) ->
       quests.turn_in(bot:, quest_id:, receivers:)
     quest_plan.AwaitUpdate(..) -> Ok(bot)
-    quest_plan.Hold(quest_id:, event:, cast_ms:, ..) ->
-      holdouts.hold(bot, quest_id:, event:, cast_ms:, lost: [])
+    quest_plan.Hold(quest_id:, event:, start:, ..) ->
+      holdouts.hold(bot, quest_id:, event:, start:, lost: [])
     quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
       Error(Blocked(
         bot:,

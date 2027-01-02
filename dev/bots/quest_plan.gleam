@@ -1379,11 +1379,19 @@ pub type Way {
   Way(creature: Int, cast_ms: Int)
 }
 
+/// How the starter of a holdout is asked to start it.
+pub type Start {
+  /// The use of its activate spell, whose cast takes `cast_ms`.
+  ByPress(cast_ms: Int)
+  /// A talk with it: its row names no activate spell.
+  ByTalk
+}
+
 /// One unit of work. Each names its quest and, where it works on a slot, the slot.
 pub type Action {
-  /// A Soldier holdout is held until it is won (`soldier_hold`): the use of its starter, whose
-  /// activate cast takes `cast_ms`, and the fight of its waves.
-  Hold(quest_id: Int, slot: Int, event: soldier_event.Event, cast_ms: Int)
+  /// A Soldier holdout is held until it is won (`soldier_hold`): its starter is asked to start
+  /// it (`start`), and its waves are fought.
+  Hold(quest_id: Int, slot: Int, event: soldier_event.Event, start: Start)
   /// Talk to a giver (mentioning first when the quest needs it) and accept.
   Accept(quest_id: Int, givers: List(Int), mention: Bool)
   /// Mention the quest and accept it where the bot stands, as a call gives it.
@@ -2836,7 +2844,7 @@ fn holdout(
       creature: event.starter.value,
       subject: prerequisite.bare_subject(),
     ))
-    Hold(quest_id:, slot:, event:, cast_ms:)
+    Hold(quest_id:, slot:, event:, start: ByPress(cast_ms:))
   }
   |> result.unwrap(or: unhandled)
 }
