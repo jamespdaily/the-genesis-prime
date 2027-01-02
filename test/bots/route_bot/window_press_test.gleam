@@ -11,6 +11,7 @@
 ////   no target (Spell4Base 21120), Spell4 28447 of quest 5041, pressed at a unit (14929), and
 ////   Spell4 43164 of quest 8604, which asks for a wounded unit (27343).
 
+import bots/route_bot/stops
 import bots/socket_read
 import bots/tutorial_bot_test.{type PeerRun, type Watching, Played}
 import genesis_prime/data/message/client_side_interaction_result.{
@@ -20,6 +21,7 @@ import genesis_prime/data/message/interaction_result
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/erlang/process
 import gleam/list
+import gleam/option.{Some}
 import gleam/string
 import support/planted_table.{Integer}
 import support/quest_plan_support
@@ -180,6 +182,25 @@ pub fn a_press_at_a_unit_answers_the_window_its_cast_opens_test() -> Nil {
   |> answered_the_window(tool:)
 }
 
+/// What the server writes to the strikes among the messages, counted in `struck`: the first
+/// leaves the unit at half health and the next kills it.
+fn wounding_strikes(
+  sent sent: List(Frame),
+  struck struck: process.Subject(Nil),
+) -> List(Frame) {
+  use frame <- list.flat_map(list.filter(sent, is_strike))
+  let health = case tutorial_bot_support.count(of: struck) {
+    0 -> 500
+    _ -> 0
+  }
+  process.send(struck, Nil)
+  tutorial_bot_support.strike_leaving(frame:, unit_id: 0x2500, health:)
+}
+
+fn is_strike(frame: Frame) -> Bool {
+  frame.message_id == 0x009A
+}
+
 pub fn a_wounded_press_answers_the_window_its_cast_opens_test() -> Nil {
   use <- owned_test.run(60_000)
   // The first strike leaves the unit at half health, where the tool takes it, and the next
@@ -196,25 +217,7 @@ pub fn a_wounded_press_answers_the_window_its_cast_opens_test() -> Nil {
     watching: tutorial_bot_test.raw_socket(),
     pressed: [],
     yes: credit(tool),
-    other: fn(sent) {
-      list.flat_map(sent, fn(frame) {
-        case frame.message_id {
-          0x009A -> {
-            let health = case tutorial_bot_support.count(of: struck) {
-              0 -> 500
-              _ -> 0
-            }
-            process.send(struck, Nil)
-            tutorial_bot_support.strike_leaving(
-              frame:,
-              unit_id: 0x2500,
-              health:,
-            )
-          }
-          _ -> []
-        }
-      })
-    },
+    other: fn(sent) { wounding_strikes(sent:, struck:) },
   )
   |> answered_the_window(tool:)
 }
@@ -262,9 +265,12 @@ pub fn a_bot_that_dies_in_a_buttons_window_names_its_death_test() -> Nil {
         dead: 1,
       ),
     ])
+  let assert Played(played) = run.ended
+  let assert Some(stops.StuckAfterTheLanding(reason:, ..)) = played.stopped
+    as string.inspect(played.aside)
   assert string.contains(
-    string.inspect(run.ended),
+    reason,
     "the bot's own unit died (0x88c) in the interaction",
   )
-    as string.inspect(run.ended)
+    as reason
 }
