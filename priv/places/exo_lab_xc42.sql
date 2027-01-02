@@ -19,7 +19,6 @@
 -- Gap: the number of constructs in Exo-Lab XC42, their places and every facing are guesses, nobody patrols, and Kevo and the constructs have only the guessed attack
 -- Gap: the east pod of Exo-Lab XC42 carries nobody
 -- Gap: Exo-Lab XC42 has no Holocrypt of its own: a player who takes one wakes where they entered
--- Gap: the route bot does not take the way into Exo-Lab XC42, as it reads no zone exit, so its survey stops at goals 13656 and 15226
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values

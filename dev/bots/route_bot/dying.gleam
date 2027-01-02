@@ -27,12 +27,12 @@ pub fn answered_up_to_the_limit(
   bot bot: Bot,
   died died: Died,
   halt halt: Halt,
-  at_the_limit at_the_limit: fn(Bot) -> Bot,
+  at_the_limit at_the_limit: fn(Bot) -> Result(Bot, Halt),
 ) -> Result(Bot, Halt) {
-  use bot <- result.map(answer_the_death(bot:, died:, halt:))
+  use bot <- result.try(answer_the_death(bot:, died:, halt:))
   case times_died(bot:, died:) >= death_limit {
     True -> at_the_limit(bot)
-    False -> bot
+    False -> Ok(bot)
   }
 }
 

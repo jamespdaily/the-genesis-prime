@@ -33,6 +33,7 @@
 import bots/bot_measure
 import bots/fight_plan
 import bots/route_bot/bot_state.{type HuntEnd}
+import bots/route_bot/doors
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/id.{type Creature2Id}
@@ -222,6 +223,26 @@ pub fn start_legs(side side: Side) -> List(Leg) {
       leg(622, "Crimson Isle", 870, 39_962, 1730, 483),
     ]
   }
+}
+
+/// The worlds the legs of both sides play in and the exits of their start zones, by which a
+/// stored row is a door or not (`doors`).
+pub fn door_legs() -> doors.Legs {
+  let sides = [Exile, Dominion]
+  let starts = list.flat_map(sides, fn(side) { start_legs(side:) })
+  let played =
+    list.flat_map(sides, fn(side) { list.append(legs(side:), lone_legs(side:)) })
+  doors.Legs(
+    worlds: set.from_list(
+      list.map(list.append(starts, played), fn(leg) { leg.world }),
+    ),
+    start_exits: set.from_list(
+      list.filter_map(starts, fn(leg) {
+        option.to_result(leg.exit, Nil)
+        |> result.map(fn(exit) { exit.creature })
+      }),
+    ),
+  )
 }
 
 /// The leg of the route after this one: the first entered at a higher level.

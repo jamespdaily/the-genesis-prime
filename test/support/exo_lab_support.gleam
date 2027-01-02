@@ -10,7 +10,9 @@ import genesis_prime/character/quest/quest_log.{type QuestLog}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/quest/quest_view
+import gleam/list
 import gleam/set
+import pog
 import shared/creature/spawn_support
 import support/content_support
 import support/quest_plan_support
@@ -104,5 +106,28 @@ pub fn open(
     view: quest_log.view(log:),
     quest: quest_view.quest_of(tables:, quest_id:),
     index:,
+  )
+}
+
+/// The stand of the Unstable Ground (Creature2 36236) in Flamedancer Enclave, the world
+/// database's spawn 36015.
+pub const floor_stand =
+  "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 1966618, 0, null, null, false)"
+
+/// Puts into a database the stands of World 1061 that only the world database holds: the
+/// Flame-Watcher (35945), the floor, and Dorian Walker (42670) beside the floor, where the
+/// way back lands. Each display is the one of the creature's display group.
+pub fn stand_the_way_in(db db: pog.Connection) -> Nil {
+  list.each(
+    [
+      floor_stand,
+      "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 0, 35945, 1061, 1948, 3058.1, -827.1, 3385.0, 0, 0, 0, 21321, 0, 1117, 1117, 0, 0, null, null, false)",
+      "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 0, 42670, 1061, 1948, 2233.0, -868.4, 3771.0, 0, 0, 0, 25510, 8952, 171, 171, 0, 0, null, null, false)",
+    ],
+    fn(sql) {
+      let assert Ok(_) = pog.query(sql) |> pog.execute(db)
+        as "the stand goes in"
+      Nil
+    },
   )
 }

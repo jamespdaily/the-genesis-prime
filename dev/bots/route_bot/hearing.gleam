@@ -6,6 +6,7 @@ import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{type Bot, type Halt, type Units, Bot, Units}
 import bots/route_bot/stops.{type Killer, Killer}
+import bots/route_bot/wearing
 import bots/soldier_hold
 import bots/telegraph_step
 import genesis_prime/data/message/client_control_granted
@@ -14,7 +15,6 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_cc_state_ended
-import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
 import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_stat_value
@@ -127,6 +127,7 @@ pub fn took(
     units:,
     going: warned(bot, units:, foes:, frames:),
     foes:,
+    wearing: wearing.heard(bot.wearing, frames:),
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
     max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
     health: bot_frames.own_health_in(frames:, own: bot.own, or: bot.health),
@@ -434,12 +435,8 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
           dict.insert(creatures, unit.unit_id, unit.creature_id)
         Ok(game_client.HarvestCreated(unit:)) ->
           dict.insert(creatures, unit.unit_id, unit.creature_id)
-        Ok(game_client.ObjectCreated(unit_id:, ..)) ->
-          unit_create_static.decode(frame.body)
-          |> result.map(fn(object) {
-            dict.insert(creatures, unit_id, object.creature_id)
-          })
-          |> result.unwrap(or: creatures)
+        Ok(game_client.ObjectCreated(unit_id:, creature_id:, ..)) ->
+          dict.insert(creatures, unit_id, creature_id)
         Ok(game_client.PlayerCreated(..))
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))

@@ -11,7 +11,8 @@
 ////   (`Sources.zone_family`) the plan goes on. Then the first quest in the
 ////   log that is Accepted (its first open slot) or Achieved (a turn-in), in the order told.
 ////   With none open, a log that is empty or ends in a Completed quest waits for the
-////   server's grant, up to `awaiting_reads` further reads, then takes a candidate.
+////   server's grant, up to `awaiting_reads` further reads, then takes a candidate. With
+////   doors the order is by world first (`nearest_first`).
 //// - **Slots.** A slot is open when it is not optional (flag 0x20, `0x1405fbc40`),
 ////   reachable (`0x140553790`) and its progress is short of what it needs (`0x140551840`,
 ////   `0x1406113b0`); a checklist counts set bits. A kill, a visit, a talk or a press
@@ -63,8 +64,8 @@
 //// - **Zone goals.** A type 17 slot whose marker lies in the named zone, or in a zone under
 ////   it, is a walk to the marker and a report of the marker's own zone. A marker that is a
 ////   stored teleporter's pad (`Sources.teleporters`), with its landing in the same world and
-////   in the named zone, is a walk onto it and a report of the landing's zone. Any other slot
-////   needs a ride.
+////   in the named zone, is a walk onto it and a report of the landing's zone. A zone a
+////   door's landing lies in has the landing as its place. Any other slot needs a ride.
 //// - **Finish goals.** A type 24 slot waits on the quest it names: an open one is played
 ////   first, an offered one is taken and a completed one is waited for. For any other, the
 ////   quests before it (`preqQuest`) are searched, the nearest first and none twice, and the
@@ -88,6 +89,7 @@
 import bots/aside_kind
 import bots/bot_frames
 import bots/refusal_kind
+import bots/route_bot/doors
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/wearer
@@ -178,7 +180,191 @@ pub type Sources {
     /// The Soldier holdouts the server's content load holds, from which the plan takes the
     /// creature whose press starts one: no client table names it.
     holdouts: List(soldier_event.Event),
+    /// The ways to a world no leg plays in.
+    doors: doors.Doors,
+    /// The world the bot stands in, none for the leg's.
+    here: Option(Int),
+    /// The quests a run takes up, none for every quest.
+    only: Option(Set(Int)),
   )
+}
+
+/// The sources with the doors this character may press at this log, and no other: a door
+/// is pressed when an activate column of its creature passes and its activate link is not
+/// closed (`objective_link.of`). A pad asks nothing. A log the server's reader refuses, or
+/// sources with no zone family, press none.
+pub fn opened(sources sources: Sources, log log: Log) -> Sources {
+  use <- bool.guard(when: doors.is_empty(sources.doors), return: sources)
+  let asked = {
+    use family <- result.try(option.to_result(sources.zone_family, Nil))
+    asker_of(sources:, family:, log:)
+    |> result.map(fn(asker) { opened_to(sources:, family:, asker:) })
+    |> result.replace_error(Nil)
+  }
+  result.lazy_unwrap(asked, fn() {
+    Sources(
+      ..sources,
+      doors: doors.keeping(doors: sources.doors, open: fn(_) { False }),
+    )
+  })
+}
+
+/// `opened` over an asker built once for the log (`asker_of`).
+fn opened_to(
+  sources sources: Sources,
+  family family: Family,
+  asker asker: quest_rule.Asker,
+) -> Sources {
+  let tables = sources.tables
+  let subject = subject_of(family:, asker:)
+  let may_press = fn(creature) {
+    let closed = {
+      use row <- result.map(creature2.get(tables:, id: Creature2Id(creature)))
+      objective_link.of(
+        tables:,
+        activations: activate.activations(tables:),
+        subject:,
+        quests: quest_log.view(log: asker.log),
+        row:,
+        checklist_index: 0,
+      )
+      == activate.ClosedLink
+    }
+    closed == Ok(False) && result.is_ok(column_of(tables:, creature:, subject:))
+  }
+  Sources(
+    ..sources,
+    doors: doors.keeping(doors: sources.doors, open: may_press),
+  )
+}
+
+/// What a check reads of the bot: its player, factions, quests and checker.
+fn subject_of(
+  family family: Family,
+  asker asker: quest_rule.Asker,
+) -> prerequisite.Subject {
+  prerequisite.Subject(
+    ..prerequisite.bare_subject(),
+    player: Some(asker.player),
+    factions: Some(family.factions),
+    quests: Some(quest_log.view(log: asker.log)),
+    checker: Some(asker.checker),
+  )
+}
+
+/// The world the action is done in: its place's, or the first of the one the bot stands in,
+/// the leg's and the doors' where one of its creatures stands, else the leg's. A hand-in by
+/// communicator, and an action that does nothing, are done where the bot stands.
+fn world_of(
+  sources sources: Sources,
+  family family: Family,
+  action action: Action,
+) -> Int {
+  let here = option.unwrap(sources.here, family.world_id)
+  let standing = fn(creatures: List(Int)) {
+    [here, family.world_id, ..doors.worlds(doors: sources.doors)]
+    |> list.find(fn(world) {
+      let stands = case world == family.world_id {
+        True -> family.spawned
+        False -> doors.stands_in(doors: sources.doors, world:)
+      }
+      list.any(creatures, set.contains(stands, _))
+    })
+    |> result.unwrap(family.world_id)
+  }
+  case action {
+    Visit(place:, ..) | VisitZone(place:, ..) | UseToolAlone(place:, ..) ->
+      start_place.world_id(place)
+    Accept(givers:, ..) -> standing(givers)
+    TurnIn(quest_id:, receivers:) ->
+      case hands_in_by_call(tables: sources.tables, quest_id:) {
+        True -> here
+        False -> standing(receivers)
+      }
+    Hold(event:, ..) -> standing([event.starter.value])
+    Talk(creatures:, ..) | UseTool(creatures:, ..) | Slay(creatures:, ..) ->
+      standing(creatures)
+    UseUnit(creature:, ..)
+    | Press(creature:, ..)
+    | Project(creature:, ..)
+    | PassThrough(creature:, ..)
+    | DestroyTurret(creature:, ..) -> standing([creature])
+    PressOneOf(ways:, ..) -> standing(list.map(ways, fn(way) { way.creature }))
+    Depart(terminal:, ..) -> standing([terminal])
+    AwaitUpdate(..) | Pass(..) | Finished | Stop(..) -> here
+  }
+}
+
+/// How far from the bot a world is: where it stands, then the leg's ground, then another.
+fn distance(
+  sources sources: Sources,
+  family family: Family,
+  world world: Int,
+) -> Int {
+  case
+    world == option.unwrap(sources.here, family.world_id),
+    world == family.world_id
+  {
+    True, _ -> 0
+    False, True -> 1
+    False, False -> 2
+  }
+}
+
+/// The items with the one done nearest first, each with its `away`, equals in the order
+/// given.
+fn ranked_by_distance(
+  items: List(item),
+  away away: fn(item) -> Int,
+) -> List(#(Int, item)) {
+  list.map(items, fn(item) { #(away(item), item) })
+  |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+}
+
+/// Whether a unit of the creature stands for the bot: in the leg's world, in the world the
+/// bot stands in, whether that world's door is open or shut, or behind one of the doors.
+fn stands_for_bot(
+  sources sources: Sources,
+  family family: Family,
+) -> fn(Int) -> Bool {
+  let own =
+    sources.here
+    |> option.map(doors.stands_in(doors: sources.doors, world: _))
+    |> option.unwrap(set.new())
+  let behind = doors.behind(doors: sources.doors)
+  fn(creature) {
+    set.contains(family.spawned, creature)
+    || set.contains(own, creature)
+    || set.contains(behind, creature)
+  }
+}
+
+/// How far from the bot the action is done (`distance` of `world_of`).
+fn away_of(
+  sources sources: Sources,
+  family family: Family,
+  action action: Action,
+) -> Int {
+  distance(sources:, family:, world: world_of(sources:, family:, action:))
+}
+
+/// The door the action needs from where the bot stands, none where it needs none: the one
+/// into the action's world from the leg's, else the way back.
+pub fn door_for(
+  sources sources: Sources,
+  log log: Log,
+  action action: Action,
+) -> Option(doors.Door) {
+  use <- bool.guard(when: doors.is_empty(sources.doors), return: None)
+  use family <- option.then(sources.zone_family)
+  let reach = opened(sources:, log:)
+  let world = world_of(sources: reach, family:, action:)
+  let here = option.unwrap(sources.here, family.world_id)
+  case world == here, here == family.world_id {
+    True, _ -> None
+    False, True -> doors.to(doors: reach.doors, world:)
+    False, False -> doors.back(doors: reach.doors, from: here)
+  }
 }
 
 /// The sets the server reads at its start that choose what completes a type 5 objective no
@@ -457,7 +643,7 @@ fn receiving(
   case sources.zone_family {
     Some(family) if log.departed -> {
       use <- bool.guard(
-        when: list.any(receivers, set.contains(family.spawned, _)),
+        when: list.any(receivers, stands_for_bot(sources:, family:)),
         return: Here,
       )
       case list.any(receivers, set.contains(family.past_exit, _)) {
@@ -475,7 +661,8 @@ pub fn none_stands_here(
   log log: Log,
   creatures creatures: List(Int),
 ) -> Bool {
-  receiving(sources:, log:, receivers: creatures) != Here
+  let ground = Sources(..sources, doors: doors.none())
+  receiving(sources: ground, log:, receivers: creatures) != Here
 }
 
 /// The quests in the four groups: each Quest2 row is in exactly one, so this is the table's size
@@ -511,6 +698,7 @@ pub fn offered(
       ChecksUnreadable(why: quest_log.describe(refused:))
     }),
   )
+  let sources = opened_to(sources:, family:, asker:)
   offered_to(sources:, family:, log:, asker:, quest_id:)
 }
 
@@ -559,7 +747,7 @@ fn offered_to(
     },
   )
   let givers = givers_of(tables: sources.tables, quest_id:)
-  let standing = list.filter(givers, set.contains(family.spawned, _))
+  let standing = list.filter(givers, stands_for_bot(sources:, family:))
   use checked <- result.try(
     list.try_map(standing, fn(giver) {
       hidden_by(tables: sources.tables, family:, asker:, creature: giver)
@@ -600,14 +788,7 @@ fn hidden_by(
           <> " does not load",
         )),
       )
-      let subject =
-        prerequisite.Subject(
-          ..prerequisite.bare_subject(),
-          player: Some(asker.player),
-          factions: Some(family.factions),
-          quests: Some(quest_log.view(log: asker.log)),
-          checker: Some(asker.checker),
-        )
+      let subject = subject_of(family:, asker:)
       case
         set.is_empty(visibility.hidden(
           gates: [visibility.of_no_unit(prerequisite: found)],
@@ -629,17 +810,20 @@ pub fn refused(
   log log: Log,
 ) -> Result(Refusals, Reason) {
   case sources.zone_family {
-    Some(family) if log.departed -> refusals_over(sources:, family:, log:)
+    Some(family) if log.departed ->
+      refusals_over(sources:, family:, log:, rows: quest2.all(sources.tables))
     Some(_) | None -> Ok(no_refusals)
   }
 }
 
-/// Each Quest2 quest in the group `offered_to` puts it in for the log, or the stop for the first
-/// check that could not be made (a missing row): the asker is built once from the whole log.
+/// Each quest of the rows in the group `offered_to` puts it in for the log, or the stop for the
+/// first check that could not be made (a missing row): the asker is built once from the whole
+/// log.
 fn refusals_over(
   sources sources: Sources,
   family family: Family,
   log log: Log,
+  rows rows: List(quest2.Quest2),
 ) -> Result(Refusals, Reason) {
   use asker <- result.try(
     asker_of(sources:, family:, log:)
@@ -647,8 +831,9 @@ fn refusals_over(
       UnreadableCheck(why: quest_log.describe(refused:))
     }),
   )
+  let sources = opened_to(sources:, family:, asker:)
   use found <- result.map(
-    list.try_fold(quest2.all(sources.tables), no_refusals, fn(found, row) {
+    list.try_fold(rows, no_refusals, fn(found, row) {
       case offered_to(sources:, family:, log:, asker:, quest_id: row.id) {
         Ok(Nil) -> Ok(Refusals(..found, offered: [row.id, ..found.offered]))
         Error(OutsideFamily(..)) ->
@@ -672,18 +857,21 @@ fn refusals_over(
   )
 }
 
-/// The quests of the family the log is offered, or the stop for the first check that could
-/// not be made (a missing row).
+/// The quests of the family the log is offered and the run takes up, or the stop for the first
+/// check that could not be made (a missing row). A quest the run does not take up is not
+/// checked.
 fn offered_rows(
   sources sources: Sources,
   family family: Family,
   log log: Log,
 ) -> Result(List(quest2.Quest2), Reason) {
-  use found <- result.map(refusals_over(sources:, family:, log:))
+  let rows =
+    list.filter(quest2.all(sources.tables), fn(row) {
+      takes_up(sources:, id: row.id)
+    })
+  use found <- result.map(refusals_over(sources:, family:, log:, rows:))
   let offered = set.from_list(found.offered)
-  list.filter(quest2.all(sources.tables), fn(row) {
-    set.contains(offered, row.id)
-  })
+  list.filter(rows, fn(row) { set.contains(offered, row.id) })
 }
 
 /// The client's code for a quest the log holds, which `refusal_kind` reads as held.
@@ -1341,11 +1529,24 @@ pub fn next(sources sources: Sources, log log: Log) -> Action {
     when: log.departed && option.is_none(sources.zone_family),
     return: Finished,
   )
-  let action = case
-    list.find_map(log.quests, fn(held) { open_quest(sources:, log:, held:) })
-  {
-    Ok(action) -> action
-    Error(Nil) -> after_the_open_quests(sources:, log:)
+  // The doors the character may press, opened once for the plan. `taking` opens from
+  // `sources` again, for the quest it would then hold.
+  let reach = opened(sources:, log:)
+  let open = fn(held) { open_quest(sources:, reach:, log:, held:) }
+  let action = case sources.zone_family, doors.is_empty(sources.doors) {
+    Some(family), False ->
+      nearest_first(
+        sources:,
+        reach:,
+        family:,
+        log:,
+        held: list.filter_map(log.quests, open),
+      )
+    _, _ ->
+      list.find_map(log.quests, open)
+      |> result.lazy_unwrap(fn() {
+        after_the_open_quests(sources:, reach:, log:)
+      })
   }
   case action {
     Stop(reason:) if log.departed -> passing_a_stop(log:, reason:)
@@ -1353,10 +1554,38 @@ pub fn next(sources sources: Sources, log log: Log) -> Action {
   }
 }
 
+/// With doors, the order is by world: where the bot stands, then the leg's ground, then
+/// another world, and in each a held quest before a new one. `held` holds the actions of the
+/// open quests in the log's order. A new quest is taken ahead of them only where it is done
+/// nearer than every one of them.
+fn nearest_first(
+  sources sources: Sources,
+  reach reach: Sources,
+  family family: Family,
+  log log: Log,
+  held held: List(Action),
+) -> Action {
+  let away = away_of(sources: reach, family:, action: _)
+  case ranked_by_distance(held, away:) {
+    [] -> after_the_open_quests(sources:, reach:, log:)
+    [#(0, nearest), ..] -> nearest
+    [#(held_away, nearest), ..] ->
+      case new_quest(sources:, reach:, log:) {
+        Finished | Stop(..) | AwaitUpdate(..) -> nearest
+        new ->
+          case away(new) < held_away {
+            True -> new
+            False -> nearest
+          }
+      }
+  }
+}
+
 /// The action for a quest that is Accepted or Achieved and not set aside; none for another
 /// state.
 fn open_quest(
   sources sources: Sources,
+  reach reach: Sources,
   log log: Log,
   held held: Held,
 ) -> Result(Action, Nil) {
@@ -1365,7 +1594,7 @@ fn open_quest(
     return: Error(Nil),
   )
   case held.state {
-    Accepted -> work_on(sources:, log:, held:)
+    Accepted -> work_on(sources:, reach:, log:, held:)
     Achieved -> finish(sources:, log:, quest_id: held.quest_id)
     Completed | OtherState(..) -> Error(Nil)
   }
@@ -1624,6 +1853,7 @@ pub fn stood_in(sources sources: Sources, quest_id quest_id: Int) -> Bool {
 /// the log, so that one is played.
 fn work_on(
   sources sources: Sources,
+  reach reach: Sources,
   log log: Log,
   held held: Held,
 ) -> Result(Action, Nil) {
@@ -1652,7 +1882,7 @@ fn work_on(
         Ok(#(slot, objective)) -> {
           let action =
             slot_action(
-              sources:,
+              sources: reach,
               quest_id: held.quest_id,
               slot:,
               objective:,
@@ -1781,6 +2011,10 @@ fn standing_of(
     Some(Completed) -> Over
     Some(Accepted) | Some(Achieved) if !aside -> Underway
     Some(Accepted) | Some(Achieved) | Some(OtherState(..)) | None -> {
+      use <- bool.guard(
+        when: aside || !takes_up(sources:, id: quest_id),
+        return: Unavailable,
+      )
       let takeable = {
         use Nil <- result.try(
           offered(sources:, log:, quest_id:) |> result.replace_error(Nil),
@@ -1788,8 +2022,8 @@ fn standing_of(
         quest2.get(tables: sources.tables, id: Quest2Id(quest_id))
       }
       case takeable {
-        Ok(row) if !aside -> Takeable(row:)
-        Ok(_) | Error(Nil) -> Unavailable
+        Ok(row) -> Takeable(row:)
+        Error(Nil) -> Unavailable
       }
     }
   }
@@ -1837,7 +2071,11 @@ fn finish(
 /// With no quest open: wait for the grant when the log is empty or ends in a completed
 /// quest and the wait is not out, else take the next candidate. An empty log in a zone
 /// family's zone has no quest that would grant one: it takes the zone's candidate at once.
-fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
+fn after_the_open_quests(
+  sources sources: Sources,
+  reach reach: Sources,
+  log log: Log,
+) -> Action {
   let waiting = case list.last(log.quests) {
     Error(Nil) -> option.is_none(sources.zone_family) || !log.departed
     Ok(last) -> last.state == Completed
@@ -1847,14 +2085,30 @@ fn after_the_open_quests(sources sources: Sources, log log: Log) -> Action {
     return: AwaitUpdate(Grant),
   )
   case log.quests {
+    [] if waiting -> Stop(NoNextQuest)
+    _ -> new_quest(sources:, reach:, log:)
+  }
+}
+
+/// The take of the next candidate for the log.
+fn new_quest(
+  sources sources: Sources,
+  reach reach: Sources,
+  log log: Log,
+) -> Action {
+  case log.quests {
     // The faction's number is read only outside a zone family's zone.
-    [] if !waiting -> candidate(sources:, log:, faction_enum: 0)
-    [] -> Stop(NoNextQuest)
+    [] -> candidate(sources:, reach:, log:, faction_enum: 0)
     [first, ..] ->
       case quest2.get(tables: sources.tables, id: Quest2Id(first.quest_id)) {
         Error(Nil) -> Stop(UnknownQuest(quest_id: first.quest_id))
         Ok(row) ->
-          candidate(sources:, log:, faction_enum: row.quest_player_faction_enum)
+          candidate(
+            sources:,
+            reach:,
+            log:,
+            faction_enum: row.quest_player_faction_enum,
+          )
       }
   }
 }
@@ -1877,7 +2131,13 @@ pub fn taking(
   let receivers = receivers_of(tables: sources.tables, quest_id: row.id)
   let flagged =
     quest_row.has_flag(flags: row.flags, flag: quest_turn_in.auto_complete_flag)
-  let unreceivable = case receiving(sources:, log:, receivers:) {
+  // A door may open only with the quest held, so its goals and receivers are judged so.
+  let holding = case doors.is_empty(sources.doors) {
+    True -> sources
+    False ->
+      opened(sources:, log: told_state(log:, quest_id: row.id, state: Accepted))
+  }
+  let unreceivable = case receiving(sources: holding, log:, receivers:) {
     Here -> False
     PastTheExit -> flagged
     Nowhere ->
@@ -1889,7 +2149,7 @@ pub fn taking(
     True, [] -> Stop(NoReceiver(quest_id: row.id))
     True, _ -> TurnIn(quest_id: row.id, receivers:)
     False, _ ->
-      case unplayable(sources:, log:, quest_id: row.id) {
+      case unplayable(sources: holding, log:, quest_id: row.id) {
         Some(stop) -> stop
         None ->
           case givers_of(tables: sources.tables, quest_id: row.id) {
@@ -1910,6 +2170,7 @@ pub fn taking(
 /// `taking`'s.
 fn candidate(
   sources sources: Sources,
+  reach reach: Sources,
   log log: Log,
   faction_enum faction_enum: Int,
 ) -> Action {
@@ -1928,6 +2189,7 @@ fn candidate(
         other -> other
       }
     })
+    |> nearest_givers(reach:)
   let #(leading_out, others) =
     list.partition(eligible, fn(row) {
       let receivers = receivers_of(tables: sources.tables, quest_id: row.id)
@@ -1938,6 +2200,32 @@ fn candidate(
     [], True -> Finished
     [], False -> Stop(NoNextQuest)
     [row, ..], _ -> taking(sources:, log:, row:)
+  }
+}
+
+/// Whether the run takes up the quest (`Sources.only`).
+fn takes_up(sources sources: Sources, id id: Int) -> Bool {
+  case sources.only {
+    None -> True
+    Some(only) -> set.contains(only, id)
+  }
+}
+
+/// With doors, the quests by how far their givers stand (`distance`), each group in the
+/// order given.
+fn nearest_givers(
+  rows: List(quest2.Quest2),
+  reach reach: Sources,
+) -> List(quest2.Quest2) {
+  case reach.zone_family, doors.is_empty(reach.doors) {
+    Some(family), False ->
+      ranked_by_distance(rows, away: fn(row) {
+        let givers = givers_of(tables: reach.tables, quest_id: row.id)
+        let take = Accept(quest_id: row.id, givers:, mention: False)
+        away_of(sources: reach, family:, action: take)
+      })
+      |> list.map(fn(ranked) { ranked.1 })
+    _, _ -> rows
   }
 }
 
@@ -1954,6 +2242,7 @@ fn completed_successors(
   list.filter(quest2.all(sources.tables), fn(row) {
     let prerequisites = quests_before(row)
     row.quest_player_faction_enum == faction_enum
+    && takes_up(sources:, id: row.id)
     && !list.contains(quest_ids(log:), row.id)
     && prerequisites != []
     && list.all(prerequisites, list.contains(completed, _))
@@ -2717,8 +3006,10 @@ fn talk_group(
 /// The walk to the marker of a zone goal and the report of the zone the bot then stands in,
 /// when the marker is in the bot's world and the named zone is that zone or one of its
 /// parents: the landing's zone of a teleporter on the marker (`landing_zones`), else the
-/// marker's own. Any other goal needs a ride, and a goal with no marker is a stop of its
-/// own. The bot never reports a zone it has not walked or ridden into.
+/// marker's own. A named zone that a door's landing lies in has the landing as its place, and
+/// a bot that stands in its world waits for the count. Any other goal needs a ride, and a
+/// goal with no marker is a stop of its own. The bot never reports a zone it has not walked,
+/// ridden or gone through a door into.
 fn zone_visit(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -2747,14 +3038,43 @@ fn zone_visit(
         True, Ok(world_zone_id) ->
           VisitZone(quest_id:, slot:, place:, world_zone_id:)
         _, _ ->
-          Stop(NeedsRide(
-            quest_id:,
-            slot:,
-            in_leg: lies_in_leg(sources:, zone: named),
-          ))
+          case door_into(sources:, named:) {
+            // The landing is the goal's place; a bot that stands in its world waits for
+            // the count.
+            Ok(landing) ->
+              case sources.here == Some(start_place.world_id(landing)) {
+                True -> AwaitUpdate(StandIn(quest_id:, slot:))
+                False ->
+                  VisitZone(
+                    quest_id:,
+                    slot:,
+                    place: landing,
+                    world_zone_id: start_place.world_zone_id(landing),
+                  )
+              }
+            Error(Nil) ->
+              Stop(NeedsRide(
+                quest_id:,
+                slot:,
+                in_leg: lies_in_leg(sources:, zone: named),
+              ))
+          }
       }
     }
   }
+}
+
+/// The landing of a door that lies in the named zone or a zone under it.
+fn door_into(sources sources: Sources, named named: Int) -> Result(Place, Nil) {
+  doors.into(doors: sources.doors)
+  |> list.map(fn(door) { door.landing })
+  |> list.find(fn(landing) {
+    top_zone.chain_or_zone(
+      tables: sources.tables,
+      world_zone_id: start_place.world_zone_id(landing),
+    )
+    |> list.contains(named)
+  })
 }
 
 /// The zones the teleporters on the place land in, in the same world: a landing in another
@@ -3576,15 +3896,24 @@ fn completed_entry(achievement_id: Int) -> store.HeldAchievement {
 }
 
 /// The reward choices the server offers the bot at its level for the quest's choice rows, by
-/// the server's own rule (`quest_turn_in.offered_choices`), for the zone family's player, or
-/// with none for the bot's own (`with_character`); the rows as given while the log holds no
-/// player either, or one of a class and faction the tables hold no loadout for, which the
-/// server's load refuses.
+/// the server's own rule (`quest_turn_in.offered_choices`), for its wearer (`wearer`); the
+/// rows as given while it has none.
 pub fn offered_choices(
   sources sources: Sources,
   log log: Log,
   choices choices: List(quest2_reward.Quest2Reward),
 ) -> List(quest2_reward.Quest2Reward) {
+  case wearer(sources:, log:) {
+    None -> choices
+    Some(wearer) ->
+      quest_turn_in.offered_choices(tables: sources.tables, choices:, wearer:)
+  }
+}
+
+/// The wearer of the zone family's player, or with none of the bot's own (`with_character`);
+/// none while the log holds no player either, or one of a class and faction the tables hold no
+/// loadout for, which the server's load refuses.
+pub fn wearer(sources sources: Sources, log log: Log) -> Option(Wearer) {
   let family = case sources.zone_family {
     Some(family) -> Some(family)
     None ->
@@ -3592,15 +3921,7 @@ pub fn offered_choices(
       |> result.try(family_of(tables: sources.tables, own: _))
       |> option.from_result
   }
-  case family {
-    None -> choices
-    Some(family) ->
-      quest_turn_in.offered_choices(
-        tables: sources.tables,
-        choices:,
-        wearer: wearer_of(tables: sources.tables, family:, log:),
-      )
-  }
+  option.map(family, wearer_of(tables: sources.tables, family: _, log:))
 }
 
 /// The facts of the player outside any zone's family: its race, class, gender and factions,
