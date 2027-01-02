@@ -5287,3 +5287,23 @@ pub fn a_goal_with_every_door_shut_is_not_walked_to_test() -> Nil {
       reason: "no door leads to World 51",
     )
 }
+
+pub fn a_story_quest_whose_giver_no_door_leads_to_is_refused_by_its_place_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // 8870's call has not rung, so only Creature2 61415 in the Enigma Chamber would give it.
+  // No door leaves Farside (World 1421).
+  let sources =
+    taking_up(
+      faction: quest_plan_support.dominion,
+      world_id: 1421,
+      zone: 936,
+      quest: 8870,
+    )
+  assert quest_plan.offered(
+      sources:,
+      log: lab_log([#(10_097, 3)]),
+      quest_id: 8870,
+    )
+    == Error(quest_plan.NoDoor(8870, doors.Area(22, Some(doors.Chamber))))
+}
