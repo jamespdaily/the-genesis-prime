@@ -14,7 +14,7 @@ import bots/route_bot/fights
 import bots/route_bot/finding.{StoredSpawn}
 import bots/route_bot/hearing
 import bots/route_bot/moving
-import bots/route_bot/stops.{PressRefused}
+import bots/route_bot/stops.{NoUnitStands, PressRefused}
 import bots/route_bot/waiting
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted
@@ -271,47 +271,109 @@ type Tool {
   Tool(spell4_id: Int, creatures: List(Int), cast_ms: Int, limits: Limits)
 }
 
-/// The most units in a row one quest slot's wounded press may lose, each dead before its
-/// count or refused as too healthy: a bound of this bot's own, a guess.
+/// The most tries in a row one quest slot's wounded press may lose: a bound of this bot's
+/// own, a guess.
 const wound_tries_most = 3
 
-/// Wounds a unit, presses the tool on it while it lives and then kills it. A unit lost on
-/// the way costs a try, a count gives the tries back, and with the tries spent the step is
-/// blocked.
+/// How a try of a wounded press is lost.
+type Loss {
+  /// The unit died before the go counted it.
+  DiedBeforeCount
+  /// The press was refused for its target's condition (281), of a unit that holds no tool.
+  RefusedTooHealthy
+  /// A unit that holds the tool outlived the bot's fight to kill it.
+  HeldUnitLived
+}
+
+/// Wounds a unit, presses the tool on it while it lives and then kills it. Before it picks a
+/// unit the bot fights nothing, is at full health and has its bar saved, and a unit in sight
+/// that holds the tool is killed, not pressed: the spell may refuse it a second time with the
+/// same result as a unit too healthy. A count gives the tries back, and with the tries spent
+/// the step is blocked.
 fn use_tool_wounded(
   bot: Bot,
   tool: Tool,
   until until: fights.Wound,
 ) -> Result(Bot, Halt) {
-  use <- bool.guard(
-    when: bot_state.slot_of(bot:, at: bot.working).lost >= wound_tries_most,
-    return: Error(Blocked(
-      bot:,
-      reason: "a unit died before the tool counted, or was refused it as too healthy, "
-        <> int.to_string(wound_tries_most)
-        <> " times in a row (the bot's own bound, a guess)",
-    )),
-  )
-  let lost = fn(bot: Bot) {
-    bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
-      bot_state.Slot(..slot, lost: slot.lost + 1)
-    })
-  }
   let next = fn(bot: Bot) {
-    use_tool_wounded(
-      lost(bot),
-      tool,
-      until: fights.Wound(..until, health: None),
-    )
+    use_tool_wounded(bot, tool, until: fights.Wound(..until, health: None))
   }
-  use #(bot, unit_id, at) <- result.try(wounded_target(bot, tool.creatures))
+  use bot <- result.try(result.try(
+    fights.alone_and_rested(bot:),
+    fights.with_bar,
+  ))
+  case holder_in_sight(bot, tool) {
+    Ok(#(unit_id, _)) -> {
+      use bot <- result.try(fights.finish(bot, unit_id:))
+      case standing(bot, unit_id:) {
+        True -> result.try(lost_a_try(bot, HeldUnitLived), next)
+        False -> next(bot)
+      }
+    }
+    Error(Nil) -> {
+      use #(bot, unit_id, at) <- result.try(wounded_target(bot, tool.creatures))
+      wounded_press(bot, tool, unit_id:, at:, until:, next:)
+    }
+  }
+}
+
+/// The nearest unit of the tool's creatures that holds the tool.
+fn holder_in_sight(bot: Bot, tool: Tool) -> Result(#(Int, Point), Nil) {
+  let others =
+    dict.filter(bot.units.others, fn(unit_id, _) {
+      set.contains(bot.units.holding_tool, #(unit_id, tool.spell4_id))
+    })
+  finding.nearest(
+    units: Units(..bot.units, others:),
+    from: bot.at,
+    creatures: tool.creatures,
+  )
+}
+
+/// Whether the unit is still there and alive.
+fn standing(bot: Bot, unit_id unit_id: Int) -> Bool {
+  dict.has_key(bot.units.others, unit_id)
+  && !set.contains(bot.units.dead, unit_id)
+}
+
+/// The bot with one more try of the slot lost, or, with the tries spent, the halt that names
+/// how the last one was.
+fn lost_a_try(bot: Bot, loss: Loss) -> Result(Bot, Halt) {
+  let lost = bot_state.slot_of(bot:, at: bot.working).lost + 1
+  let bot =
+    bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+      bot_state.Slot(..slot, lost:)
+    })
+  use <- bool.guard(when: lost < wound_tries_most, return: Ok(bot))
+  let last = case loss {
+    DiedBeforeCount -> "a unit died before the tool counted"
+    RefusedTooHealthy -> "a unit was refused the tool as too healthy"
+    HeldUnitLived -> "a unit that holds the tool would not die"
+  }
+  Error(Blocked(
+    bot:,
+    reason: int.to_string(wound_tries_most)
+      <> " tries in a row were lost (the bot's own bound, a guess), the last as "
+      <> last,
+  ))
+}
+
+/// Wounds this unit and presses the tool on it. One refused as too healthy is wounded further
+/// and pressed again here: the start of a round would kill it.
+fn wounded_press(
+  bot: Bot,
+  tool: Tool,
+  unit_id unit_id: Int,
+  at at: Point,
+  until until: fights.Wound,
+  next next: fn(Bot) -> Result(Bot, Halt),
+) -> Result(Bot, Halt) {
   use bot <- result.try(fights.wound(bot, unit_id:, at:, until:))
   // The wait is taken with the unit wounded, and what was written meanwhile is read.
   use bot <- result.try(cooled(bot:, spell4_id: tool.spell4_id))
-  let standing =
-    dict.has_key(bot.units.others, unit_id)
-    && !set.contains(bot.units.dead, unit_id)
-  use <- bool.lazy_guard(when: !standing, return: fn() { next(bot) })
+  use <- bool.lazy_guard(when: !standing(bot, unit_id:), return: fn() {
+    result.try(lost_a_try(bot, DiedBeforeCount), next)
+  })
   let at = moving.place_now(bot:, unit_id:, seen_at: at)
   let metres = moving.tool_distance(limits: tool.limits)
   use bot <- result.try(moving.move(
@@ -333,11 +395,9 @@ fn use_tool_wounded(
             dict.get(bot.foes.health, unit_id)
             |> result.map(int.subtract(_, 1))
             |> option.from_result
-          use_tool_wounded(
-            lost(bot),
-            tool,
-            until: fights.Wound(..until, health:),
-          )
+          use bot <- result.try(lost_a_try(bot, RefusedTooHealthy))
+          let until = fights.Wound(..until, health:)
+          wounded_press(bot, tool, unit_id:, at:, until:, next:)
         }
         False ->
           played_press(
@@ -356,11 +416,14 @@ fn use_tool_wounded(
           bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
             bot_state.Slot(..slot, lost: 0)
           })
+        let holding_tool =
+          set.insert(bot.units.holding_tool, #(unit_id, tool.spell4_id))
+        let bot = Bot(..bot, units: Units(..bot.units, holding_tool:))
         fights.finish(hearing.spend(bot, unit_id), unit_id:)
       }
       case go {
         Counted -> counted(bot)
-        UnitDied -> next(bot)
+        UnitDied -> result.try(lost_a_try(bot, DiedBeforeCount), next)
         Untold -> result.try(waiting.went(bot:), counted)
       }
     }
@@ -431,13 +494,25 @@ fn after_the_cast(
 /// The unit to wound: the nearest of the creatures the bot has not used, else one found at
 /// their places, after one respawn's wait when none stands. Each such search may wait, since
 /// the slot's count comes from the same stands again and again; a wait that brings no unit
-/// ends it.
+/// ends it. The bot waits away from where it found none (`fights.walked_off`): the units
+/// come back where they stood, around a bot that reads nothing while it waits.
 fn wounded_target(
   bot: Bot,
   creatures: List(Int),
 ) -> Result(#(Bot, Int, Point), Halt) {
   let look = finding.walk_for(_, creatures, or_stop: True)
-  finding.after_a_respawn(look(bot), waits: fn(_) { True }, again: fn(empty) {
+  let first = case look(bot) {
+    Error(Stopped(bot: empty, stop: NoUnitStands(..) as stop)) -> {
+      // A dead bot is not moved, and waits for nothing.
+      use away <- result.try(case bot_state.is_dead(bot: empty) {
+        True -> Ok(empty)
+        False -> fights.walked_off(empty)
+      })
+      Error(Stopped(bot: away, stop:))
+    }
+    found -> found
+  }
+  finding.after_a_respawn(first, waits: fn(_) { True }, again: fn(empty) {
     look(hearing.settle(empty))
   })
 }

@@ -18,6 +18,7 @@
 import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
+import bots/route_bot
 import bots/route_bot/doors
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/character_creation as creation_table
@@ -99,6 +100,7 @@ pub fn sources(
     holdouts: holdouts(tables:, key: settings.world.spawns),
     doors: doors.none(),
     here: None,
+    story: set.new(),
     only: None,
   )
 }
@@ -186,6 +188,21 @@ pub fn places_of(
       list.append(option.unwrap(held, []), entry.1)
     })
   })
+}
+
+/// Where the spawns of one area stand, by creature: a room's apart from the open ground's.
+pub fn area_places(
+  settings settings: server.Settings,
+  rooms rooms: doors.Rooms,
+  area area: doors.Area,
+) -> Dict(Int, List(#(Float, Float, Float))) {
+  doors.split(
+    rooms:,
+    world: area.world,
+    places: places_in(settings:, world_id: area.world),
+  )
+  |> dict.get(area)
+  |> result.unwrap(dict.new())
 }
 
 /// The units the spawns the server loaded in a world are to a TargetGroup, each once.
@@ -327,6 +344,11 @@ pub fn setup(
     sources: quest_plan.Sources(
       ..sources(tables:, settings:, veteran_landing: landing),
       zone_family: Some(family),
+      story: set.from_list(
+        route_bot.story_quests(side: route_bot.side_of(
+          faction_id: row.faction_id,
+        )),
+      ),
     ),
     spawns: set.union(
       creatures_in(settings:, world_id: start_place.training_world),

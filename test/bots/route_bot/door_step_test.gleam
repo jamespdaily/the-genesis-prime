@@ -6,16 +6,24 @@
 //// - World 1833, Exo-Lab XC42: WorldLocation2 29589 the landing (WorldZone 4240). Quest2
 ////   7375 asks for its zone, 7378 is handed in to Creature2 42670 on the ground (flags 0x4).
 //// - A move is a 0xAD, the player's own 0x262 and a 0x636 (`opcode.0xad`).
+//// - Illium (World 22): Creature2 62188 on the open ground takes the character to the
+////   reception (WorldLocation2 45956), 62186 from there to the Enigma Chamber (46291), 62187
+////   back (46040) and 62189 out (45976). Each is the same World. Quest2 8873 is handed in to
+////   Creature2 61415 in the chamber.
+//// - Thayd (World 51): Creature2 50377, a portal with no activate spell, takes a character
+////   who holds 8869 to WorldLocation2 38712 of World 2173.
 
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot
 import bots/route_bot/bot_state
 import bots/route_bot/doors
+import bots/route_bot/stops
 import bots/socket_read
 import bots/tutorial_bot
 import bots/tutorial_bot_test.{type PeerRun, type Watching, Watching}
 import genesis_prime/data/message/cast_result
+import genesis_prime/data/message/client_activate_unit
 import genesis_prime/data/message/client_side_interaction_result
 import genesis_prime/data/message/quest_accept
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
@@ -56,9 +64,13 @@ fn planted(
       exits:,
       pads: list.append(pads, quest_plan_support.stored_pads()),
       stands: dict.from_list([
-        #(1061, set.from_list(quest_plan_support.ground_stands)),
-        #(lab, set.from_list(quest_plan_support.lab_stands)),
+        #(
+          doors.ground(1061),
+          set.from_list([46_791, ..quest_plan_support.ground_stands]),
+        ),
+        #(doors.ground(lab), set.from_list(quest_plan_support.lab_stands)),
       ]),
+      rooms: quest_plan_support.rooms(),
       legs: route_bot.door_legs(),
     ),
   )
@@ -67,19 +79,13 @@ fn planted(
 /// The route's answer to a move: the same leg in the world the bot was moved to.
 fn same_leg(
   sources sources: quest_plan.Sources,
-) -> fn(Int) -> option.Option(bot_state.Onward) {
-  fn(world_id) {
+) -> fn(Int, #(Float, Float, Float)) -> option.Option(bot_state.Onward) {
+  fn(world_id, at) {
     let zone = case world_id {
       1833 -> 4240
       _ -> 1928
     }
-    Some(bot_state.Onward(
-      leg: bot_state.SameLeg,
-      zone:,
-      sources:,
-      spawns: None,
-      places: dict.new(),
-    ))
+    tutorial_bot_test.stays_on_the_leg(sources:, zone:)(world_id, at)
   }
 }
 
@@ -184,7 +190,7 @@ pub fn a_door_that_asks_is_answered_with_yes_test() -> Nil {
           }
           0, _ -> []
           _, _ -> [
-            tutorial_bot_test.confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: 1,
               spell4_id: 51_364,
             ),
@@ -228,7 +234,7 @@ fn moved_after_the_cast(
       case presses(sent:) {
         0 -> []
         new -> [
-          tutorial_bot_test.confirmed_press(
+          tutorial_bot_support.confirmed_press(
             client_cast_id: pressed(new),
             spell4_id: 64_956,
           ),
@@ -281,8 +287,9 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
         exits: [],
         pads: [cave_pads.PlacePad(pad:, landing:, side: None)],
         stands: dict.from_list([
-          #(1061, set.from_list(quest_plan_support.ground_stands)),
+          #(doors.ground(1061), set.from_list(quest_plan_support.ground_stands)),
         ]),
+        rooms: quest_plan_support.rooms(),
         legs: route_bot.door_legs(),
       ),
     )
@@ -331,6 +338,236 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
   })
   assert list.any(stood, fn(standing) { standing.world == 1061 })
     as "the move is read"
+}
+
+pub fn a_portal_is_pressed_with_no_spell_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // The portal has no spell to cast: the client uses it (0xB3), and the move (0xAD) follows.
+  let sources =
+    quest_plan.Sources(
+      ..quest_plan_support.capital_sources(
+        faction: quest_plan_support.exile,
+        world_id: 51,
+        zone: 137,
+      ),
+      only: Some(set.from_list([8869])),
+    )
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(run, stood) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.told(quest: 8869, state: 1),
+        quest_plan_support.credited(quest: 8869, slot: 0, progress: 1),
+        ..tutorial_bot_support.standing_beside_the_player(
+          unit_id: 0x2400,
+          creature_id: 50_377,
+        )
+      ]),
+      sources:,
+      turn: until_in(2173),
+      moved: tutorial_bot_test.stays_on_the_leg(sources:, zone: 2598),
+      watching: tutorial_bot_test.unwatched(),
+      answer: fn(sent) {
+        let used =
+          list.any(sent, fn(frame) {
+            frame.message_id == client_activate_unit.message_id
+          })
+        case used {
+          True -> tutorial_bot_test.moved_onto(location_id: 38_712)
+          False -> []
+        }
+      },
+    )
+  assert_played(run)
+  assert list.length(tutorial_bot_test.sent_of(
+      run:,
+      id: client_activate_unit.message_id,
+    ))
+    == 1
+    as "one use of the portal"
+  assert presses(sent: run.sent) == 0 as "no spell is cast"
+  assert list.any(stood, fn(standing) { standing.world == 2173 })
+}
+
+/// What a route does at a turn of a scripted run: play the quests, or this turn.
+type Step {
+  Quests
+  Then(bot_state.Turn)
+}
+
+/// A route that takes these turns and then plays its quests, and how many turns it took.
+fn turns(
+  steps: List(Step),
+) -> #(fn(bot_state.Standing) -> bot_state.Turn, fn() -> Int) {
+  let taken = counter()
+  #(
+    fn(standing) {
+      case list.drop(steps, taken(1) - 1) {
+        [Then(turn), ..] -> turn
+        [Quests, ..] | [] -> tutorial_bot_test.quests_only(standing)
+      }
+    },
+    fn() { taken(0) },
+  )
+}
+
+pub fn a_0xad_of_the_same_world_puts_the_bot_in_the_room_it_landed_in_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // Each 0xAD here is of World 22. Which door the bot presses next tells the room it takes
+  // itself to be in.
+  let ground = tutorial_bot_test.ground_door
+  let inward = tutorial_bot_test.chamber_door
+  let outward = tutorial_bot_test.exit_door
+  let back = tutorial_bot_test.chamber_exit
+  let through = tutorial_bot_test.through_an_illium_door
+  let usual = fn(unit, _nth) { through(unit) }
+  // A Holocrypt's join: the move after the reception's door is to the open ground.
+  let holocrypt = fn(unit, nth) {
+    case nth {
+      2 ->
+        list.append(
+          tutorial_bot_test.moved_onto(location_id: 40_027),
+          tutorial_bot_test.illium_ground(),
+        )
+      _ -> through(unit)
+    }
+  }
+  // The move of the ground's door is not written at either yes.
+  let late = fn(unit, nth) {
+    case nth {
+      1 | 2 -> []
+      _ -> through(unit)
+    }
+  }
+  use #(row, steps, landing, pressed) <- list.each([
+    #("door in and back", [], usual, [ground, inward, back, outward]),
+    #(
+      "door out",
+      [
+        Quests,
+        Then(bot_state.HuntOne([1])),
+        Then(bot_state.EndRoute),
+      ],
+      usual,
+      [ground, outward],
+    ),
+    #("a Holocrypt", [], holocrypt, [
+      ground,
+      inward,
+      ground,
+      inward,
+      back,
+      outward,
+    ]),
+    #(
+      "a late move",
+      [
+        Quests,
+        Then(bot_state.AskCredits(total: 1)),
+        Then(bot_state.HuntOne([1])),
+        Then(bot_state.EndRoute),
+      ],
+      late,
+      [ground, ground, outward],
+    ),
+  ])
+  let sources = tutorial_bot_test.takigurians_sources()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let doors = tutorial_bot_test.at_illiums_doors(peer:, landing:)
+  let #(turn, turned) = turns(steps)
+  let moved_late = counter()
+  let #(run, _) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.told(quest: 8873, state: 2),
+        ..tutorial_bot_test.illium_ground()
+      ]),
+      sources:,
+      turn:,
+      moved: tutorial_bot_test.stays_on_the_leg(sources:, zone: 1402),
+      watching: tutorial_bot_test.unwatched(),
+      answer: fn(sent) {
+        // The late move comes in answer to the next thing the bot sends, its chat line.
+        case row, turned(), presses(sent:), moved_late(0) {
+          "a late move", 2, 0, 0 -> {
+            let _count = moved_late(1)
+            list.append(
+              tutorial_bot_test.moved_onto(location_id: 45_956),
+              tutorial_bot_test.illium_reception(),
+            )
+          }
+          _, _, _, _ -> doors(sent)
+        }
+      },
+    )
+  assert_played(run)
+  assert tutorial_bot_test.pressed_units(sent: run.sent) == pressed as row
+}
+
+pub fn an_inner_door_that_fails_sets_the_quest_aside_and_the_last_way_back_stops_the_run_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // The bot starts in the reception. A door that moves nobody is tried twice.
+  let inward = tutorial_bot_test.chamber_door
+  let outward = tutorial_bot_test.exit_door
+  let shut = fn(door) {
+    fn(unit, _nth) {
+      case unit == door {
+        True -> []
+        False -> tutorial_bot_test.through_an_illium_door(unit:)
+      }
+    }
+  }
+  use #(row, steps, door, pressed, aside, stopped) <- list.each([
+    #(
+      "the door into the chamber",
+      [],
+      inward,
+      [inward, inward, outward],
+      [
+        #(8873, "Creature2 62186 moved the bot nowhere: nobody was moved"),
+      ],
+      None,
+    ),
+    #(
+      "the last door back to the open ground",
+      [Then(bot_state.HuntOne([1]))],
+      outward,
+      [outward, outward],
+      [],
+      Some(stops.StuckAfterTheLanding(
+        step: "the way back",
+        reason: "nobody was moved",
+      )),
+    ),
+  ])
+  let sources = tutorial_bot_test.takigurians_sources()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(turn, _) = turns(steps)
+  let #(run, _) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.landed(45_956),
+        quest_plan_support.told(quest: 8873, state: 2),
+        ..tutorial_bot_test.illium_reception()
+      ]),
+      sources:,
+      turn:,
+      moved: tutorial_bot_test.stays_on_the_leg(sources:, zone: 1402),
+      watching: tutorial_bot_test.unwatched(),
+      answer: tutorial_bot_test.at_illiums_doors(peer:, landing: shut(door)),
+    )
+  let played = assert_played(run)
+  assert tutorial_bot_test.pressed_units(sent: run.sent) == pressed as row
+  assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.reason) })
+    == aside
+    as row
+  assert played.stopped == stopped as row
 }
 
 /// The distance over the ground.
@@ -385,7 +622,7 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
             let client_cast_id = pressed(new)
             let _count = confirm(sent)
             [
-              tutorial_bot_test.confirmed_press(
+              tutorial_bot_support.confirmed_press(
                 client_cast_id:,
                 spell4_id: 64_956,
               ),
@@ -461,7 +698,7 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
           }
           0, False, False -> []
           new, _, _ -> [
-            tutorial_bot_test.confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: pressed(new),
               spell4_id: 64_956,
             ),
@@ -520,7 +757,7 @@ pub fn a_move_after_the_wait_ran_out_is_still_followed_test() -> Nil {
           }
           0, _ -> []
           new, _ -> [
-            tutorial_bot_test.confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: pressed(new),
               spell4_id: 64_956,
             ),
@@ -611,4 +848,54 @@ pub fn a_move_read_before_the_next_press_or_step_is_followed_test() -> Nil {
     metres(place, spot) <. 0.5
   })
     as "no step onto the pad after the move"
+}
+
+pub fn a_door_on_the_way_out_that_fails_stops_the_run_and_sets_no_quest_aside_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // The bot starts in the Enigma Chamber, and its door back (Creature2 62187) moves nobody.
+  // 7378 is handed in to Creature2 42670, planted on Illium's ground.
+  let back = tutorial_bot_test.chamber_exit
+  let takigurians = tutorial_bot_test.takigurians_sources()
+  let assert Some(family) = takigurians.zone_family
+    as "the sources have a family"
+  let sources =
+    quest_plan.Sources(
+      ..takigurians,
+      zone_family: Some(
+        quest_plan.Family(..family, spawned: set.insert(family.spawned, 42_670)),
+      ),
+    )
+  use #(row, steps) <- list.each([
+    #("a quest of the ground", []),
+    #("a hunt", [Then(bot_state.HuntOne([1]))]),
+  ])
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(turn, _) = turns(steps)
+  let #(run, _) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.landed(46_291),
+        quest_plan_support.told(quest: 7378, state: 2),
+        ..tutorial_bot_support.standing_beside_the_player(
+          unit_id: back,
+          creature_id: 62_187,
+        )
+      ]),
+      sources:,
+      turn:,
+      moved: tutorial_bot_test.stays_on_the_leg(sources:, zone: 1402),
+      watching: tutorial_bot_test.unwatched(),
+      answer: tutorial_bot_test.at_illiums_doors(peer:, landing: fn(_, _) { [] }),
+    )
+  let played = assert_played(run)
+  assert tutorial_bot_test.pressed_units(sent: run.sent) == [back, back] as row
+  assert played.aside == [] as row
+  assert played.stopped
+    == Some(stops.StuckAfterTheLanding(
+      step: "the way back",
+      reason: "nobody was moved",
+    ))
+    as row
 }

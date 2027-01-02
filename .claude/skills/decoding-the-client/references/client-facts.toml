@@ -13253,19 +13253,6 @@ statement = "Prerequisite type 30 ('Distance requirement not met', text 78877): 
 proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 30 (line 244) calls slot 0x2f0 of the prerequisite class 0x140b67740 with (unit, comparison, objectId, value) and returns its result. Bytes at 0x140b67a30: a0 1b 00 40 01 00 00 00 (the address of 0x140001ba0, whose body is xor eax, eax; ret: see record 0x140001ba0). Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 30`."
 grade = "sure"
 
-["Prerequisite.prerequisiteTypeId.31"]
-statement = "Prerequisite type 31 ('Distance requirement not met', text 78878): whether a unit with creature id objectId lies within the value's distance of the first unit: the client walks a linked list from the game's word 0x6f30 (next at entry word 0x60) for an entry whose slot 8 returns the objectId and whose squared distance from the first unit (its floats 0x11e0, 0x11e4, 0x11e8) is at most the value squared (a float). Comparison 1 passes when one is found, 2 when none, any other fails. The client does not test for a missing unit. 165 of the 172 distinct objectIds are Creature2 ids. Prerequisite table (32131 rows): 215 condition(s) in 175 row(s); comparison 1: 112, comparison 2: 103; 29 distinct value(s) (2, 4, 5, 6, 7, 8, 10, 12 ...); 172 distinct objectId(s) (0, 1, 5468, 5962, 7193, 7320, 7324, 7428 ...)."
-proof = "Saved C 0x1404a2100.c (hash 1c1b132802264211): case 31 (line 247) calls slot 0x368 of the prerequisite class 0x140b67740 (bytes 50 ed 49 40 01 00 00 00 at 0x140b67aa8) with (unit, comparison, objectId, value). Saved C 0x14049ed50.c (hash 8eb22adb6de47956): walks the list at 0x140c65898 plus 0x6f30 (next at entry word 0x60, the 8-byte step 0xc); an entry matches when its slot 8 returns the objectId and the squared distance of its floats 0x11e0, 0x11e4, 0x11e8 from the unit's is at most (float value) squared; comparison 1 returns found, 2 not found, any other false. Counts: every row of the Prerequisite table (32131 rows, `gleam run -m tools/table_rows -- Prerequisite`) through its three type columns. `gleam run -m tools/table_rows -- PrerequisiteType 31`."
-grade = "fairly sure"
-gap = "What the list at game word 0x6f30 holds and what slot 8 of an entry returns is not read; 165 of the 172 distinct objectIds are Creature2 ids, which is the only ground for taking the entries as units."
-
-["0x14049ed50"]
-statement = "Prerequisite type 31's test. See Prerequisite.prerequisiteTypeId.31."
-proof = "As Prerequisite.prerequisiteTypeId.31."
-grade = "fairly sure"
-gap = "As Prerequisite.prerequisiteTypeId.31."
-name = "PrerequisiteCreatureNearby"
-
 ["Prerequisite.prerequisiteTypeId.39"]
 statement = "Prerequisite type 39 ('Incorrect player', text 78885): whether the first unit is a player (unit type 20): comparison 1 passes for a player, 2 for any other unit; any other comparison fails. The objectId and the value are not read. Start content: 1 condition(s) in 1 row(s); (comparison, value): (1, 0) 1; objectIds: 0."
 proof = "Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa): case 39 dispatches to 0x1404a2100, decoded inside EvaluatePrerequisiteCondition. Saved C 0x1404a2100.c (hash 8eb22adb6de47956): Saved C 0x1404a2100.c (hash 2580df99bb1ce2aa) case 0x27: the unit's word 0x80 == 0x14, then the shared is / is-not tail. Counts: start_prereqs.py (scratch) over `gleam run -m tools/table_rows -- <T>` dumps of Quest2, Prerequisite, Creature2, Tutorial, QuestObjective, WorldLocation2, WorldZone and the play database's spawn rows of worlds 3460, 426, 990, 1387 and 870. `gleam run -m tools/table_rows -- PrerequisiteType 39`."

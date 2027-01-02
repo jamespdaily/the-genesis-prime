@@ -142,11 +142,11 @@ pub type Turn {
 /// The caller of a route: `turn` decides each step, `left` is told the quests never
 /// offered and those set aside when the bot moves on from a zone, and `moved` is asked, of a
 /// World the server moved the bot to, for the zone to go on in: none for a move that leaves
-/// the bot in its zone's quests.
+/// the bot in its zone's quests. It is given where in that World the move put the bot.
 pub type Route {
   Route(
     turn: fn(Standing) -> Turn,
-    moved: fn(Int) -> Option(Onward),
+    moved: fn(Int, Point) -> Option(Onward),
     left: fn(
       Result(quest_plan.Refusals, quest_plan.Reason),
       List(quest_plan.Aside),
@@ -187,6 +187,10 @@ pub type Units {
     fighting: Set(Int),
     /// The faction each unit's 0x262 gave it, the bot's own unit among them.
     factions: Dict(Int, Int),
+    /// The units that hold a tool the bot pressed on them, each with the tool's Spell4, until
+    /// the client holds the unit no more: the server keeps the tool on a unit that long, and
+    /// refuses it a second time where the spell's prerequisite asks.
+    holding_tool: Set(#(Int, Int)),
     /// The stands the goal in hand has counted at (`Slot.counted`): the bot looks for no unit
     /// there.
     done: List(Point),
@@ -203,6 +207,7 @@ pub fn no_units() -> Units {
     deaths: dict.new(),
     fighting: set.new(),
     factions: dict.new(),
+    holding_tool: set.new(),
     done: [],
   )
 }
@@ -216,7 +221,7 @@ pub type Slot {
     /// The stands where a press counted, for a slot whose server counts a stand once: a body
     /// that respawns there counts nothing, under whatever unit id.
     counted: List(Point),
-    /// How many units in a row a wounded press lost (`presses.use_tool`).
+    /// How many tries in a row a wounded press lost (`presses.use_tool`).
     lost: Int,
   )
 }
@@ -307,6 +312,9 @@ pub type Bot {
     visiting_from: Option(Int),
     /// The World of the last 0xAD read, none when none was.
     now_world: Option(Int),
+    /// The position of the last 0xAD read, none when none was: it tells a capital's rooms
+    /// from its open ground, which are one World.
+    now_at: Option(#(Float, Float, Float)),
     /// The last 0x636 read.
     control: Option(client_control_granted.ClientControlGranted),
     /// The health in the last 0x92f of the bot's own unit, none before one.

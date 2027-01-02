@@ -170,7 +170,7 @@ fn attackers(bot: Bot) -> List(fight_plan.Attacker) {
 
 /// The bot before it picks its next creature. On a route it strikes every unit that fights
 /// it, walks off from a fight with none of them in it, and then rests to full health.
-fn alone_and_rested(bot bot: Bot) -> Result(Bot, Halt) {
+pub fn alone_and_rested(bot bot: Bot) -> Result(Bot, Halt) {
   case bot.going {
     None -> rested(bot:, before: None)
     Some(_) -> cleared(bot:, waits: 0, walked: False)
@@ -201,9 +201,7 @@ fn cleared(
           cleared(bot: hearing.settle(bot), waits: waits + 1, walked:)
         }
         True if !walked -> {
-          let to =
-            finding.quiet_place(bot:, unit: bot.at, metres: walk_off_metres)
-          use bot <- result.try(moving.move(bot, to:))
+          use bot <- result.try(walked_off(bot))
           cleared(bot:, waits: 0, walked: True)
         }
         True ->
@@ -224,6 +222,13 @@ fn cleared(
         }
       }
   }
+}
+
+/// The bot at the quiet place (`finding.quiet_place`) `walk_off_metres` from where it
+/// stands.
+pub fn walked_off(bot: Bot) -> Result(Bot, Halt) {
+  let to = finding.quiet_place(bot:, unit: bot.at, metres: walk_off_metres)
+  moving.move(bot, to:)
 }
 
 /// The fight of the unit from `from`; one the bot cannot end while it lives is given up, and

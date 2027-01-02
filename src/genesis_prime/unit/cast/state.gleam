@@ -209,6 +209,10 @@ pub type Caster {
     /// The goals of the public events the player is told of, which the prerequisite types 118
     /// and 119 read.
     goals: goals.Goals,
+    /// Where the player stands and the units its client holds, which a prerequisite of type
+    /// 31 reads: held for a press, `None` for every other caster, whose conditions of the
+    /// type are not read.
+    surroundings: Option(prerequisite.Surroundings),
   )
 }
 
