@@ -22,6 +22,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
@@ -97,6 +98,18 @@ fn ran(
   turn turn: fn(bot_state.Standing) -> bot_state.Turn,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> Ran {
+  ran_waiting(units:, spawned:, places:, turn:, answer:, passing: fn(_) { Nil })
+}
+
+/// `ran` that tells `passing` of each move of the run's clock.
+fn ran_waiting(
+  units units: List(Frame),
+  spawned spawned: List(Int),
+  places places: List(#(Int, List(Point))),
+  turn turn: fn(bot_state.Standing) -> bot_state.Turn,
+  answer answer: fn(List(Frame)) -> List(Frame),
+  passing passing: fn(Int) -> Nil,
+) -> Ran {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   tutorial_bot_test.pongs(peer:, presses: presses_ponged)
   let told = process.new_subject()
@@ -115,6 +128,7 @@ fn ran(
         ..tutorial_bot_test.raw_socket(),
         places: dict.from_list(places),
         told: fn(one) { process.send(told, one) },
+        passing:,
       ),
       answer:,
     )
@@ -202,14 +216,18 @@ fn stand_at_strike(ran: Ran, nth: Int) -> Point {
   stand
 }
 
-fn passed(ran: Ran) -> List(#(Int, Int)) {
+/// Each time a unit was passed over, as (Creature2, level).
+fn judged_dear(ran: Ran) -> List(#(Int, Int)) {
   list.filter_map(ran.told, fn(one) {
     case one {
       bot_state.PassedOver(creature_id:, level:) -> Ok(#(creature_id, level))
       _ -> Error(Nil)
     }
   })
-  |> list.unique
+}
+
+fn passed(ran: Ran) -> List(#(Int, Int)) {
+  list.unique(judged_dear(ran))
 }
 
 pub fn a_hunt_passes_over_prey_beside_its_killer_and_goes_on_test() -> Nil {
@@ -484,4 +502,239 @@ pub fn a_woken_bot_leaves_the_place_it_died_at_test() -> Nil {
   let assert [woken, ..] = tutorial_bot_test.moves_in(sent: after)
     as "the bot moved once it woke"
   assert metres(woken, died_at) >. 99.0 as string.inspect(woken)
+}
+
+pub fn a_creature_that_never_fights_is_no_part_of_the_price_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 58265 is refused as a target (uiFlags 0x4000) and 29903 is drawn as a lying body
+  // (0x100): neither notices a player. Both stand beside the prey.
+  let struck = process.new_subject()
+  let ran =
+    ran(
+      units: list.flatten([
+        unit(0x2400, prey, beasts, weak, 4600.65),
+        unit(0x2500, 58_265, beasts, strong, 4599.65),
+        unit(0x2501, 29_903, beasts, strong, 4601.65),
+      ]),
+      spawned: [],
+      places: [],
+      turn: hunting(1),
+      answer: killing(units: [0x2400], struck:, with: []),
+    )
+  finished(ran)
+  assert list.length(strikes(ran.run.sent)) == 1 as "the prey is fought"
+  assert passed(ran) == []
+}
+
+pub fn a_hunt_waits_a_respawn_when_only_dear_prey_stands_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The weak unit is killed and comes back 60 s later. The strong one stands on.
+  let struck = process.new_subject()
+  let waited = process.new_subject()
+  let back = process.new_subject()
+  let weak_one = unit(0x2401, prey, beasts, weak, 4500.0)
+  let kill = killing(units: [0x2401, 0x2401], struck:, with: [])
+  let ran =
+    ran_waiting(
+      units: list.append(unit(0x2400, prey, beasts, strong, 4600.65), weak_one),
+      spawned: [],
+      places: [],
+      turn: hunting(2),
+      answer: fn(sent) {
+        let returned = case
+          tutorial_bot_support.count(of: waited),
+          tutorial_bot_support.count(of: back)
+        {
+          1, 0 -> {
+            process.send(back, Nil)
+            [tutorial_bot_support.destroyed(unit_id: 0x2401), ..weak_one]
+          }
+          _, _ -> []
+        }
+        list.append(returned, kill(sent))
+      },
+      passing: fn(ms) {
+        case ms == 60_000 {
+          True -> process.send(waited, Nil)
+          False -> Nil
+        }
+      },
+    )
+  finished(ran)
+  assert list.length(strikes(ran.run.sent)) == 2 as "the prey that came back"
+}
+
+/// Where the trader's near stand is, beside the guard, and a place with nothing at it, out
+/// of sight of the near one.
+const beside_the_guard = 4600.65
+
+const empty_stand = 3000.0
+
+pub fn a_turn_in_with_no_payable_stand_takes_the_nearest_as_the_last_try_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest 10528, achieved, is turned in at Creature2 53532, whose stands the guard 29827
+  // watches. Each row: the stored places of the receiver.
+  let rows = [
+    #("the only stand", []),
+    #("another place with nothing at it", [
+      on_the_line(beside_the_guard),
+      on_the_line(empty_stand),
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(why, places) = row
+    let ran =
+      ran(
+        units: list.flatten([
+          [quest_plan_support.told(quest: 10_528, state: 2)],
+          unit(0x2400, 53_532, traders, 1000, beside_the_guard),
+          unit(0x2600, 29_827, guards, 51_803_844, 4593.0),
+        ]),
+        spawned: [53_532],
+        places: [#(53_532, places)],
+        turn: tutorial_bot_test.quests_only,
+        answer: silent,
+      )
+    let moved = moves(ran)
+    let assert Ok(last) = list.last(moved) as why
+    assert metres(last, on_the_line(beside_the_guard)) <. 1.5
+      as { why <> " " <> string.inspect(moved) }
+    let given_up =
+      list.filter(played(ran).aside, fn(aside) {
+        aside.kind == aside_kind.TooDear
+        || aside.kind == aside_kind.NoUnitStands
+      })
+    assert given_up == [] as why
+  })
+}
+
+/// A place along the line and across it.
+fn placed(x: Float, z: Float) -> Point {
+  #(x, tutorial_bot_support.line_y, z)
+}
+
+pub fn the_fight_that_draws_a_neighbour_out_is_priced_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Three weak neighbours 10.5 metres from the prey, so that every side of the prey is in
+  // the ring of one. A guard stands 15 metres beyond each, where a stand on the far side of
+  // the neighbour from the prey would be.
+  let line = tutorial_bot_support.line_z
+  let neighbours = [
+    #(0x2500, 4611.15, line, 4626.15, line),
+    #(0x2501, 4593.23, line +. 7.42, 4582.62, line +. 18.03),
+    #(0x2502, 4593.23, line -. 7.42, 4582.62, line -. 18.03),
+  ]
+  let standing = fn(unit_id, creature_id, faction_id, health, x, z) {
+    tutorial_bot_support.standing_of(
+      unit_id:,
+      creature_id:,
+      faction_id:,
+      health:,
+      x:,
+      z:,
+    )
+  }
+  let struck = process.new_subject()
+  let ran =
+    ran(
+      units: list.flatten([
+        unit(0x2400, prey, beasts, weak, 4600.65),
+        ..list.index_map(neighbours, fn(one, index) {
+          let #(unit_id, x, z, guard_x, guard_z) = one
+          list.append(
+            standing(unit_id, neighbour, beasts, weak, x, z),
+            standing(
+              0x2600 + index,
+              29_827,
+              guards,
+              51_803_844,
+              guard_x,
+              guard_z,
+            ),
+          )
+        })
+      ]),
+      spawned: [],
+      places: [],
+      turn: hunting(1),
+      answer: killing(
+        units: [0x2500, 0x2501, 0x2502, 0x2400],
+        struck:,
+        with: [],
+      ),
+    )
+  finished(ran)
+  let stand = stand_at_strike(ran, 0)
+  list.each(neighbours, fn(one) {
+    let guard = placed(one.3, one.4)
+    assert metres(stand, guard) >. 10.0 as string.inspect(#(stand, guard))
+  })
+}
+
+pub fn a_stand_with_few_spawns_about_is_tried_before_a_crowded_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The near place has three other spawns within 10 metres, the far one none.
+  let far = on_the_line(4000.0)
+  let ran =
+    ran(
+      units: [],
+      spawned: [],
+      places: [
+        #(prey, [on_the_line(4400.0), far]),
+        #(neighbour, [
+          on_the_line(4401.0),
+          on_the_line(4402.0),
+          on_the_line(4403.0),
+        ]),
+      ],
+      turn: hunting(1),
+      answer: silent,
+    )
+  let off = metres(first_move(ran), far)
+  assert off >. 24.9 && off <. 25.1
+    as { "25 metres short of the far place " <> string.inspect(off) }
+}
+
+pub fn a_route_tries_24_places_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 30 places 100 metres apart, nearest first.
+  let place = fn(index) { on_the_line(4500.0 -. int.to_float(index) *. 100.0) }
+  let ran =
+    ran(
+      units: [],
+      spawned: [],
+      places: [
+        #(
+          prey,
+          list.repeat(Nil, 30) |> list.index_map(fn(_, index) { place(index) }),
+        ),
+      ],
+      turn: hunting(1),
+      answer: silent,
+    )
+  let assert [twenty_fourth, twenty_fifth, ..] = list.drop(moves(ran), 23)
+    as "the bot moved that often"
+  assert metres(twenty_fourth, place(23)) <. 26.0 as "the 24th place"
+  assert metres(twenty_fifth, place(24)) >. 26.0
+    as "no 25th: after a respawn's wait it looks again from there"
+}
+
+pub fn prey_passed_over_is_judged_again_on_new_ground_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The weak unit stands 155 metres from where the strong one is judged.
+  let struck = process.new_subject()
+  let ran =
+    ran(
+      units: list.flatten([
+        unit(0x2400, prey, beasts, strong, 4600.65),
+        unit(0x2401, prey, beasts, weak, 4450.0),
+      ]),
+      spawned: [],
+      places: [],
+      turn: hunting(2),
+      answer: killing(units: [0x2401], struck:, with: []),
+    )
+  finished(ran)
+  assert judged_dear(ran) == [#(prey, 3), #(prey, 3)]
+    as "once before the kill and once after it"
 }

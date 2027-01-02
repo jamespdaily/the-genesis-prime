@@ -102,6 +102,7 @@ pub fn slay(
     kills:,
     before: bot.units.deaths,
     draws: 0,
+    slaying:,
   )
 }
 
@@ -172,6 +173,7 @@ fn picked(
   creatures creatures: List(Int),
   killer killer: fight_plan.Press,
   found found: #(Int, Point),
+  slaying slaying: fight_plan.Slaying,
 ) -> #(Bot, Option(#(Int, Point, fn(Point) -> Point))) {
   let along_x = fn(unit: #(Int, Point)) {
     #(unit.0, unit.1, fight_plan.stand_place(
@@ -188,7 +190,7 @@ fn picked(
       )),
     )
     Some(_) -> {
-      let choice = finding.safest(bot:, creatures:, press: killer)
+      let choice = finding.safest(bot:, creatures:, press: killer, slaying:)
       let bot = passed_over(bot, choice.dear)
       case choice.fight, choice.dear {
         Some(fight), _ -> {
@@ -405,6 +407,7 @@ fn slay_since(
   kills kills: Int,
   before before: Dict(Int, Int),
   draws draws: Int,
+  slaying slaying: fight_plan.Slaying,
 ) -> Result(Bot, Halt) {
   let enough = fn(bot: Bot) {
     hearing.kills_since(units: bot.units, creatures:, before:) >= kills
@@ -429,9 +432,9 @@ fn slay_since(
   use plan <- result.try(plan_of(bot))
   let killer = plan.killer
   let #(bot, pick) =
-    picked(bot, creatures: wanted, killer:, found: #(found, found_at))
+    picked(bot, creatures: wanted, killer:, found: #(found, found_at), slaying:)
   let anew = fn(bot: Bot, draws) {
-    slay_since(bot:, creatures:, groups:, kills:, before:, draws:)
+    slay_since(bot:, creatures:, groups:, kills:, before:, draws:, slaying:)
   }
   case pick {
     None -> anew(bot, draws)

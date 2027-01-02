@@ -244,6 +244,9 @@ pub type Hostile {
     at: #(Float, Float, Float),
     hit_radius: Float,
     health: Option(Int),
+    /// The experience weight of its Creature2Difficulty row
+    /// (`clusterContributionValueDifficulty`), 0 for a creature with no such row.
+    weight: Float,
   )
 }
 
@@ -447,6 +450,7 @@ pub fn safest(
   exchange exchange: Exchange,
   most_health most_health: Int,
   from from: #(Float, Float, Float),
+  slaying _slaying: Slaying,
 ) -> Choice {
   let judged =
     list.sort(prey, fn(left, right) {

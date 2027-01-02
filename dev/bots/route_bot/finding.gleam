@@ -583,6 +583,7 @@ fn hostile_of(bot: Bot, held: #(Int, Point)) -> fight_plan.Hostile {
     at: held.1,
     hit_radius: radius,
     health: option.from_result(dict.get(bot.foes.health, held.0)),
+    weight: 0.0,
   )
 }
 
@@ -602,6 +603,7 @@ pub fn safest(
   bot bot: Bot,
   creatures creatures: List(Int),
   press press: fight_plan.Press,
+  slaying slaying: fight_plan.Slaying,
 ) -> fight_plan.Choice {
   fight_plan.safest(
     prey: fought_alone(bot, creatures)
@@ -613,6 +615,7 @@ pub fn safest(
     exchange: exchange(bot),
     most_health: bot.max_health,
     from: bot.at,
+    slaying:,
   )
 }
 
