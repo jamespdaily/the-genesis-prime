@@ -15,6 +15,7 @@ import bots/quest_plan.{
   StandIn, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
   UseToolAlone, UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
+import bots/route_bot
 import bots/route_bot/doors
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
@@ -351,7 +352,8 @@ fn string_of(action action: Action) -> String {
     Stop(NoGiver(quest_id:)) -> "no giver of quest " <> int.to_string(quest_id)
     Stop(..) -> "a stop"
     Accept(quest_id:, ..) -> "an accept of " <> int.to_string(quest_id)
-    Visit(..)
+    quest_plan.AcceptByCall(..)
+    | Visit(..)
     | Talk(..)
     | UseUnit(..)
     | Press(..)
@@ -897,6 +899,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
     Press(creature:, cast_ms:, ..) | Project(creature:, cast_ms:, ..) ->
       Ok(#(creature, cast_ms))
     Accept(..)
+    | quest_plan.AcceptByCall(..)
     | PressOneOf(..)
     | UseTool(..)
     | UseToolAlone(..)
@@ -4735,7 +4738,7 @@ fn exile_in_malgrave() -> quest_plan.Sources {
 
 /// The sources of a bot that stands in Exo-Lab XC42.
 fn in_the_lab(sources sources: quest_plan.Sources) -> quest_plan.Sources {
-  quest_plan.Sources(..sources, here: Some(1833))
+  quest_plan.Sources(..sources, here: Some(doors.ground(1833)))
 }
 
 pub fn quest_6844_needs_a_ride_with_the_stored_exits_loaded_test() -> Nil {
@@ -4745,7 +4748,13 @@ pub fn quest_6844_needs_a_ride_with_the_stored_exits_loaded_test() -> Nil {
   // lands at WorldLocation2 23560, in zone 1569 under 1558: a start zone's exit is no door,
   // so the goal still needs a ride.
   let doors = quest_plan_support.lab_doors()
-  assert doors.to(doors:, world: 1833) != None as "the stored rows are loaded"
+  assert doors.next_door(
+      doors:,
+      from: doors.ground(1061),
+      to: doors.ground(1833),
+    )
+    != None
+    as "the stored rows are loaded"
   let sources =
     quest_plan.Sources(
       ..exile_in_zone(zone: 1414)
@@ -4820,16 +4829,26 @@ pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
   let sources = exile_in_malgrave()
   let lab = in_the_lab(sources:)
   let landing = quest_plan_support.place_of(location_id: 29_589)
-  let door = doors.Pressed(creature: 36_236, landing:)
+  let door =
+    doors.Door(
+      from: doors.ground(1061),
+      way: doors.Pressed(creature: 36_236),
+      landing:,
+    )
   let way_back =
-    doors.Stepped(
-      pad: landing,
+    doors.Door(
+      from: doors.ground(1833),
+      way: doors.Stepped(pad: landing),
       landing: quest_plan_support.place_of(location_id: 32_715),
     )
   let turn = fn(sources, told) {
     let log = lab_log(told:)
     let action = quest_plan.next(sources:, log:)
-    #(action, quest_plan.door_for(sources:, log:, action:))
+    let through = case quest_plan.passage(sources:, log:, action:) {
+      quest_plan.By(door:) -> Some(door)
+      quest_plan.Here | quest_plan.NoWay(..) -> None
+    }
+    #(action, through)
   }
   assert turn(sources, [#(7375, 1), #(7378, 2)])
     == #(TurnIn(7378, [42_670]), None)
@@ -4935,4 +4954,106 @@ pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
   assert quest_plan.offered(sources: at([]), log: done, quest_id: quest)
     == Error(quest_plan.GiverNotSpawned(quest, [35_945]))
     as "no giver stands"
+}
+
+/// The log of a bot past the landing at this level, told these quests in these states.
+fn story_log(told told: List(#(Int, Int)), level level: Int) -> quest_plan.Log {
+  quest_plan_support.heard_one_by_one(
+    list.map(told, fn(quest) {
+      quest_plan_support.told(quest: quest.0, state: quest.1)
+    }),
+  )
+  |> quest_plan.in_the_zone
+  |> quest_plan.with_level(level:)
+}
+
+pub fn a_portal_is_open_only_while_its_quest_is_accepted_test() -> Nil {
+  // deadline: 20 s measured: the stored exits and pads over the fixture tables
+  use <- owned_test.run(60_000)
+  // Creature2 50377 and 50402 show while Quest2 8869 or 8870 is accepted (Prerequisite
+  // 20634). Quest state 1 is accepted, 2 achieved.
+  let story = doors.ground(2173)
+  use #(faction, world_id, zone, quest) <- list.each([
+    #(quest_plan_support.exile, 51, 137, 8869),
+    #(quest_plan_support.dominion, 22, 1402, 8870),
+  ])
+  let sources = quest_plan_support.capital_sources(faction:, world_id:, zone:)
+  let open = fn(told) {
+    let log = story_log(told:, level: 45)
+    doors.next_door(
+      doors: quest_plan.opened(sources:, log:).doors,
+      from: doors.ground(world_id),
+      to: story,
+    )
+    != None
+  }
+  assert !open([]) as "not offered"
+  assert open([#(quest, 1)]) as "accepted"
+  assert !open([#(quest, 2)]) as "achieved"
+}
+
+pub fn a_story_quest_is_offered_on_any_leg_and_no_other_quest_of_its_zone_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // The ten quests of Drusera and the two the chains start with, of zones 122 and 2191.
+  assert route_bot.story_quests(side: route_bot.Exile)
+    == [10_096, 8869, 8872, 9084, 9086, 9088]
+  assert route_bot.story_quests(side: route_bot.Dominion)
+    == [10_097, 8870, 8873, 9085, 9089, 9090]
+  // A leg in Malgrave, whose zones hold neither. Quest2 9578 is another quest of zone 122.
+  let malgrave =
+    quest_plan_support.malgrave_sources(
+      faction: quest_plan_support.exile,
+      spawned: quest_plan_support.ground_stands,
+    )
+  let sources =
+    quest_plan.Sources(
+      ..malgrave,
+      story: set.from_list(route_bot.story_quests(side: route_bot.Exile)),
+    )
+  let offered = fn(quest_id) {
+    quest_plan.offered(sources:, log: story_log(told: [], level: 45), quest_id:)
+  }
+  list.each(route_bot.story_quests(side: route_bot.Exile), fn(quest_id) {
+    assert offered(quest_id) != Error(quest_plan.OutsideFamily(quest_id:))
+  })
+  assert offered(9578) == Error(quest_plan.OutsideFamily(9578))
+}
+
+pub fn a_goal_with_no_way_there_sets_the_quest_aside_by_its_place_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9088's first goal is the marker in Thayd (World 51). No door leads there from
+  // Malgrave (World 1061).
+  let malgrave =
+    quest_plan_support.malgrave_sources(
+      faction: quest_plan_support.exile,
+      spawned: quest_plan_support.ground_stands,
+    )
+  let sources =
+    quest_plan.Sources(
+      ..malgrave,
+      doors: doors.standing_in(
+        doors: quest_plan_support.capital_doors(quest_plan_support.exile),
+        world: 1061,
+      ),
+      story: set.from_list([9088]),
+      only: Some(set.from_list([9088])),
+    )
+  let held = story_log(told: [#(9088, 1)], level: 45)
+  assert quest_plan.next(sources:, log: held)
+    == quest_plan.Pass(
+      quest_id: 9088,
+      slot: Some(0),
+      kind: aside_kind.NeedsRide,
+      reason: "no door leads to World 51",
+    )
+    as "a held quest is set aside"
+  // 9086 completed at level 45, the call of 9088 rings (CommunicatorMessages 5427), and the
+  // quest is not taken.
+  let not_held =
+    quest_plan.ring(sources:, log: story_log(told: [#(9086, 3)], level: 45))
+    |> grant_waited_out
+  assert quest_plan.next(sources:, log: not_held) == Finished
+    as "a quest not held is not taken"
 }

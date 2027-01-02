@@ -25,7 +25,7 @@ import bots/quest_plan
 import bots/route_bot/bot_state.{
   type Bot, type Halt, AtExit, Blocked, Bot, Going, OnStep, Stopped, Units,
 }
-import bots/route_bot/doors.{type Door, Pressed, Stepped}
+import bots/route_bot/doors.{type Door, Door, Pressed, Stepped}
 import bots/route_bot/dying
 import bots/route_bot/entering
 import bots/route_bot/fights
@@ -191,8 +191,8 @@ fn once(bot: Bot, way: fn(Bot) -> Result(Bot, Halt)) -> Result(Bot, Halt) {
 
 fn by(bot: Bot, door door: Door) -> Result(Bot, Halt) {
   case door {
-    Pressed(creature:, ..) -> press_through(bot, creature:)
-    Stepped(pad:, ..) -> Ok(step_onto(bot, pad:))
+    Door(way: Pressed(creature:), ..) -> press_through(bot, creature:)
+    Door(way: Stepped(pad:), ..) -> Ok(step_onto(bot, pad:))
   }
 }
 

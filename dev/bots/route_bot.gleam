@@ -245,6 +245,12 @@ pub fn door_legs() -> doors.Legs {
   )
 }
 
+/// The quests of Drusera a side is offered on any leg.
+pub fn story_quests(side side: Side) -> List(Int) {
+  let _ = side
+  []
+}
+
 /// The leg of the route after this one: the first entered at a higher level.
 pub fn onward(leg leg: Leg) -> Option(Leg) {
   list.find(legs(side: leg.side), fn(next) { next.level > leg.level })

@@ -233,7 +233,7 @@ pub fn followed(bot: Bot) -> Result(Bot, Halt) {
 fn onward_of(bot: Bot) -> Option(Onward) {
   use going <- option.then(bot.going)
   use world_id <- option.then(bot.now_world)
-  going.route.moved(world_id)
+  going.route.moved(world_id, bot.at)
 }
 
 /// Whether the bot read a 0xAD of a world it has not entered.

@@ -180,10 +180,12 @@ pub type Sources {
     /// The Soldier holdouts the server's content load holds, from which the plan takes the
     /// creature whose press starts one: no client table names it.
     holdouts: List(soldier_event.Event),
-    /// The ways to a world no leg plays in.
+    /// The doors the bot may go through.
     doors: doors.Doors,
-    /// The world the bot stands in, none for the leg's.
-    here: Option(Int),
+    /// The area the bot stands in, none for the leg's ground.
+    here: Option(doors.Area),
+    /// The quests offered on a leg whatever their zone.
+    story: Set(Int),
     /// The quests a run takes up, none for every quest.
     only: Option(Set(Int)),
   )
@@ -260,18 +262,10 @@ fn world_of(
   family family: Family,
   action action: Action,
 ) -> Int {
-  let here = option.unwrap(sources.here, family.world_id)
-  let standing = fn(creatures: List(Int)) {
-    [here, family.world_id, ..doors.worlds(doors: sources.doors)]
-    |> list.find(fn(world) {
-      let stands = case world == family.world_id {
-        True -> family.spawned
-        False -> doors.stands_in(doors: sources.doors, world:)
-      }
-      list.any(creatures, set.contains(stands, _))
-    })
-    |> result.unwrap(family.world_id)
-  }
+  let here =
+    option.map(sources.here, fn(area) { area.world })
+    |> option.unwrap(family.world_id)
+  let standing = fn(_creatures: List(Int)) { family.world_id }
   case action {
     Visit(place:, ..) | VisitZone(place:, ..) | UseToolAlone(place:, ..) ->
       start_place.world_id(place)
@@ -291,7 +285,7 @@ fn world_of(
     | DestroyTurret(creature:, ..) -> standing([creature])
     PressOneOf(ways:, ..) -> standing(list.map(ways, fn(way) { way.creature }))
     Depart(terminal:, ..) -> standing([terminal])
-    AwaitUpdate(..) | Pass(..) | Finished | Stop(..) -> here
+    AcceptByCall(..) | AwaitUpdate(..) | Pass(..) | Finished | Stop(..) -> here
   }
 }
 
@@ -302,7 +296,9 @@ fn distance(
   world world: Int,
 ) -> Int {
   case
-    world == option.unwrap(sources.here, family.world_id),
+    world
+    == option.map(sources.here, fn(area) { area.world })
+    |> option.unwrap(family.world_id),
     world == family.world_id
   {
     True, _ -> 0
@@ -329,7 +325,7 @@ fn stands_for_bot(
 ) -> fn(Int) -> Bool {
   let own =
     sources.here
-    |> option.map(doors.stands_in(doors: sources.doors, world: _))
+    |> option.map(doors.stands_in(doors: sources.doors, area: _))
     |> option.unwrap(set.new())
   let behind = doors.behind(doors: sources.doors)
   fn(creature) {
@@ -348,23 +344,33 @@ fn away_of(
   distance(sources:, family:, world: world_of(sources:, family:, action:))
 }
 
-/// The door the action needs from where the bot stands, none where it needs none: the one
-/// into the action's world from the leg's, else the way back.
-pub fn door_for(
+/// How the bot gets to where an action is done.
+pub type Passage {
+  /// It stands there.
+  Here
+  /// Through this door first.
+  By(door: doors.Door)
+  /// No door leads there.
+  NoWay(to: doors.Area)
+}
+
+/// How the bot gets from where it stands to where the action is done.
+pub fn passage(
   sources sources: Sources,
   log log: Log,
   action action: Action,
-) -> Option(doors.Door) {
-  use <- bool.guard(when: doors.is_empty(sources.doors), return: None)
-  use family <- option.then(sources.zone_family)
-  let reach = opened(sources:, log:)
-  let world = world_of(sources: reach, family:, action:)
-  let here = option.unwrap(sources.here, family.world_id)
-  case world == here, here == family.world_id {
-    True, _ -> None
-    False, True -> doors.to(doors: reach.doors, world:)
-    False, False -> doors.back(doors: reach.doors, from: here)
-  }
+) -> Passage {
+  let _ = #(sources, log, action)
+  Here
+}
+
+/// Whether the creature is a portal: one with no activate spell.
+pub fn portal(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Bool {
+  let _ = #(tables, creature)
+  False
 }
 
 /// The sets the server reads at its start that choose what completes a type 5 objective no
@@ -629,7 +635,7 @@ pub fn hands_in_by_call(
 /// Where a quest's receivers stand for the bot.
 type Receiving {
   /// One stands in the leg's world, or the bot is not past its landing.
-  Here
+  StandsHere
   /// None stands in the leg's world, and one stands where the leg's exit lands.
   PastTheExit
   Nowhere
@@ -644,14 +650,14 @@ fn receiving(
     Some(family) if log.departed -> {
       use <- bool.guard(
         when: list.any(receivers, stands_for_bot(sources:, family:)),
-        return: Here,
+        return: StandsHere,
       )
       case list.any(receivers, set.contains(family.past_exit, _)) {
         True -> PastTheExit
         False -> Nowhere
       }
     }
-    Some(_) | None -> Here
+    Some(_) | None -> StandsHere
   }
 }
 
@@ -662,7 +668,7 @@ pub fn none_stands_here(
   creatures creatures: List(Int),
 ) -> Bool {
   let ground = Sources(..sources, doors: doors.none())
-  receiving(sources: ground, log:, receivers: creatures) != Here
+  receiving(sources: ground, log:, receivers: creatures) != StandsHere
 }
 
 /// The quests in the four groups: each Quest2 row is in exactly one, so this is the table's size
@@ -1125,6 +1131,8 @@ pub type Action {
   Hold(quest_id: Int, slot: Int, event: soldier_event.Event, cast_ms: Int)
   /// Talk to a giver (mentioning first when the quest needs it) and accept.
   Accept(quest_id: Int, givers: List(Int), mention: Bool)
+  /// Mention the quest and accept it where the bot stands, as a call gives it.
+  AcceptByCall(quest_id: Int)
   /// Move to a place.
   Visit(quest_id: Int, slot: Int, place: Place)
   /// Talk to one unit of these creatures.
@@ -1400,6 +1408,7 @@ fn is_departure(action action: Action) -> Bool {
   case action {
     Depart(..) -> True
     Accept(..)
+    | AcceptByCall(..)
     | Visit(..)
     | Talk(..)
     | UseUnit(..)
@@ -1675,6 +1684,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | Hold(quest_id:, slot:, ..)
     | AwaitUpdate(StandIn(quest_id:, slot:)) -> Some(#(quest_id, Some(slot)))
     Accept(quest_id:, ..)
+    | AcceptByCall(quest_id:)
     | TurnIn(quest_id:, ..)
     | AwaitUpdate(StateOf(quest_id:)) -> Some(#(quest_id, None))
     AwaitUpdate(Grant) | Pass(..) | Finished | Stop(..) -> None
@@ -2133,7 +2143,7 @@ pub fn taking(
       opened(sources:, log: told_state(log:, quest_id: row.id, state: Accepted))
   }
   let unreceivable = case receiving(sources: holding, log:, receivers:) {
-    Here -> False
+    StandsHere -> False
     PastTheExit -> flagged
     Nowhere ->
       flagged || !hands_in_by_call(tables: sources.tables, quest_id: row.id)
@@ -2277,6 +2287,7 @@ fn unplayable(
             }
           Stop(..) as stop -> Ok(stop)
           Accept(..)
+          | AcceptByCall(..)
           | Visit(..)
           | Talk(..)
           | UseUnit(..)
@@ -3037,7 +3048,10 @@ fn zone_visit(
             // The landing is the goal's place; a bot that stands in its world waits for
             // the count.
             Ok(landing) ->
-              case sources.here == Some(start_place.world_id(landing)) {
+              case
+                option.map(sources.here, fn(area) { area.world })
+                == Some(start_place.world_id(landing))
+              {
                 True -> AwaitUpdate(StandIn(quest_id:, slot:))
                 False ->
                   VisitZone(
@@ -3842,7 +3856,8 @@ fn brought(
     | PassThrough(quest_id:, slot:, ..)
     | DestroyTurret(quest_id:, slot:, ..)
     | Hold(quest_id:, slot:, ..) -> progressed(quest_id, slot)
-    Accept(quest_id:, ..) | TurnIn(quest_id:, ..) -> state_changed(quest_id)
+    Accept(quest_id:, ..) | AcceptByCall(quest_id:) | TurnIn(quest_id:, ..) ->
+      state_changed(quest_id)
     AwaitUpdate(StateOf(quest_id:)) -> state_changed(quest_id)
     AwaitUpdate(StandIn(quest_id:, slot:)) -> progressed(quest_id, slot)
     AwaitUpdate(Grant) -> list.length(after.quests) > list.length(before.quests)

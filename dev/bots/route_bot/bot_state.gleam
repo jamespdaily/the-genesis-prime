@@ -141,11 +141,11 @@ pub type Turn {
 /// The caller of a route: `turn` decides each step, `left` is told the quests never
 /// offered and those set aside when the bot moves on from a zone, and `moved` is asked, of a
 /// World the server moved the bot to, for the zone to go on in: none for a move that leaves
-/// the bot in its zone's quests.
+/// the bot in its zone's quests. It is given where in that World the move put the bot.
 pub type Route {
   Route(
     turn: fn(Standing) -> Turn,
-    moved: fn(Int) -> Option(Onward),
+    moved: fn(Int, Point) -> Option(Onward),
     left: fn(
       Result(quest_plan.Refusals, quest_plan.Reason),
       List(quest_plan.Aside),

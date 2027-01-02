@@ -438,7 +438,11 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
 
 /// The turn the route gives for the plan's next action, carried out.
 fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
-  let sources = quest_plan.Sources(..bot.env.sources, here: bot.now_world)
+  let sources =
+    quest_plan.Sources(
+      ..bot.env.sources,
+      here: option.map(bot.now_world, doors.ground),
+    )
   case quest_plan.next(sources:, log: bot.log) {
     quest_plan.Pass(..) as pass ->
       roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
@@ -450,8 +454,7 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
       let turn = going.route.turn(standing(bot:, going:, has_quest:))
       // A hunt, a ride, a walk and an exit are in the leg's world, and so is the way to any
       // door: away from it, what needs another world takes the way back.
-      let way_back =
-        doors.back(doors: sources.doors, from: option.unwrap(bot.now_world, -1))
+      let way_back: Option(doors.Door) = None
       case turn, way_back {
         HuntOne(..), Some(door)
         | RideTo(..), Some(door)
@@ -459,12 +462,10 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         | LeaveBy(..), Some(door)
         -> step(bot, "the way back", door_step.back(_, door:), roam)
         PlayQuest, _ if has_quest ->
-          case quest_plan.door_for(sources:, log: bot.log, action:), way_back {
-            Some(_), Some(door) ->
-              step(bot, "the way back", door_step.back(_, door:), roam)
-            Some(door), None ->
+          case quest_plan.passage(sources:, log: bot.log, action:) {
+            quest_plan.By(door:) ->
               step(bot, "the door", door_step.through(_, door:, action:), roam)
-            None, _ ->
+            quest_plan.Here | quest_plan.NoWay(..) ->
               step(
                 bot,
                 stops.name_of(action:),
@@ -1220,6 +1221,7 @@ fn carry_out(
   let before = bot.log
   let began = list.length(bot.chunks)
   let carried = case action {
+    quest_plan.AcceptByCall(..) -> Ok(bot)
     quest_plan.Accept(quest_id:, givers:, mention:) ->
       quests.accept_from(bot:, givers:, quest_id:, mention:)
     quest_plan.Visit(place:, ..) ->

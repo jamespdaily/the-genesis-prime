@@ -1175,6 +1175,7 @@ fn stand_in_run(
       case quest_plan.next(sources:, log:) {
         quest_plan.TurnIn(quest_id: 3781, ..) -> True
         quest_plan.Accept(..)
+        | quest_plan.AcceptByCall(..)
         | quest_plan.Visit(..)
         | quest_plan.Talk(..)
         | quest_plan.UseUnit(..)
@@ -2617,7 +2618,7 @@ fn recharge_run(
           False -> quests_only(standing)
         }
       },
-      moved: fn(_) { None },
+      moved: fn(_, _) { None },
       left: fn(_, _) { Nil },
     )
   let base = case hunting {
@@ -4510,7 +4511,7 @@ fn activations_in(sent sent: List(Frame)) -> List(cast_activate.CastActivate) {
 }
 
 /// The unit ids the client pressed (0x97), in order.
-fn pressed_units(sent sent: List(Frame)) -> List(Int) {
+pub fn pressed_units(sent sent: List(Frame)) -> List(Int) {
   list.map(activations_in(sent:), fn(press) { press.target_unit_id })
 }
 
@@ -7783,6 +7784,261 @@ pub fn moved_to(world_id world_id: Int) -> List(Frame) {
   ]
 }
 
+/// `moved_to` for a move to a WorldLocation2, with its position, which tells the rooms of a
+/// capital from its open ground.
+pub fn moved_onto(location_id location_id: Int) -> List(Frame) {
+  [
+    quest_plan_support.landed(location_id),
+    ..list.drop(moved_to(world_id: 0), 1)
+  ]
+}
+
+/// The units of the scripted runs at Illium's doors: its door on the open ground (Creature2
+/// 62188), the reception's doors into the Enigma Chamber (62186) and out (62189), the
+/// chamber's door back (62187) and Takigurian (61415), who stands in the chamber.
+pub const ground_door = 0x2400
+
+pub const chamber_door = 0x2401
+
+pub const exit_door = 0x2402
+
+pub const chamber_exit = 0x2403
+
+pub const takigurian = 0x2404
+
+/// What stands on Illium's open ground.
+pub fn illium_ground() -> List(Frame) {
+  tutorial_bot_support.standing_beside_the_player(
+    unit_id: ground_door,
+    creature_id: 62_188,
+  )
+}
+
+/// What stands in the reception under Illium.
+pub fn illium_reception() -> List(Frame) {
+  list.append(
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: chamber_door,
+      creature_id: 62_186,
+    ),
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: exit_door,
+      creature_id: 62_189,
+    ),
+  )
+}
+
+/// What stands in the Enigma Chamber under Illium.
+fn illium_chamber() -> List(Frame) {
+  list.append(
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: takigurian,
+      creature_id: 61_415,
+    ),
+    tutorial_bot_support.standing_beside_the_player(
+      unit_id: chamber_exit,
+      creature_id: 62_187,
+    ),
+  )
+}
+
+/// Where each of Illium's doors takes the bot, as the stored exits have it (WorldLocation2
+/// 45956, 46291, 46040 and 45976), with what stands there.
+pub fn through_an_illium_door(unit unit: Int) -> List(Frame) {
+  case unit {
+    unit if unit == ground_door ->
+      list.append(moved_onto(location_id: 45_956), illium_reception())
+    unit if unit == chamber_door ->
+      list.append(moved_onto(location_id: 46_291), illium_chamber())
+    unit if unit == chamber_exit ->
+      list.append(moved_onto(location_id: 46_040), illium_reception())
+    unit if unit == exit_door ->
+      list.append(moved_onto(location_id: 45_976), illium_ground())
+    _ -> []
+  }
+}
+
+/// A peer at Illium's doors. It confirms each press with the door's Spell4, which asks yes or
+/// no (interaction type 4), and at the yes writes what `landing` gives for the door and the
+/// count of the presses so far. It tells 8873 handed in at the turn-in (0x35D).
+pub fn at_illiums_doors(
+  peer peer: tutorial_bot_support.Peer,
+  landing landing: fn(Int, Int) -> List(Frame),
+) -> fn(List(Frame)) -> List(Frame) {
+  let pressed = process.new_subject()
+  fn(sent: List(Frame)) {
+    let turned_in =
+      list.any(sent, fn(frame) { frame.message_id == quest_turn_in.message_id })
+    case activations_in(sent:), yeses_in(sent) {
+      [press, ..], _ -> {
+        process.send(pressed, press.target_unit_id)
+        let spell4_id = case press.target_unit_id {
+          unit if unit == ground_door -> 71_933
+          unit if unit == chamber_door -> 71_937
+          unit if unit == chamber_exit -> 71_938
+          _ -> 71_936
+        }
+        [confirmed_press(client_cast_id: press.client_cast_id, spell4_id:)]
+      }
+      [], 0 ->
+        case turned_in {
+          True -> [quest_plan_support.told(quest: 8873, state: 3)]
+          False -> []
+        }
+      [], _ -> {
+        let units = recorded(in: pressed)
+        let assert Ok(unit) = list.last(units) as "a yes follows a press"
+        tutorial_bot_support.write_frames(
+          peer:,
+          frames: landing(unit, list.length(units)),
+        )
+        []
+      }
+    }
+  }
+}
+
+/// The Dominion's sources in Illium with 8873 alone, which Takigurian takes in the chamber.
+pub fn takigurians_sources() -> quest_plan.Sources {
+  quest_plan.Sources(
+    ..quest_plan_support.capital_sources(
+      faction: quest_plan_support.dominion,
+      world_id: 22,
+      zone: 1402,
+    ),
+    only: Some(set.from_list([8873])),
+  )
+}
+
+/// The move of a route that stays on its leg, on either side of a door of the leg's world.
+pub fn stays_on_the_leg(
+  sources sources: quest_plan.Sources,
+  zone zone: Int,
+) -> fn(Int, #(Float, Float, Float)) -> Option(bot_state.Onward) {
+  fn(_, _) {
+    Some(bot_state.Onward(
+      leg: bot_state.SameLeg,
+      zone:,
+      sources:,
+      spawns: None,
+      places: dict.new(),
+    ))
+  }
+}
+
+pub fn a_quest_given_by_a_call_is_accepted_where_the_bot_stands_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // 8873 comes by a call alone (CommunicatorMessages 4998, of Creature2 48664, which stands
+  // nowhere): level 28, 8870 completed and 8873 never held. The bot says it was mentioned
+  // (0x360) and accepts it (0x35B) where it stands; a level below, the call does not ring.
+  use #(level, called) <- list.each([#(28, True), #(27, False)])
+  let sources = takigurians_sources()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let accepted = process.new_subject()
+  let #(run, _) =
+    route_run_at(
+      level:,
+      peer:,
+      entry: ready_entry([quest_plan_support.told(quest: 8870, state: 3)]),
+      sources:,
+      turn: fn(standing) {
+        case count(of: accepted) {
+          0 -> quests_only(standing)
+          _ -> bot_state.EndRoute
+        }
+      },
+      moved: stays_on_the_leg(sources:, zone: 1402),
+      watching: unwatched(),
+      answer: fn(sent) {
+        case accepts(sent:) {
+          True -> {
+            process.send(accepted, Nil)
+            [quest_plan_support.told(quest: 8873, state: 1)]
+          }
+          False -> []
+        }
+      },
+    )
+  let assert Played(_) = run.ended as "the run goes on to its end"
+  let said =
+    list.filter_map(run.sent, fn(frame) {
+      case
+        frame.message_id == quest_mention.message_id,
+        frame.message_id == quest_accept.message_id
+      {
+        True, _ | _, True -> Ok(frame.message_id)
+        False, False -> Error(Nil)
+      }
+    })
+  case called {
+    True -> {
+      assert said == [quest_mention.message_id, quest_accept.message_id]
+        as "the mention, then the accept"
+    }
+    False -> {
+      assert said == [] as "no quest before its call"
+    }
+  }
+  assert pressed_units(sent: run.sent) == [] as "no door is taken to accept it"
+}
+
+pub fn a_death_in_a_room_keeps_the_room_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // The bot stands in the reception, where its 0xAD put it (WorldLocation2 45956), and dies at
+  // the press of the door into the chamber. Wake Here brings it back with no 0xAD, so it
+  // presses that door again, and never the door of the open ground.
+  let own = exile_unit()
+  let sources = takigurians_sources()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let doors =
+    at_illiums_doors(peer:, landing: fn(unit, _) {
+      through_an_illium_door(unit:)
+    })
+  let died = process.new_subject()
+  let #(run, _) =
+    route_run_moved(
+      peer:,
+      entry: ready_entry(
+        list.flatten([
+          [
+            quest_plan_support.landed(45_956),
+            quest_plan_support.told(quest: 8873, state: 2),
+          ],
+          illium_ground(),
+          illium_reception(),
+        ]),
+      ),
+      sources:,
+      turn: quests_only,
+      moved: stays_on_the_leg(sources:, zone: 1402),
+      watching: unwatched(),
+      answer: fn(sent) {
+        let chose =
+          list.any(sent, fn(frame) {
+            frame.message_id == choose_resurrection.message_id
+          })
+        case chose, activations_in(sent:), count(of: died) {
+          True, _, _ -> coming_back(own:)
+          False, [press, ..], 0 -> {
+            process.send(died, Nil)
+            list.append(dying(own:, cooldown_ms: 0), [
+              refused_as_dead(client_cast_id: press.client_cast_id),
+            ])
+          }
+          False, _, _ -> doors(sent)
+        }
+      },
+    )
+  let assert Played(_) = run.ended as "the run goes on to its end"
+  let assert [first, second, ..] = pressed_units(sent: run.sent)
+    as "the door is pressed again"
+  assert [first, second] == [chamber_door, chamber_door]
+  assert !list.contains(pressed_units(sent: run.sent), ground_door)
+    as "the bot does not take itself for one on the open ground"
+}
+
 /// The entry of a Medic made ready in its zone: the player, the control grant, the zone
 /// channel and the Medic's bag with no quest told, then `more`.
 pub fn ready_entry(more: List(Frame)) -> List(Frame) {
@@ -7814,7 +8070,7 @@ pub fn route_run(
     entry:,
     sources:,
     turn:,
-    moved: fn(_) { None },
+    moved: fn(_, _) { None },
     watching:,
     answer:,
   )
@@ -7828,7 +8084,7 @@ pub fn route_run_moved(
   entry entry: List(Frame),
   sources sources: quest_plan.Sources,
   turn turn: fn(bot_state.Standing) -> bot_state.Turn,
-  moved moved: fn(Int) -> Option(bot_state.Onward),
+  moved moved: fn(Int, #(Float, Float, Float)) -> Option(bot_state.Onward),
   watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> #(PeerRun, List(bot_state.Standing)) {
@@ -7851,7 +8107,7 @@ pub fn route_run_at(
   entry entry: List(Frame),
   sources sources: quest_plan.Sources,
   turn turn: fn(bot_state.Standing) -> bot_state.Turn,
-  moved moved: fn(Int) -> Option(bot_state.Onward),
+  moved moved: fn(Int, #(Float, Float, Float)) -> Option(bot_state.Onward),
   watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> #(PeerRun, List(bot_state.Standing)) {
@@ -9431,7 +9687,7 @@ pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> 
       ),
       sources: wilds_sources([wilds_exit]),
       turn: quests_only,
-      moved: fn(world_id) {
+      moved: fn(world_id, _) {
         case world_id == 870 {
           True ->
             Some(bot_state.Onward(
@@ -10109,7 +10365,7 @@ pub fn a_quest_press_at_an_exit_brings_the_route_to_the_landing_leg_test() -> Ni
           _ -> bot_state.EndRoute
         }
       },
-      moved: fn(world_id) {
+      moved: fn(world_id, _) {
         case world_id == 870 {
           True -> Some(onward_to_zone_35())
           False -> None
@@ -10464,7 +10720,7 @@ fn hunting_run_watching(
         False -> bot_state.EndRoute
       }
     },
-    moved: fn(_) { None },
+    moved: fn(_, _) { None },
     watching:,
     answer:,
   )
@@ -12569,7 +12825,10 @@ fn malgrave() -> quest_plan.Sources {
 
 /// The route's answer to a move: the same leg in the world the bot was moved to, the lab
 /// (World 1833) or the ground (1061).
-fn the_same_leg(world_id: Int) -> Option(bot_state.Onward) {
+fn the_same_leg(
+  world_id: Int,
+  _at: #(Float, Float, Float),
+) -> Option(bot_state.Onward) {
   let zone = case world_id {
     1833 -> 4240
     _ -> 1928
@@ -12897,8 +13156,8 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
         ]),
         sources: standing(malgrave(), [10_334]),
         turn: quests_only,
-        moved: fn(world_id) {
-          option.map(the_same_leg(world_id), fn(onward) {
+        moved: fn(world_id, at) {
+          option.map(the_same_leg(world_id, at), fn(onward) {
             bot_state.Onward(..onward, sources: sources_in(world_id))
           })
         },

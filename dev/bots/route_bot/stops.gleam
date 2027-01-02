@@ -291,6 +291,7 @@ pub fn name_of(action action: quest_plan.Action) -> String {
   case action {
     quest_plan.Accept(quest_id:, givers:, ..) ->
       quest(quest_id, "accept from " <> creatures_named(givers))
+    quest_plan.AcceptByCall(quest_id:) -> quest(quest_id, "accept by call")
     quest_plan.Visit(quest_id:, slot: at, ..) ->
       quest(quest_id, "visit a place" <> slot(at))
     quest_plan.Talk(quest_id:, slot: at, creatures:) ->
