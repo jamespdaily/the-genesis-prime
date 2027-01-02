@@ -145,8 +145,10 @@ const achieved_state = 2
 
 /// The primal crystals of Farside (Creature2 38425, 38445 and 38446), each of which gives the
 /// ten fragments of its goal when it breaks (goals of count 10; one fragment a crystal would
-/// want five respawns of each). A value of bezgelor's, from a recording of the retail quest
-/// "Power Denied"; the client's rows of the crystal and its harvest info name no number.
+/// want five respawns of each). A value of bezgelor's (`@crystal_pieces` in
+/// apps/bezgelor_world/lib/bezgelor_world/quest/objective_rules.ex at 3211739ae, read there
+/// off a recording of the retail quest "Power Denied": the step is done as the crystal
+/// bursts); the client's rows of the crystal and its harvest info name no number.
 const primal_crystals = [38_425, 38_445, 38_446]
 
 const fragments_of_a_crystal = 10

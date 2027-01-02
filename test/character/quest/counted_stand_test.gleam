@@ -48,6 +48,7 @@ pub fn a_respawned_body_at_a_counted_stand_counts_nothing_test() -> Nil {
       ]),
       placed_counts: dict.new(),
       touches: [],
+      presses: dict.new(),
     )
   assert !set.contains(reused, goal)
     as "32 stands are enough for 16, so no stand counts twice"

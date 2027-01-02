@@ -27,9 +27,10 @@
 import genesis_prime/character/quest/objective.{
   Advanced, CompleteByServer, SendProgress, SendState,
 }
+import genesis_prime/character/quest/objective_units
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/virtual_pane
-import genesis_prime/data/table/id.{Creature2DifficultyId, Spell4Id}
+import genesis_prime/data/table/id.{Creature2DifficultyId, Creature2Id, Spell4Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/quest/objective_event.{Cast, Killed, TalkedTo, Used}
@@ -215,7 +216,7 @@ fn loaded(
   objective.ScriptRows(
     ..objective.no_rows(),
     virtual_panes: virtual_pane.objectives(slots:),
-    virtual_presses: virtual_pane.presses(slots:),
+    virtual_presses: set.from_list(dict.keys(virtual_pane.presses(slots:))),
   )
 }
 
@@ -387,7 +388,7 @@ pub fn a_pane_with_a_fought_and_a_pressed_creature_counts_the_kill_only_test() -
 pub fn a_creature_with_no_press_and_no_fight_still_stops_its_goal_test() -> Nil {
   use <- owned_test.run(60_000)
   assert class_of_supplies(tables: character_tables.shared())
-    == Ok(virtual_pane.CountedByPress)
+    == Ok(virtual_pane.CountedByPress([Creature2Id(supplies)]))
     as "a creature with an activate spell is pressed"
   use tables <- fixture_tables.changed("Creature2", supplies, [
     #("spell4IdActivate00", Integer(0)),
@@ -407,7 +408,7 @@ pub fn a_creature_with_no_press_and_no_fight_still_stops_its_goal_test() -> Nil 
 pub fn a_goal_a_cast_advances_is_not_counted_by_the_press_test() -> Nil {
   use <- owned_test.run(60_000)
   assert class_of_supplies(tables: character_tables.shared())
-    == Ok(virtual_pane.CountedByPress)
+    == Ok(virtual_pane.CountedByPress([Creature2Id(supplies)]))
     as "the goal is pressed"
   // Spell4Effects 89873, a QuestAdvanceObjective row, edited to advance the goal.
   use tables <- fixture_tables.changed("Spell4Effects", 89_873, [
@@ -478,46 +479,37 @@ pub fn a_full_goal_takes_no_more_presses_test() -> Nil {
 pub fn a_press_goal_with_enough_stands_is_not_reused_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.shared()
-  let slots =
-    virtual_pane.counted(
+  let reused = fn(tables, standing, stands) {
+    objective_units.reused(
       tables:,
-      standing: set.from_list([supplies]),
-      sets: creature_set.none(),
-      touched: set.new(),
-    )
-  let supplied = fn(stands) {
-    virtual_pane.supplied_presses(
-      tables:,
-      slots:,
-      spawn_counts: dict.from_list([#(supplies, stands)]),
-      sets: creature_set.none(),
+      spawn_counts: dict.from_list(stands),
+      placed_counts: dict.new(),
+      touches: [],
+      presses: virtual_pane.presses(slots: virtual_pane.counted(
+        tables:,
+        standing: set.from_list(standing),
+        sets: creature_set.none(),
+        touched: set.new(),
+      )),
     )
   }
-  assert set.contains(supplied(21), 9387)
-    as "21 supplies for a count of 12: each counts once"
-  assert set.contains(supplied(12), 9387) as "12 are enough"
-  assert !set.contains(supplied(11), 9387)
-    as "11 are too few, so a supply counts again"
+  let supplied = fn(stands) {
+    !set.contains(reused(tables, [supplies], [#(supplies, stands)]), 9387)
+  }
+  assert supplied(21) as "21 supplies for a count of 12: each counts once"
+  assert supplied(12) as "12 are enough"
+  assert !supplied(11) as "11 are too few, so a supply counts again"
   // Pane 8171 edited to list a second creature that no player presses and the server does not
   // fight: Creature2 11925 made creation type 8.
   use tables <- fixture_tables.changes(edits: [
     #("TargetGroup", 8171, [#("data1", Integer(crystal_guardian))]),
     #("Creature2", crystal_guardian, [#("CreationTypeEnum", Integer(8))]),
   ])
-  let slots =
-    virtual_pane.counted(
-      tables:,
-      standing: set.from_list([supplies, crystal_guardian]),
-      sets: creature_set.none(),
-      touched: set.new(),
-    )
-  assert !set.contains(
-    virtual_pane.supplied_presses(
-      tables:,
-      slots:,
-      spawn_counts: dict.from_list([#(supplies, 5), #(crystal_guardian, 50)]),
-      sets: creature_set.none(),
-    ),
+  assert set.contains(
+    reused(tables, [supplies, crystal_guardian], [
+      #(supplies, 5),
+      #(crystal_guardian, 50),
+    ]),
     9387,
   )
     as "only the stands a player presses supply the count"

@@ -1000,21 +1000,15 @@ fn read(
           sets: sets_for_spawns,
           touched: touch_goal.objectives(goals: touches),
         )
+      let presses = virtual_pane.presses(slots: virtual_slots)
       content_spawn.put_reused_unit_objectives(
         key:,
-        objectives: set.difference(
-          objective_units.reused(
-            tables:,
-            spawn_counts: content_spawn.counts(rows),
-            placed_counts: content_spawn.counts(objective_spawn.rows_of(placed)),
-            touches:,
-          ),
-          virtual_pane.supplied_presses(
-            tables:,
-            slots: virtual_slots,
-            spawn_counts: content_spawn.counts(rows),
-            sets: sets_for_spawns,
-          ),
+        objectives: objective_units.reused(
+          tables:,
+          spawn_counts: content_spawn.counts(rows),
+          placed_counts: content_spawn.counts(objective_spawn.rows_of(placed)),
+          touches:,
+          presses:,
         ),
       )
       content_spawn.put_virtual_pane_objectives(
@@ -1023,7 +1017,7 @@ fn read(
       )
       content_spawn.put_virtual_press_objectives(
         key:,
-        objectives: virtual_pane.presses(slots: virtual_slots),
+        objectives: set.from_list(dict.keys(presses)),
       )
       objective_set.put(
         key:,

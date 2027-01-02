@@ -172,12 +172,14 @@ fn only_the_terminals_choice(
 /// across every quest of the tables. An objective that two quests share is in the set when
 /// it is short in either. A spawn import that adds units takes an objective out of the
 /// set. The supply of a touch goal is the creatures the player moves through for it
-/// (`touches`), which no use or cast names.
+/// (`touches`), and that of a goal a press counts the creatures pressed for it (`presses`,
+/// by QuestObjective id), which no link or cast names.
 pub fn reused(
   tables tables: table_store.Tables,
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
   touches touches: List(TouchGoal),
+  presses presses: Dict(Int, List(Creature2Id)),
 ) -> Set(Int) {
   list.fold(quest2.all(tables), set.new(), fn(reused, row) {
     let quest_id = quest2.id(row).value
@@ -190,6 +192,7 @@ pub fn reused(
               spawn_counts:,
               placed_counts:,
               touches:,
+              presses:,
               quest_id:,
               index:,
               objective:,
@@ -213,6 +216,7 @@ fn is_short(
   spawn_counts spawn_counts: Dict(Int, Int),
   placed_counts placed_counts: Dict(Int, Int),
   touches touches: List(TouchGoal),
+  presses presses: Dict(Int, List(Creature2Id)),
   quest_id quest_id: Int,
   index index: Int,
   objective objective: quest_row.Objective,
@@ -227,21 +231,26 @@ fn is_short(
           + supply(spawn_counts: placed_counts, creatures:)
           < objective.count
       }
-    True, _ ->
-      case
+    True, _ -> {
+      let named = case
         touch_goal.creatures_of(
           goals: touches,
           objective_id: objective.objective_id,
         )
       {
-        [] ->
+        [] -> dict.get(presses, objective.objective_id)
+        touched -> Ok(touched)
+      }
+      case named {
+        Ok(creatures) -> supply(spawn_counts:, creatures:) < objective.count
+        Error(Nil) ->
           case units_of(tables:, quest_id:, index:, objective:) {
             Listed(creatures) ->
               supply(spawn_counts:, creatures:) < objective.count
             Unlisted | NoUnitEvent -> False
           }
-        touched -> supply(spawn_counts:, creatures: touched) < objective.count
       }
+    }
   }
 }
 

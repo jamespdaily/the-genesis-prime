@@ -53,7 +53,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/gap
 import genesis_prime/data/kind/objective_kind
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_set.{type Sets}
@@ -64,7 +64,6 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import gleam/bool
 import gleam/dict.{type Dict}
-import gleam/int
 import gleam/list
 import gleam/result
 import gleam/set.{type Set}
@@ -77,9 +76,12 @@ pub type Stop {
   NotFought
   NamedByCast
   QuestHasAStoppedSlot
+  /// No stop of a slot: what `stop_of` answers for a slot a press counts, to a reader that
+  /// makes kills and no press (the bot's plan).
+  PressedNotKilled
 }
 
-/// Every stop, in the order the coverage prints them.
+/// Every stop a slot can have, in the order the coverage prints them.
 pub const every_stop = [
   NoPane,
   PaneListsNoCreature,
@@ -92,8 +94,9 @@ pub const every_stop = [
 /// What the rule does with a slot.
 pub type Class {
   Counted
-  /// A press of a creature of its pane, by the creature's own activate spell, counts it.
-  CountedByPress
+  /// A press of one of these creatures of its pane, by the creature's own activate spell,
+  /// counts it: those that stand and that a player presses.
+  CountedByPress(creatures: List(Creature2Id))
   /// The server finishes it with its quest (`objective.uncountable_hidden`), so no kill
   /// counts it; it is no stop, and stops none of the quest's other slots.
   DoneWithTheQuest
@@ -181,7 +184,7 @@ fn slots_of(
   let every_slot_counts =
     list.all(own, fn(slot) {
       case slot.class {
-        Counted | CountedByPress | DoneWithTheQuest | ByTouch -> True
+        Counted | CountedByPress(..) | DoneWithTheQuest | ByTouch -> True
         Stopped(..) -> False
       }
     })
@@ -190,7 +193,7 @@ fn slots_of(
     False ->
       list.map(own, fn(slot) {
         case slot.class {
-          Counted | CountedByPress ->
+          Counted | CountedByPress(..) ->
             Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
           DoneWithTheQuest | ByTouch | Stopped(..) -> slot
         }
@@ -227,11 +230,10 @@ fn own_class(
         || is_plant(tables:, creature_id:)
       }
       use <- bool.guard(list.any(standing, struck), Counted)
-      case
-        !list.any(listed, struck) && list.any(standing, is_pressed(tables, _))
-      {
-        True -> CountedByPress
-        False -> Stopped(NotFought)
+      let pressed = list.filter(standing, is_pressed(tables, _))
+      case list.any(listed, struck), pressed {
+        False, [_, ..] -> CountedByPress(list.map(pressed, Creature2Id))
+        True, _ | False, [] -> Stopped(NotFought)
       }
     }
   }
@@ -277,48 +279,20 @@ fn creatures_of(
 
 /// The QuestObjective ids of the slots that are Counted.
 pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
-  ids_of(slots:, class: Counted)
-}
-
-/// The QuestObjective ids of the slots that are CountedByPress.
-pub fn presses(slots slots: List(Slot)) -> Set(Int) {
-  ids_of(slots:, class: CountedByPress)
-}
-
-fn ids_of(slots slots: List(Slot), class class: Class) -> Set(Int) {
-  list.filter(slots, fn(slot) { slot.class == class })
+  list.filter(slots, fn(slot) { slot.class == Counted })
   |> list.map(fn(slot) { slot.objective_id })
   |> set.from_list
 }
 
-/// The pressed goals whose pane's pressed creatures have at least as many spawns in
-/// `spawn_counts` (the rows of each Creature2 id) as the goal's count, so that each unit counts
-/// once.
-/// `objective_units.reused` holds every unlinked type 32 goal of a count above 1, since no
-/// creature row links it one.
-pub fn supplied_presses(
-  tables tables: table_store.Tables,
-  slots slots: List(Slot),
-  spawn_counts spawn_counts: Dict(Int, Int),
-  sets sets: Sets,
-) -> Set(Int) {
-  let pressed = presses(slots:)
-  quest_log.quests(tables:)
-  |> list.flat_map(fn(quest) { quest.objectives })
-  |> list.filter(fn(goal) {
-    set.contains(pressed, goal.objective_id)
-    && {
-      creatures_of(tables:, pane: goal.reward_pane, sets:)
-      |> list.filter(is_pressed(tables, _))
-      |> list.map(fn(creature) {
-        result.unwrap(dict.get(spawn_counts, creature), 0)
-      })
-      |> int.sum
+/// The slots a press counts: by QuestObjective id, the creatures whose press counts it.
+pub fn presses(slots slots: List(Slot)) -> Dict(Int, List(Creature2Id)) {
+  list.filter_map(slots, fn(slot) {
+    case slot.class {
+      CountedByPress(creatures:) -> Ok(#(slot.objective_id, creatures))
+      Counted | DoneWithTheQuest | ByTouch | Stopped(..) -> Error(Nil)
     }
-    >= goal.count
   })
-  |> list.map(fn(goal) { goal.objective_id })
-  |> set.from_list
+  |> dict.from_list
 }
 
 /// Why the slot is stopped from the tables alone, taking every creature to stand and none to
@@ -348,7 +322,7 @@ pub fn stop_of(
     Ok(Slot(class: Stopped(reason), ..)) -> reason
     Ok(Slot(class: DoneWithTheQuest, ..)) | Ok(Slot(class: ByTouch, ..)) ->
       NoPane
-    Ok(Slot(class: CountedByPress, ..)) -> NotFought
+    Ok(Slot(class: CountedByPress(..), ..)) -> PressedNotKilled
     Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
   }
 }
@@ -362,11 +336,13 @@ pub fn label(stop stop: Stop) -> String {
     NoPaneCreatureStands ->
       "no creature of its reward pane has a stored spawn row, here or in another unlinked virtual-item slot of the quest"
     NotFought ->
-      "no creature of its reward pane that stands is one the server fights (creation type 0) or a plant"
+      "no creature of its reward pane that stands is one the server fights (creation type 0) or a plant, and no press counts it: none that stands is pressed, or the pane also lists one the server fights or a plant"
     NamedByCast ->
       "a spell effect advances it, so a cast counts it and a kill would count it twice"
     QuestHasAStoppedSlot ->
       "another unlinked virtual-item slot of its quest is stopped, so the quest would never complete"
+    PressedNotKilled ->
+      "a press of a creature of its reward pane counts it, and no kill does"
   }
 }
 
@@ -384,6 +360,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Virtual-item objectives",
       missing: "a quest with a virtual-item objective that a spell effect advances beside one that would count: the second stops too, although the cast can finish the first",
+    ),
+    gap.Entry(
+      area: "Virtual-item objectives",
+      missing: "the bingberries of quest 3892 (objective 14705): a press of the Gravitic Destabilizer (Creature2 25167) stands in for them, a guess, since in quest 2581 the same item is counted at the Bingberry Falling (Creature2 7174), which links that quest alone",
     ),
   ]
 }

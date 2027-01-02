@@ -19,9 +19,16 @@ import gleam/string
 /// The slots the server counts, by a kill or a press.
 fn counted(slots slots: List(Slot)) -> List(Slot) {
   list.filter(slots, fn(slot) {
-    slot.class == virtual_pane.Counted
-    || slot.class == virtual_pane.CountedByPress
+    slot.class == virtual_pane.Counted || is_pressed(slot:)
   })
+}
+
+/// Whether a press counts the slot.
+fn is_pressed(slot slot: Slot) -> Bool {
+  case slot.class {
+    virtual_pane.CountedByPress(..) -> True
+    _ -> False
+  }
 }
 
 /// How many of the slots are of this class.
@@ -35,8 +42,7 @@ fn count_of(slots slots: List(Slot), class class: Class) -> Int {
 /// are stopped for each reason.
 pub fn render(slots slots: List(Slot)) -> String {
   let counted = counted(slots:)
-  let pressed =
-    list.filter(counted, fn(slot) { slot.class == virtual_pane.CountedByPress })
+  let pressed = list.filter(counted, fn(slot) { is_pressed(slot:) })
   string.join(
     [
       "Virtual-item slots no creature links: "
