@@ -338,6 +338,15 @@ pub fn name_of(action action: quest_plan.Action) -> String {
           <> creatures_named(list.map(ways, fn(way) { way.creature }))
           <> slot(at),
       )
+    quest_plan.PressElseSlay(quest_id:, slot: at, ways:, creatures:) ->
+      quest(
+        quest_id,
+        "press one of "
+          <> creatures_named(list.map(ways, fn(way) { way.creature }))
+          <> ", else slay one of "
+          <> creatures_named(creatures)
+          <> slot(at),
+      )
     quest_plan.UseTool(quest_id:, slot: at, spell4_id:, creatures:, ..) ->
       quest(
         quest_id,

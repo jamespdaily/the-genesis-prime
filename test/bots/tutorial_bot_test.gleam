@@ -1148,6 +1148,7 @@ fn stand_in_run(
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
         | quest_plan.PressOneOf(..)
+        | quest_plan.PressElseSlay(..)
         | quest_plan.UseTool(..)
         | quest_plan.UseToolAlone(..)
         | quest_plan.VisitZone(..)

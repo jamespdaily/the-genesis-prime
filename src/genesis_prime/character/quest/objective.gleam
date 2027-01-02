@@ -60,6 +60,8 @@
 ////   or by a press of one (a use that is not by an item) where `ScriptRows.virtual_presses`
 ////   holds it: a server choice either way, since the client counts no virtual item. A broken
 ////   primal crystal counts every fragment of its goal (`fragments`).
+//// - A type 32 objective that creatures link counts the use of one, and a kill of one that
+////   no press counts (`linked_kill_counts`).
 //// - A type 11 objective (`QuestObjective.type.11`) is a cast of the spell in its data: the
 ////   client holds a button for it while it is open (a 0x176 shortcut of kind 2), and the
 ////   server counts one for each cast of the spell at its go (`buttons`, `button_changes`).
@@ -101,6 +103,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id.{type SpawnId}
@@ -126,6 +129,7 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/unit_standing
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -707,6 +711,13 @@ pub fn counts(
       || by_rank
       || by_checklist
       || killed_in_pane(tables:, objective:, target:, scripts:)
+      || linked_kill_counts(
+        tables:,
+        quest_id:,
+        index:,
+        objective:,
+        creature_id: target.creature_id,
+      )
     }
     Touched(target:, ..) ->
       list.contains(
@@ -718,6 +729,38 @@ pub fn counts(
           objective_id: objective.objective_id,
         ),
       )
+  }
+}
+
+/// Whether a kill of the creature counts one for the virtual-item objective at `index` of
+/// the quest by the creature's own link to it (`objective_link.links`): where no press can
+/// count the creature, as it has no activate spell (`activate.offers_its_spell`), where no
+/// spell effect advances the objective, whose cast would count it twice
+/// (`objective_action.by_effect`), and where a player can target the creature
+/// (`Creature2.flags.bit0`). The client counts no virtual item, so the kill as the event is
+/// the server's choice, and one item for each death is a guess: no client row gives a
+/// number.
+pub fn linked_kill_counts(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+  creature_id creature_id: Creature2Id,
+) -> Bool {
+  use <- bool.guard(
+    when: !objective_kind.is_virtual_item(objective.kind)
+      || objective_action.by_effect(tables:, quest_id:, index:),
+    return: False,
+  )
+  case creature2.get(tables, creature_id) {
+    Ok(row) ->
+      !activate.offers_its_spell(row:)
+      && !combatant.untargetable(creature: row)
+      && list.contains(objective_link.links(tables:, creature_id:), #(
+        quest_id,
+        index,
+      ))
+    Error(Nil) -> False
   }
 }
 
@@ -2257,6 +2300,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest objectives",
       missing: "the place a spell-cast objective names: the cast counts wherever the player stands",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "how many items the death of a creature linked to a virtual-item objective gives: no client row or retail record gives a number, so each Fangstem of quest 7388 gives one Fire Flower, as a guess",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "whether Marcel Vinos (Creature2 41904) stays after quest 7176 is handed in: his row's own gate can never hold for the quest, so the server shows him while the quest is achieved or completed, the second as a guess",
     ),
     gap.Entry(
       area: "Quest objectives",

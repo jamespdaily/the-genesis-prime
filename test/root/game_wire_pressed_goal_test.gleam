@@ -313,7 +313,7 @@ fn assert_only_seen(
   Play(..play, have:, cast_id: play.cast_id + 100)
 }
 
-/// The statement that stands one unit.
+/// The statement that stands one unit in Farside.
 fn stand(
   entity_type: Int,
   creature: Int,
@@ -323,27 +323,15 @@ fn stand(
   faction: Int,
   prop_id: Int,
 ) -> String {
-  "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, facing_guess) values ('server_choice', "
-  <> int.to_string(entity_type)
-  <> ", "
-  <> int.to_string(creature)
-  <> ", "
-  <> int.to_string(farside)
-  <> ", "
-  <> int.to_string(area)
-  <> ", "
-  <> float.to_string(at.0)
-  <> ", "
-  <> float.to_string(at.1)
-  <> ", "
-  <> float.to_string(at.2)
-  <> ", 0, 0, 0, "
-  <> int.to_string(display)
-  <> ", 0, "
-  <> int.to_string(faction)
-  <> ", "
-  <> int.to_string(faction)
-  <> ", "
-  <> int.to_string(prop_id)
-  <> ", 0, false)"
+  played_wire_support.stand(
+    entity_type:,
+    creature:,
+    world: farside,
+    area:,
+    at:,
+    display:,
+    outfit: 0,
+    faction:,
+    prop: prop_id,
+  )
 }
