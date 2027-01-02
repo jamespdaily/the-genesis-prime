@@ -192,3 +192,39 @@ pub fn each_stored_exit_and_pad_has_a_class_test() -> Nil {
   assert set.from_list(worlds) == set.from_list([1833, 1982])
   assert list.length(worlds) == 2
 }
+
+pub fn each_side_has_the_portal_of_its_own_capital_test() -> Nil {
+  // deadline: 20 s measured: the stored exits and pads over the fixture tables
+  use <- owned_test.run(60_000)
+  // Drusera's first story world: the portal Creature2 50377 stands in Thayd (World 51) and
+  // 50402 in Illium (World 22); the pad at 38712 carries each side to its own capital.
+  let place = quest_plan_support.place_of
+  let story = place(38_712)
+  let doors_of = fn(side, leg) {
+    doors.of(
+      side:,
+      exits: quest_plan_support.stored_exits(),
+      pads: quest_plan_support.stored_pads(),
+      stands: dict.from_list([
+        #(51, set.from_list([50_377])),
+        #(22, set.from_list([50_402])),
+      ]),
+      legs: route_bot.door_legs(),
+    )
+    |> doors.standing_in(world: leg)
+  }
+  let rows = [
+    #(quest_plan_support.exile, 51, 50_377, 40_023),
+    #(quest_plan_support.dominion, 22, 50_402, 40_027),
+  ]
+  list.each(rows, fn(row) {
+    let #(side, capital, portal, landing) = row
+    let doors = doors_of(side, capital)
+    let world = start_place.world_id(story)
+    assert doors.to(doors:, world:) == Some(doors.Pressed(portal, story))
+    assert doors.back(doors:, from: world)
+      == Some(doors.Stepped(story, place(landing)))
+    // No portal stands where a leg plays in another world.
+    assert doors.to(doors: doors_of(side, 1061), world:) == None
+  })
+}
