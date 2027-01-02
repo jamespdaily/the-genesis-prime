@@ -55,6 +55,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
@@ -3153,6 +3154,8 @@ pub fn a_link_to_a_quest_whose_objective_row_is_missing_is_reported_test() -> Ni
           Ok(activations)
         }),
         top_zone.derivation(),
+        // The marker rule reads the units the reward panes add to the checklists.
+        pane_checklist.derivation(objective_ids: checklist_index.objective_ids),
       ],
     )
     as "the rows are read with no requirement"

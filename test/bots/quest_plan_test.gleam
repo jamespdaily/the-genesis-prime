@@ -2274,8 +2274,14 @@ fn worked_out(
     place_count.is_place_counted(tables:, objective: row),
     Visits,
   )
-  let listed =
-    target_group.listed_creatures(tables:, group: target_group_id.value)
+  // The two goals of the crashed ships' circuits also count units of their reward panes
+  // (TargetGroups 7459 and 7751), which their own conditions name; the group's one creature,
+  // 37853, names the Dominion quest alone.
+  let listed = case objective.objective_id {
+    13_965 -> [37_853, 39_974, 39_975, 39_976, 39_977, 39_978]
+    14_622 -> [50_603, 50_604, 50_605, 50_606, 50_607, 50_601]
+    _ -> target_group.listed_creatures(tables:, group: target_group_id.value)
+  }
   let rows =
     list.filter_map(listed, fn(creature) {
       creature2.get(tables:, id: Creature2Id(creature))

@@ -102,7 +102,8 @@ import genesis_prime/data/kind/target_group_kind
 import genesis_prime/data/message/float32
 import genesis_prime/data/table/creature2.{type Creature2}
 import genesis_prime/data/table/id.{
-  Creature2Id, Quest2Id, QuestObjectiveId, TargetGroupId, WorldLocation2Id,
+  type Creature2Id, Creature2Id, Quest2Id, QuestObjectiveId, TargetGroupId,
+  WorldLocation2Id,
 }
 import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
@@ -112,6 +113,7 @@ import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/dungeon_event
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/spawn_id.{type SpawnId, SpawnId}
 import genesis_prime/data/world/start_place.{type Place, Facing}
 import genesis_prime/data/world/target_group
@@ -1516,7 +1518,8 @@ fn missing_sizes(tables tables: table_store.Tables) -> Dict(#(Int, Int), Int) {
   )
 }
 
-/// For each objective, place of `places` and creature the objective's group lists, a block as
+/// For each objective, place of `places` and creature the objective counts
+/// (`checklist_creatures`), a block as
 /// large as the largest count asked of it there.
 fn unit_sizes(
   tables tables: table_store.Tables,
@@ -1525,7 +1528,7 @@ fn unit_sizes(
 ) -> Dict(#(Int, Int), Int) {
   list.fold(objectives, dict.new(), fn(sizes, pair) {
     let #(objective, group) = pair
-    let creatures = target_group.creatures_of(tables:, group:)
+    let creatures = checklist_creatures(tables:, objective:, group:)
     list.fold(places(objective), sizes, fn(sizes, marker_id) {
       list.fold(creatures, sizes, fn(sizes, creature) {
         at_least(
@@ -1597,9 +1600,22 @@ fn units_by_creature(stored stored: List(Row)) -> Dict(Int, List(Row)) {
   |> list.group(fn(row) { row.creature_id })
 }
 
+/// The creatures a checklist objective counts: those its TargetGroup `group` lists by id and
+/// those its reward pane adds (`pane_checklist`).
+fn checklist_creatures(
+  tables tables: table_store.Tables,
+  objective objective: QuestObjective,
+  group group: Int,
+) -> List(Creature2Id) {
+  list.append(
+    target_group.creatures_of(tables:, group:),
+    pane_checklist.added(tables:, objective_id: objective.id),
+  )
+}
+
 /// What a checklist objective stands, in the worlds `worlds`, given the stored rows by creature
-/// (`units_by_creature`). Its stored units are the rows, in any world, of a creature its group
-/// lists. With none it stands its
+/// (`units_by_creature`). Its stored units are the rows, in any world, of a creature it counts
+/// (`checklist_creatures`). With none it stands its
 /// count at its circles (`whole`). With fewer than its count it stands the ones it misses
 /// (`missing`) at the places of `missing_circle_ids`, the creatures with no stored unit first.
 /// With its count stored it stands nothing: `Error(Nil)`, or an empty plan for an objective
@@ -1621,7 +1637,7 @@ fn checklist_plan(
   })
   let circle_ids = checklist_circle_ids(tables:, objective:)
   let listed =
-    target_group.creatures_of(tables:, group:)
+    checklist_creatures(tables:, objective:, group:)
     |> list.map(fn(creature) { creature.value })
     |> list.unique
   let units =
