@@ -18,7 +18,6 @@ import bots/fight_bot
 import bots/game_client
 import bots/quest_bot
 import genesis_prime/data/message/unit_create_harvest
-import genesis_prime/data/message/unit_destroyed
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
 import gleam/int
@@ -221,22 +220,14 @@ fn assert_only_seen(
   let struck = list.append(taken, after)
   assert !fight_bot.struck_or_missed(struck, unit.unit_id)
     as "no strike takes it"
-  assert !list.any(list.append(pressed.frames, struck), destroys(
-      _,
-      unit.unit_id,
-    ))
-    && !list.any(play.seen, destroys(_, unit.unit_id))
+  assert !list.contains(
+    game_wire_support.destroyed_units(
+      list.flatten([play.seen, pressed.frames, struck]),
+    ),
+    unit.unit_id,
+  )
     as "and it stays when its crystal breaks"
   Play(..play, have:, cast_id: play.cast_id + 100)
-}
-
-/// Whether the frame takes the unit away.
-fn destroys(frame: Frame, unit_id: Int) -> Bool {
-  frame.message_id == unit_destroyed.message_id
-  && result.map(unit_destroyed.decode(frame.body), fn(gone) {
-    gone.unit_id == unit_id
-  })
-  == Ok(True)
 }
 
 /// The statement that stands one unit.
