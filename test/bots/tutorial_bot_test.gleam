@@ -93,7 +93,7 @@ import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
 import genesis_prime/data/message/spell_position.{SpellPosition}
-import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
+import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/static_unit_type
@@ -103,7 +103,6 @@ import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_plug
-import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -143,24 +142,16 @@ import support/message_support
 import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/soldier_event_support
-import support/tutorial_bot_support
+import support/tutorial_bot_support.{
+  confirmed_press, count, counted_tool, death, destroyed, health_told,
+  killer_cast_ids, moved_places, own_health, player, pongs, protector, recorded,
+  refused_with, started, strike_leaving, tool_messages,
+}
 import tools/owned_test
 
 const battle_beast = 73_464
 
 const beast_at = #(-131.5, -875.25, 333.5)
-
-fn death(unit_id unit_id: Int, dead dead: Int) -> Frame {
-  let assert Ok(body) =
-    unit_death_state.encode(UnitDeathState(
-      unit_id:,
-      dead:,
-      unread_3: 0,
-      health: 0,
-    ))
-    as "0x88c encodes"
-  Frame(message_id: 0x088C, body:)
-}
 
 fn heard(frames: List(Frame)) -> bot_state.Units {
   hearing.hear(
@@ -172,6 +163,7 @@ fn heard(frames: List(Frame)) -> bot_state.Units {
       deaths: dict.new(),
       fighting: set.new(),
       factions: dict.new(),
+      holding_tool: set.new(),
       done: [],
     ),
     frames:,
@@ -599,33 +591,8 @@ pub fn a_stuck_run_is_described_by_its_step_and_reason_and_never_its_frames_test
 
 const turret = 0x3001
 
-const player = 0x1
-
 /// The Spell4 of the interrupting press's cast, whose root its Proxy child names.
 const interrupter_spell4 = 58_591
-
-fn started(
-  cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  root root: Int,
-  caster caster: Int,
-) -> SpellStarted {
-  SpellStarted(
-    cast_id:,
-    spell4_id:,
-    root_spell4_id: root,
-    parent_spell4_id: 0,
-    caster_unit_id: caster,
-    caster_item_level: 0,
-    primary_target_unit_id: 0,
-    position: SpellPosition(x: 0, y: 0, z: 0),
-    yaw: 0,
-    initial_positions: [],
-    telegraph_positions: [],
-    own_cast: 1,
-    creature_activate: 0,
-  )
-}
 
 fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
   cast_frame.went_frame(go: SpellGo(
@@ -3470,22 +3437,6 @@ fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
   refused_with(client_cast_id:, spell4_id: 1817, result: 57)
 }
 
-/// The 0x7fc that refuses a press of the spell with this result.
-fn refused_with(
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-  result result: Int,
-) -> Frame {
-  message_support.encoded_frame(
-    0x07FC,
-    spell_cast_refused.encode(SpellCastRefused(
-      client_cast_id:,
-      spell4_id:,
-      result: cast_result.from_value(result),
-    )),
-  )
-}
-
 /// A step of the bot at a unit that the scripted peer lets kill the bot: the unit the bot
 /// presses or talks to, how many of its visits end in the bot's death (those after go through),
 /// the visits counted so far (one send each), and what the peer answers a visit that goes
@@ -3507,23 +3458,6 @@ fn deadly(
   through through: fn(tutorial_bot_support.Peer, Int) -> List(Frame),
 ) -> Deadly {
   Deadly(unit:, kills:, visits: process.new_subject(), through:)
-}
-
-/// What the scripted peer has recorded in the subject, in order, in the run's process; the
-/// record is kept for the next call.
-fn recorded(in subject: process.Subject(a)) -> List(a) {
-  let kept =
-    already_there.drained(
-      from: subject,
-      because: "the peer recorded it itself, in this process",
-    )
-  list.each(kept, process.send(subject, _))
-  kept
-}
-
-/// How many times the scripted peer has bumped the counter, in the run's process.
-fn count(of counter: process.Subject(Nil)) -> Int {
-  list.length(recorded(in: counter))
 }
 
 /// `answer` that crashes the run once it is asked more than `ceiling` times, so a wait that
@@ -5549,17 +5483,6 @@ fn tool_presses_in(sent sent: List(Frame)) -> List(Int) {
   list.map(tool_messages(sent:), fn(press) { press.client_cast_id })
 }
 
-/// The tool presses (0x9d) among the messages.
-fn tool_messages(
-  sent sent: List(Frame),
-) -> List(cast_objective_ability.CastObjectiveAbility) {
-  bot_frames.decoded(
-    sent,
-    cast_objective_ability.message_id,
-    cast_objective_ability.decode,
-  )
-}
-
 /// The run before the landing of quest 5041, whose slot 0 is the press of a tool (Spell4 28447)
 /// at one of the seven creatures of TargetGroup 2049, one of which (Creature2 19895, unit
 /// 0x2001) stands beside the player. `answer`, given the peer and the press's client cast id,
@@ -7049,13 +6972,6 @@ fn health_after(most most: Int, since_ms since_ms: Int) -> Frame {
   own_health(10 + { most - 10 } * healed / heals_in_ms)
 }
 
-fn own_health(health health: Int) -> Frame {
-  message_support.encoded_frame(
-    0x092F,
-    player_health.encode(PlayerHealth(unit_id: player, health:, reason_mask: 0)),
-  )
-}
-
 /// The entry of a Medic who holds the quest in `state` beside unit 0x2001 of the creature,
 /// with `told` heard after the quest.
 fn entry_beside(
@@ -7076,17 +6992,6 @@ fn entry_beside(
       creature_id: creature,
     ),
   ])
-}
-
-/// The 0x7FD that confirms the press with this client cast id as the server's cast 70.
-pub fn confirmed_press(
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-) -> Frame {
-  cast_frame.confirmed_frame(
-    client_cast_id:,
-    start: started(cast_id: 70, spell4_id:, root: spell4_id, caster: 1),
-  )
 }
 
 /// The run that presses, once, a unit of the creature for the slot of the accepted quest:
@@ -7811,7 +7716,7 @@ pub fn ready_entry(more: List(Frame)) -> List(Frame) {
 
 /// A run that reads nothing from the socket after a move of the clock: the pongs a slay
 /// waits for stay for the fight to read.
-fn raw_socket() -> Watching {
+pub fn raw_socket() -> Watching {
   Watching(..unwatched(), socket_in_settled: False)
 }
 
@@ -7940,25 +7845,6 @@ fn abandoned(run run: PeerRun) -> List(Int) {
     quest_abandon.decode(frame.body)
     |> result.map(fn(message) { message.quest_id })
     |> result.replace_error(Nil)
-  })
-}
-
-/// Pongs for this many presses of a slay, as `slay_after` writes them.
-fn pongs(peer peer: tutorial_bot_support.Peer, presses presses: Int) -> Nil {
-  tutorial_bot_support.write_frames(
-    peer:,
-    frames: list.repeat(Frame(message_id: 0x0001, body: <<1>>), times: presses)
-      |> list.intersperse(Frame(message_id: 0x0001, body: <<3>>)),
-  )
-}
-
-/// The client cast ids of the presses of an ability (0x9a) among the messages.
-fn killer_cast_ids(sent: List(Frame)) -> List(Int) {
-  list.filter_map(sent, fn(frame) {
-    case cast_ability.decode(frame.body) {
-      Ok(press) if frame.message_id == 0x009A -> Ok(press.client_cast_id)
-      _ -> Error(Nil)
-    }
   })
 }
 
@@ -9677,14 +9563,6 @@ pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> 
     as string.inspect(played.aside)
   assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == []
     as "no respawn is waited for a unit the bot did not use here"
-}
-
-/// The 0x355 that removes a unit.
-fn destroyed(unit_id unit_id: Int) -> Frame {
-  message_support.encoded_frame(
-    0x0355,
-    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0)),
-  )
 }
 
 /// The units of the client's uses (0xB3) among these messages, in order.
@@ -12533,24 +12411,6 @@ type Warned {
   )
 }
 
-/// The (x, z) of each position the message moves to.
-fn moved_places(frame: Frame) -> List(#(Float, Float)) {
-  case player_movement.decode(frame.body) {
-    Ok(report) if frame.message_id == 0x0637 ->
-      list.filter_map(report.commands, fn(command) {
-        case command {
-          movement_command.Position(UnitPositionCommand(x:, z:, ..)) -> {
-            use x <- result.try(float32.bits(x) |> result.try(float32.value))
-            use z <- result.map(float32.bits(z) |> result.try(float32.value))
-            #(x, z)
-          }
-          _ -> Error(Nil)
-        }
-      })
-    _ -> []
-  }
-}
-
 /// A 0x7ff of the Battle Beast's Extermination on the player at `at`.
 fn warning_of(at at: #(Float, Float)) -> Frame {
   let place =
@@ -12759,66 +12619,16 @@ pub fn a_bot_off_a_route_sends_what_it_sent_before_test() -> Nil {
 
 // A tool whose target must be wounded, and the stands a press counted at.
 
-/// A unit of Creature2 41884, the Defiled Protector of quest 8604, at this health of 1000,
-/// standing at `x`.
-fn protector(
-  unit_id unit_id: Int,
-  health health: Int,
-  x x: Float,
-) -> List(Frame) {
-  [
-    tutorial_bot_support.created_with_health(
-      unit_id:,
-      creature_id: 41_884,
-      health:,
-      base_health: 1000.0,
-    ),
-    tutorial_bot_support.moved_to(unit_id:, x:),
-  ]
-}
-
-fn health_told(unit_id unit_id: Int, health health: Int) -> Frame {
-  message_support.encoded_frame(
-    unit_health.message_id,
-    unit_health.encode(
-      UnitHealth(unit_id:, health:, dead: case health {
-        0 -> 1
-        _ -> 0
-      }),
-    ),
-  )
-}
-
-/// What the scripted server writes to a strike (0x9a) that leaves the unit at this health,
-/// which kills it at 0.
-fn strike_leaving(
-  frame frame: Frame,
-  unit_id unit_id: Int,
-  health health: Int,
-) -> List(Frame) {
-  list.flat_map(killer_cast_ids([frame]), fn(client_cast_id) {
-    list.append(
-      [
-        confirmed_press(client_cast_id:, spell4_id: 1),
-        health_told(unit_id:, health:),
-      ],
-      case health {
-        0 -> [death(unit_id:, dead: 1)]
-        _ -> []
-      },
-    )
-  })
-}
-
 /// A route over quest 8604, whose tool (Spell4 43164) takes a target at half health or less
 /// (Prerequisite 17071), with a clock the watching reads.
-fn protectors_run(
+pub fn protectors_run(
+  presses presses: Int,
   units units: List(Frame),
   watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  pongs(peer:, presses: 60)
+  pongs(peer:, presses:)
   let #(run, _) =
     route_run(
       peer:,
@@ -12856,6 +12666,7 @@ pub fn the_bot_wounds_a_unit_before_its_tool_test() -> Nil {
   let struck = process.new_subject()
   let run =
     protectors_run(
+      presses: 60,
       units: protector(unit_id: 0x2500, health: 1000, x: 4600.65),
       watching: raw_socket(),
       answer: fn(sent) {
@@ -12897,6 +12708,7 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
   let back = process.new_subject()
   let run =
     protectors_run(
+      presses: 60,
       units: list.append(
         protector(unit_id: 0x2500, health: 1000, x: 4600.65),
         protector(unit_id: 0x2501, health: 1000, x: 4590.0),
@@ -12980,6 +12792,7 @@ fn protectors_scripted(
       protector(unit_id: unit.0, health: 1000, x: unit.1)
     })
   protectors_run(
+    presses: 60,
     units: told,
     watching: Watching(..raw_socket(), passing: fn(ms) {
       case ms == 60_000 {
@@ -13026,24 +12839,6 @@ fn protectors_scripted(
           }
         })
       list.append(returned, answered)
-    },
-  )
-}
-
-/// What the scripted server writes to a tool press that counts: the `progress`th of `of`.
-fn counted_tool(
-  client_cast_id client_cast_id: Int,
-  progress progress: Int,
-  of of: Int,
-) -> List(Frame) {
-  list.append(
-    [
-      confirmed_press(client_cast_id:, spell4_id: 43_164),
-      quest_plan_support.credited(quest: 8604, slot: 0, progress:),
-    ],
-    case progress == of {
-      True -> [quest_plan_support.told(quest: 8604, state: 3)]
-      False -> []
     },
   )
 }

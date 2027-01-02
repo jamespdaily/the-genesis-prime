@@ -9,6 +9,7 @@ import bots/route_bot.{
 }
 import bots/route_bot/bot_state
 import bots/route_bot/hearing
+import bots/tutorial_bot_test
 import genesis_prime/data/message/unit_create_creature
 import genesis_prime/data/message/unit_create_harvest
 import genesis_prime/data/table/creature2
@@ -33,6 +34,7 @@ import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
+import gleam/set
 import gleam/string
 import qcheck
 import shared/creature/spawn_support
@@ -40,7 +42,7 @@ import support/client_tables
 import support/fixture_tables
 import support/message_support
 import support/place_support
-import support/tutorial_bot_support
+import support/tutorial_bot_support.{death, destroyed, health_told, protector}
 import support/zone_exit_support
 import tools/owned_test
 import unitest
@@ -112,6 +114,46 @@ pub fn the_route_bot_learns_a_harvest_unit_test() -> Nil {
     as "the create holds a health"
   assert hearing.health_after(dict.new(), frames: [node])
     == dict.from_list([#(9, health)])
+}
+
+/// The server keeps a tool on a unit until the unit leaves the player's picture
+/// (`tick.unit_forgotten`), and a respawn is a 0x355 then a 0x262 (`creature_life.gleam`).
+pub fn a_unit_keeps_its_tool_until_it_is_removed_test() -> Nil {
+  use <- owned_test.run(5000)
+  let unit = 0x2500
+  let other = 0x2501
+  let made = protector(unit_id: unit, health: 500, x: 4600.65)
+  let units =
+    hearing.hear(
+      units: bot_state.no_units(),
+      frames: list.append(
+        made,
+        protector(unit_id: other, health: 500, x: 4570.0),
+      ),
+    )
+  let pair = #(unit, 43_164)
+  let held = bot_state.Units(..units, holding_tool: set.from_list([pair]))
+  let cases = [
+    #("healed to full", [health_told(unit_id: unit, health: 1000)], True),
+    #(
+      "out of its fight",
+      [tutorial_bot_test.combat(unit_id: unit, in_combat: 0)],
+      True,
+    ),
+    #("dead", [death(unit_id: unit, dead: 1)], True),
+    #("removed", [destroyed(unit_id: unit)], False),
+    #(
+      "removed and created again in one read",
+      [destroyed(unit_id: unit), ..made],
+      False,
+    ),
+    #("another unit removed", [destroyed(unit_id: other)], True),
+  ]
+  list.each(cases, fn(row) {
+    let #(name, frames, keeps) = row
+    let after = hearing.hear(units: held, frames:)
+    assert set.contains(after.holding_tool, pair) == keeps as name
+  })
 }
 
 pub fn each_route_state_gives_the_output_of_its_first_matching_row_test() -> Nil {

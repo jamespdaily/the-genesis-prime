@@ -3,6 +3,7 @@
 //// rows, and a peer the test writes to and reads what the client sent from. The player's vector
 //// is the client's (`vector.opcode.0x262.roxo_alive`).
 
+import bots/bot_frames
 import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/login_client
@@ -12,13 +13,22 @@ import bots/row_data
 import bots/silence
 import bots/socket_read
 import genesis_prime/character/chat/chat
+import genesis_prime/data/message/cast_ability
+import genesis_prime/data/message/cast_objective_ability
+import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
+import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/data/message/movement_path.{MovementPath}
 import genesis_prime/data/message/movement_time.{MovementTime}
+import genesis_prime/data/message/player_health.{PlayerHealth}
+import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/relayed_movement
+import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
+import genesis_prime/data/message/spell_position.{SpellPosition}
+import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
@@ -26,6 +36,9 @@ import genesis_prime/data/message/unit_create_creature.{
 import genesis_prime/data/message/unit_create_pinata.{UnitCreatePinata}
 import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
+import genesis_prime/data/message/unit_death_state.{UnitDeathState}
+import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
+import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_property.{UnitProperty}
@@ -36,10 +49,12 @@ import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import genesis_prime/shared/chat/chat_channel
 import genesis_prime/shared/creature/creature_unit
 import genesis_prime/shared/unit/unit_fields
+import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import mug
@@ -576,4 +591,222 @@ pub fn created_pickup(unit_id unit_id: Int) -> Frame {
     ))
     as "the pickup's creation encodes"
   Frame(message_id: 0x0262, body:)
+}
+
+/// The unit id of the player of `entry_with`.
+pub const player = 0x1
+
+/// The 0x88c that marks the unit dead (1) or alive (0).
+pub fn death(unit_id unit_id: Int, dead dead: Int) -> Frame {
+  let assert Ok(body) =
+    unit_death_state.encode(UnitDeathState(
+      unit_id:,
+      dead:,
+      unread_3: 0,
+      health: 0,
+    ))
+    as "0x88c encodes"
+  Frame(message_id: 0x088C, body:)
+}
+
+/// The start of a cast of the spell by the caster.
+pub fn started(
+  cast_id cast_id: Int,
+  spell4_id spell4_id: Int,
+  root root: Int,
+  caster caster: Int,
+) -> SpellStarted {
+  SpellStarted(
+    cast_id:,
+    spell4_id:,
+    root_spell4_id: root,
+    parent_spell4_id: 0,
+    caster_unit_id: caster,
+    caster_item_level: 0,
+    primary_target_unit_id: 0,
+    position: SpellPosition(x: 0, y: 0, z: 0),
+    yaw: 0,
+    initial_positions: [],
+    telegraph_positions: [],
+    own_cast: 1,
+    creature_activate: 0,
+  )
+}
+
+/// The 0x7fc that refuses a press of the spell with this result.
+pub fn refused_with(
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+  result result: Int,
+) -> Frame {
+  message_support.encoded_frame(
+    0x07FC,
+    spell_cast_refused.encode(SpellCastRefused(
+      client_cast_id:,
+      spell4_id:,
+      result: cast_result.from_value(result),
+    )),
+  )
+}
+
+/// What the scripted peer has recorded in the subject, in order, in the run's process; the
+/// record is kept for the next call.
+pub fn recorded(in subject: process.Subject(a)) -> List(a) {
+  let kept =
+    already_there.drained(
+      from: subject,
+      because: "the peer recorded it itself, in this process",
+    )
+  list.each(kept, process.send(subject, _))
+  kept
+}
+
+/// How many times the scripted peer has bumped the counter, in the run's process.
+pub fn count(of counter: process.Subject(Nil)) -> Int {
+  list.length(recorded(in: counter))
+}
+
+/// The tool presses (0x9d) among the messages.
+pub fn tool_messages(
+  sent sent: List(Frame),
+) -> List(cast_objective_ability.CastObjectiveAbility) {
+  bot_frames.decoded(
+    sent,
+    cast_objective_ability.message_id,
+    cast_objective_ability.decode,
+  )
+}
+
+/// The 0x7FD that confirms the press with this client cast id as the server's cast 70.
+pub fn confirmed_press(
+  client_cast_id client_cast_id: Int,
+  spell4_id spell4_id: Int,
+) -> Frame {
+  cast_frame.confirmed_frame(
+    client_cast_id:,
+    start: started(cast_id: 70, spell4_id:, root: spell4_id, caster: 1),
+  )
+}
+
+/// The 0x355 that removes a unit.
+pub fn destroyed(unit_id unit_id: Int) -> Frame {
+  message_support.encoded_frame(
+    0x0355,
+    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0)),
+  )
+}
+
+/// The 0x92f that tells the player's health.
+pub fn own_health(health health: Int) -> Frame {
+  message_support.encoded_frame(
+    0x092F,
+    player_health.encode(PlayerHealth(unit_id: player, health:, reason_mask: 0)),
+  )
+}
+
+/// Pongs for this many presses of a slay, as `slay_after` writes them.
+pub fn pongs(peer peer: Peer, presses presses: Int) -> Nil {
+  write_frames(
+    peer:,
+    frames: list.repeat(Frame(message_id: 0x0001, body: <<1>>), times: presses)
+      |> list.intersperse(Frame(message_id: 0x0001, body: <<3>>)),
+  )
+}
+
+/// The client cast ids of the presses of an ability (0x9a) among the messages.
+pub fn killer_cast_ids(sent: List(Frame)) -> List(Int) {
+  list.filter_map(sent, fn(frame) {
+    case cast_ability.decode(frame.body) {
+      Ok(press) if frame.message_id == 0x009A -> Ok(press.client_cast_id)
+      _ -> Error(Nil)
+    }
+  })
+}
+
+/// The (x, z) of each position the message moves to.
+pub fn moved_places(frame: Frame) -> List(#(Float, Float)) {
+  case player_movement.decode(frame.body) {
+    Ok(report) if frame.message_id == 0x0637 ->
+      list.filter_map(report.commands, fn(command) {
+        case command {
+          movement_command.Position(UnitPositionCommand(x:, z:, ..)) -> {
+            use x <- result.try(float32.bits(x) |> result.try(float32.value))
+            use z <- result.map(float32.bits(z) |> result.try(float32.value))
+            #(x, z)
+          }
+          _ -> Error(Nil)
+        }
+      })
+    _ -> []
+  }
+}
+
+/// A unit of Creature2 41884, the Defiled Protector of quest 8604, at this health of 1000,
+/// standing at `x`.
+pub fn protector(
+  unit_id unit_id: Int,
+  health health: Int,
+  x x: Float,
+) -> List(Frame) {
+  [
+    created_with_health(
+      unit_id:,
+      creature_id: 41_884,
+      health:,
+      base_health: 1000.0,
+    ),
+    moved_to(unit_id:, x:),
+  ]
+}
+
+/// The 0x93d that tells a unit's health, and that it is dead at 0.
+pub fn health_told(unit_id unit_id: Int, health health: Int) -> Frame {
+  message_support.encoded_frame(
+    unit_health.message_id,
+    unit_health.encode(
+      UnitHealth(unit_id:, health:, dead: case health {
+        0 -> 1
+        _ -> 0
+      }),
+    ),
+  )
+}
+
+/// What the scripted server writes to a strike (0x9a) that leaves the unit at this health,
+/// which kills it at 0.
+pub fn strike_leaving(
+  frame frame: Frame,
+  unit_id unit_id: Int,
+  health health: Int,
+) -> List(Frame) {
+  list.flat_map(killer_cast_ids([frame]), fn(client_cast_id) {
+    list.append(
+      [
+        confirmed_press(client_cast_id:, spell4_id: 1),
+        health_told(unit_id:, health:),
+      ],
+      case health {
+        0 -> [death(unit_id:, dead: 1)]
+        _ -> []
+      },
+    )
+  })
+}
+
+/// What the scripted server writes to a tool press that counts: the `progress`th of `of`.
+pub fn counted_tool(
+  client_cast_id client_cast_id: Int,
+  progress progress: Int,
+  of of: Int,
+) -> List(Frame) {
+  list.append(
+    [
+      confirmed_press(client_cast_id:, spell4_id: 43_164),
+      quest_plan_support.credited(quest: 8604, slot: 0, progress:),
+    ],
+    case progress == of {
+      True -> [quest_plan_support.told(quest: 8604, state: 3)]
+      False -> []
+    },
+  )
 }
