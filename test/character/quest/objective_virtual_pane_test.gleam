@@ -498,6 +498,29 @@ pub fn a_press_goal_with_enough_stands_is_not_reused_test() -> Nil {
   assert set.contains(supplied(12), 9387) as "12 are enough"
   assert !set.contains(supplied(11), 9387)
     as "11 are too few, so a supply counts again"
+  // Pane 8171 edited to list a second creature that no player presses and the server does not
+  // fight: Creature2 11925 made creation type 8.
+  use tables <- fixture_tables.changes(edits: [
+    #("TargetGroup", 8171, [#("data1", Integer(crystal_guardian))]),
+    #("Creature2", crystal_guardian, [#("CreationTypeEnum", Integer(8))]),
+  ])
+  let slots =
+    virtual_pane.counted(
+      tables:,
+      standing: set.from_list([supplies, crystal_guardian]),
+      sets: creature_set.none(),
+      touched: set.new(),
+    )
+  assert !set.contains(
+    virtual_pane.supplied_presses(
+      tables:,
+      slots:,
+      spawn_counts: dict.from_list([#(supplies, 5), #(crystal_guardian, 50)]),
+      sets: creature_set.none(),
+    ),
+    9387,
+  )
+    as "only the stands a player presses supply the count"
 }
 
 pub fn one_crystal_gives_ten_fragments_of_its_own_goal_test() -> Nil {
