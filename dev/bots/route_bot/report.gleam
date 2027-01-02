@@ -757,17 +757,15 @@ fn total_memory() -> Int
 /// hundredths, `yes` for a run that reached its leg's end or the top level and `no` for any
 /// other, the experience short of the top level, the quests done, the deaths, the share of
 /// experience from kills in whole percent, the minutes of `ms` and what stopped the run.
+/// `Error(Nil)` for a level with no XpPerLevel row.
 pub fn result_line(
   tables tables: table_store.Tables,
   gathered gathered: Gathered,
   ending ending: Ending,
   ms ms: Int,
-) -> String {
+) -> Result(String, Nil) {
   let least = fn(level) {
-    let assert Ok(floor) =
-      character_experience.entering(tables:, level:, saved: None)
-      as { "no XpPerLevel row " <> int.to_string(level) }
-    floor
+    character_experience.entering(tables:, level:, saved: None)
   }
   let began =
     list.find_map(gathered.stand_ins, fn(stand_in) {
@@ -777,12 +775,15 @@ pub fn result_line(
       }
     })
     |> result.unwrap(1)
-  let total = least(began) + total_earned(gathered)
-  let unaided = case gathered.unaided {
+  use began_with <- result.try(least(began))
+  use top <- result.try(least(route_bot.top_level))
+  let total = began_with + total_earned(gathered)
+  use unaided <- result.try(case gathered.unaided {
     SoFar -> with_part(least, gathered.reached, total)
-    UpTo(level:, earned:) -> with_part(least, level, least(began) + earned)
-    FromTypedLevel -> "-"
-  }
+    UpTo(level:, earned:) -> with_part(least, level, began_with + earned)
+    FromTypedLevel -> Ok("-")
+  })
+  use reached <- result.map(with_part(least, gathered.reached, total))
   let done = case ending {
     RuleStopped(reason: route_bot.Reached)
     | RuleStopped(reason: route_bot.LegDone(..)) -> "yes"
@@ -790,9 +791,9 @@ pub fn result_line(
   }
   [
     unaided,
-    with_part(least, gathered.reached, total),
+    reached,
     done,
-    int.to_string(int.max(least(route_bot.top_level) - total, 0)),
+    int.to_string(int.max(top - total, 0)),
     int.to_string(set.size(gathered.done)),
     int.to_string(list.length(gathered.deaths)),
     int.to_string(share_of_kills(experience(gathered))),
@@ -806,18 +807,20 @@ pub fn result_line(
 
 /// The level with the part of it that `total` experience has passed, as `49.85`: hundredths of
 /// the way from its least experience to the next level's, never the next level itself.
-fn with_part(least: fn(Int) -> Int, level: Int, total: Int) -> String {
-  let part = case level >= route_bot.top_level {
-    True -> 0
+fn with_part(
+  least: fn(Int) -> Result(Int, Nil),
+  level: Int,
+  total: Int,
+) -> Result(String, Nil) {
+  use part <- result.map(case level >= route_bot.top_level {
+    True -> Ok(0)
     False -> {
-      let span = least(level + 1) - least(level)
-      int.clamp(
-        { { total - least(level) } * 100 + span / 2 } / span,
-        min: 0,
-        max: 99,
-      )
+      use floor <- result.try(least(level))
+      use next <- result.map(least(level + 1))
+      let span = next - floor
+      int.clamp({ { total - floor } * 100 + span / 2 } / span, min: 0, max: 99)
     }
-  }
+  })
   int.to_string(level)
   <> "."
   <> string.pad_start(int.to_string(part), to: 2, with: "0")

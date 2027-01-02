@@ -163,6 +163,9 @@ pub fn main() -> Nil {
           ending:,
           ms: runtime.monotonic_ms() - played_from,
         )
+        |> result.lazy_unwrap(fn() {
+          refuse("a level of the run has no XpPerLevel row")
+        })
       case simplifile.write(file, line <> "\n") {
         Ok(Nil) -> Nil
         Error(error) ->

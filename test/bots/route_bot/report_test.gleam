@@ -572,13 +572,15 @@ fn result_fields(
   gathered: report.Gathered,
   ending: report.Ending,
 ) -> List(String) {
-  report.result_line(
-    tables: fixture_tables.shared(),
-    gathered:,
-    ending:,
-    ms: 150_000,
-  )
-  |> string.split("\t")
+  let assert Ok(line) =
+    report.result_line(
+      tables: fixture_tables.shared(),
+      gathered:,
+      ending:,
+      ms: 150_000,
+    )
+    as "the fixture holds the XpPerLevel rows"
+  string.split(line, "\t")
 }
 
 /// A character made ready at 46 that gained 8,486,734 XP and was told level 49.
