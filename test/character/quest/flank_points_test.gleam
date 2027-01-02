@@ -471,22 +471,27 @@ pub fn the_flank_points_show_only_while_their_goal_is_open_test() -> Nil {
         lookups: prerequisite.lookups_of(tables:),
       )
       as "the fixture holds the prerequisite and its quest"
+    let six_places = [0, 1, 2, 3, 4, 5]
+    let at = fn(places) {
+      list.map(places, visibility.ListPlace(PrerequisiteId(prerequisite_id), _))
+    }
+    let gate = visibility.Gate(prerequisite: loaded, keys: at(six_places))
     let hidden = fn(done_mask, progress) {
       let view =
         quest_log.view(log: log(tables:, quest:, done: done_mask, progress:))
       visibility.hidden(
-        [loaded],
+        [gate],
         Subject(
           ..prerequisite_support.holding(held: [], second_unit: None),
           quests: Some(view),
         ),
       )
     }
-    let all_hidden = set.from_list([PrerequisiteId(prerequisite_id)])
+    let all_hidden = set.from_list(at(six_places))
     assert hidden(0, [0, 0, 0]) == all_hidden
       as "hidden before the tank is used"
-    assert hidden(0b001, [1, 0b1, 0]) == set.new()
-      as "all shown after one point"
+    assert hidden(0b001, [1, 0b100, 0]) == set.from_list(at([2]))
+      as "the point at the counted place is hidden, the other five are shown"
     assert hidden(0b011, [1, 0b111, 0]) == all_hidden
       as "all hidden after three"
   })

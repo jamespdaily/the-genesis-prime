@@ -3,9 +3,7 @@
 //// formulas its combat values are worked out with again, and the values a change of a
 //// property gives (genesis_prime/shared/creature/spawn `values_of`).
 
-import genesis_prime/data/table/id.{
-  type Creature2Id, type PrerequisiteId, type UnitProperty2Id,
-}
+import genesis_prime/data/table/id.{type Creature2Id, type UnitProperty2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/combat/damage
@@ -14,6 +12,7 @@ import genesis_prime/shared/combat/rating.{type Formulas}
 import genesis_prime/shared/combat/shield.{type Regeneration}
 import genesis_prime/shared/creature/creature_combat.{type Combat}
 import genesis_prime/shared/creature/creature_unit_type.{type CreatureUnitType}
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 
@@ -72,10 +71,10 @@ pub type Spawn {
     /// placed as part of, 0 for none. A creature placed with one never moves
     /// (`creature_unit_type.can_move`).
     world_object_id: Int,
-    /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
-    /// creature only while this prerequisite does not fail for them
+    /// The sight key of the creature's `prerequisiteIdVisibility`, `None` for 0: the
+    /// player sees the creature only while this key does not fail for them
     /// (genesis_prime/shared/quest/visibility).
-    visibility: Option(PrerequisiteId),
+    visibility: Option(SightKey),
     /// The unit's bit in the mask of each checklist objective that counts it, 0 to 31
     /// (genesis_prime/data/world/checklist_index): the 0x262 sends it.
     checklist_index: Int,

@@ -2027,7 +2027,9 @@ fn settled_kind(out out: Out) -> Result(Settled, Nil) {
     )))) ->
       Ok(
         SightChanged(
-          hidden: list.map(set.to_list(hidden), fn(each) { each.value }),
+          hidden: list.map(set.to_list(hidden), fn(each) {
+            each.prerequisite_id.value
+          }),
         ),
       )
     out.TellMap(..)

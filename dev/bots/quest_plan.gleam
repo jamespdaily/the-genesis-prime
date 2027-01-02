@@ -748,6 +748,8 @@ fn offered_to(
   )
   let givers = givers_of(tables: sources.tables, quest_id:)
   let standing = list.filter(givers, stands_for_bot(sources:, family:))
+  // Each giver is asked with no unit, so no list place: a type 94 condition on a quest the
+  // log does not hold, as the one offered here is not, answers the same for every place.
   use checked <- result.try(
     list.try_map(standing, fn(giver) {
       hidden_by(tables: sources.tables, family:, asker:, creature: giver)
@@ -789,7 +791,12 @@ fn hidden_by(
         )),
       )
       let subject = subject_of(family:, asker:)
-      case set.is_empty(visibility.hidden(prerequisites: [found], subject:)) {
+      case
+        set.is_empty(visibility.hidden(
+          gates: [visibility.of_no_unit(prerequisite: found)],
+          subject:,
+        ))
+      {
         True -> None
         False -> Some(#(creature, id.value))
       }

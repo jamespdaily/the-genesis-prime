@@ -30,7 +30,7 @@ fn hidden(tables: table_store.Tables, quests: List(QuestRow)) -> Bool {
     prerequisite.load(id: gate, lookups: prerequisite.lookups_of(tables:))
     as "the client's rows hold the prerequisite"
   visibility.hidden_at_entry(
-    prerequisites: [loaded],
+    gates: [visibility.of_no_unit(loaded)],
     tables:,
     character: store.Character(
       ..connection_support.world_character(),
@@ -41,7 +41,7 @@ fn hidden(tables: table_store.Tables, quests: List(QuestRow)) -> Bool {
     health: None,
     open_sets: [],
   )
-  |> set.contains(gate)
+  |> set.contains(visibility.EveryUnit(gate))
 }
 
 /// Quest 7759 accepted with this progress and these objectives done.
@@ -68,7 +68,7 @@ pub fn the_five_shards_start_and_show_only_while_their_goal_is_open_test() -> Ni
   let tables = client_tables.with_content_tables()
   let started = touch_support.started(database:, tables:)
   assert list.map(started, fn(one: creature_spawn.Spawn) { one.visibility })
-    == list.repeat(Some(PrerequisiteId(28_688)), 5)
+    == list.repeat(Some(visibility.EveryUnit(PrerequisiteId(28_688))), 5)
     as "the five stored shards, each shown by its prerequisite"
 
   assert hidden(tables, []) as "without the quest"

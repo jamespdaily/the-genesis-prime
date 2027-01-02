@@ -249,7 +249,7 @@ import genesis_prime/data/message/residence_privacy_level.{
 import genesis_prime/data/message/reward_properties
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Faction2Id, type PrerequisiteId, type Spell4BaseId, Faction2Id,
+  type Faction2Id, type Spell4BaseId, Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
@@ -283,8 +283,8 @@ import genesis_prime/shared/player/character_address.{
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/player/entry_health
 import genesis_prime/shared/player/path_log.{type PathLog}
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
-import genesis_prime/shared/quest/visibility
+import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/visibility.{type Gate, type SightKey}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/spell_tier
@@ -439,7 +439,7 @@ pub opaque type State {
   /// (genesis_prime/character/vendor/vendor_sale): a play starts it empty and the Holocrypt's join
   /// keeps the stay's own, as the client keeps its Buyback tab across the world
   /// change (only a 0xBC replaces it).
-  /// `hidden` is the visibility prerequisites of the world
+  /// `hidden` is the sight keys of the world
   /// that fail for the character as it enters (genesis_prime/shared/quest/visibility
   /// `hidden_at_entry`), which the Join names and the connection then holds.
   Joining(
@@ -539,7 +539,7 @@ pub opaque type State {
     pvp_flag: pvp_flag.Flag,
     map: MapId,
     entry: Entry,
-    hidden: Set(PrerequisiteId),
+    hidden: Set(SightKey),
   )
 }
 
@@ -761,7 +761,7 @@ fn unit_start_of(
   return_place return_place: Option(Place),
   saved_health saved_health: Option(Int),
   moving moving: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   bind_point_id bind_point_id: Int,
   bars bars: copy.Bars,
   quests quests: copy.Quests,
@@ -1190,7 +1190,7 @@ pub fn loaded(
   answer answer: store.WorldAnswer,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
   spawns spawns: LoadedSpawns,
   invite_numbers invite_numbers: friend_invite.Numbers,
   next_group_watch next_group_watch: Int,
@@ -1814,7 +1814,7 @@ fn joining_a_play(
   bind_point_id stored_bind_point_id: Int,
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
   invite_numbers invite_numbers: friend_invite.Numbers,
   next_group_watch next_group_watch: Int,
   next_guild_invite next_guild_invite: Int,
@@ -3255,7 +3255,7 @@ pub fn rejoining(
   told told: Option(String),
   connection connection: ConnectionId,
   tables tables: table_store.Tables,
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
   joining(
@@ -3389,7 +3389,7 @@ fn joining(
   connection connection: ConnectionId,
   entry entry: Entry,
   tables tables: table_store.Tables,
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
   origin origin: Origin,
 ) -> Result(#(State, List(Effect)), StartFault) {
   let stood = visit.stood_on(visit: visiting, own: residence)
@@ -3404,7 +3404,7 @@ fn joining(
     )
   let hidden =
     visibility.hidden_at_entry(
-      prerequisites: result.unwrap(dict.get(visibility, map.world_id), []),
+      gates: result.unwrap(dict.get(visibility, map.world_id), []),
       tables:,
       character:,
       place:,
