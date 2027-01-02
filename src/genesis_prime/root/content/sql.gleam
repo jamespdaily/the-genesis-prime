@@ -2510,11 +2510,12 @@ pub type LoadTeleporterPadsRow {
   LoadTeleporterPadsRow(
     from_world_location2_id: Int,
     to_world_location2_id: Int,
+    faction_id: Option(Int),
   )
 }
 
-/// Every row of the teleporter_pad table, in the order of the pad's marker: the one query the
-/// load makes of the table at start (genesis_prime/root/content/cave_entrance).
+/// Every row of the teleporter_pad table, in the order of the pad's marker and its side: the
+/// one query the load makes of the table at start (genesis_prime/root/content/cave_entrance).
 ///
 /// > 🐿️ This function was generated automatically using v4.7.0 of
 /// > the [squirrel package](https://github.com/giacomocavalieri/squirrel).
@@ -2525,19 +2526,22 @@ pub fn load_teleporter_pads(
   let decoder = {
     use from_world_location2_id <- decode.field(0, decode.int)
     use to_world_location2_id <- decode.field(1, decode.int)
+    use faction_id <- decode.field(2, decode.optional(decode.int))
     decode.success(LoadTeleporterPadsRow(
       from_world_location2_id:,
       to_world_location2_id:,
+      faction_id:,
     ))
   }
 
-  "-- Every row of the teleporter_pad table, in the order of the pad's marker: the one query the
--- load makes of the table at start (genesis_prime/root/content/cave_entrance).
+  "-- Every row of the teleporter_pad table, in the order of the pad's marker and its side: the
+-- one query the load makes of the table at start (genesis_prime/root/content/cave_entrance).
 select
   teleporter_pad.from_world_location2_id,
-  teleporter_pad.to_world_location2_id
+  teleporter_pad.to_world_location2_id,
+  teleporter_pad.faction_id
 from teleporter_pad
-order by teleporter_pad.from_world_location2_id;
+order by teleporter_pad.from_world_location2_id, teleporter_pad.faction_id;
 "
   |> pog.query
   |> pog.returning(decoder)

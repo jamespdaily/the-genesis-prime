@@ -104,9 +104,16 @@ pub type Standing {
   )
 }
 
+/// Whether a move starts the route's next leg or goes on with the one it is in.
+pub type LegChange {
+  NewLeg
+  SameLeg
+}
+
 /// The zone a route moves on to, and what is loaded for it.
 pub type Onward {
   Onward(
+    leg: LegChange,
     zone: Int,
     sources: quest_plan.Sources,
     spawns: Option(Set(Int)),
@@ -320,8 +327,9 @@ pub type Kept {
 }
 
 /// Where a route stands: the zones moved on to, the kills made in this one and at one level,
-/// the level and reason a hunt ended, the hunts that failed running, whether this zone's exit
-/// was tried, the quests completed before the route and the quests abandoned.
+/// the level and reason a hunt ended, the hunts that failed running, the creatures this zone's
+/// hunts leave out, whether this zone's exit was tried, the quests completed before the route
+/// and the quests abandoned.
 pub type Going {
   Going(
     route: Route,
@@ -330,6 +338,8 @@ pub type Going {
     level_kills: #(Int, Int),
     hunt_over: Option(#(Int, HuntEnd)),
     failed_hunts: Int,
+    /// A hunt gave up a fight on a unit of each, so no later hunt of the zone picks one.
+    left_out_of_hunts: Set(Int),
     exit_tried: Bool,
     completed_before: Int,
     abandoned: Set(Int),

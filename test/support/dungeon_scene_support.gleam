@@ -209,6 +209,9 @@ pub fn unit_at(place place: Place, dead dead: Bool) -> unit_state.State {
   )
 }
 
+/// The Holocrypt's choice of the resurrection window (`opcode.0x15a`).
+pub const holocrypt = 2
+
 /// What the unit does with its player's choice of the resurrection window (`opcode.0x15a`).
 pub fn chose(
   unit unit: unit_state.State,
@@ -279,4 +282,14 @@ pub fn moves_asked(
       _ -> Error(Nil)
     }
   })
+}
+
+/// Where the unit's last word to its character asks it to move.
+pub fn moved_to(outs outs: List(unit_out.Out)) -> Place {
+  let assert Ok(unit_out.ToCharacter(character_message.MapChange(
+    move: character_message.Move(place:, ..),
+    ..,
+  ))) = list.last(outs)
+    as "the move is the last thing the unit does"
+  place
 }

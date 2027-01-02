@@ -250,12 +250,14 @@ const pod_row =
   pad.TeleporterRow(
     from_world_location2_id: 33_429,
     to_world_location2_id: 33_464,
+    faction_id: None,
   )
 
 const lab_row =
   pad.TeleporterRow(
     from_world_location2_id: 33_464,
     to_world_location2_id: 33_429,
+    faction_id: None,
   )
 
 /// The pads of the two teleporter rows over the client's fixture tables, with no cave's.
@@ -589,4 +591,56 @@ pub fn a_player_who_lands_in_the_core_stays_until_a_step_off_test() -> Nil {
   let #(back, _) = stepped(pads:, unit: off, to: at(1.0))
   assert back.departing == Some(quest_plan_support.place_of(33_436))
     as "the step back on leads to the Inner Core Chamber"
+}
+
+/// Pads of a side: from 38712 to Thayd's marker (40023) for the Exiles and to Illium's
+/// (40027) for the Dominion, and one from 38927 for both.
+const sided_rows = [
+  pad.TeleporterRow(38_712, 40_023, Some(167)),
+  pad.TeleporterRow(38_712, 40_027, Some(166)),
+  pad.TeleporterRow(38_927, 40_023, None),
+]
+
+pub fn a_pad_of_one_side_leads_only_that_side_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let assert Ok(by_place) =
+    pad.select_teleporters(rows: sided_rows, tables: fixture_tables.shared())
+    as "the three rows select"
+  let pads = Pads(..pad_support.none(), by_place:)
+  // #(what, Faction2, the pad, where it leads)
+  [
+    #("the Exiles' pad", 167, 38_712, 40_023),
+    #("the Dominion's pad", 166, 38_712, 40_027),
+    #("a pad with no side, an Exile", 167, 38_927, 40_023),
+    #("a pad with no side, a Dominion player", 166, 38_927, 40_023),
+  ]
+  |> list.each(fn(row) {
+    let #(what, faction, from_marker, to_marker) = row
+    let on = quest_plan_support.place_of(from_marker)
+    let off = pad_support.off(place: on, x: 6.0, y: 0.0, z: 0.0)
+    let player = portal_support.player_of(faction:, level: 45)
+    assert pad_support.walked(entered: player, pads:, from: off, to: on)
+      == Some(pad.ToAnotherMap(place: quest_plan_support.place_of(to_marker)))
+      as what
+  })
+}
+
+pub fn a_marker_with_a_pad_for_both_sides_and_one_side_is_refused_by_the_load_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let rows = [
+    pad.TeleporterRow(38_712, 40_023, None),
+    pad.TeleporterRow(38_712, 40_027, Some(166)),
+    pad.TeleporterRow(38_927, 40_023, Some(167)),
+  ]
+  let assert Error([refusal]) =
+    pad.select_teleporters(rows:, tables: fixture_tables.shared())
+    as "the marker with both is refused, and only it"
+  assert refusal.row == RowId(38_712)
+  let assert Error([refusal]) =
+    pad.select_teleporters(
+      rows: [pad.TeleporterRow(38_712, 40_023, Some(1))],
+      tables: fixture_tables.shared(),
+    )
+    as "a pad of a faction no player has"
+  assert refusal.row == RowId(38_712)
 }

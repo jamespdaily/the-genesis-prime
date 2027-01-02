@@ -1,5 +1,6 @@
-//// The rows of the step_on_spell table (`priv/migrations/0189_step_on_spells.sql` and
-//// `0197_ship_pads.sql`): the Jumpshrooms and the crashed ships' jump pad.
+//// The rows of the step_on_spell table (`priv/migrations/0189_step_on_spells.sql`,
+//// `0197_ship_pads.sql` and `0211_dust_devils.sql`): the Jumpshrooms, the crashed ships'
+//// jump pad and the dust devils of Malgrave.
 //// Expected values come from these places.
 //// - bezgelor: which spell each mushroom takes and the sphere a player steps into, which
 ////   `pad_support.step_on_rows` holds.
@@ -27,7 +28,7 @@ const halls = [
 /// How far from a hall's centre the foot of its wall lies at the most, in metres.
 const hall_foot = 320.0
 
-pub fn the_load_reads_the_five_stored_rows_test() -> Nil {
+pub fn the_load_reads_the_six_stored_rows_test() -> Nil {
   use <- owned_test.run(60_000)
   let database = database_support.new_database(on: database_support.shared())
   let assert Ok(rows) =

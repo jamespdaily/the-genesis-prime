@@ -546,3 +546,22 @@ pub fn the_report_counts_the_strikes_left_hit_and_without_time_test() -> Nil {
   )
     as words
 }
+
+pub fn a_walk_ordered_behind_a_door_is_told_on_the_ground_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The route orders a walk to the next leg's node wherever the bot stands. Behind a door the
+  // bot takes the way back first, and the order comes again on the ground.
+  let walk = fn(away) {
+    route_bot_support.walk_note(
+      away:,
+      from_zone: 13,
+      to_zone: 29,
+      from: #(0.0, 0.0, 0.0),
+      to: #(3.0, 0.0, 4.0),
+    )
+  }
+  assert walk(None)
+    == Some(Stood(Walked(from_zone: 13, to_zone: 29, metres: 5.0)))
+  // Between a place of World 1833 and one of the leg's world no distance lies.
+  assert walk(Some(1833)) == None
+}

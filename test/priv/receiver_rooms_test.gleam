@@ -52,7 +52,6 @@ import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/message as unit_message
 import genesis_prime/unit/movement/movement
-import genesis_prime/unit/out as unit_out
 import genesis_prime/unit/player/copies
 import genesis_prime/unit/readiness
 import genesis_prime/unit/sight/shown
@@ -518,7 +517,8 @@ fn finished(
       client_cast_id: 2,
       unit_settings: settings,
     )
-  assert portal_support.confirmed(outs:) == [] && used(outs) == []
+  assert portal_support.confirmed(outs:) == []
+    && portal_support.used(outs:) == []
     as "a press before the portal is back counts nothing"
 
   // Back after its release time, it is pressed again.
@@ -740,7 +740,8 @@ fn pressed_portal(
       spell4_base_id: opening.portal_spell4_base_id,
       unit_settings: settings,
     )
-  let assert [event] = used(outs) as "the yes tells the use once"
+  let assert [event] = portal_support.used(outs:)
+    as "the yes tells the use once"
   let #(state, outs) = count_of(state:, rules:, facts:, event:)
   let released =
     list.filter_map(outs, fn(out) {
@@ -751,17 +752,4 @@ fn pressed_portal(
       }
     })
   #(state, released)
-}
-
-/// The uses the unit tells its character among `outs`.
-fn used(outs: List(unit_out.Out)) -> List(objective_event.Event) {
-  list.filter_map(outs, fn(out) {
-    case out {
-      unit_out.ToCharacter(character_message.Event(
-        event: character_message.Counted(objective_event.Used(..) as event),
-        ..,
-      )) -> Ok(event)
-      _ -> Error(Nil)
-    }
-  })
 }

@@ -4,6 +4,7 @@
 //// - `WorldZone.worldLocation2IdExit`: the marker a room is entered at.
 //// - `QuestDirection` entries of quest 8354: the pad to take in each room of the Core.
 //// - The Nursery's pairs and the Conduit's marker 34947: bezgelor's records.
+//// - The ways out of Drusera's story worlds (`drusera_portals_test`).
 //// - The ways back of the Core's (The Core's too) and the Phagelabs' pads, the way out of
 ////   Exo-Lab 71 and the Nursery hall's rows: this server's guesses.
 //// - `QuestDirection` 600, of quest 8804: the door of Exo-Lab 71.
@@ -41,6 +42,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
+import gleam/order
 import gleam/string
 import support/client_tables
 import support/collect_placement_support
@@ -153,10 +155,18 @@ const teleporter_pairs = [
 /// back onto the floor would carry the player in again.
 const hall_rows = [#(40_798, 41_220), #(41_220, 41_221)]
 
-/// The stored teleporter rows as `#(from, to)`, in the order of the pad's marker.
+/// The stored teleporter rows as `#(from, to)`, in the order of the pad's marker and then
+/// of the marker it leads to.
 fn teleporter_rows() -> List(#(Int, Int)) {
   list.map(pad_support.stored_teleporter_rows(), fn(row) {
     #(row.from_world_location2_id, row.to_world_location2_id)
+  })
+  |> in_order
+}
+
+fn in_order(rows: List(#(Int, Int))) -> List(#(Int, Int)) {
+  list.sort(rows, fn(a, b) {
+    order.break_tie(int.compare(a.0, b.0), int.compare(a.1, b.1))
   })
 }
 
@@ -178,23 +188,40 @@ fn landing_of(rows: List(#(Int, Int)), from from: Int) -> Int {
 /// Flamedancer Enclave (32715), and nothing carries a player onto it.
 const one_way_rows = [#(29_589, 32_715)]
 
+/// The way back from each story world of Drusera's quests: from its landing to the capital
+/// marker the portals stand on, Thayd's (40023) and Illium's (40027), one way.
+const story_rows = [
+  #(38_712, 40_023),
+  #(38_712, 40_027),
+  #(38_927, 40_023),
+  #(38_927, 40_027),
+  #(39_878, 40_023),
+  #(39_878, 40_027),
+  #(42_563, 40_023),
+  #(42_563, 40_027),
+  #(48_762, 40_023),
+  #(48_762, 40_027),
+]
+
 /// Every pair, both ways, the hall's two rows and the rows that lead one way.
 fn every_teleporter_row() -> List(#(Int, Int)) {
   list.flat_map(teleporter_pairs, fn(pair) { [pair, #(pair.1, pair.0)] })
   |> list.append(hall_rows)
   |> list.append(one_way_rows)
-  |> list.sort(fn(a, b) { int.compare(a.0, b.0) })
+  |> list.append(story_rows)
+  |> in_order
 }
 
 pub fn the_stored_teleporter_pads_lead_to_each_other_test() -> Nil {
   use <- owned_test.run(30_000)
   assert teleporter_rows() == every_teleporter_row()
-    as "each pair both ways, the Nursery hall's two rows and Exo-Lab XC42's one"
+    as "each pair both ways, the Nursery hall's two rows, Exo-Lab XC42's one and the story worlds' ten"
 }
 
-// The Core and Exo-Lab XC42 are worlds of their own (WorldLocation2 33753 is in World 1982,
-// 29589 in World 1833), so their pads are the ones that change the map.
-pub fn only_the_pads_of_the_core_and_exo_lab_xc42_lead_between_two_worlds_test() -> Nil {
+// The Core, Exo-Lab XC42 and Drusera's five story worlds are worlds of their own
+// (WorldLocation2 33753 is in World 1982, 29589 in World 1833, 38712 in World 2173), so their
+// pads are the ones that change the map.
+pub fn only_the_pads_of_the_core_exo_lab_xc42_and_the_story_worlds_lead_between_two_worlds_test() -> Nil {
   use <- owned_test.run(30_000)
   let rows = teleporter_rows()
   assert list.length(rows) == list.length(every_teleporter_row())
@@ -202,7 +229,10 @@ pub fn only_the_pads_of_the_core_and_exo_lab_xc42_lead_between_two_worlds_test()
   assert list.filter(rows, fn(row) {
       marker(row.0).world_id != marker(row.1).world_id
     })
-    == [#(29_589, 32_715), #(33_436, 33_753), #(33_753, 33_436)]
+    == in_order(list.append(
+      [#(29_589, 32_715), #(33_436, 33_753), #(33_753, 33_436)],
+      story_rows,
+    ))
 }
 
 pub fn a_player_who_lands_in_the_lab_stays_until_a_step_off_test() -> Nil {
@@ -307,21 +337,26 @@ pub fn no_landing_is_within_reach_of_another_pad_test() -> Nil {
   let pads = pad_support.stored_teleporters()
   assert list.length(pads.by_place) == list.length(every_teleporter_row())
     as "the setup: every pad is stored"
-  let player = portal_support.player(level: 22)
+  let players =
+    list.map([166, 167], fn(faction) {
+      portal_support.player_of(faction:, level: 22)
+    })
   list.each(pads.by_place, fn(teleporter) {
     // Every pad but the one at the landing, which leads back.
     let others =
       list.filter(pads.by_place, fn(other) { other.pad != teleporter.landing })
     let from =
       pad_support.off(place: teleporter.landing, x: 1000.0, y: 0.0, z: 0.0)
-    assert pad_support.walked(
-        entered: player,
-        pads: Pads(..pads, by_place: others),
-        from:,
-        to: teleporter.landing,
-      )
-      == None
-      as "a player who lands is not carried on at once"
+    list.each(players, fn(player) {
+      assert pad_support.walked(
+          entered: player,
+          pads: Pads(..pads, by_place: others),
+          from:,
+          to: teleporter.landing,
+        )
+        == None
+        as "a player who lands is not carried on at once"
+    })
   })
 }
 

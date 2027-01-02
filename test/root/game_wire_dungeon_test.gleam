@@ -140,7 +140,7 @@ fn walk_in(
   assert shown.existing_difficulty == existing
 
   choose_normal(game:, unit_id: shown.unit_id)
-  changed_to(world_id: 1336, time:, game:, have:)
+  game_wire_support.changed_to(world_id: 1336, time:, game:, have:)
 }
 
 /// The one dialog (opcode.0x164) the frames show.
@@ -200,15 +200,9 @@ fn choose_normal(game game: Game, unit_id unit_id: Int) -> Nil {
 
 /// Whether the player the frames create stands at the dungeon's return place.
 fn stands_at_the_return_place(frames: List(Frame)) -> Bool {
-  let own = game_client.unit_create_player_in(frames:)
-  let return_place = quest_plan_support.place_of(location_id: 24_997)
-  game_wire_support.is_near(
-    left: game_client.placed_by_tail(tail: own.tail),
-    right: #(
-      start_place.x(return_place),
-      start_place.y(return_place),
-      start_place.z(return_place),
-    ),
+  game_wire_support.player_stands_at(
+    frames:,
+    place: quest_plan_support.place_of(location_id: 24_997),
   )
 }
 
@@ -437,25 +431,6 @@ pub fn walking_in_and_choosing_normal_puts_the_player_in_its_own_copy_test() -> 
   login_support.stop(started)
 }
 
-/// The frames of the change of world the client has asked for, whose join is one millisecond
-/// on: one 0x00AD, to the world `world_id`.
-fn changed_to(
-  world_id world_id: Int,
-  time time: driven_time.Time,
-  game game: game_client.Game,
-  have have: BitArray,
-) -> #(List(Frame), BitArray) {
-  let #(leaving, have) = read_settled(time:, game:, have:)
-  driven_time.advance(time:, ms: 1)
-  let #(after, have) = read_settled(time:, game:, have:)
-  let frames = list.append(leaving, after)
-  let assert [change] = game_wire_support.of_id(frames, enter_world.message_id)
-    as "opcode.0xad: the player changes world once"
-  let assert Ok(change) = enter_world.decode(change.body)
-  assert change.world_id == world_id as "into the world asked for"
-  #(frames, have)
-}
-
 /// Plays the character: the frames of its entry and of what follows until the server is quiet.
 fn entered(
   time time: driven_time.Time,
@@ -559,7 +534,8 @@ pub fn what_a_player_kills_in_its_copy_stays_dead_until_the_copy_has_stood_empty
     as "B's blow kills, and the Holocrypt and Exit Instance are offered"
   let unit_id = game_client.unit_create_player_in(frames: entry).unit_id
   game_client.choose_resurrection(game:, unit_id:, choice: 2)
-  let #(back, _) = changed_to(world_id: 1336, time:, game:, have:)
+  let #(back, _) =
+    game_wire_support.changed_to(world_id: 1336, time:, game:, have:)
   let own = game_client.unit_create_player_in(frames: back)
   assert game_wire_support.is_near(
     left: game_client.placed_by_tail(tail: own.tail),
@@ -629,7 +605,8 @@ pub fn a_dead_player_who_exits_the_dungeon_enters_the_world_outside_alive_test()
 
   let unit_id = game_client.unit_create_player_in(frames: entry).unit_id
   game_client.choose_resurrection(game:, unit_id:, choice: 32)
-  let #(outside, _) = changed_to(world_id: 22, time:, game:, have:)
+  let #(outside, _) =
+    game_wire_support.changed_to(world_id: 22, time:, game:, have:)
   assert stands_at_the_return_place(outside)
     as "on the stairs beside the entrance"
   let own = game_client.unit_create_player_in(frames: outside)
@@ -987,9 +964,19 @@ pub fn a_party_plays_one_dungeon_copy_and_is_moved_out_on_the_wire_test() -> Nil
 
   driven_time.advance(time:, ms: 30_000)
   let #(first_out, _) =
-    changed_to(world_id: 22, time:, game: first, have: first_have)
+    game_wire_support.changed_to(
+      world_id: 22,
+      time:,
+      game: first,
+      have: first_have,
+    )
   let #(second_out, _) =
-    changed_to(world_id: 22, time:, game: second, have: second_have)
+    game_wire_support.changed_to(
+      world_id: 22,
+      time:,
+      game: second,
+      have: second_have,
+    )
   list.each([first_out, second_out], fn(frames) {
     assert window_and_world(frames)
       == [pending_removal_cancel.message_id, enter_world.message_id]
@@ -1049,7 +1036,8 @@ pub fn a_boat_is_clicked_and_leads_into_the_dungeon_on_the_wire_test() -> Nil {
   assert shown.unit_id == boat.unit_id
 
   choose_normal(game:, unit_id: shown.unit_id)
-  let #(_, _) = changed_to(world_id: 1263, time:, game:, have:)
+  let #(_, _) =
+    game_wire_support.changed_to(world_id: 1263, time:, game:, have:)
   game_client.close(game:)
   login_support.stop(started)
 }
@@ -1366,7 +1354,12 @@ fn boarded(
     )
   choose_normal(game:, unit_id: shown.unit_id)
   let #(aboard, have) =
-    changed_to(world_id: boarding.world_id, time:, game:, have:)
+    game_wire_support.changed_to(
+      world_id: boarding.world_id,
+      time:,
+      game:,
+      have:,
+    )
   let assert Ok(loaded) =
     terrain_loaded.encode(TerrainLoaded(world_zone_id: boarding.world_zone_id))
   game_client.send_world(
@@ -1409,7 +1402,8 @@ fn leaves_by_the_exit(
       unit_id: exit.0,
     )
   say_yes(game:, confirmed: cast.confirmed, spell4_base:)
-  let #(outside, _) = changed_to(world_id:, time:, game:, have:)
+  let #(outside, _) =
+    game_wire_support.changed_to(world_id:, time:, game:, have:)
   let own = game_client.unit_create_player_in(frames: outside)
   let back = quest_plan_support.place_of(location_id: return_location_id)
   assert game_wire_support.is_near(
