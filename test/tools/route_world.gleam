@@ -58,6 +58,8 @@ pub type Asked {
     done: List(Int),
     /// `--only`: the quests the run takes up, none for every quest.
     only: Option(List(Int)),
+    /// `--result`: the file the run's one result line is written to.
+    result: Option(String),
   )
 }
 
@@ -164,6 +166,7 @@ pub fn asked(arguments: List(String)) -> Result(Asked, Refused) {
       grant_fare: False,
       done: [],
       only: None,
+      result: None,
     ),
   )
 }

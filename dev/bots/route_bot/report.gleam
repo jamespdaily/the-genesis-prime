@@ -733,6 +733,16 @@ fn collecting(
 @external(erlang, "terrain_walk_ffi", "total_bytes")
 fn total_memory() -> Int
 
+/// The run as one line.
+pub fn result_line(
+  tables _tables: table_store.Tables,
+  gathered _gathered: Gathered,
+  ending _ending: Ending,
+  ms _ms: Int,
+) -> String {
+  ""
+}
+
 /// The report in words.
 pub fn render(
   tables tables: table_store.Tables,

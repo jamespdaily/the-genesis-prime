@@ -14,7 +14,7 @@ import data/world/terrain_support
 import genesis_prime/platform/step/runtime
 import gleam/int
 import gleam/list
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import simplifile
@@ -217,4 +217,13 @@ pub fn done_and_only_are_read_and_told_as_stand_ins_test() -> Nil {
   )
   let assert Ok(plain) = route_world.asked(["--creation", "477"])
   assert route_world.stand_ins(plain) == []
+}
+
+pub fn the_result_argument_names_the_file_of_the_line_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(asked) =
+    route_world.asked(["--creation", "477", "--result", "folder/477_46.part"])
+  assert asked.result == Some("folder/477_46.part")
+  let assert Ok(plain) = route_world.asked(["--creation", "477"])
+  assert plain.result == None
 }
