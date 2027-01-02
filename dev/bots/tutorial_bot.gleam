@@ -925,7 +925,7 @@ fn walk(
   place place: Point,
   onward onward: Onward,
 ) -> Result(Bot, Halt) {
-  let bot = moving.move(bot, to: place)
+  use bot <- result.try(moving.move(bot, to: place))
   game_client.report_zone(game: bot.game, old: bot.zone, new: onward.zone)
   moving.load_terrain(bot, zone: onward.zone)
   let refusals = entering.left_behind(bot)
@@ -1269,6 +1269,7 @@ fn carry_out(
       presses.project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) ->
       fights.slay(bot:, creatures:, kills: 1, slaying: fight_plan.ForQuest)
+      |> result.map(quests.looted(_, since: began))
     quest_plan.PassThrough(creature:, ..) ->
       quests.pass_through(bot:, creature:)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->

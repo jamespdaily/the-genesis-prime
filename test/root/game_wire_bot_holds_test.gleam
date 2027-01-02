@@ -6,7 +6,6 @@
 //// - Quest2 6571: its goal counts item 16136, which the kill of Creature2 50994 drops.
 
 import bots/quest_walk
-import gleam/list
 import pog
 import support/client_tables
 import support/quest_walk_support.{type World}
