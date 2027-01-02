@@ -4731,14 +4731,23 @@ pub fn a_tool_whose_target_must_be_wounded_names_the_percent_test() -> Nil {
 pub fn a_linked_item_slot_names_every_creature_that_is_pressed_test() -> Nil {
   // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
-  // QuestObjective 14551 (type 32, slot 0 of quest 8050): the creatures 40114 to 40121 link
-  // it, and each has the activate spell 41294 of 2000 ms. A slot one creature links is a use
-  // of that creature, as `a_virtual_item_slot_is_a_use_of_its_linked_creature_test` holds.
-  let assert PressOneOf(8050, 0, ways) =
-    plan(frames: quest_plan_support.holding(quest: 8050, credits: []))
-  assert list.map(ways, fn(way) { #(way.creature, way.cast_ms) })
-    == list.map(
-      [40_114, 40_115, 40_116, 40_117, 40_118, 40_119, 40_120, 40_121],
-      fn(creature) { #(creature, 2000) },
-    )
+  // Slot 0 of quest 8050 (QuestObjective 14551) and of its Dominion twin 7971 (14367) are
+  // type 32: the creatures 40114 to 40121 and 39122 to 39128 link them, and each has the
+  // activate spell 41294 of 2000 ms. A slot one creature links is a use of that creature,
+  // as `a_virtual_item_slot_is_a_use_of_its_linked_creature_test` holds.
+  list.each(
+    [
+      #(8050, [40_114, 40_115, 40_116, 40_117, 40_118, 40_119, 40_120, 40_121]),
+      #(7971, [39_122, 39_123, 39_124, 39_125, 39_126, 39_127, 39_128]),
+    ],
+    fn(row) {
+      let #(quest, creatures) = row
+      let assert PressOneOf(planned, 0, ways) =
+        plan(frames: quest_plan_support.holding(quest:, credits: []))
+      assert planned == quest
+      assert list.map(ways, fn(way) { #(way.creature, way.cast_ms) })
+        == list.map(creatures, fn(creature) { #(creature, 2000) })
+        as int.to_string(quest)
+    },
+  )
 }

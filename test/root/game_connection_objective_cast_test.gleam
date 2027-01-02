@@ -52,6 +52,7 @@ import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{ObjectsUnseen}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -1636,4 +1637,103 @@ pub fn a_login_with_two_summons_keeps_the_count_and_the_button_test() -> Nil {
   let #(_, third) = summoned(state:, ms: 0, client_cast_id: 1)
   assert third == [progress_of(quest: robot_quest, progress: 3)]
     as "the count of 2 is kept: the next summon is the third"
+}
+
+/// Quest2 8604's objective 15363 (type 11, count 8), its tool Spell4 43164 (castTime 2000,
+/// range 15.0, TargetCast Prerequisite 17071: health at 50 % or less and not under 43164),
+/// and its creature.
+const plan_quest = 8604
+
+const plan_goal = 15_363
+
+const reboot_spell = 43_164
+
+/// A Defiled Protector (Creature2 41884: display 28909) as unit 40, told a maximum health of
+/// 100 (property 7) and a health of 50.
+fn wounded_protector(
+  state state: game_connection.State,
+) -> game_connection.State {
+  let bits = float32.to_bits(100.0)
+  shown(state:, events: [
+    appears_at_ten(
+      unit_id: 40,
+      creature_id: 41_884,
+      display_info_id: 28_909,
+      outfit_info_id: 0,
+      hit_radius: 1.0,
+    ),
+    connection_support.news_sent_by_a_peer(
+      unit_id: 40,
+      news: unit_news.PropertiesChanged(properties: [
+        UnitProperty(property_id: 7, base: bits, value: bits),
+      ]),
+    ),
+    connection_support.news_sent_by_a_peer(
+      unit_id: 40,
+      news: unit_news.Health(health: 50, dead: False),
+    ),
+  ])
+}
+
+/// The press of the tool at unit 40, run to past the end of its cast.
+fn pressed_reboot(
+  state state: game_connection.State,
+  ms ms: Int,
+  client_cast_id client_cast_id: Int,
+) -> #(game_connection.State, List(#(Int, BitArray))) {
+  pressed_and_kept(
+    state:,
+    ms:,
+    press: press_at(spell4_id: reboot_spell, unit_id: 40, client_cast_id:),
+    until_ms: ms + 4999,
+    keeping: [0x07FC, 0x0361],
+  )
+}
+
+pub fn a_wounded_unit_takes_its_tool_once_until_it_is_removed_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The server counts a stand of objective 15363 again: 2 stands for a count of 8.
+  let settings =
+    connection_state.Settings(
+      ..connection_support.settings(),
+      reused_unit_objectives: set.from_list([plan_goal]),
+    )
+  let #(state, _) =
+    connection_support.entered_as_with_quests_in(
+      settings:,
+      character: Character(
+        ..connection_support.world_character(),
+        level: 49,
+        faction_id: 167,
+      ),
+      quests: [quest_support.accepted(quest_id: plan_quest, progress: [0])],
+    )
+  let #(state, first) =
+    pressed_reboot(state: wounded_protector(state:), ms: 0, client_cast_id: 7)
+  assert first == [progress_of(quest: plan_quest, progress: 1)]
+    as "opcode.0x361 {8604, 0, 1}: 50 % is accepted and the go counts"
+  let #(state, again) = pressed_reboot(state:, ms: 5000, client_cast_id: 8)
+  let assert [#(0x07FC, refusal)] = again
+    as "opcode.0x7fc alone: the unit is already under Spell4 43164, so it counts nothing"
+  let assert Ok(refused) = spell_cast_refused.decode(refusal)
+  assert refused.client_cast_id == 8
+    && cast_result.to_value(refused.result) == 281
+    as "opcode.0x7fc {8, 43164, 281}: Prerequisite 17071's second condition"
+  // The unit dies, its body is removed, and it respawns under the same unit id.
+  let state =
+    shown(state:, events: [
+      connection_support.news_sent_by_a_peer(unit_id: 40, news: unit_news.Died),
+      connection_support.news_sent_by_a_peer(
+        unit_id: 40,
+        news: unit_news.Removed,
+      ),
+    ])
+  let #(_, respawned) =
+    pressed_reboot(
+      state: wounded_protector(state:),
+      ms: 10_000,
+      client_cast_id: 9,
+    )
+  assert respawned == [progress_of(quest: plan_quest, progress: 2)]
+    as "opcode.0x361 {8604, 0, 2}: the body that respawns holds no Spell4 43164"
 }
