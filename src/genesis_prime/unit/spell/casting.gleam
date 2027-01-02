@@ -1027,6 +1027,7 @@ fn thrown_off(
 fn projector_link(
   unit_settings unit_settings: UnitSettings,
   entered entered: unit_state.State,
+  now now: Now,
   target target: target_group.Unit,
   unit_id unit_id: Int,
   checklist_index checklist_index: Int,
@@ -1038,7 +1039,7 @@ fn projector_link(
         tables:,
         activations: unit_settings.activations(unit_settings:),
         state: entered.cast,
-        caster: caster_of(tables:, entered:),
+        caster: seeing(caster: caster_of(tables:, entered:), entered:, now:),
       )(unit_id, row, checklist_index)
     Error(Nil) -> activate.NoLink
   }
@@ -2476,6 +2477,7 @@ fn effect_carried(
             projector_link(
               unit_settings:,
               entered:,
+              now:,
               target:,
               unit_id:,
               checklist_index:,

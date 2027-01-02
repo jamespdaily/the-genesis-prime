@@ -7,7 +7,8 @@
 //// holds no unit of her within 128 m, so a player shown her before the data is taken could
 //// never take it. No client row and no retail record says when she appears. The lead is
 //// bezgelor, which gates her on the same quest and shows her only while the quest's kill
-//// goal is open; this server does not hide her again.
+//// goal is open; this server does not hide her after the kill or the hand-in. Giving the
+//// quest up hides her, as the goal is then not done.
 ////
 //// ```
 //// spawn gate ─▶ PrerequisiteId -31923 ─▶ a row of type 68 (objective done) the server holds

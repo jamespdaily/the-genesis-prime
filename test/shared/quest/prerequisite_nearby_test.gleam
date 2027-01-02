@@ -13,7 +13,7 @@ import genesis_prime/shared/quest/prerequisite.{type Prerequisite, type Subject}
 import genesis_prime/unit/sight/shown
 import gleam/dict
 import gleam/list
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import shared/quest/prerequisite_support
 import support/character_tables
 import support/place_support
@@ -50,13 +50,15 @@ fn holding(units: List(shown.Shown)) -> Subject {
   let picture =
     list.index_map(units, fn(unit, index) { #(index + 1, unit) })
     |> dict.from_list
-  prerequisite.with_surroundings(
-    subject: prerequisite_support.holding(held: [], second_unit: None),
-    surroundings: prerequisite.Surroundings(
-      player: away(x: 0.0, y: 0.0),
-      held: fn(creature_id) {
-        shown.places_of(picture:, creature_id:, now_ms: 0)
-      },
+  prerequisite.Subject(
+    ..prerequisite_support.holding(held: [], second_unit: None),
+    surroundings: Some(
+      prerequisite.Surroundings(
+        player: away(x: 0.0, y: 0.0),
+        held: fn(creature_id) {
+          shown.places_of(picture:, creature_id:, now_ms: 0)
+        },
+      ),
     ),
   )
 }

@@ -31,7 +31,7 @@ import unitest
 
 const world = 22
 
-const exile = 167
+const dominion = 166
 
 const stealth_device = 30_516
 
@@ -133,7 +133,7 @@ fn at_the_data_device(name: String) -> #(Play, login_support.Started) {
   )
 }
 
-/// An Exile of level 45 entered 1 m from the marker.
+/// A Dominion character of level 45 entered 1 m from the marker.
 fn entered(
   name name: String,
   held held: List(Int),
@@ -145,7 +145,7 @@ fn entered(
     tables: character_tables.shared(),
     setup: played_wire_support.Setup(
       name:,
-      faction: exile,
+      faction: dominion,
       level: 45,
       held:,
       completed:,

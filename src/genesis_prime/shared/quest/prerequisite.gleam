@@ -25,7 +25,7 @@
 //// - Type 26: the player is in the zone or one above it (`Prerequisite.prerequisiteTypeId.26`).
 //// - Type 31: whether a unit of the Creature2 stands within the value of the player, by the
 ////   units the player is shown, corpses too (`Prerequisite.prerequisiteTypeId.31`, `0x14049ed50`).
-////   Only a player's press holds them (`with_surroundings`).
+////   Only a player's press holds them (`Surroundings`).
 //// - Types 38 and 39: who the first unit is (`Prerequisite.prerequisiteTypeId.38`, `.39`).
 //// - Type 44: the first unit is in the TargetGroup the value names, by its Creature2 id and
 ////   current faction (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`, `0x1403b4a20`).
@@ -792,14 +792,6 @@ pub type Surroundings {
     /// The places of the held units made from this Creature2 row.
     held: fn(Int) -> List(Place),
   )
-}
-
-/// The subject with the checking player's place and the units its client holds.
-pub fn with_surroundings(
-  subject subject: Subject,
-  surroundings surroundings: Surroundings,
-) -> Subject {
-  Subject(..subject, surroundings: Some(surroundings))
 }
 
 /// The subject with the interactions the player's casts hold open, which type 170 reads.
@@ -4470,7 +4462,7 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Prerequisites",
-      missing: "type 31 (a unit within a distance of the player) outside a player's press: only a press of a unit, a cast in the world and a summoned unit's go-to read it, so the spell plan treats an effect row behind it as unread, and the visibility of a creature and the character's checks read it as not read",
+      missing: "type 31 (a unit within a distance of the player) outside a player's press: only a press of a unit, a cast in the world and a summoned unit's go-to read it, so the spell plan treats an effect row behind it as unread, and the visibility of a creature and the character's checks read it as not read; and the other players, the pets and the bots the client counts too: the server looks only at shown creatures and objects",
     ),
     gap.Entry(
       area: "Prerequisites",

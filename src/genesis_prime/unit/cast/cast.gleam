@@ -9800,6 +9800,10 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Casting",
+      missing: "The prerequisite of a Proxy with a delay is asked at the go and not when the delay has run, so a condition that an earlier child of the same cast meets fails: the Stalker's Tactical Retreat (Spell4 38912) gives its 2 s of stealth, and its row 180893 never starts the lasting stealth (Spell4 38784).",
+    ),
+    gap.Entry(
+      area: "Casting",
       missing: "A switch of action set or of stance does not end a toggle the player pressed: Power Link stays on, with its bonus on the party members inside, until it is pressed again, Kinetic Energy runs low, or the Warrior dies or leaves. Whether the client expects the switch to end it is not known.",
     ),
     gap.Entry(

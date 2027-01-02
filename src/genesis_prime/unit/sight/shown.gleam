@@ -83,6 +83,7 @@ import genesis_prime/shared/unit/unit_facts.{
 import genesis_prime/unit/life/player_life.{type Life}
 import genesis_prime/unit/sight/held_state.{type HeldState}
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -563,12 +564,13 @@ pub fn places_of(
   now_ms now_ms: Int,
 ) -> List(Place) {
   dict.fold(picture, [], fn(places, unit_id, one) {
-    case
-      creature_of(shown: one) == Ok(Creature2Id(creature_id)),
-      place_of(picture:, unit_id:, now_ms:)
-    {
-      True, Ok(place) -> [place, ..places]
-      _, _ -> places
+    use <- bool.guard(
+      when: creature_of(shown: one) != Ok(Creature2Id(creature_id)),
+      return: places,
+    )
+    case place_of(picture:, unit_id:, now_ms:) {
+      Ok(place) -> [place, ..places]
+      Error(Nil) -> places
     }
   })
 }
