@@ -63,19 +63,20 @@
 //// ```
 ////
 //// A visibility change, a tell with no answer: the connection's end-of-step check
-//// (genesis_prime/unit/sight/visibility_check) found that the visibility
-//// prerequisites failing for its player are now a different set, and the map shows
-//// or hides the units that set names, in the player's sight, with the same unit ids:
+//// (genesis_prime/unit/sight/visibility_check) found that the sight keys failing for
+//// its player (genesis_prime/shared/quest/visibility) are now a different set, and the
+//// map shows or hides the units that set names, in the player's sight, with the same
+//// unit ids:
 ////
 //// ```
 //// connection c1                      map                                      shell
 ////   VisibilityChanged(c1, hidden) ─▶ Told ─▶ player of c1 holds hidden already: nothing
 ////                                          for each object and spawn in c1's sight whose
-////                                          visibility prerequisite left the set (shown):
+////                                          sight key left the set (shown):
 ////                                            ObjectsSeen(its spawn, its 0x262) ─▶ send to c1
 ////                                            Seen(c1, g) to its creature     ─▶ (a creature is started
 ////                                                                               if none lives)
-////                                          for each whose prerequisite entered the set (hidden):
+////                                          for each whose key entered the set (hidden):
 ////                                            ObjectsUnseen(its unit id)      ─▶ send to c1
 ////                                            Unseen(c1, g) to its creature, the unit's 0x355 to c1,
 ////                                            and Withdrew if c1 stood in its ring
@@ -83,8 +84,8 @@
 //// ```
 ////
 //// A static object or a spawn with no visibility prerequisite (0), or one the server
-//// does not read (`Verdict.NotRead`), is never hidden: only a prerequisite that
-//// `Fails` for the player is in `hidden`.
+//// does not read (`Verdict.NotRead`), is never hidden: only the key of a prerequisite
+//// that `Fails` for the player is in `hidden`.
 ////
 //// A move, a tell with no answer, which decides sight only:
 ////
@@ -870,8 +871,8 @@
 
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Faction2Id, type PathSoldierEventId,
-  type PrerequisiteId, type PublicEventId, Faction2Id,
+  type Creature2Id, type Faction2Id, type PathSoldierEventId, type PublicEventId,
+  Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
@@ -942,6 +943,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type HouseChange, type PlotChange}
 import genesis_prime/shared/player/zone_pvp
 import genesis_prime/shared/public_event/news as public_event_news
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction
@@ -1157,9 +1159,9 @@ pub type RelationState {
 /// the move sequence number of its place, the hostile spawns whose ring it
 /// stands in, empty until it is ready and while it is stealthed or dead, and whether it
 /// is stealthed and whether it is alive, as its connection last told, and the
-/// visibility prerequisites that fail for it, as its join or its connection last
-/// told (`Join`, `VisibilityChanged`): a static object or a spawn whose creature's
-/// visibility prerequisite is in `hidden` is in neither `objects` nor `seen`.
+/// sight keys that fail for it, as its join or its connection last told (`Join`,
+/// `VisibilityChanged`): a static object or a spawn whose sight key is in `hidden` is
+/// in neither `objects` nor `seen`.
 /// `group_id` is the group its unit last told (`GroupChanged`), 0 for none, which a creature's
 /// death reads to pick who the kill is owed to.
 /// `owned` are the unit ids of its bots, as its unit told them (`OwnedNews`): a viewer
@@ -1180,7 +1182,7 @@ type Player {
     inside: Set(SpawnId),
     stealth: Stealth,
     life: Life,
-    hidden: Set(PrerequisiteId),
+    hidden: Set(SightKey),
     group_id: Int,
     buildings: List(Int),
     owned: Set(Int),
@@ -5501,7 +5503,7 @@ fn issued(state state: State) -> #(State, Generation) {
 fn world_in_sight(
   state state: State,
   place place: Place,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(Set(SpawnId), Set(SpawnId)) {
   let #(creatures, objects) = stored_in_sight(state:, place:, hidden:)
   #(
@@ -5516,13 +5518,13 @@ fn world_in_sight(
 }
 
 /// The stored creature spawns of the map's world within sight of `place`, through the cell
-/// index, but those whose visibility prerequisite is in `hidden` (`shown`), and the static
+/// index, but those whose sight key is in `hidden` (`shown`), and the static
 /// objects in sight (`object_in_sight`): the stored ones through the cell index, and the
 /// props and duel flags, which it does not hold. A run-only spawn names no creature here.
 fn stored_in_sight(
   state state: State,
   place place: Place,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(Set(SpawnId), Set(SpawnId)) {
   let spawns = state.settings.spawns
   let #(creatures, objects) =
@@ -5565,14 +5567,14 @@ fn stored_in_sight(
 }
 
 /// Whether the player at `place` sees the static object: it is within sight, its
-/// visibility prerequisite is not in `hidden` (`shown`), no use released it
+/// sight key is not in `hidden` (`shown`), no use released it
 /// (`released_objects`) and no goal holds it back (`held_back`).
 fn object_in_sight(
   state state: State,
   id id: SpawnId,
   object object: StaticObject,
   place place: Place,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> Bool {
   sight.sees(place, object.place)
   && shown(visibility: object.visibility, hidden:)
@@ -5920,14 +5922,14 @@ fn in_sight_of_spawn(
   }
 }
 
-/// Whether a unit with this visibility prerequisite is shown to a player whose
-/// failing prerequisites are `hidden`: it is unless its prerequisite is one of them.
+/// Whether a unit with this sight key is shown to a player whose failing keys are
+/// `hidden`: it is unless its key is one of them.
 fn shown(
-  visibility visibility: Option(PrerequisiteId),
-  hidden hidden: Set(PrerequisiteId),
+  visibility visibility: Option(SightKey),
+  hidden hidden: Set(SightKey),
 ) -> Bool {
   case visibility {
-    Some(prerequisite_id) -> !set.contains(hidden, prerequisite_id)
+    Some(key) -> !set.contains(hidden, key)
     option.None -> True
   }
 }
@@ -6589,15 +6591,15 @@ fn told_about_player(
   }
 }
 
-/// The unit's player now has `hidden` as the visibility prerequisites that
-/// fail for it: the units whose prerequisite left the set are shown within its
-/// sight and the units whose prerequisite entered it are hidden, with the same
+/// The unit's player now has `hidden` as the sight keys that fail for it: the
+/// units whose key left the set are shown within its sight and the units whose
+/// key entered it are hidden, with the same
 /// unit ids, as the module's `VisibilityChanged` says. An address that is no unit
 /// of the map, or a set equal to the held one, changes nothing.
 fn visibility_changed(
   state state: State,
   unit unit: UnitAddress,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
@@ -6936,7 +6938,7 @@ fn joined(
   character character: Character,
   place place: Place,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,
@@ -7106,7 +7108,7 @@ fn joined_new(
   character character: Character,
   place place: Place,
   life life: Life,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,

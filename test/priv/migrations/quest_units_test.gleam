@@ -378,7 +378,7 @@ fn hidden_from(creature: Int, level: Int, quests: List(QuestRow)) -> Bool {
     prerequisite.load(id: gate, lookups: prerequisite.lookups_of(tables:))
     as "the client's rows hold the prerequisite"
   visibility.hidden_at_entry(
-    prerequisites: [loaded],
+    gates: [visibility.of_no_unit(loaded)],
     tables:,
     character: Character(..connection_support.world_character(), level:),
     place: connection_support.entry_place(),
@@ -386,7 +386,7 @@ fn hidden_from(creature: Int, level: Int, quests: List(QuestRow)) -> Bool {
     health: None,
     open_sets: [],
   )
-  |> set.contains(gate)
+  |> set.contains(visibility.EveryUnit(gate))
 }
 
 pub fn a_unit_is_hidden_from_a_player_without_its_quest_test() -> Nil {

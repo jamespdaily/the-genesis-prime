@@ -11,15 +11,15 @@
 ////   player's sight, and, when the set changes, shows and hides the units in the
 ////   player's sight with the unit ids they keep. A creature of a hidden spawn takes
 ////   no player into its ring.
+//// - Creature2 39904, the Timed Explosive, holds prerequisiteIdVisibility 15881, which
+////   reads the unit's own place on the quest's list, so each place has a key of its own.
 //// - Sight (`genesis_prime/shared/unit/sight`): 1024 units, 3D, inclusive; the ring of
 ////   a hostile creature is the map's aggro range, 10 units.
 //// - A Dagun is hostile to the Dominion player the map's tests join as
 ////   (`map_ring_test`).
 
 import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
-import genesis_prime/data/table/id.{
-  type PrerequisiteId, Creature2Id, PrerequisiteId,
-}
+import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -32,6 +32,7 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, CreatedWithChecklist, StaticObject,
 }
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
@@ -48,11 +49,12 @@ const start_arrow_prerequisite = 41_803
 /// Creature2.prerequisiteIdVisibility of the hoverboard hologram (73619).
 const hologram_prerequisite = 41_795
 
-fn prerequisite(number: Int) -> PrerequisiteId {
-  PrerequisiteId(number)
+/// The sight key of a unit behind this prerequisite, which reads no unit.
+fn prerequisite(number: Int) -> SightKey {
+  visibility.EveryUnit(PrerequisiteId(number))
 }
 
-fn hidden(numbers: List(Int)) -> set.Set(PrerequisiteId) {
+fn hidden(numbers: List(Int)) -> set.Set(SightKey) {
   set.from_list(list.map(numbers, prerequisite))
 }
 
@@ -65,7 +67,7 @@ fn place_at(x: Float) -> Place {
 fn object(
   number number: Int,
   creature creature: Int,
-  visibility visibility: option.Option(PrerequisiteId),
+  visibility visibility: option.Option(SightKey),
   x x: Float,
 ) -> StaticObject {
   StaticObject(
@@ -573,4 +575,63 @@ pub fn a_second_join_with_a_newly_hidden_unit_removes_it_and_replays_the_rest_te
     as "a later change sends the arrow the replay left out, so the map held it as unseen"
   assert spawns.creature_sends(shown) == [#(creature, "Seen by 1")]
     as "and the creature is watched again"
+}
+
+/// A Timed Explosive (Creature2 39904) at `x`, at this place on its quest's list.
+fn explosive(number number: Int, x x: Float, place place: Int) -> StaticObject {
+  StaticObject(
+    ..object(
+      number:,
+      creature: 39_904,
+      visibility: Some(visibility.ListPlace(PrerequisiteId(15_881), place)),
+      x:,
+    ),
+    checklist_index: place,
+  )
+}
+
+pub fn the_map_shows_the_unit_whose_place_was_counted_test() -> Nil {
+  use <- owned_test.run(5000)
+  let state =
+    started(creatures: [], objects: [
+      explosive(number: 101, x: 0.0, place: 1),
+      explosive(number: 102, x: 10.0, place: 2),
+    ])
+  let both =
+    set.from_list([
+      visibility.ListPlace(PrerequisiteId(15_881), 1),
+      visibility.ListPlace(PrerequisiteId(15_881), 2),
+    ])
+  let #(state, joined) =
+    spawns.join_hiding(
+      state:,
+      at_ms: 6000,
+      connection: 1,
+      x: 0.0,
+      alive: True,
+      hidden: both,
+    )
+  assert object_notices(joined) == [] as "neither explosive is sent at the join"
+  let #(_, counted) =
+    spawns.visibility_changed(
+      state:,
+      at_ms: 7000,
+      connection: 1,
+      hidden: set.from_list([
+        visibility.ListPlace(PrerequisiteId(15_881), 2),
+      ]),
+    )
+  let assert [Seen(connection: 1, creatures: [39_904], unit_ids: [_])] =
+    object_notices(counted)
+    as "the key of place 1 no longer fails: one explosive is sent"
+  let assert [checklist_index] =
+    list.flat_map(support.sends(counted), fn(sent) {
+      case sent.1 {
+        map_message.Noticed(notice: map_message.ObjectsSeen(units:)) ->
+          list.map(units, fn(unit) { holoring_message(unit.1).checklist_index })
+        _ -> []
+      }
+    })
+    as "one unit is sent"
+  assert checklist_index == 1 as "the explosive of place 1, and no other"
 }

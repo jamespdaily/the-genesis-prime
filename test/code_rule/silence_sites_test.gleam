@@ -126,8 +126,8 @@ fn hearing_rows() -> List(Row) {
 
 fn moving_rows() -> List(Row) {
   [
-    Row("move", ClassA, [0, 1, 0, 0, 0, 0]),
-    Row("visit", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("stride", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("freed", ClassA, [0, 1, 0, 0, 0, 0]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
   ]
 }
@@ -169,6 +169,7 @@ fn entering_rows() -> List(Row) {
 
 fn quests_rows() -> List(Row) {
   [
+    Row("looted", ClassA, [1, 0, 0, 0, 0, 0]),
     Row("mentioned", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("accept_from", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("accepted", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),

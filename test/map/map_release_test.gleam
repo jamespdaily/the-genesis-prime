@@ -38,6 +38,7 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
 import genesis_prime/shared/creature/static_object.{
   type StaticObject, StaticObject,
 }
+import genesis_prime/shared/quest/visibility
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -464,7 +465,7 @@ pub fn a_use_that_lands_while_its_creature_is_retiring_changes_nothing_test() ->
 
 pub fn a_use_of_a_retiring_creature_leaves_its_live_captive_in_place_test() -> Nil {
   use <- owned_test.run(5000)
-  let prerequisite = PrerequisiteId(41_803)
+  let prerequisite = visibility.EveryUnit(PrerequisiteId(41_803))
   let state =
     started_with_objects(
       spawns: [
@@ -665,7 +666,7 @@ pub fn a_player_who_moved_out_of_sight_during_the_release_gets_nothing_at_the_re
 
 pub fn a_released_static_object_hidden_from_a_viewer_by_its_visibility_prerequisite_stays_hidden_at_the_return_test() -> Nil {
   use <- owned_test.run(5000)
-  let prerequisite = PrerequisiteId(41_803)
+  let prerequisite = visibility.EveryUnit(PrerequisiteId(41_803))
   let state =
     started_with_objects(spawns: [], objects: [
       StaticObject(

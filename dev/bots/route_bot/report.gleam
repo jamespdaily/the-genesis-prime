@@ -646,7 +646,8 @@ fn stop_tag(stop: stops.Stop) -> Tag {
     | stops.RideRefused(..)
     | stops.ChargeNotBroken(..)
     | stops.EventLost(..)
-    | stops.EventWonUncounted(..) -> NotSettled
+    | stops.EventWonUncounted(..)
+    | stops.HeldTooLong(..) -> NotSettled
     stops.ServerRefused(code:, ..) -> kind_tag(bag_keeping.kind(code:))
     stops.Unplayable(reason:) ->
       quest_plan.set_aside_kind(reason:)

@@ -915,7 +915,7 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
   assert selection.refusals == [] as "every started spawn's prerequisite loads"
   let assert Ok(index) = dict.get(selection.visibility, 3460)
     as "World 3460 has an index"
-  assert list.map(index, fn(one) { prerequisite.id(one).value })
+  assert list.map(index, fn(one) { prerequisite.id(one.prerequisite).value })
     == [19, 41_795, 41_803]
     as "the World 3460 index holds the prerequisites of its started spawns and sent objects"
 }

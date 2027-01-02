@@ -176,6 +176,7 @@ import genesis_prime/shared/player/path_target
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility.{type Gate, type SightKey}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
@@ -189,6 +190,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -603,10 +605,10 @@ pub type Selection {
     refusals: List(Refusal),
     out_of_range_levels: List(SpawnId),
     coverage: List(WorldCoverage),
-    /// The loaded prerequisites of each world's started spawns and sent objects
-    /// that have a visibility prerequisite, each distinct one once, in id order, for
-    /// each world that has any (`visibility_index`).
-    visibility: Dict(Int, List(Prerequisite)),
+    /// The gates of each world's started spawns and sent objects that have a
+    /// visibility prerequisite, each distinct sight key once, in id order, for each
+    /// world that has any (`visibility_index`).
+    visibility: Dict(Int, List(Gate)),
   )
 }
 
@@ -825,8 +827,8 @@ pub fn select_routed(
     })
   let #(judged, loaded) = visibility_judged(tables:, judged: judged_by_checks)
   let indexes = checklist_indexes(tables:, judged:, sets:)
-  let started = started_in(judged:, indexes:, sets:)
-  let objects = sent_in(judged:, indexes:)
+  let started = started_in(judged:, indexes:, sets:, loaded:)
+  let objects = sent_in(judged:, indexes:, loaded:)
   Selection(
     worlds: worlds_of(
       started:,
@@ -892,10 +894,10 @@ fn judge_row(
       shared,
       case object_checks(catalog:, row:, unit_type:) {
         Error(error) -> Refused(refusal_of(row:, error:))
-        Ok(object) ->
+        Ok(#(object, visibility)) ->
           case created_dead(object) {
             True -> ObjectDead(row:)
-            False -> ObjectSent(row:, object:)
+            False -> ObjectSent(row:, object:, visibility:)
           }
       },
     )
@@ -913,21 +915,29 @@ fn refusal_of(row row: Row, error error: SpawnError) -> Refusal {
   )
 }
 
-/// The rows that start, each with its checklist index.
+/// The rows that start, each with its checklist index and the sight key that its place on
+/// the lists gives.
 fn started_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
   sets sets: Sets,
+  loaded loaded: Dict(Int, Prerequisite),
 ) -> List(Checked) {
   list.filter_map(judged, fn(one) {
     case one {
-      Started(checked:) ->
+      Started(checked:) -> {
+        let place = list_place(indexes, checked.spawn.id)
         Ok(
           Checked(
             ..checked,
             spawn: Spawn(
               ..checked.spawn,
-              checklist_index: index_of(indexes, checked.spawn.id),
+              checklist_index: option.unwrap(place, 0),
+              visibility: keyed(
+                loaded:,
+                prerequisite_id: visibility_of(creature: checked.creature),
+                list_place: place,
+              ),
               set_id: creature_set.value_of(
                 sets:,
                 creature2_id: checked.spawn.creature_id.value,
@@ -935,28 +945,55 @@ fn started_in(
             ),
           ),
         )
+      }
       _ -> Error(Nil)
     }
   })
 }
 
-/// The static objects that are sent, each with its checklist index.
+/// The static objects that are sent, each with its checklist index and the sight key that
+/// its place on the lists gives.
 fn sent_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
+  loaded loaded: Dict(Int, Prerequisite),
 ) -> List(StaticObject) {
   list.filter_map(judged, fn(one) {
     case one {
-      ObjectSent(object:, ..) ->
+      ObjectSent(object:, visibility:, ..) -> {
+        let place = list_place(indexes, object.id)
         Ok(
           static_object.StaticObject(
             ..object,
-            checklist_index: index_of(indexes, object.id),
+            checklist_index: option.unwrap(place, 0),
+            visibility: keyed(
+              loaded:,
+              prerequisite_id: visibility,
+              list_place: place,
+            ),
           ),
         )
+      }
       _ -> Error(Nil)
     }
   })
+}
+
+/// The sight key of a unit behind the prerequisite. A unit no checklist counts
+/// (`list_place` `None`) has no place a condition could ask about, so it has the key of
+/// every unit; so has one whose prerequisite did not load, whose row is refused
+/// (`visibility_judged`).
+fn keyed(
+  loaded loaded: Dict(Int, Prerequisite),
+  prerequisite_id prerequisite_id: Option(PrerequisiteId),
+  list_place list_place: Option(Int),
+) -> Option(SightKey) {
+  use prerequisite_id <- option.map(prerequisite_id)
+  case list_place, dict.get(loaded, prerequisite_id.value) {
+    Some(checklist_index), Ok(prerequisite) ->
+      visibility.key(prerequisite:, checklist_index:)
+    None, _ | _, Error(Nil) -> visibility.EveryUnit(prerequisite_id:)
+  }
 }
 
 fn refusals_in(judged: List(Judged)) -> List(Refusal) {
@@ -1019,8 +1056,8 @@ pub type WorldJudged {
     out_of_range_levels: List(SpawnId),
     /// `None` for a world none of whose rows is counted.
     coverage: Option(WorldCoverage),
-    /// The loaded prerequisites the world's started spawns and sent objects hide behind, in id order.
-    visibility: List(Prerequisite),
+    /// The gates the world's started spawns and sent objects hide behind, in id order.
+    visibility: List(Gate),
   )
 }
 
@@ -1136,7 +1173,7 @@ pub fn plan_routed(
       |> set.delete(0)
       |> set.to_list
       |> list.sort(int.compare),
-    indexes: checklist_index.assign(
+    indexes: checklist_index.listed(
       tables:,
       candidates: list.reverse(candidates),
       counted: place_count.counted_groups(tables:),
@@ -1217,7 +1254,7 @@ fn light_row(
     Error(Nil), Ok(unit_type) ->
       case object_checks(catalog:, row:, unit_type:) {
         Error(error) -> Barred(refusal_of(row:, error:))
-        Ok(object) ->
+        Ok(#(object, visibility)) ->
           case created_dead(object) {
             True -> Left
             False ->
@@ -1226,7 +1263,7 @@ fn light_row(
                   Held(
                     creature:,
                     faction_id: object.faction_id,
-                    visibility: object.visibility,
+                    visibility:,
                     by_combat: False,
                   )
                 Error(Nil) ->
@@ -1285,8 +1322,14 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
         | ObjectDead(..) -> one
       })
     })
-  let started = started_in(judged:, indexes: plan.indexes, sets: plan.sets)
-  let objects = sent_in(judged:, indexes: plan.indexes)
+  let started =
+    started_in(
+      judged:,
+      indexes: plan.indexes,
+      sets: plan.sets,
+      loaded: plan.loaded,
+    )
+  let objects = sent_in(judged:, indexes: plan.indexes, loaded: plan.loaded)
   let spawns = case set.contains(plan.catalog.worlds, world_id) {
     False -> None
     True ->
@@ -1326,8 +1369,8 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
   )
 }
 
-/// The checklist index of each spawn and object the load keeps, in the order the
-/// rows came (`checklist_index.assign`).
+/// The checklist index of each spawn and object the load keeps and a checklist counts, in
+/// the order the rows came (`checklist_index.listed`).
 fn checklist_indexes(
   tables tables: table_store.Tables,
   judged judged: List(Judged),
@@ -1365,7 +1408,7 @@ fn checklist_indexes(
     }
   })
   |> fn(candidates) {
-    checklist_index.assign(
+    checklist_index.listed(
       tables:,
       candidates:,
       counted: place_count.counted_groups(tables:),
@@ -1394,8 +1437,9 @@ pub fn checklist_candidate(
   )
 }
 
-fn index_of(indexes: Dict(SpawnId, Int), spawn_id: SpawnId) -> Int {
-  dict.get(indexes, spawn_id) |> result.unwrap(0)
+/// The unit's place on the checklists, `None` for a unit none counts.
+fn list_place(indexes: Dict(SpawnId, Int), spawn_id: SpawnId) -> Option(Int) {
+  dict.get(indexes, spawn_id) |> option.from_result
 }
 
 /// Whether `select` starts or sends a row of the entity type, as a creature or as
@@ -1714,7 +1758,7 @@ pub fn prop_object(
       place:,
       level: None,
     )
-  use object <- result.try(object_checks(catalog:, row:, unit_type:))
+  use #(object, _) <- result.try(object_checks(catalog:, row:, unit_type:))
   use vitals <- result.map(creature_vitals(catalog:, creature:, row:))
   static_object.StaticObject(
     ..object,
@@ -1723,7 +1767,6 @@ pub fn prop_object(
       value: vitals.health,
       max: vitals.max_health,
     )),
-    visibility: None,
   )
 }
 
@@ -1849,7 +1892,7 @@ type Judged {
   /// A NonPlayer row that starts.
   Started(checked: Checked)
   /// A static object row that passed the client's checks: the object is sent.
-  ObjectSent(row: Row, object: StaticObject)
+  ObjectSent(row: Row, object: StaticObject, visibility: Option(PrerequisiteId))
   /// A static object row the client would create dead, left out.
   ObjectDead(row: Row)
 }
@@ -3774,12 +3817,13 @@ fn healths_of(
 
 /// A static object row through the client's checks (`client_checks`): the
 /// object its 0x262 shows. Types 4, 8, 10, 11, 12 and 14 carry the stats the row
-/// records; types 13 and 32 the creature's level and health (`creature_vitals`).
+/// records; types 13 and 32 the creature's level and health (`creature_vitals`). With it
+/// goes the creature's visibility prerequisite, whose sight key `sent_in` sets.
 fn object_checks(
   catalog catalog: Catalog,
   row row: Row,
   unit_type unit_type: static_object.UnitType,
-) -> Result(StaticObject, SpawnError) {
+) -> Result(#(StaticObject, Option(PrerequisiteId)), SpawnError) {
   use Drawn(creature:, place:) <- result.try(client_checks(catalog:, row:))
   use #(level, health) <- result.try(case unit_type {
     static_object.Door
@@ -3812,22 +3856,24 @@ fn object_checks(
         )
       })
   })
-  Ok(static_object.StaticObject(
-    id: row.id,
-    unit_type:,
-    creature_id: Creature2Id(row.creature_id),
-    place:,
-    level:,
-    health:,
-    faction_id: row.faction_id,
-    base_faction_id: row.base_faction_id,
-    display_info_id: row.display_info_id,
-    outfit_info_id: row.outfit_info_id,
-    checklist_index: 0,
-    world_object_id: row.world_object_id,
-    world_socket_id: row.world_socket_id,
-    visibility: visibility_of(creature:),
-  ))
+  let object =
+    static_object.StaticObject(
+      id: row.id,
+      unit_type:,
+      creature_id: Creature2Id(row.creature_id),
+      place:,
+      level:,
+      health:,
+      faction_id: row.faction_id,
+      base_faction_id: row.base_faction_id,
+      display_info_id: row.display_info_id,
+      outfit_info_id: row.outfit_info_id,
+      checklist_index: 0,
+      world_object_id: row.world_object_id,
+      world_socket_id: row.world_socket_id,
+      visibility: None,
+    )
+  Ok(#(object, visibility_of(creature:)))
 }
 
 /// A NonPlayer row's checks that need no combat values: the client's (`client_checks`), the
@@ -3957,9 +4003,10 @@ fn load_checks(
         vendor: set.contains(vendor_creatures, creature_id),
         unit_type:,
         world_object_id: row.world_object_id,
-        visibility: visibility_of(creature:),
+        // The last three are set by `started_in`, once the load's sets and the
+        // checklist indexes are in hand.
+        visibility: None,
         checklist_index: 0,
-        // Set by `started_in`, once the load's sets and the checklist indexes are in hand.
         set_id: 0,
       ),
     ),
@@ -4004,10 +4051,10 @@ fn visibility_judged(
           Some(#(
             checked.row,
             checked.spawn.creature_id,
-            checked.spawn.visibility,
+            visibility_of(creature: checked.creature),
           ))
-        ObjectSent(row:, object:) ->
-          Some(#(row, object.creature_id, object.visibility))
+        ObjectSent(row:, object:, visibility:) ->
+          Some(#(row, object.creature_id, visibility))
         Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> None
       }
       case named {
@@ -4087,13 +4134,14 @@ fn loaded_prerequisite(
   }
 }
 
-/// The loaded visibility prerequisites of a load's started spawns and sent objects,
-/// by world: each distinct prerequisite of a world once, in id order.
+/// The gates of a load's started spawns and sent objects, by world: a gate for each
+/// prerequisite, in id order, with each distinct sight key of the world once, in the
+/// order of list place.
 fn visibility_index(
   loaded loaded: Dict(Int, Prerequisite),
   started started: List(Spawn),
   objects objects: List(StaticObject),
-) -> Dict(Int, List(Prerequisite)) {
+) -> Dict(Int, List(Gate)) {
   let named =
     list.append(
       list.map(started, fn(spawn) {
@@ -4105,8 +4153,7 @@ fn visibility_index(
     )
   list.filter_map(named, fn(one) {
     case one {
-      #(world_id, Some(prerequisite_id)) ->
-        Ok(#(world_id, prerequisite_id.value))
+      #(world_id, Some(key)) -> Ok(#(world_id, key))
       #(_, None) -> Error(Nil)
     }
   })
@@ -4115,9 +4162,27 @@ fn visibility_index(
   |> dict.map_values(fn(_world_id, ones) {
     ones
     |> list.map(fn(one) { one.1 })
-    |> list.sort(int.compare)
-    |> list.filter_map(fn(number) { dict.get(loaded, number) })
+    |> list.sort(by_prerequisite_then_place)
+    |> list.chunk(fn(key) { key.prerequisite_id })
+    |> list.filter_map(fn(keys) {
+      use first <- result.try(list.first(keys))
+      dict.get(loaded, first.prerequisite_id.value)
+      |> result.map(visibility.Gate(_, keys))
+    })
   })
+}
+
+/// The order of the sight keys in a world's index: by prerequisite id, then by
+/// list place.
+fn by_prerequisite_then_place(one: SightKey, other: SightKey) -> order.Order {
+  let place = fn(key: SightKey) {
+    case key {
+      visibility.EveryUnit(..) -> -1
+      visibility.ListPlace(checklist_index:, ..) -> checklist_index
+    }
+  }
+  int.compare(one.prerequisite_id.value, other.prerequisite_id.value)
+  |> order.break_tie(int.compare(place(one), place(other)))
 }
 
 /// The row's outfit is 0, or has a Creature2OutfitInfo row.
