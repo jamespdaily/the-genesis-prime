@@ -139,7 +139,10 @@ fn answering(
       )
     Some(offer) -> {
       let bot = told_the_death(bot:, died:)
-      let deaths = times_died(bot:, died:) + 1
+      let deaths = case died {
+        Hunting(..) -> times_died(bot:, died:)
+        OnStep(..) | AtExit -> times_died(bot:, died:) + 1
+      }
       let bot = Bot(..bot, deaths: dict.insert(bot.deaths, died, deaths))
       // A route answers every death, and gives up what the bot died at (`given_up`,
       // `died_hunting`).
