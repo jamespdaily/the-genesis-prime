@@ -5,6 +5,7 @@ import bots/bag_keeping
 import bots/fight_plan
 import bots/quest_plan
 import bots/soldier_hold
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -78,6 +79,9 @@ pub type Stop {
   EventNotStarted(event_id: Int, starter: Int)
   /// This Soldier holdout was won and its goal did not count: the win went to a closed goal.
   EventWonUncounted(event_id: Int)
+  /// The server kept this state on the bot's unit, which holds it where it stands, for all of
+  /// the `waited_ms` the bot waited for its end.
+  HeldTooLong(state: CrowdControlState, waited_ms: Int)
 }
 
 /// The stop a creature of this strength is to a player alone, or none.
@@ -208,6 +212,12 @@ pub fn describe(stop stop: Stop) -> String {
       "Soldier event "
       <> int.to_string(event_id)
       <> " was won and its goal did not count"
+    HeldTooLong(state:, waited_ms:) ->
+      "the bot's unit stayed in the state "
+      <> string.inspect(state)
+      <> ", which holds it where it stands, after "
+      <> int.to_string(waited_ms)
+      <> " ms"
   }
 }
 
@@ -249,7 +259,8 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     | ChargeNotBroken(..)
     | TurretFlowNotOnARealClock(..)
     | RideRefused(..)
-    | BarRefused(..) -> None
+    | BarRefused(..)
+    | HeldTooLong(..) -> None
     NoCreatureToFight(..) -> Some(aside_kind.NothingToFight)
     GroupCreature(..) -> Some(aside_kind.GroupCreature)
     EventLost(..) -> Some(aside_kind.EventLost)

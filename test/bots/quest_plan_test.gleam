@@ -1459,8 +1459,8 @@ pub fn a_candidate_respects_level_exclusion_and_item_test() -> Nil {
     as "with item 6954 the item check passes"
 }
 
-pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
-  // deadline: 5 s measured: an edited row over the fixture tables
+pub fn a_goal_with_one_linked_creature_keeps_its_action_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
   // QuestObjective 4813 (slot 0 of 3741) and 8784 (slot 1 of 5857) are of type 32; the
   // creatures that link them are Creature2 12919 (questAnimStateId 3741, index 0) and
@@ -1478,6 +1478,12 @@ pub fn a_virtual_item_slot_is_a_use_of_its_linked_creature_test() -> Nil {
     )
     == Ok(#(5857, 1, 26_132))
     as "5857's slot 1 is a use of Creature2 26132"
+}
+
+pub fn a_virtual_item_slot_no_creature_links_is_a_stop_that_names_why_test() -> Nil {
+  // deadline: 5 s measured: an edited row over the fixture tables
+  use <- owned_test.run(60_000)
+  // QuestObjective 4813 is slot 0 of 3741, of type 32, which only Creature2 12919 links.
   // With no creature linked, the slot has no use. The server counts no kill for it either, so
   // the stop names why: its pane 4372 lists only Creature2 12919, which has creation type 8
   // (`table_rows -- TargetGroup 4372`, `table_rows -- Creature2 12919`), a creature the
@@ -4741,7 +4747,7 @@ pub fn a_linked_item_slot_names_every_creature_that_is_pressed_test() -> Nil {
   // Slot 0 of quest 8050 (QuestObjective 14551) and of its Dominion twin 7971 (14367) are
   // type 32: the creatures 40114 to 40121 and 39122 to 39128 link them, and each has the
   // activate spell 41294 of 2000 ms. A slot one creature links is a use of that creature,
-  // as `a_virtual_item_slot_is_a_use_of_its_linked_creature_test` holds.
+  // as `a_goal_with_one_linked_creature_keeps_its_action_test` holds.
   list.each(
     [
       #(8050, [40_114, 40_115, 40_116, 40_117, 40_118, 40_119, 40_120, 40_121]),
@@ -4982,4 +4988,23 @@ pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
   assert quest_plan.offered(sources: at([]), log: done, quest_id: quest)
     == Error(quest_plan.GiverNotSpawned(quest, [35_945]))
     as "no giver stands"
+}
+
+pub fn a_goal_with_six_linked_creatures_is_pressed_on_any_of_them_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest 5931 slot 0 (QuestObjective 8944, type 32, count 20): Creature2 13704, 13705,
+  // 13706, 14290, 14294 and 14295 link it. 13704 has one stand in World 22 and 14290,
+  // 14294 and 14295 have 7, 7 and 6, so the press is of any of them. Each casts its
+  // activate spell for its own activateSpellCastTime.
+  let assert PressOneOf(5931, 0, ways) =
+    plan(frames: quest_plan_support.holding_at(
+      quest: 5931,
+      slot: 0,
+      progress: 0,
+    ))
+    as "a slot several creatures link is a press of any of them"
+  assert list.map(ways, fn(way) { way.creature })
+    |> list.sort(int.compare)
+    == [13_704, 13_705, 13_706, 14_290, 14_294, 14_295]
 }
