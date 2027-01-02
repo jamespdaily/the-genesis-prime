@@ -19,10 +19,16 @@
 -- A creature added to this file later stands double on a database whose retail stands were
 -- imported before, until that import runs again.
 --
+-- By hand: eight rows of the Dead Corrupted Cankertail (Creature2 39197) and its level 45 in the
+-- list below, which the tool does not write. QuestObjective 14394 counts 14 of them, and the
+-- world database stands 12 in its field. The eight are `retail_record` rows at places the
+-- page dead-corrupted-cankertail-53 gives, on the ground of the client's map, at x, z (3109.5,
+-- 400.5), (3114.5, 496.5), (3141.5, 369.5), (3160.5, 488.5), (3197.5, 561.5), (3202.5, 354.5),
+-- (3274.5, 342.5) and (3302.5, 506.5).
+--
 -- Gap: whether a player reaches the units of Grimvault's quest 8354, which quest 8356 needs first, by the pads and lifts is not known, as no one has walked it
 -- Gap: whether a Jumpshroom throws a player onto the ring of a generator hall, and so to the units of Grimvault's quests 8042 / 7898, is not known, as no one has played it
 -- Gap: no unit stands at the map mark of goals 18374 / 18373 (quests 9317 / 9322), 18226 (quest 9541) and 17906 (quest 9400): their creatures 55019 and 58989 stand 1,114 and 149 units from it
--- Gap: the refrigerators of Grimvault's quests 8848 and 8025 do not stand, and each quest has a hidden item goal that names no creature
 -- Gap: the step of Grimvault's quest 8993 names the client's test group, so it cannot be done (objective 16257)
 -- Gap: the use step of Grimvault's quest 9138, at a museum display in Illium, cannot be done, as no unit stands for the display
 -- Gap: the chute and the cannon of Grimvault's quests 9966 and 9967 do not stand
@@ -768,7 +774,15 @@ values
   ('retail_record', 8, 70250, 1061, 3019, 4346.118, -971.2, -3988.214, 0.0, 0, 0, 21365, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/gizmos-head-155', '20160411010406', true),
   ('retail_record', 0, 70251, 1061, 4706, 4669.095, -994.19, -4148.491, 2.008, 0, 0, 23466, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/kaffee-155', '20160410234539', false),
   ('retail_record', 0, 70252, 1061, 3019, 4666.892, -994.63, -4146.316, 0.0, 0, 0, 23466, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/gizmo-155', '20170914140256', true),
-  ('retail_record', 0, 70265, 1061, 4185, 4424.539, -910.1, -4414.283, 0.0, 0, 0, 21328, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/nurton-155', '20170914150352', true);
+  ('retail_record', 0, 70265, 1061, 4185, 4424.539, -910.1, -4414.283, 0.0, 0, 0, 21328, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/nurton-155', '20170914150352', true),
+  ('retail_record', 0, 39197, 1061, 4223, 3109.5, -953.09, 400.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 2082, 3114.5, -952.76, 496.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 4223, 3141.5, -952.94, 369.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 4223, 3160.5, -950.1, 488.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 2082, 3197.5, -957.88, 561.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 4223, 3202.5, -951.53, 354.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 4223, 3274.5, -952.65, 342.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true),
+  ('retail_record', 0, 39197, 1061, 4223, 3302.5, -954.51, 506.5, 0, 0, 0, 28963, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dead-corrupted-cankertail-53', '20170916113256', true);
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, its.level
@@ -778,6 +792,7 @@ join (values
   (38380, 48),
   (39135, 46),
   (39136, 46),
+  (39197, 45),
   (39361, 46),
   (39406, 46),
   (39804, 48),

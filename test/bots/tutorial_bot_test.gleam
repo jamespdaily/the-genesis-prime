@@ -23,7 +23,7 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
-import bots/route_bot/bot_state.{Units}
+import bots/route_bot/bot_state
 import bots/route_bot/finding
 import bots/route_bot/hearing
 import bots/route_bot/moving
@@ -150,20 +150,7 @@ const battle_beast = 73_464
 const beast_at = #(-131.5, -875.25, 333.5)
 
 fn heard(frames: List(Frame)) -> bot_state.Units {
-  hearing.hear(
-    units: Units(
-      creatures: dict.new(),
-      others: dict.new(),
-      spent: set.new(),
-      dead: set.new(),
-      deaths: dict.new(),
-      fighting: set.new(),
-      factions: dict.new(),
-      holding_tool: set.new(),
-      done: [],
-    ),
-    frames:,
-  )
+  hearing.hear(units: bot_state.no_units(), frames:)
 }
 
 pub fn a_creature_whose_death_news_came_in_an_earlier_read_is_not_chosen_test() -> Nil {
@@ -3362,7 +3349,7 @@ fn control(unit_id unit_id: Int, echo_value echo_value: Int) -> Frame {
 
 /// What the server writes when the bot's unit dies, in its order (`player_life.died`): the
 /// 0x88c of the unit, the offer with the cooldown, and the ghost's 0x636.
-fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
+pub fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
   [
     tutorial_bot_support.death(unit_id: own, dead: 1),
     offer(dead: 1, cooldown_ms:),
@@ -3372,7 +3359,7 @@ fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
 
 /// What the server writes when the unit comes back, in its order (`player_life.came_back`):
 /// the 0x88c of the unit alive, the offer closed and the body's 0x636.
-fn coming_back(own own: Int) -> List(Frame) {
+pub fn coming_back(own own: Int) -> List(Frame) {
   [
     tutorial_bot_support.death(unit_id: own, dead: 0),
     offer(dead: 0, cooldown_ms: 0),
@@ -3382,7 +3369,7 @@ fn coming_back(own own: Int) -> List(Frame) {
 
 /// The frames of the creature that kills the bot's unit: its creation, its cast (0x7ff) and
 /// the go (0x7f4) with a killing blow on the bot's own unit. The cast's spell is not read.
-fn the_killing_blow(own own: Int) -> List(Frame) {
+pub fn the_killing_blow(own own: Int) -> List(Frame) {
   [
     tutorial_bot_support.created_creature(
       unit_id: killer_unit,
@@ -3394,7 +3381,7 @@ fn the_killing_blow(own own: Int) -> List(Frame) {
 
 /// The cast (0x7ff) of a unit already told and its go (0x7f4) with a killing blow on the
 /// bot's own unit.
-fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
+pub fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
   [
     cast_frame.started_frame(start: tutorial_bot_support.started(
       cast_id: 90,
@@ -3449,7 +3436,7 @@ fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
 }
 
 /// The 0x7fc that refuses a press with result 57, as a dead unit's press is refused.
-fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
+pub fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
   tutorial_bot_support.refused_with(
     client_cast_id:,
     spell4_id: 1817,
@@ -8140,16 +8127,12 @@ pub fn route_run_at(
   )
 }
 
-/// The sources of the Exile in the Northern Wilds with a spawn of these creatures. The call
-/// of quest 4526 (CommunicatorMessages 2082, which rings anywhere in World 426) delivers
-/// nothing here: its giver is in no spawn of these runs, so a route would take it by its call
-/// ahead of the quest each run is about.
+/// The Northern Wilds with a spawn of these creatures and no call of quest 4526.
 fn wilds_sources(spawned spawned: List(Int)) -> quest_plan.Sources {
-  quest_plan_support.zone_sources_over(
-    tables: fixture_tables.stored_changes(name: "wilds_uncalled", edits: [
-      #("CommunicatorMessages", 2082, [#("questIdDelivered", Integer(0))]),
-    ]),
-    spawned: set.from_list(spawned),
+  tutorial_bot_support.wilds_sources(
+    name: "wilds_uncalled",
+    edits: [],
+    spawned:,
   )
 }
 
@@ -8181,7 +8164,10 @@ fn abandoned(run run: PeerRun) -> List(Int) {
 }
 
 /// Pongs for this many presses of a slay, as `slay_after` writes them.
-fn pongs(peer peer: tutorial_bot_support.Peer, presses presses: Int) -> Nil {
+pub fn pongs(
+  peer peer: tutorial_bot_support.Peer,
+  presses presses: Int,
+) -> Nil {
   tutorial_bot_support.write_frames(
     peer:,
     frames: list.repeat(Frame(message_id: 0x0001, body: <<1>>), times: presses)
@@ -8719,10 +8705,11 @@ fn slow_hunt_run(
   let #(run, stood) =
     route_run(
       peer:,
-      entry: ready_entry(list.append(
-        standing(near_unit, near, 4600.65),
-        far_one,
-      )),
+      entry: ready_entry([
+        // The price of a fight with this much health is paid.
+        tutorial_bot_support.max_health_told(health: 200_000),
+        ..list.append(standing(near_unit, near, 4600.65), far_one)
+      ]),
       sources: wilds_sources([]),
       turn:,
       watching: Watching(..raw_socket(), told: fn(one) {
@@ -8901,7 +8888,7 @@ fn deadly_hunt_run(
           tutorial_bot_support.standing_at(unit_id:, creature_id:, x:)
         }),
       ),
-      sources: wilds_sources([]),
+      sources: tutorial_bot_support.one_weight([second_killer, battle_beast]),
       turn: fn(standing) {
         case standing.kills_in_leg < kills, standing.hunt_over {
           True, None -> bot_state.HuntOne(prey)
@@ -8997,16 +8984,17 @@ pub fn a_hunt_leaves_out_the_creature_that_killed_the_bot_test() -> Nil {
 pub fn a_death_that_leaves_out_a_creature_does_not_count_toward_the_limit_test() -> Nil {
   use <- owned_test.run(60_000)
   // Three deaths to three creatures, the second heard after the loot vacuum of a kill: the
-  // hunt goes on and kills the fourth creature's other unit.
+  // hunt goes on and kills the fourth creature's other unit. The units stand 200 metres
+  // apart, so the nearest the bot wakes beside is the one it fights next.
   let #(run, _, stood, told) =
     deadly_hunt_run(
       prey: [first_killer, second_killer, 11_070, battle_beast],
       units: [
         #(0x2400, first_killer, 4600.65),
-        #(0x2401, second_killer, 4590.0),
-        #(0x2402, 11_070, 4580.0),
-        #(0x2403, battle_beast, 4570.0),
-        #(0x2404, battle_beast, 4560.0),
+        #(0x2401, second_killer, 3800.0),
+        #(0x2402, 11_070, 4200.0),
+        #(0x2403, battle_beast, 4400.0),
+        #(0x2404, battle_beast, 4000.0),
       ],
       ends: [
         FellTo(0x2400),

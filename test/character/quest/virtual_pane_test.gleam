@@ -547,10 +547,15 @@ pub fn only_the_goals_of_the_desert_plants_become_counted_test() -> Nil {
       touched: set.new(),
     ))
   }
+  // The primal crystals of quests 7728 and 7729 are plants too, and stand by the place file.
+  let crystal_goals = [14_080, 14_081, 14_088, 14_090, 14_091, 14_092]
   assert set.difference(
       counted(standing),
       counted(set.difference(standing, plants)),
     )
-    == set.from_list(list.map(plant_slots, fn(slot) { slot.1 }))
-    as "the plants that stand open these four goals and no other"
+    == set.from_list(list.append(
+      list.map(plant_slots, fn(slot) { slot.1 }),
+      crystal_goals,
+    ))
+    as "the plants that stand open the four desert goals, the six crystal goals and no other"
 }

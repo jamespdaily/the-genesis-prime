@@ -12,6 +12,7 @@ import genesis_prime
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
+import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/quest/quest_row
@@ -205,6 +206,17 @@ pub fn killed(
 ) -> #(Play, List(Frame)) {
   let assert Ok(target) = standing(play.seen, creature, at)
     as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
+  struck_dead(play, target.unit_id, at, clock)
+}
+
+/// The player, 12 m or so from the unit that stands at `at`, turns to it and presses until it
+/// dies.
+pub fn struck_dead(
+  play: Play,
+  unit_id: Int,
+  at: #(Float, Float, Float),
+  clock: Int,
+) -> #(Play, List(Frame)) {
   game_client.face(
     game: play.game,
     yaw: game_client.yaw_toward(from: #(at.0, at.2 +. 12.0), target: #(
@@ -229,12 +241,12 @@ pub fn killed(
       game: play.game,
       have:,
       caster: play.player,
-      target: target.unit_id,
+      target: unit_id,
       cast_id: play.cast_id,
       seen: [],
       silence: silence.Final,
     )
-    as { "the player kills Creature2 " <> int.to_string(creature) }
+    as { "the player kills unit " <> int.to_string(unit_id) }
   // The global cooldown of the last press runs out.
   driven_time.advance(time: play.time, ms: 2000)
   let #(after, have) =
@@ -290,11 +302,55 @@ pub fn told_state(frames: List(Frame), quest_id: Int, state: Int) -> Bool {
 
 /// The objective indexes of the quest the frames tell progress of, in order.
 pub fn progress_of(frames: List(Frame), quest_id: Int) -> List(Int) {
+  list.map(progress_in(frames, quest_id), fn(told) { told.0 })
+}
+
+/// The objective index and the progress of each 0x361 of the quest among the frames.
+pub fn progress_in(frames: List(Frame), quest_id: Int) -> List(#(Int, Int)) {
   bot_frames.decoded(
     frames,
     quest_objective_progress.message_id,
     quest_objective_progress.decode,
   )
   |> list.filter(fn(told) { told.quest_id == quest_id })
-  |> list.map(fn(told) { told.objective_index })
+  |> list.map(fn(told) { #(told.objective_index, told.progress) })
+}
+
+/// What the server wrote for a use of the unit and for the 2 s of its cast.
+pub fn used(
+  play: Play,
+  unit_id: Int,
+  client_cast_id: Int,
+) -> #(List(Frame), Play) {
+  let #(pressed, have) =
+    quest_bot.activate(
+      game: play.game,
+      have: play.have,
+      read: reading(play.time),
+      client_cast_id:,
+      unit_id:,
+    )
+  let assert [_] = pressed.confirmed as "the server takes the press"
+  driven_time.advance(time: play.time, ms: 2000)
+  let #(cast, have) =
+    game_wire_support.read_settled(time: play.time, game: play.game, have:)
+  #(list.append(pressed.frames, cast), Play(..play, have:))
+}
+
+/// The static units of the creature the frames create.
+pub fn statics(frames: List(Frame), creature: Int) -> List(UnitCreateStatic) {
+  game_wire_support.creates(frames:, decode: unit_create_static.decode)
+  |> list.filter(fn(unit) { unit.creature_id == creature })
+}
+
+/// The static unit among these created within 1 m of the place, across the floor.
+pub fn static_at(
+  units: List(UnitCreateStatic),
+  place: #(Float, Float, Float),
+) -> Result(UnitCreateStatic, Nil) {
+  list.find(units, fn(unit) {
+    let stood = game_client.placed_by_tail(tail: unit.tail)
+    float.absolute_value(stood.0 -. place.0) <. 1.0
+    && float.absolute_value(stood.2 -. place.2) <. 1.0
+  })
 }

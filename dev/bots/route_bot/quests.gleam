@@ -64,11 +64,7 @@ pub fn accept_from(
   quest_id quest_id: Int,
   mention mention: Bool,
 ) -> Result(Bot, Halt) {
-  use #(bot, unit_id) <- result.try(finding.approach_one_of(
-    bot,
-    givers,
-    present: False,
-  ))
+  use #(bot, unit_id) <- result.try(finding.approach_a_person(bot, givers))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,
@@ -224,11 +220,7 @@ pub fn turn_in(
     when: turns_in_by_call(bot:, quest_id:, receivers:),
     return: fn() { Ok(rewarded(bot, quest_id:, by_communicator: True)) },
   )
-  use #(bot, unit_id) <- result.try(finding.approach_one_of(
-    bot,
-    receivers,
-    present: False,
-  ))
+  use #(bot, unit_id) <- result.try(finding.approach_a_person(bot, receivers))
   let #(talked, have) =
     quest_bot.talk(
       game: bot.game,

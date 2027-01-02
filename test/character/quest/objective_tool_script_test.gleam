@@ -150,6 +150,7 @@ fn reused_with(
     spawn_counts: dict.from_list(stands),
     placed_counts: dict.new(),
     touches: [],
+    presses: dict.new(),
   )
 }
 

@@ -2,6 +2,10 @@
 //// Expected values come from these places.
 //// - `QuestObjective.type.22` and its text: the place to reach. The stored places are the
 ////   rows of migration 0199.
+//// - Goal 15120 (quest 8539, objective index 2), reach the captain's deck: its own marker
+////   (`WorldLocation2 32779`) is the ship's door outside, and `WorldLocation2 34325`
+////   (QuestDirection 488), on the entry deck at y -1529.7, is its stored place. The top deck
+////   lies at y -1426.4.
 //// - `QuestObjective.type.17` and `WorldZone.parentZoneId`: a zone goal counts in the zone the
 ////   client reports or one above it.
 //// - `QuestObjective.flags`: 9092 and 9097 have flags 3, so they stay closed until the goals
@@ -16,7 +20,7 @@ import genesis_prime/character/quest/place_goal_marker
 import genesis_prime/character/quest/place_objective
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/table/loader/store as table_store
-import genesis_prime/data/world/start_place
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/root/content/objective_set
 import genesis_prime/shared/quest/quest_row
 import gleam/dict
@@ -25,16 +29,14 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import gleam/string
-import shared/creature/spawn_support
 import support/content_support
 import support/database_support
 import support/exo_lab_support
 import support/fixture_tables
+import support/place_support
 import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
-
-const unix_ms = 1_745_526_400_000
 
 fn stored_places() -> dict.Dict(Int, List(place_objective.StoredPlace)) {
   dict.from_list([
@@ -71,9 +73,7 @@ fn index_of(quest_id quest_id: Int, objective_id objective_id: Int) -> Int {
   found
 }
 
-/// The progress the client is told of the quest's goals when the player, holding the quest
-/// with the goals of `done` counted, settles at the marker's centre in the zones the client
-/// reports there.
+/// `counted_where` at the marker's centre, over this file's stored places.
 fn counted_at(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
@@ -81,25 +81,37 @@ fn counted_at(
   location location: Int,
   zones zones: List(Int),
 ) -> List(Int) {
+  counted_where(
+    tables:,
+    quest_id:,
+    done:,
+    place: quest_plan_support.place_of(location),
+    zones:,
+    stored: stored_places(),
+  )
+}
+
+/// The progress the client is told of the quest's goals when the player, holding the quest
+/// with the goals of `done` counted, settles at the place in the zones the client reports
+/// there.
+fn counted_where(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  done done: List(Int),
+  place place: Place,
+  zones zones: List(Int),
+  stored stored: dict.Dict(Int, List(place_objective.StoredPlace)),
+) -> List(Int) {
   let settled =
-    objective.settle(
+    exo_lab_support.settled_at(
       log: quest_support.logged(tables:, quest_id:, done:),
       tables:,
-      items: [],
-      materials: [],
-      tradeskills: [],
-      zones:,
-      place: quest_plan_support.place_of(location),
-      standing: fn() { [] },
-      numbers: spawn_support.numbers,
-      arrival_objectives: set.new(),
       scripts: objective.ScriptRows(
         ..objective.no_rows(),
-        stored_places: stored_places(),
+        stored_places: stored,
       ),
-      held_objectives: set.new(),
-      unix_ms:,
-      now_ms: 0,
+      place:,
+      zones:,
     )
   list.filter_map(settled.effects, fn(effect) {
     case effect {
@@ -372,4 +384,30 @@ pub fn a_stored_place_does_not_count_on_the_floors_above_it_test() -> Nil {
       == counts
       as what
   })
+}
+
+pub fn the_captains_goal_counts_on_the_entry_deck_and_not_on_the_top_deck_test() -> Nil {
+  use <- owned_test.run(30_000)
+  let tables = fixture_tables.shared()
+  let stored = content_support.stored_goal_places(tables:)
+  // Where the captain waits, x and z of WorldLocation2 34325, at a height.
+  let at = fn(done, y) {
+    counted_where(
+      tables:,
+      quest_id: 8539,
+      done:,
+      place: place_support.at(
+        world_id: 1061,
+        world_zone_id: 2081,
+        x: 1509.29,
+        y:,
+        z: -4157.8,
+      ),
+      zones: [],
+      stored:,
+    )
+  }
+  assert at([0, 1], -1529.7) == [2] as "on the entry deck"
+  assert at([0, 1], -1426.45) == [] as "on the top deck"
+  assert at([0], -1529.7) == [] as "the goal waits for the cast"
 }

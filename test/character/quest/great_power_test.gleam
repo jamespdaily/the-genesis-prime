@@ -62,6 +62,7 @@ fn reused_with_one_destroyer() -> set.Set(Int) {
       spawn_counts: dict.from_list([#(destroyer, 1)]),
       placed_counts: dict.new(),
       touches: [],
+      presses: dict.new(),
     )
   assert set.contains(reused, blast_goal)
     as "one destroyer is fewer than the 75 casts goal 15042 takes"

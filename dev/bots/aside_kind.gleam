@@ -67,6 +67,9 @@ pub type Kind {
   EventNotStarted
   /// A Soldier holdout was won (0x67c, result 9) and its goal did not count.
   EventWonUncounted
+  /// Every unit of a creature the quest needs costs more to fight, or to reach, than the
+  /// bot's health allows.
+  TooDear
 }
 
 /// Every kind, once.
@@ -97,6 +100,7 @@ pub fn all() -> List(Kind) {
     EventLost,
     EventNotStarted,
     EventWonUncounted,
+    TooDear,
   ]
 }
 
@@ -128,6 +132,7 @@ pub fn name(kind kind: Kind) -> String {
     EventLost -> "event_lost"
     EventNotStarted -> "event_not_started"
     EventWonUncounted -> "event_won_uncounted"
+    TooDear -> "too_dear"
   }
 }
 

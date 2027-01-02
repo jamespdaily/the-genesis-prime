@@ -12,18 +12,12 @@
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
 import bots/game_client
-import bots/quest_bot
-import genesis_prime/data/message/quest_objective_progress
-import genesis_prime/data/message/unit_create_static.{type UnitCreateStatic}
-import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
 import gleam/int
 import gleam/list
 import support/character_tables
-import support/driven_time
-import support/game_wire_support.{read_settled}
 import support/login_support
-import support/played_wire_support.{type Play}
+import support/played_wire_support
 import tools/owned_test
 import unitest
 
@@ -57,68 +51,30 @@ pub fn an_explosive_shows_where_its_marker_was_pressed_test() -> Nil {
         stands: stands(),
       ),
     )
-  let assert [_, _] = statics(play.seen, marker) as "both markers are in sight"
-  assert statics(play.seen, explosive) == [] as "and no explosive yet"
-  let assert Ok(first) = at(statics(play.seen, marker), first_place)
+  let assert [_, _] = played_wire_support.statics(play.seen, marker)
+    as "both markers are in sight"
+  assert played_wire_support.statics(play.seen, explosive) == []
+    as "and no explosive yet"
+  let assert Ok(first) =
+    played_wire_support.static_at(
+      played_wire_support.statics(play.seen, marker),
+      first_place,
+    )
     as "the marker of the first place"
 
-  let #(pressed, play) = used(play, first.unit_id, 1)
+  let #(pressed, play) = played_wire_support.used(play, first.unit_id, 1)
   assert played_wire_support.progress_of(pressed, timed_explosives) == [0]
     as "the marker counts for goal 0"
-  let assert [shown] = statics(pressed, explosive) as "one explosive comes"
-  assert at([shown], first_place) == Ok(shown) as "the pressed marker's"
+  let assert [shown] = played_wire_support.statics(pressed, explosive)
+    as "one explosive comes"
+  assert played_wire_support.static_at([shown], first_place) == Ok(shown)
+    as "the pressed marker's"
 
-  let #(taken, play) = used(play, shown.unit_id, 2)
-  assert progress(taken) == [#(1, 1)]
+  let #(taken, play) = played_wire_support.used(play, shown.unit_id, 2)
+  assert played_wire_support.progress_in(taken, timed_explosives) == [#(1, 1)]
     as "goal 1 writes the bit of the first place"
   game_client.close(play.game)
   login_support.stop(started)
-}
-
-/// What the server wrote for a use of the unit and for the 2 s of its cast.
-fn used(play: Play, unit_id: Int, client_cast_id: Int) -> #(List(Frame), Play) {
-  let #(pressed, have) =
-    quest_bot.activate(
-      game: play.game,
-      have: play.have,
-      read: played_wire_support.reading(play.time),
-      client_cast_id:,
-      unit_id:,
-    )
-  let assert [_] = pressed.confirmed as "the server takes the press"
-  driven_time.advance(time: play.time, ms: 2000)
-  let #(cast, have) = read_settled(time: play.time, game: play.game, have:)
-  #(list.append(pressed.frames, cast), played_wire_support.Play(..play, have:))
-}
-
-/// The objective index and the progress of each 0x361 of the quest.
-fn progress(frames: List(Frame)) -> List(#(Int, Int)) {
-  game_wire_support.of_id(frames, quest_objective_progress.message_id)
-  |> list.filter_map(fn(frame) {
-    case quest_objective_progress.decode(frame.body) {
-      Ok(told) if told.quest_id == timed_explosives ->
-        Ok(#(told.objective_index, told.progress))
-      _ -> Error(Nil)
-    }
-  })
-}
-
-/// The units of the creature the frames create.
-fn statics(frames: List(Frame), creature: Int) -> List(UnitCreateStatic) {
-  game_wire_support.creates(frames:, decode: unit_create_static.decode)
-  |> list.filter(fn(unit) { unit.creature_id == creature })
-}
-
-/// The unit among these created within 1 m of the place, across the floor.
-fn at(
-  units: List(UnitCreateStatic),
-  place: #(Float, Float, Float),
-) -> Result(UnitCreateStatic, Nil) {
-  list.find(units, fn(unit) {
-    let stood = game_client.placed_by_tail(tail: unit.tail)
-    float.absolute_value(stood.0 -. place.0) <. 1.0
-    && float.absolute_value(stood.2 -. place.2) <. 1.0
-  })
 }
 
 /// The statements that stand the two markers and then the two explosives.
