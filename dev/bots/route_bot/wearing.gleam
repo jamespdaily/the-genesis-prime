@@ -141,16 +141,17 @@ pub fn choose(
 }
 
 /// The state after items were added to the bags, and the places to delete: each item added
-/// that is neither better than what is worn, and so waits to be put on, nor a quest item
-/// (`bag_keeping.deleted`).
+/// that is neither better than what is worn, and so waits to be put on, nor one the quests
+/// of `quests`, those the bot holds, keep (`bag_keeping.deleted`).
 pub fn sorted(
   tables tables: table_store.Tables,
   wearing wearing: Wearing,
   wearer wearer: Option(Wearer),
+  quests quests: List(Int),
   added added: List(SharedItem),
 ) -> #(Wearing, List(ItemPlace)) {
   let wearing = holding(wearing, added)
-  let loose = bag_keeping.deleted(tables:, items: added)
+  let loose = bag_keeping.deleted(tables:, items: added, quests:)
   let waits =
     list.filter(added, fn(item) {
       list.contains(loose, bag_keeping.place_of(item))
@@ -251,12 +252,14 @@ pub fn answered(
 }
 
 /// The state once the bags are emptied for a hand-in, and the places to delete: every item
-/// in the bags, quest items apart.
+/// in the bags but those the quests of `quests`, those the bot holds, keep.
 pub fn emptied(
   tables tables: table_store.Tables,
   wearing wearing: Wearing,
+  quests quests: List(Int),
 ) -> #(Wearing, List(ItemPlace)) {
-  let delete = bag_keeping.deleted(tables:, items: by_bag_index(wearing))
+  let delete =
+    bag_keeping.deleted(tables:, items: by_bag_index(wearing), quests:)
   #(forgotten(wearing, delete), delete)
 }
 

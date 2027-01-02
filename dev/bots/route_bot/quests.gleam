@@ -336,24 +336,40 @@ fn handed_in(
   #(bot, turned.frames)
 }
 
-/// The bot with each item the frames added to its bags left to be put on or deleted, quest
-/// items apart (`wearing.sorted`).
+/// The bot with each item the frames added to its bags left to be put on or deleted, apart
+/// from those its quests keep (`wearing.sorted`).
 pub fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
   let #(wearing, places) =
     wearing.sorted(
       tables: bot.env.sources.tables,
       wearing: bot.wearing,
       wearer: quest_plan.wearer(sources: bot.env.sources, log: bot.log),
+      quests: held_quests(bot.log),
       added: game_client.items_in(frames:),
     )
   deleted(Bot(..bot, wearing:), places:)
 }
 
-/// The bot with its bags emptied of all but quest items.
+/// The bot with its bags emptied of all but what its quests keep.
 fn emptied(bot: Bot) -> Bot {
   let #(wearing, places) =
-    wearing.emptied(tables: bot.env.sources.tables, wearing: bot.wearing)
+    wearing.emptied(
+      tables: bot.env.sources.tables,
+      wearing: bot.wearing,
+      quests: held_quests(bot.log),
+    )
   deleted(Bot(..bot, wearing:), places:)
+}
+
+/// The quests the log holds as accepted or achieved.
+fn held_quests(log: quest_plan.Log) -> List(Int) {
+  list.filter(quest_plan.quest_ids(log:), fn(quest_id) {
+    case quest_plan.state_of(log:, quest_id:) {
+      Some(quest_plan.Accepted) | Some(quest_plan.Achieved) -> True
+      Some(quest_plan.Completed) | Some(quest_plan.OtherState(..)) | None ->
+        False
+    }
+  })
 }
 
 /// The bot after it sent the deletion (0x149) of the item at each place.

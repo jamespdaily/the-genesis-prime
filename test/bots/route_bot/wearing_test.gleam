@@ -158,6 +158,7 @@ pub fn an_added_item_is_kept_only_when_better_or_a_quest_item_test() -> Nil {
       tables:,
       wearing: wearing_of(worn: [#(4, 76_813)]),
       wearer: Some(medic(level: 3)),
+      quests: [],
       added:,
     )
   assert deleted == list.map([2, 3, 4, 5, 6], ItemPlace(1, _))
@@ -185,6 +186,7 @@ fn given_hands(worn worn: List(#(Int, Int))) -> #(Wearing, Move) {
       tables:,
       wearing: wearing_of(worn:),
       wearer: Some(medic(level: 3)),
+      quests: [],
       added: [bagged(index: 1, id: 30_459)],
     )
   let assert Some(move) =
@@ -256,6 +258,7 @@ pub fn each_answer_to_an_equip_has_its_next_step_test() -> Nil {
       tables:,
       wearing: wearing_of(worn: []),
       wearer: Some(medic(level: 3)),
+      quests: [],
       added: [bagged(index: 1, id: 81_374), bagged(index: 2, id: 30_459)],
     )
   let assert Some(stronger) = next(two) as "one of the two waits first"
@@ -318,6 +321,7 @@ pub fn a_swap_deletes_the_item_it_took_off_test() -> Nil {
       tables:,
       wearing: answered.wearing,
       wearer: Some(medic(level: 3)),
+      quests: [],
       added: [bagged(index: 2, id: 1375)],
     )
   assert deleted == [ItemPlace(1, 2)]

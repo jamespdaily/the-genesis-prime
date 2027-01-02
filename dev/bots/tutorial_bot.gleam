@@ -540,6 +540,9 @@ fn geared(bot: Bot) -> Result(Bot, Halt) {
         answer(bot),
         Blocked(bot:, reason: words <> " had no answer"),
       ))
+      // The read that answers the move may tell of a quest, and the next step drops its
+      // frames.
+      let bot = hearing.heard_since(bot:, began:)
       let answered =
         wearing.answered(tables:, wearing: bot.wearing, move:, answer:)
       let bot =
@@ -735,12 +738,13 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
       game_client.loot_vacuum(game: bot.game)
       let vacuumed = list.length(bot.chunks)
       let bot = hearing.settle(bot)
+      // Heard before the items are judged: the kill may bring the level one of them needs.
+      let bot = hearing.heard_since(bot:, began:)
       let bot =
         quests.delete_added(
           bot,
           frames: hearing.read_since(bot:, began: vacuumed),
         )
-      let bot = hearing.heard_since(bot:, began:)
       let kills = hearing.kills_since(units: bot.units, creatures:, before:)
       let bot = counted(bot, level:, kills:)
       case bot_state.is_dead(bot:) {
