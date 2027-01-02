@@ -615,7 +615,7 @@ fn placed(x: Float, z: Float) -> Point {
 
 pub fn the_fight_that_draws_a_neighbour_out_is_priced_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Three weak neighbours 10.5 metres from the prey, so that every side of the prey is in
+  // Three neighbours of 10 health 10.5 metres from the prey, so that every side of the prey is in
   // the ring of one. A guard stands 15 metres beyond each, where a stand on the far side of
   // the neighbour from the prey would be.
   let line = tutorial_bot_support.line_z
@@ -642,7 +642,7 @@ pub fn the_fight_that_draws_a_neighbour_out_is_priced_test() -> Nil {
         ..list.index_map(neighbours, fn(one, index) {
           let #(unit_id, x, z, guard_x, guard_z) = one
           list.append(
-            standing(unit_id, neighbour, beasts, weak, x, z),
+            standing(unit_id, neighbour, beasts, 10, x, z),
             standing(
               0x2600 + index,
               29_827,
