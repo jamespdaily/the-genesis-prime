@@ -13,20 +13,14 @@
 //// - Quest state 1 is Accepted, 2 Achieved and 3 Completed.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
-import bots/fight_bot
 import bots/game_client
 import bots/quest_bot
-import bots/silence
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/message/unit_create_door
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/socket/frame.{type Frame}
-import gleam/float
-import gleam/int
 import gleam/list
 import support/driven_time
 import support/game_wire_support.{read_settled}
@@ -141,7 +135,7 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
     as "the goal to find the hiding place counts on arrival"
 
   // The first hand-in, and the next quest over the communicator.
-  let play = handed_in(play, side.find)
+  let play = played_wire_support.handed_in(play, side.find)
   // The client rings the call itself and mentions the quest before the player takes it.
   let #(_, have) =
     quest_bot.mention(
@@ -176,12 +170,13 @@ fn cube_played(side: Side, tables: table_store.Tables) -> Nil {
   assert played_wire_support.progress_of(in_north, side.race) == [1]
     as "Zin is caught up with in the north room"
 
-  let #(play, fought) = killed(play, kevo, #(18.0, -0.08, -10.0), 4000)
+  let #(play, fought) =
+    played_wire_support.killed(play, kevo, #(18.0, -0.08, -10.0), 4000)
   assert list.contains(played_wire_support.progress_of(fought, side.race), 2)
     as "Kevo's death counts"
   assert played_wire_support.told_state(fought, side.race, 2)
     as "the quest is Achieved"
-  let play = handed_in(play, side.race)
+  let play = played_wire_support.handed_in(play, side.race)
   game_client.close(play.game)
   login_support.stop(started)
 }
@@ -245,14 +240,15 @@ pub fn defenders_of_the_cube_is_taken_in_the_lab_and_handed_in_test() -> Nil {
       let clock = 1000 * { index + 2 }
       let #(play, _) =
         played_wire_support.moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
-      let #(play, fought) = killed(play, creature, at, clock + 500)
+      let #(play, fought) =
+        played_wire_support.killed(play, creature, at, clock + 500)
       #(play, list.append(frames, fought))
     })
   assert list.length(played_wire_support.progress_of(frames, 7384)) == 8
     as "each of the eight kills counts"
   assert played_wire_support.told_state(frames, 7384, 2)
     as "the quest is Achieved"
-  let play = handed_in(play, 7384)
+  let play = played_wire_support.handed_in(play, 7384)
   game_client.close(play.game)
   login_support.stop(started)
 }
@@ -279,95 +275,10 @@ fn entered(
       world_id:,
       world_zone_id:,
       position:,
-      place: "exo_lab_xc42",
+      places: ["exo_lab_xc42"],
       stands: [
         "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 1966618, 0, null, null, false)",
       ],
     ),
-  )
-}
-
-/// The player, 12 m or so from the stand at `at`, turns to it and presses until the
-/// creature of the stand dies.
-fn killed(
-  play: Play,
-  creature: Int,
-  at: #(Float, Float, Float),
-  clock: Int,
-) -> #(Play, List(Frame)) {
-  let assert Ok(target) = standing(play.seen, creature, at)
-    as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
-  game_client.face(
-    game: play.game,
-    yaw: game_client.yaw_toward(from: #(at.0, at.2 +. 12.0), target: #(
-      at.0,
-      at.2,
-    )),
-    clock:,
-  )
-  let #(turned, have) =
-    read_settled(time: play.time, game: play.game, have: play.have)
-  let assert Ok(#(fight, have)) =
-    fight_bot.presses_until_the_target_dies(
-      ability: fight_bot.paralytic_surge,
-      aim: fn(_) { Nil },
-      reading: played_wire_support.reading(play.time),
-      advance: driven_time.advance(time: play.time, ms: _),
-      recharge_ms: 0,
-      game: play.game,
-      have:,
-      caster: play.player,
-      target: target.unit_id,
-      cast_id: play.cast_id,
-      seen: [],
-      silence: silence.Final,
-    )
-    as { "the player kills Creature2 " <> int.to_string(creature) }
-  // The global cooldown of the last press runs out.
-  driven_time.advance(time: play.time, ms: 2000)
-  let #(after, have) = read_settled(time: play.time, game: play.game, have:)
-  let frames = list.flatten([turned, fight, after])
-  #(
-    played_wire_support.Play(
-      ..play,
-      have:,
-      seen: list.append(play.seen, frames),
-      cast_id: play.cast_id + 100,
-    ),
-    frames,
-  )
-}
-
-/// The unit of the creature that was created within 1 m of the stand, across the floor.
-fn standing(
-  frames: List(Frame),
-  creature: Int,
-  at: #(Float, Float, Float),
-) -> Result(UnitCreateCreature, Nil) {
-  game_client.creatures_created_in(frames:)
-  |> list.find(fn(unit) {
-    let place = game_client.placed_by_tail(tail: unit.tail)
-    unit.creature_id == creature
-    && float.absolute_value(place.0 -. at.0) <. 1.0
-    && float.absolute_value(place.2 -. at.2) <. 1.0
-  })
-}
-
-fn handed_in(play: Play, quest_id: Int) -> Play {
-  let #(answer, have) =
-    quest_bot.turn_in_settled(
-      game: play.game,
-      have: play.have,
-      read: played_wire_support.reading(play.time),
-      quest_id:,
-      reward_id: 0,
-      by_communicator: True,
-    )
-  assert played_wire_support.told_state(answer.frames, quest_id, 3)
-    as { "Quest2 " <> int.to_string(quest_id) <> " is handed in" }
-  played_wire_support.Play(
-    ..play,
-    have:,
-    seen: list.append(play.seen, answer.frames),
   )
 }

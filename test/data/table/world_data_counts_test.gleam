@@ -511,6 +511,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the quest people of migration 0203's standing_creature rows, Creature2 58989 twice:
         // this database holds no place's row, so it stands at two goals' markers
         + 12
+        // the dust devils of Malgrave (Creature2 36581), Friendly to both, which start
+        // because they throw a player (the step_on_spell table)
+        + 11
         + 856
         // the rows captured at a health of 0
         + 86

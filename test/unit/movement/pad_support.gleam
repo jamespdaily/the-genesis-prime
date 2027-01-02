@@ -86,11 +86,17 @@ pub fn none() -> Pads {
   none
 }
 
-/// The five rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`
-/// and `0197_ship_pads.sql` store them: the Jumpshrooms' and the ships' jump pad's spells
-/// with bezgelor's spheres.
+/// The six rows of the step_on_spell table, as `priv/migrations/0189_step_on_spells.sql`,
+/// `0197_ship_pads.sql` and `0211_dust_devils.sql` store them: the dust devil's
+/// with the client's reach, the Jumpshrooms' and the ships' jump pad's with bezgelor's.
 pub fn step_on_rows() -> List(pad.StepOnRow) {
   [
+    pad.StepOnRow(
+      creature_id: 36_581,
+      spell4_id: 39_913,
+      height: 0.0,
+      radius: 5.0,
+    ),
     pad.StepOnRow(
       creature_id: 37_681,
       spell4_id: 40_649,
@@ -124,11 +130,11 @@ pub fn step_on_rows() -> List(pad.StepOnRow) {
   ]
 }
 
-/// The throws of the five rows over the client's fixture tables, with no pad.
+/// The throws of the six rows over the client's fixture tables, with no pad.
 pub fn caps() -> Pads {
   let assert Ok(by_creature) =
     pad.select_step_ons(rows: step_on_rows(), tables: fixture_tables.shared())
-    as "the five rows select"
+    as "the six rows select"
   cave_pads.Pads(..none(), by_creature:)
 }
 
@@ -196,5 +202,5 @@ pub fn walked(
   to to: Place,
 ) -> Option(pad.Carry) {
   let at = movement.placed(state: entered.movement, place: _)
-  pad.walked(entered:, pads:, from: at(from), to: at(to))
+  pad.walked(entered:, pads:, from: at(from), to: at(to), now_ms: 0)
 }

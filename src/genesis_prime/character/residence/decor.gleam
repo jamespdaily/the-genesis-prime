@@ -1124,21 +1124,14 @@ fn unlocked(
   prerequisite_id prerequisite_id: Int,
 ) -> Bool {
   use <- bool.guard(when: prerequisite_id == 0, return: True)
-  prerequisite.load(
+  prerequisite.is_met(
+    tables:,
     id: PrerequisiteId(prerequisite_id),
-    lookups: prerequisite.lookups_of(tables:),
+    subject: prerequisite.Subject(
+      ..equip_requirement.subject_of(wearer: at.wearer),
+      quests: Some(at.quests),
+    ),
   )
-  |> result.map(fn(prerequisite) {
-    prerequisite.check(
-      prerequisite:,
-      subject: prerequisite.Subject(
-        ..equip_requirement.subject_of(wearer: at.wearer),
-        quests: Some(at.quests),
-      ),
-    )
-    == prerequisite.Passes
-  })
-  |> result.unwrap(False)
 }
 
 /// What the use of the decor item `item` takes from the bags and adds to the crate, or the

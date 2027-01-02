@@ -1,17 +1,23 @@
 //// One player of a side on the whole server, over a real socket, a real database and the
-//// content load on the driven clock: entered at a place holding its quests, then moved and
-//// read. Every wait is for bytes the server writes.
+//// content load on the driven clock: entered at a place holding its quests, then moved,
+//// fought with, handed in from and read. Every wait is for bytes the server writes.
 
 import bots/bot_frames
+import bots/fight_bot
 import bots/game_client
 import bots/quest_bot
+import bots/silence
 import data/world/terrain_support
 import genesis_prime
 import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
+import genesis_prime/data/message/unit_create_creature.{type UnitCreateCreature}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/quest/quest_row
+import gleam/float
 import gleam/function
+import gleam/int
 import gleam/list
 import pog
 import support/character_support
@@ -38,7 +44,7 @@ pub type Play {
 
 /// Who plays and what the server holds for it: a character of the Faction2 and level, which
 /// holds `held` with nothing done and has completed `completed`, saved at the place. The
-/// server holds the place file `place`, and `stands` are statements on its content tables.
+/// server holds the place files `places`, and `stands` are statements on its content tables.
 pub type Setup {
   Setup(
     name: String,
@@ -49,7 +55,7 @@ pub type Setup {
     world_id: Int,
     world_zone_id: Int,
     position: #(Float, Float, Float),
-    place: String,
+    places: List(String),
     stands: List(String),
   )
 }
@@ -64,7 +70,7 @@ pub fn entered(
     list.append(
       genesis_prime.load_migrations(),
       list.filter(genesis_prime.load_places(), fn(one) {
-        one.name == "place/" <> setup.place
+        list.any(setup.places, fn(place) { one.name == "place/" <> place })
       }),
     )
   let started =
@@ -109,12 +115,19 @@ pub fn entered(
     position: setup.position,
   )
   list.each(setup.held, fn(quest_id) {
+    let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+      as "the held quest has its rows"
+    // One progress value for each objective, as the login asks.
+    let nothing_done =
+      pog.array(pog.int, list.map(quest.objectives, fn(_) { 0 }))
     let assert Ok(_) =
       pog.query(
-        "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, $2, 1, 0, true, 0, '{0}', 0, '{0}', '{0,0,0,0,0,0}', '{}', '{}')",
+        "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, $2, 1, 0, true, 0, $3, 0, $4, '{0,0,0,0,0,0}', '{}', '{}')",
       )
       |> pog.parameter(pog.int(character))
       |> pog.parameter(pog.int(quest_id))
+      |> pog.parameter(nothing_done)
+      |> pog.parameter(nothing_done)
       |> pog.execute(pool)
       as "the quest is held"
   })
@@ -138,20 +151,24 @@ pub fn entered(
 }
 
 fn filled(database database: String, setup setup: Setup) -> Nil {
-  let assert Ok(_) =
-    database_support.migrate(
-      with: database_support.settings(),
-      database:,
-      arguments: ["--place", setup.place],
-    )
-    as "the place file applies"
+  list.each(setup.places, fn(place) {
+    let assert Ok(_) =
+      database_support.migrate(
+        with: database_support.settings(),
+        database:,
+        arguments: ["--place", place],
+      )
+      as "the place file applies"
+  })
   list.each(setup.stands, content_support.change(database:, sql: _))
 }
 
+/// What `quest_bot` reads with, on the driven clock.
 pub fn reading(time: driven_time.Time) -> quest_bot.Reading {
   fn(game, have) { game_wire_support.read_settled(time:, game:, have:) }
 }
 
+/// The play after what the server has written by now.
 pub fn read_on(play: Play) -> Play {
   let #(frames, have) =
     game_wire_support.read_settled(
@@ -178,6 +195,94 @@ pub fn moved(
   #(Play(..play, have:, seen: list.append(play.seen, frames)), frames)
 }
 
+/// The player, 12 m or so from the stand at `at`, turns to it and presses until the
+/// creature of the stand dies.
+pub fn killed(
+  play: Play,
+  creature: Int,
+  at: #(Float, Float, Float),
+  clock: Int,
+) -> #(Play, List(Frame)) {
+  let assert Ok(target) = standing(play.seen, creature, at)
+    as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
+  game_client.face(
+    game: play.game,
+    yaw: game_client.yaw_toward(from: #(at.0, at.2 +. 12.0), target: #(
+      at.0,
+      at.2,
+    )),
+    clock:,
+  )
+  let #(turned, have) =
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
+  let assert Ok(#(fight, have)) =
+    fight_bot.presses_until_the_target_dies(
+      ability: fight_bot.paralytic_surge,
+      aim: fn(_) { Nil },
+      reading: reading(play.time),
+      advance: driven_time.advance(time: play.time, ms: _),
+      recharge_ms: 0,
+      game: play.game,
+      have:,
+      caster: play.player,
+      target: target.unit_id,
+      cast_id: play.cast_id,
+      seen: [],
+      silence: silence.Final,
+    )
+    as { "the player kills Creature2 " <> int.to_string(creature) }
+  // The global cooldown of the last press runs out.
+  driven_time.advance(time: play.time, ms: 2000)
+  let #(after, have) =
+    game_wire_support.read_settled(time: play.time, game: play.game, have:)
+  let frames = list.flatten([turned, fight, after])
+  #(
+    Play(
+      ..play,
+      have:,
+      seen: list.append(play.seen, frames),
+      cast_id: play.cast_id + 100,
+    ),
+    frames,
+  )
+}
+
+/// The unit of the creature that was created within 1 m of the stand, across the floor.
+pub fn standing(
+  frames: List(Frame),
+  creature: Int,
+  at: #(Float, Float, Float),
+) -> Result(UnitCreateCreature, Nil) {
+  game_client.creatures_created_in(frames:)
+  |> list.find(fn(unit) {
+    let place = game_client.placed_by_tail(tail: unit.tail)
+    unit.creature_id == creature
+    && float.absolute_value(place.0 -. at.0) <. 1.0
+    && float.absolute_value(place.2 -. at.2) <. 1.0
+  })
+}
+
+/// The quest handed in over the communicator.
+pub fn handed_in(play: Play, quest_id: Int) -> Play {
+  let #(answer, have) =
+    quest_bot.turn_in_settled(
+      game: play.game,
+      have: play.have,
+      read: reading(play.time),
+      quest_id:,
+      reward_id: 0,
+      by_communicator: True,
+    )
+  assert told_state(answer.frames, quest_id, 3)
+    as { "Quest2 " <> int.to_string(quest_id) <> " is handed in" }
+  Play(..play, have:, seen: list.append(play.seen, answer.frames))
+}
+
+/// Whether the frames tell the quest in the state.
 pub fn told_state(frames: List(Frame), quest_id: Int, state: Int) -> Bool {
   bot_frames.decoded(frames, quest_state.message_id, quest_state.decode)
   |> list.any(fn(told) { told.quest_id == quest_id && told.state == state })

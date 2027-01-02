@@ -1,10 +1,11 @@
 //// The things a player moves by stepping on, as the content load makes them
 //// (genesis_prime/unit/movement/pad): the pads of the hidden caves, the teleporter pads and
-//// the Jumpshrooms. A type of data, so a connection can hold it.
+//// the creatures that throw, such as a Jumpshroom. A type of data, so a connection can hold
+//// it.
 
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Faction2Id, type Spell4EffectsId, type Spell4Id,
-  type UnitProperty2Id,
+  type Creature2Id, type Faction2Id, type PrerequisiteId, type Spell4EffectsId,
+  type Spell4Id, type UnitProperty2Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -24,7 +25,8 @@ pub type Pads {
 
 /// The throw of a creature a player steps on: its spell, the sphere the player steps into
 /// (its radius, and the height of its centre above the unit, in metres), the spell's
-/// Spell4Effects rows the go lists, and what some of them change on the player.
+/// Spell4Effects rows the go lists, what some of them change on the player, and what the
+/// spell's QuestAdvanceObjective rows count for the player.
 pub type StepOn {
   StepOn(
     spell4_id: Spell4Id,
@@ -32,6 +34,19 @@ pub type StepOn {
     radius: Float,
     effects: List(Spell4EffectsId),
     changes: List(ThrowChange),
+    advances: List(ThrowAdvance),
+  )
+}
+
+/// One QuestAdvanceObjective row of a throw's spell (`Spell4Effects.effectType.42`):
+/// `amount` more for the objective at `objective_index` of the quest `quest_id`, counted for
+/// a thrown player who passes `gate`, the row's target apply prerequisite.
+pub type ThrowAdvance {
+  ThrowAdvance(
+    quest_id: Int,
+    objective_index: Int,
+    amount: Int,
+    gate: Option(PrerequisiteId),
   )
 }
 

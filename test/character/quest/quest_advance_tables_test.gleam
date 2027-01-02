@@ -102,7 +102,7 @@ pub fn every_type_42_row_is_applied_dropped_or_left_out_by_a_named_reason_test()
   assert count("applied") == 225
     as "225 rows are applied: aimed at the caster (189 with flags 1, 3 with 3) or at the primary target alone (51 with 2), less the rows with an unread column; rows 59788 to 59790 (quest 5920, the Leviathan's Rest scans) are among them, each behind a caster apply prerequisite (9061 to 9063) of type 16, the distance to a map place, which the server decides; row 48892 is one of them since #1802, its caster prerequisite 6472 being one condition of type 27, which the server decides and which always fails, so the row never advances a quest"
   assert count("aimed at the area") == 8
-    as "8 rows hold flags 4, which reach no quest log"
+    as "8 rows hold flags 4, aimed at the area, which no cast's go hands to a quest log; a throw hands on the one of Spell4 39913, row 90480, to the thrown player (genesis_prime/unit/movement/step_on)"
   assert count("an unread column") == 18
     as "18 rows hold a column the client does not read: damageType 4, dataBits03 1, dataBits05 4, flags 7 and a caster persistence prerequisite 2"
   assert count("refused") == 0

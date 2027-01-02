@@ -898,7 +898,10 @@ fn read(
         kinds:,
         factions: factions_for_spawns,
         sets: sets_for_spawns,
-        standing_creatures: result.unwrap(standing, or: set.new()),
+        standing_creatures: content_standing_creature.that_must_stand(
+          standing: result.unwrap(standing, or: set.new()),
+          step_ons: step_on_rows,
+        ),
         vendor_creatures:,
         routes:,
         grounds: result.unwrap(grounds, or: dict.new()),
