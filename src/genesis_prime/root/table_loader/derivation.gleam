@@ -27,6 +27,8 @@ import genesis_prime/character/stylist/stylist
 import genesis_prime/data/client_folder
 import genesis_prime/data/language_file
 import genesis_prime/data/table/loader/store
+import genesis_prime/data/world/checklist_index
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/shared/combat/focus
 import genesis_prime/shared/combat/rating
 import genesis_prime/shared/creature/creature_attack
@@ -89,6 +91,9 @@ import gleam/set.{type Set}
 ///   unreadable Prerequisite row fails the load (genesis_prime/shared/spell/activate).
 /// - The linked objectives: the quest objectives some creature's row links, built after
 ///   the activations whose prerequisites its links read (genesis_prime/shared/quest/objective_link).
+/// - The pane checklists: the creatures of each use-each checklist objective's reward pane
+///   that it counts beside its own TargetGroup's, those whose priority or animation state
+///   prerequisite names it (genesis_prime/data/world/pane_checklist).
 /// - The named objectives: the quest objectives a spell effect advances and an item needs
 ///   open (genesis_prime/shared/quest/objective_action).
 /// - The quest items: each item of Item2Family 24 that a type 4 objective names, which a drop gives
@@ -222,6 +227,7 @@ pub fn all_reading(texts texts: work_order.Texts) -> List(store.Derivation) {
     path_place.derivation(),
     activate.derivation(),
     objective_link.derivation(),
+    pane_checklist.derivation(objective_ids: checklist_index.objective_ids),
     objective_action.derivation(),
     collect_source.derivation(),
     quest_start_item.derivation(),
