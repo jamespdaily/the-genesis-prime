@@ -127,7 +127,7 @@ fn hearing_rows() -> List(Row) {
 fn moving_rows() -> List(Row) {
   [
     Row("stride", ClassA, [0, 1, 0, 0, 0, 0]),
-    Row("freed", ClassA, [0, 1, 0, 0, 0, 0]),
+    Row("released", ClassA, [0, 1, 0, 0, 0, 0]),
     Row("stand", ClassA, [1, 0, 0, 0, 0, 0]),
   ]
 }

@@ -366,5 +366,9 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Player crowd control",
       missing: "dataBits01 of an Interrupt Armor row (type 52) on a player: it is read and not used",
     ),
+    gap.Entry(
+      area: "Player crowd control",
+      missing: "a knocked-away weapon picked up to end a Subdue early: the client's GameFormula 608 names a \"Disarmed Weapon\" creature (60075), the server stands none and the Subdue lasts its full time; question: how the weapon is picked up",
+    ),
   ]
 }
