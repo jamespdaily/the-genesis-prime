@@ -235,6 +235,18 @@ pub fn hostile_units(bot: Bot) -> Result(List(#(Int, Point)), Nil) {
   })
 }
 
+/// How near a point must be to a stand that counted to be that stand, in metres along the
+/// ground: a bound of this bot's own, a guess, since a body respawns where the last one stood.
+const same_stand_metres = 1.0
+
+/// Whether the point is at a stand the goal in hand has counted at (`Units.done`).
+fn counted_at(units units: Units, point point: Point) -> Bool {
+  list.any(units.done, fn(stand) {
+    moving.squared_distance(#(point.0, stand.1, point.2), stand)
+    <=. same_stand_metres *. same_stand_metres
+  })
+}
+
 /// How many of the nearest spawn places of a creature the bot goes to before it stops: a
 /// bound of this bot's own, a guess, so that a creature with many spawn rows ends the walk
 /// (as a recorded stop) instead of crossing the world.
@@ -253,6 +265,7 @@ pub fn find_by_walking(
     list.flat_map(creatures, fn(creature) {
       dict.get(bot.env.places, creature) |> result.unwrap(or: [])
     })
+    |> list.filter(fn(place) { !counted_at(units: bot.units, point: place) })
     |> list.sort(fn(left, right) {
       float.compare(
         moving.squared_distance(left, bot.at),
@@ -366,6 +379,7 @@ pub fn wanted_in_sight(
         list.contains(creatures, creature)
         && !set.contains(units.spent, unit_id)
         && !set.contains(units.dead, unit_id)
+        && !counted_at(units:, point: at)
         && moving.squared_distance(at, from) <=. sight.range *. sight.range
       Error(Nil) -> False
     }

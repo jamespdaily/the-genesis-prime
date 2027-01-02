@@ -151,11 +151,28 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         _ -> Error(Nil)
       }
     })
+  // A press of several creatures a quest link names is a use of each, as a press of one is.
+  let linked = fn(slot: Slot, ways: List(quest_plan.Way)) {
+    let creatures =
+      objective_link.creatures_linked(
+        tables:,
+        quest_id: slot.quest.id,
+        index: slot.index,
+      )
+    list.all(ways, fn(way) {
+      list.any(creatures, fn(creature) { creature.value == way.creature })
+    })
+  }
   let uses =
-    list.filter_map(planned, fn(pair) {
+    list.flat_map(planned, fn(pair) {
       case pair.1 {
-        UseUnit(creature:, ..) | Press(creature:, ..) -> Ok(#(pair.0, creature))
-        _ -> Error(Nil)
+        UseUnit(creature:, ..) | Press(creature:, ..) -> [#(pair.0, creature)]
+        PressOneOf(ways:, ..) ->
+          case linked(pair.0, ways) {
+            True -> list.map(ways, fn(way) { #(pair.0, way.creature) })
+            False -> []
+          }
+        _ -> []
       }
     })
   let stops =
@@ -335,7 +352,11 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
   let presses =
     list.filter_map(planned, fn(pair) {
       case pair.1 {
-        PressOneOf(ways:, ..) -> Ok(#(pair.0, ways))
+        PressOneOf(ways:, ..) ->
+          case linked(pair.0, ways) {
+            True -> Error(Nil)
+            False -> Ok(#(pair.0, ways))
+          }
         _ -> Error(Nil)
       }
     })

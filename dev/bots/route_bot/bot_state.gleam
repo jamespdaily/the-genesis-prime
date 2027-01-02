@@ -176,6 +176,9 @@ pub type Units {
     fighting: Set(Int),
     /// The faction each unit's 0x262 gave it, the bot's own unit among them.
     factions: Dict(Int, Int),
+    /// The stands the goal in hand has counted at (`Bot.counted`): the bot looks for no unit
+    /// there.
+    done: List(Point),
   )
 }
 
@@ -189,6 +192,7 @@ pub fn no_units() -> Units {
     deaths: dict.new(),
     fighting: set.new(),
     factions: dict.new(),
+    done: [],
   )
 }
 
@@ -249,6 +253,14 @@ pub type Bot {
     /// The units used up for each slot of each quest: a unit used for one objective still
     /// counts for another, and still takes a turn-in.
     used: Dict(#(Int, Option(Int)), Set(Int)),
+    /// Where the unit of the last activate press stood, none before one.
+    stand: Option(Point),
+    /// The stands where a press counted, for each slot of each quest whose server counts a
+    /// stand once: a body that respawns there counts nothing, under whatever unit id.
+    counted: Dict(#(Int, Option(Int)), List(Point)),
+    /// How many units were lost to a wounded press, for each slot of each quest
+    /// (`presses.use_tool`).
+    wound_tries: Dict(Option(#(Int, Option(Int))), Int),
     /// The used units whose respawn the bot has waited for: each is waited for once.
     waited: Set(Int),
     /// The quest and slot the action being carried out works on, none for a hunt.

@@ -2289,16 +2289,23 @@ fn virtual_item(
   }
 }
 
-/// The use of the first creature a quest link names for the slot, else the stop.
+/// The press of the creatures a quest link names for the slot that have an activate spell,
+/// when several do; else the use of the first it names, and the stop with none.
 fn linked_use(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
   slot slot: Int,
   unhandled unhandled: Action,
 ) -> Action {
-  case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
+  let linked =
+    objective_link.creatures_linked(tables:, quest_id:, index: slot)
+    |> list.map(fn(creature) { creature.value })
+  case linked {
     [creature, ..] ->
-      use_or_press(tables:, quest_id:, slot:, creature: creature.value)
+      case list.filter_map(linked, way_of(tables:, creature: _)) {
+        [_, _, ..] as ways -> PressOneOf(quest_id:, slot:, ways:)
+        [] | [_] -> use_or_press(tables:, quest_id:, slot:, creature:)
+      }
     [] -> unhandled
   }
 }
@@ -2506,9 +2513,23 @@ fn button_press(
         creatures:,
         cast_ms: spell.cast_time,
         limits: spell_plan.limits_of(row: spell),
-        wound: None,
+        wound: wound_percent(tables:, spell:),
       )
   }
+}
+
+/// The percent of its health a target of the spell may have at most, by the spell's
+/// TargetCast (`prerequisite.health_at_most`); none for a spell that asks no wound.
+fn wound_percent(
+  tables tables: table_store.Tables,
+  spell spell: spell4.Spell4,
+) -> Option(Int) {
+  prerequisite.load(
+    id: spell4.prerequisite_id_target_cast(spell),
+    lookups: prerequisite.lookups_of(tables:),
+  )
+  |> result.map(prerequisite.health_at_most)
+  |> result.unwrap(None)
 }
 
 /// The action of a cast goal (type 11, 35 or 36): the press of its spell at a unit of its

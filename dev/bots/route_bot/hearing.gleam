@@ -17,11 +17,13 @@ import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
 import genesis_prime/data/message/unit_float_stat_changed
+import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/unit/sight/player_state
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -199,7 +201,11 @@ fn warned(
 /// entry end every state on it with no 0x880.
 fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
   let told =
-    fight_plan.Foes(..bot.foes, health: health_after(bot.foes.health, frames:))
+    fight_plan.Foes(
+      ..bot.foes,
+      health: health_after(bot.foes.health, frames:),
+      max_health: max_health_after(bot.foes.max_health, frames:),
+    )
   let told =
     list.fold(
       bot_frames.decoded(
@@ -260,6 +266,37 @@ pub fn health_after(
         }
       _ -> healths
     }
+  })
+}
+
+/// The maximum health of each unit after the frames: the Base Health (property 7) its
+/// creation (0x262) or a later 0x93a gives; one that names none keeps what it had.
+fn max_health_after(
+  held: Dict(Int, Int),
+  frames frames: List(Frame),
+) -> Dict(Int, Int) {
+  list.fold(frames, held, fn(held, frame) {
+    let told = case frame.message_id {
+      0x0262 ->
+        case game_client.created_unit(body: frame.body) {
+          Ok(game_client.CreatureCreated(unit:)) ->
+            Ok(#(unit.unit_id, unit.tail.properties))
+          Ok(game_client.HarvestCreated(unit:)) ->
+            Ok(#(unit.unit_id, unit.tail.properties))
+          _ -> Error(Nil)
+        }
+      0x093A ->
+        unit_properties_changed.decode(frame.body)
+        |> result.map(fn(changed) { #(changed.unit_id, changed.properties) })
+        |> result.replace_error(Nil)
+      _ -> Error(Nil)
+    }
+    {
+      use #(unit_id, properties) <- result.try(told)
+      use most <- result.map(player_state.base_health_of(properties:))
+      dict.insert(held, unit_id, most)
+    }
+    |> result.unwrap(held)
   })
 }
 

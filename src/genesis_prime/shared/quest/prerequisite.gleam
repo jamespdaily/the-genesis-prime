@@ -2182,6 +2182,39 @@ pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {
   prerequisite.id
 }
 
+/// The percent of its health a unit may have at most for the prerequisite to pass, when all
+/// its conditions must hold and one bounds the health from above (a type 40, or a type 71 of
+/// Health): none for any other.
+pub fn health_at_most(prerequisite prerequisite: Prerequisite) -> Option(Int) {
+  case prerequisite {
+    Prerequisite(any: True, ..) -> None
+    Prerequisite(any: False, conditions:, ..) ->
+      list.filter_map(conditions, fn(condition) {
+        case condition {
+          HealthPercent(relation:, value:) -> upper_bound(relation:, value:)
+          VitalPercent(relation:, vital:, value:) if vital == health_vital ->
+            upper_bound(relation:, value:)
+          _ -> Error(Nil)
+        }
+      })
+      |> list.reduce(int.min)
+      |> option.from_result
+  }
+}
+
+/// The greatest whole number that stands in the relation to the value, for the two relations
+/// that bound from above.
+fn upper_bound(
+  relation relation: Relation,
+  value value: Int,
+) -> Result(Int, Nil) {
+  case relation {
+    AtMost -> Ok(value)
+    Less -> Ok(value - 1)
+    Equal | NotEqual | Greater | AtLeast | NeverRelation(..) -> Error(Nil)
+  }
+}
+
 /// How many rolls a check of the prerequisite takes: one for each type 37
 /// condition kept, in the rows it nests too.
 pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
