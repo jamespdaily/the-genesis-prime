@@ -257,7 +257,8 @@ fn asking(bot: Bot) -> Bot {
 }
 
 /// The bot after it turned the quest in (0x35D), at a creature or by the communicator. On a
-/// route, a turn-in refused for full bags is sent once more after the bags are emptied.
+/// route, a turn-in refused for full bags is sent once more if emptying the bags deleted
+/// anything.
 fn rewarded(
   bot: Bot,
   quest_id quest_id: Int,
@@ -267,7 +268,10 @@ fn rewarded(
   let #(bot, frames) = handed_in(bot, quest_id:, reward_id:, by_communicator:)
   case bot.going, bag_keeping.refusal_in(frames) {
     Some(_), Ok(code) if code == inventory.inventory_full ->
-      handed_in(emptied(bot), quest_id:, reward_id:, by_communicator:).0
+      case emptied(bot) {
+        #(bot, []) -> bot
+        #(bot, _) -> handed_in(bot, quest_id:, reward_id:, by_communicator:).0
+      }
     _, _ -> bot
   }
 }
@@ -339,26 +343,36 @@ fn handed_in(
 /// The bot with each item the frames added to its bags left to be put on or deleted, apart
 /// from those its quests keep (`wearing.sorted`).
 pub fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
+  // Judged as things stand after these frames, which may tell the level an item needs or a
+  // quest that uses it.
+  let level =
+    bot_frames.level_in(
+      frames:,
+      own: bot.own,
+      or: quest_plan.level(log: bot.log),
+    )
+  let log =
+    quest_plan.hear(log: bot.log, frames:) |> quest_plan.with_level(level:)
   let #(wearing, places) =
     wearing.sorted(
       tables: bot.env.sources.tables,
       wearing: bot.wearing,
-      wearer: quest_plan.wearer(sources: bot.env.sources, log: bot.log),
-      quests: held_quests(bot.log),
+      wearer: quest_plan.wearer(sources: bot.env.sources, log:),
+      quests: held_quests(log),
       added: game_client.items_in(frames:),
     )
   deleted(Bot(..bot, wearing:), places:)
 }
 
-/// The bot with its bags emptied of all but what its quests keep.
-fn emptied(bot: Bot) -> Bot {
+/// The bot with its bags emptied of all but what its quests keep, and the places it deleted.
+fn emptied(bot: Bot) -> #(Bot, List(ItemPlace)) {
   let #(wearing, places) =
     wearing.emptied(
       tables: bot.env.sources.tables,
       wearing: bot.wearing,
       quests: held_quests(bot.log),
     )
-  deleted(Bot(..bot, wearing:), places:)
+  #(deleted(Bot(..bot, wearing:), places:), places)
 }
 
 /// The quests the log holds as accepted or achieved.
