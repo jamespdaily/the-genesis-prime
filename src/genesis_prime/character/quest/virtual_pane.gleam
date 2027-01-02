@@ -291,8 +291,9 @@ fn ids_of(slots slots: List(Slot), class class: Class) -> Set(Int) {
   |> set.from_list
 }
 
-/// The pressed goals whose pane's creatures have at least as many spawns in `spawn_counts` (the
-/// rows of each Creature2 id) as the goal's count, so that each unit counts once.
+/// The pressed goals whose pane's pressed creatures have at least as many spawns in
+/// `spawn_counts` (the rows of each Creature2 id) as the goal's count, so that each unit counts
+/// once.
 /// `objective_units.reused` holds every unlinked type 32 goal of a count above 1, since no
 /// creature row links it one.
 pub fn supplied_presses(
@@ -301,20 +302,22 @@ pub fn supplied_presses(
   spawn_counts spawn_counts: Dict(Int, Int),
   sets sets: Sets,
 ) -> Set(Int) {
-  list.filter(slots, fn(slot) {
-    let assert Ok(quest) = quest_row.quest_of(tables:, id: slot.quest_id)
-      as "a slot's quest has its rows in the tables"
-    let assert [goal, ..] = list.drop(quest.objectives, slot.index)
-      as "a slot's index is one of its quest's objectives"
-    let spawns =
+  let pressed = presses(slots:)
+  quest_log.quests(tables:)
+  |> list.flat_map(fn(quest) { quest.objectives })
+  |> list.filter(fn(goal) {
+    set.contains(pressed, goal.objective_id)
+    && {
       creatures_of(tables:, pane: goal.reward_pane, sets:)
+      |> list.filter(is_pressed(tables, _))
       |> list.map(fn(creature) {
         result.unwrap(dict.get(spawn_counts, creature), 0)
       })
       |> int.sum
-    slot.class == CountedByPress && spawns >= goal.count
+    }
+    >= goal.count
   })
-  |> list.map(fn(slot) { slot.objective_id })
+  |> list.map(fn(goal) { goal.objective_id })
   |> set.from_list
 }
 
