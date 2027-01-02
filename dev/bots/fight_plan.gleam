@@ -1096,6 +1096,9 @@ pub type LeftOut {
   LyingBody
   /// Its health takes longer than `kill_ms_most` at the walker's damage a second.
   OutOfReach
+  /// A fight on one of its units was given up (`Unended`, or a unit the walker could not
+  /// reach).
+  FightGivenUp
 }
 
 /// What is said of a creature left out, before "it" or after the creature's name.
@@ -1104,6 +1107,7 @@ pub fn left_words(why why: LeftOut) -> String {
     NotTargetable -> "no player can target"
     LyingBody -> "no player can strike"
     OutOfReach -> "the bot cannot kill"
+    FightGivenUp -> "the bot gave up a fight on"
   }
 }
 
