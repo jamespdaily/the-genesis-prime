@@ -29,9 +29,7 @@ import gleam/string
 import support/fixture_tables
 import support/game_wire_support
 import support/quest_plan_support
-import support/tutorial_bot_support.{
-  count, line_y, line_z, player, recorded, standing_of, strike_leaving,
-}
+import support/tutorial_bot_support
 import tools/owned_test
 
 const beasts = 1121
@@ -57,7 +55,7 @@ type Point =
   #(Float, Float, Float)
 
 fn on_the_line(x: Float) -> Point {
-  #(x, line_y, line_z)
+  #(x, tutorial_bot_support.line_y, tutorial_bot_support.line_z)
 }
 
 fn metres(from: Point, to: Point) -> Float {
@@ -75,7 +73,14 @@ fn unit(
   health: Int,
   x: Float,
 ) -> List(Frame) {
-  standing_of(unit_id:, creature_id:, faction_id:, health:, x:, z: line_z)
+  tutorial_bot_support.standing_of(
+    unit_id:,
+    creature_id:,
+    faction_id:,
+    health:,
+    x:,
+    z: tutorial_bot_support.line_z,
+  )
 }
 
 /// What a run over the scripted peer left, and what the bot told of it.
@@ -113,7 +118,7 @@ fn ran(
       ),
       answer:,
     )
-  Ran(run:, stood:, told: recorded(in: told))
+  Ran(run:, stood:, told: tutorial_bot_support.recorded(in: told))
 }
 
 /// One hunt after another until this many kills, or until the hunt is over.
@@ -142,18 +147,26 @@ fn killing(
 ) -> fn(List(Frame)) -> List(Frame) {
   fn(sent) {
     list.flat_map(strikes(sent), fn(frame) {
-      let nth = count(of: struck)
+      let nth = tutorial_bot_support.count(of: struck)
       process.send(struck, Nil)
       case list.drop(units, nth) {
         [unit_id, ..] ->
-          list.append(strike_leaving(frame:, unit_id:, health: 0), case nth {
-            0 -> more
-            _ -> []
-          })
+          list.append(
+            tutorial_bot_support.strike_leaving(frame:, unit_id:, health: 0),
+            case nth {
+              0 -> more
+              _ -> []
+            },
+          )
         [] -> []
       }
     })
   }
+}
+
+fn finished(ran: Ran) -> Nil {
+  let _played = played(ran)
+  Nil
 }
 
 fn played(ran: Ran) -> tutorial_bot.Played {
@@ -215,7 +228,7 @@ pub fn a_hunt_passes_over_prey_beside_its_killer_and_goes_on_test() -> Nil {
       turn: hunting(1),
       answer: killing(units: [0x2401], struck:, with: []),
     )
-  let _ = played(ran)
+  finished(ran)
   let off = metres(stand_at_strike(ran, 0), on_the_line(4540.0))
   assert off <. 11.0
     as { "struck from beside the far prey " <> string.inspect(off) }
@@ -232,7 +245,7 @@ pub fn a_hunt_where_every_prey_is_too_dear_ends_with_that_reason_test() -> Nil {
       turn: hunting(1),
       answer: silent,
     )
-  let _ = played(ran)
+  finished(ran)
   assert strikes(ran.run.sent) == [] as "no press"
   let assert Ok(last) = list.last(ran.stood) as "the route took a turn"
   assert last.hunt_over
@@ -277,11 +290,14 @@ pub fn prey_passed_over_is_judged_again_at_the_next_level_test() -> Nil {
       places: [],
       turn: hunting(2),
       answer: killing(units: [0x2401, 0x2400], struck:, with: [
-        quest_plan_support.level_told(unit: player, level: 4),
+        quest_plan_support.level_told(
+          unit: tutorial_bot_support.player,
+          level: 4,
+        ),
         tutorial_bot_support.max_health_told(health: 200_000),
       ]),
     )
-  let _ = played(ran)
+  finished(ran)
   assert metres(stand_at_strike(ran, 0), on_the_line(4500.0)) <. 11.0
     as "the weak unit first"
   assert metres(stand_at_strike(ran, 1), on_the_line(4600.65)) <. 11.0
@@ -343,7 +359,7 @@ pub fn the_bot_stops_short_of_a_stand_and_looks_test() -> Nil {
       turn: hunting(1),
       answer: fn(sent) {
         let moved = tutorial_bot_test.moves_in(sent:)
-        let first_look = case moved, count(of: shown) {
+        let first_look = case moved, tutorial_bot_support.count(of: shown) {
           [_, ..], 0 -> {
             process.send(shown, Nil)
             unit(0x2400, prey, beasts, weak, 4400.0)
@@ -353,7 +369,7 @@ pub fn the_bot_stops_short_of_a_stand_and_looks_test() -> Nil {
         list.append(first_look, kill(sent))
       },
     )
-  let _ = played(ran)
+  finished(ran)
   let first = first_move(ran)
   let off = metres(first, place)
   assert off >. 24.9 && off <. 25.1 as { "short of it " <> string.inspect(off) }
@@ -404,10 +420,13 @@ pub fn an_attacker_beyond_the_leash_is_not_gone_back_to_test() -> Nil {
       turn: hunting(2),
       answer: killing(units: [0x2400, 0x2401], struck:, with: [
         tutorial_bot_test.combat(unit_id: 0x2600, in_combat: 1),
-        ..tutorial_bot_test.blow_from(caster: 0x2600, own: player)
+        ..tutorial_bot_test.blow_from(
+          caster: 0x2600,
+          own: tutorial_bot_support.player,
+        )
       ]),
     )
-  let _ = played(ran)
+  finished(ran)
   let moved = moves(ran)
   assert list.length(strikes(ran.run.sent)) == 2 as "both prey"
   assert list.all(moved, fn(at) { metres(at, far) >. 55.0 })
@@ -423,7 +442,7 @@ pub fn a_woken_bot_leaves_the_place_it_died_at_test() -> Nil {
       spawned: [],
       places: [],
       turn: fn(_) {
-        let nth = count(of: turns)
+        let nth = tutorial_bot_support.count(of: turns)
         process.send(turns, Nil)
         case nth {
           0 -> bot_state.HuntOne([prey])
@@ -436,12 +455,18 @@ pub fn a_woken_bot_leaves_the_place_it_died_at_test() -> Nil {
             frame.message_id == choose_resurrection.message_id
           })
         case chose, strikes(sent) {
-          True, _ -> tutorial_bot_test.coming_back(own: player)
+          True, _ ->
+            tutorial_bot_test.coming_back(own: tutorial_bot_support.player)
           False, [] -> []
           False, struck ->
             list.flatten([
-              tutorial_bot_test.the_killing_blow(own: player),
-              tutorial_bot_test.dying(own: player, cooldown_ms: 0),
+              tutorial_bot_test.the_killing_blow(
+                own: tutorial_bot_support.player,
+              ),
+              tutorial_bot_test.dying(
+                own: tutorial_bot_support.player,
+                cooldown_ms: 0,
+              ),
               list.map(
                 tutorial_bot_support.killer_cast_ids(struck),
                 tutorial_bot_test.refused_as_dead,
@@ -450,7 +475,7 @@ pub fn a_woken_bot_leaves_the_place_it_died_at_test() -> Nil {
         }
       },
     )
-  let _ = played(ran)
+  finished(ran)
   let died_at = stand_at_strike(ran, 0)
   let after =
     list.drop_while(ran.run.sent, fn(frame) {

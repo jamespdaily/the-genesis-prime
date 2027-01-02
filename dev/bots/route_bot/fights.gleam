@@ -430,33 +430,33 @@ fn slay_since(
   let killer = plan.killer
   let #(bot, pick) =
     picked(bot, creatures: wanted, killer:, found: #(found, found_at))
+  let anew = fn(bot: Bot, draws) {
+    slay_since(bot:, creatures:, groups:, kills:, before:, draws:)
+  }
   case pick {
-    None -> slay_since(bot:, creatures:, groups:, kills:, before:, draws:)
+    None -> anew(bot, draws)
     Some(#(unit_id, at, stand_for)) ->
       slay_one(
         bot:,
         unit_id:,
         at:,
         stand_for:,
-        creatures:,
-        groups:,
-        kills:,
-        before:,
+        again: fn(bot, draws) { anew(hearing.settle(bot), draws) },
+        gone: anew(_, draws),
         draws:,
       )
   }
 }
 
-/// `slay_since` from the unit it took on.
+/// `slay_since` from the unit it took on: `again` goes on with it after a fight and `gone`
+/// when the unit left.
 fn slay_one(
   bot bot: Bot,
   unit_id unit_id: Int,
   at at: Point,
   stand_for stand_for: fn(Point) -> Point,
-  creatures creatures: List(Int),
-  groups groups: List(List(Int)),
-  kills kills: Int,
-  before before: Dict(Int, Int),
+  again again: fn(Bot, Int) -> Result(Bot, Halt),
+  gone gone: fn(Bot) -> Result(Bot, Halt),
   draws draws: Int,
 ) -> Result(Bot, Halt) {
   use plan <- result.try(plan_of(bot))
@@ -465,19 +465,7 @@ fn slay_one(
   let unit = moving.place_now(bot:, unit_id:, seen_at: at)
   let stands = stand_for(unit)
   use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
-  let again = fn(bot: Bot, draws) {
-    slay_since(
-      bot: hearing.settle(bot),
-      creatures:,
-      groups:,
-      kills:,
-      before:,
-      draws:,
-    )
-  }
-  use bot, stands <- when_there(ready:, gone: fn(bot) {
-    slay_since(bot:, creatures:, groups:, kills:, before:, draws:)
-  })
+  use bot, stands <- when_there(ready:, gone:)
   let drawn = case bot.going {
     Some(_) if draws < draws_most -> drawn_out(bot, unit_id:, unit:, stands:)
     _ -> None
