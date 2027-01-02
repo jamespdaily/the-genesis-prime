@@ -12,6 +12,7 @@
 ////   refused.
 //// - `--quests <n>` and `--minutes <n>` (30 when not given) bound the run.
 //// - `--grant-fare` grants a fare the character is short of, as a stand-in.
+//// - `--result <file>` also writes the run to the file as one line (`report.result_line`).
 //// - `--done <quest id>`, once for each quest, marks it done before the start, as a stand-in,
 ////   for a leg played with `--leg`.
 //// - `--only <quest id,quest id>` takes up no other quest, as a stand-in.
@@ -37,6 +38,7 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
 import gleam/string
+import simplifile
 import support/client_tables
 import support/fixed_seed
 import support/route_bot_support
@@ -58,6 +60,8 @@ pub type Asked {
     done: List(Int),
     /// `--only`: the quests the run takes up, none for every quest.
     only: Option(List(Int)),
+    /// `--result`: the file the run's one result line is written to.
+    result: Option(String),
   )
 }
 
@@ -114,6 +118,7 @@ pub fn main() -> Nil {
       record: envoy.get("GENESIS_JABBITHOLE_DIR"),
     )
   let built_ms = runtime.monotonic_ms() - started_ms
+  let played_from = runtime.monotonic_ms()
   let #(gathered, ending) =
     report.collected(
       hooks: report.real_hooks(),
@@ -148,6 +153,29 @@ pub fn main() -> Nil {
     "route_world: the server started in " <> int.to_string(built_ms) <> " ms",
   )
   io.println(report.render(tables: world.tables, gathered:, ending:))
+  case asked.result {
+    None -> Nil
+    Some(file) -> {
+      let line =
+        report.result_line(
+          tables: world.tables,
+          gathered:,
+          ending:,
+          ms: runtime.monotonic_ms() - played_from,
+        )
+        |> result.lazy_unwrap(fn() {
+          refuse("a level of the run has no XpPerLevel row")
+        })
+      case simplifile.write(file, line <> "\n") {
+        Ok(Nil) -> Nil
+        Error(error) ->
+          refuse(
+            "the result file was not written: "
+            <> simplifile.describe_error(error),
+          )
+      }
+    }
+  }
   dev_exit.halt(0)
 }
 
@@ -164,6 +192,7 @@ pub fn asked(arguments: List(String)) -> Result(Asked, Refused) {
       grant_fare: False,
       done: [],
       only: None,
+      result: None,
     ),
   )
 }
@@ -219,6 +248,7 @@ fn flagged(
     |> result.replace_error(Refused(flag <> " takes a number, not " <> text))
   }
   case flag {
+    "--result" -> Ok(Asked(..asked, result: Some(value)))
     "--only" -> {
       use quests <- result.map(list.try_map(string.split(value, ","), number))
       Asked(..asked, only: Some(quests))

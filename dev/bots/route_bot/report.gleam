@@ -12,6 +12,10 @@
 //// - What a quest is worth is what the server pays a player of the quest's own level.
 //// - The collector keeps what it was told, so a worker that crashes or runs past the limit
 ////   still gives its report.
+//// - `result_line` is the run as one line, for `scripts/workflow/level_table.py`. Its part of
+////   a level is the experience past XpPerLevel `minXpForLevel` of the level the server told
+////   (`experience.entering`), the experience being that of the level the run began at and
+////   every gain since.
 
 import bots/aside_kind
 import bots/bag_keeping
@@ -25,6 +29,7 @@ import bots/route_bot
 import bots/route_bot/bot_state
 import bots/route_bot/stops
 import bots/telegraph_step
+import genesis_prime/character/experience as character_experience
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/quest_state.{type QuestState}
@@ -117,8 +122,8 @@ pub type Note {
 type Unaided {
   /// No stand-in yet: the level reached.
   SoFar
-  /// The level held when the first stand-in was used.
-  UpTo(level: Int)
+  /// The level held and the experience gained when the first stand-in was used.
+  UpTo(level: Int, earned: Int)
   /// The run began with a typed level, so there is none.
   FromTypedLevel
 }
@@ -326,7 +331,11 @@ fn stood(gathered: Gathered, stand_in: StandIn) -> Gathered {
   let gathered = case stand_in, gathered.unaided {
     TypedLevel(level:), _ ->
       Gathered(..gathered, level:, reached: level, unaided: FromTypedLevel)
-    _, SoFar -> Gathered(..gathered, unaided: UpTo(gathered.reached))
+    _, SoFar ->
+      Gathered(
+        ..gathered,
+        unaided: UpTo(level: gathered.reached, earned: total_earned(gathered)),
+      )
     _, _ -> gathered
   }
   let marked = case stand_in {
@@ -341,7 +350,7 @@ fn stood(gathered: Gathered, stand_in: StandIn) -> Gathered {
 pub fn headline(gathered gathered: Gathered) -> Option(Int) {
   case gathered.unaided {
     SoFar -> Some(gathered.reached)
-    UpTo(level:) -> Some(level)
+    UpTo(level:, ..) -> Some(level)
     FromTypedLevel -> None
   }
 }
@@ -368,11 +377,21 @@ pub fn experience(gathered gathered: Gathered) -> List(Earned) {
 pub fn kill_share(gathered gathered: Gathered, level level: Int) -> Int {
   let of_level =
     list.filter(experience(gathered), fn(earned) { earned.level == level })
-  let sum = fn(of: List(Earned)) {
-    list.fold(of, 0, fn(sum, earned) { sum + earned.experience })
-  }
-  let kills = list.filter(of_level, fn(earned) { earned.kind == kill_kind })
-  int.divide(sum(kills) * 100, sum(of_level)) |> result.unwrap(0)
+  share_of_kills(of_level)
+}
+
+fn total_earned(gathered: Gathered) -> Int {
+  sum_of(experience(gathered))
+}
+
+fn sum_of(earned: List(Earned)) -> Int {
+  int.sum(list.map(earned, fn(one) { one.experience }))
+}
+
+/// The share that came from kills, in whole percent; 0 of no experience.
+fn share_of_kills(of: List(Earned)) -> Int {
+  let kills = list.filter(of, fn(earned) { earned.kind == kill_kind })
+  int.divide(sum_of(kills) * 100, sum_of(of)) |> result.unwrap(0)
 }
 
 /// The quest's override when it has one, else what its own level and difficulty give; 0 for a
@@ -733,6 +752,89 @@ fn collecting(
 @external(erlang, "terrain_walk_ffi", "total_bytes")
 fn total_memory() -> Int
 
+/// The run as one line of nine fields with a tab between two: the level with no stand-in (a
+/// dash for a run that began with a typed level), the level reached, both with their part in
+/// hundredths, `yes` for a run that reached its leg's end or the top level and `no` for any
+/// other, the experience short of the top level, the quests done, the deaths, the share of
+/// experience from kills in whole percent, the minutes of `ms` and what stopped the run.
+/// `Error(Nil)` for a level with no XpPerLevel row.
+pub fn result_line(
+  tables tables: table_store.Tables,
+  gathered gathered: Gathered,
+  ending ending: Ending,
+  ms ms: Int,
+) -> Result(String, Nil) {
+  let least = fn(level) {
+    character_experience.entering(tables:, level:, saved: None)
+  }
+  let began =
+    list.find_map(gathered.stand_ins, fn(stand_in) {
+      case stand_in {
+        TypedLevel(level:) -> Ok(level)
+        _ -> Error(Nil)
+      }
+    })
+    |> result.unwrap(1)
+  use began_with <- result.try(least(began))
+  use top <- result.try(least(route_bot.top_level))
+  let total = began_with + total_earned(gathered)
+  use unaided <- result.try(case gathered.unaided {
+    SoFar -> with_part(least, gathered.reached, total)
+    UpTo(level:, earned:) -> with_part(least, level, began_with + earned)
+    FromTypedLevel -> Ok("-")
+  })
+  use reached <- result.map(with_part(least, gathered.reached, total))
+  let done = case ending {
+    RuleStopped(reason: route_bot.Reached)
+    | RuleStopped(reason: route_bot.LegDone(..)) -> "yes"
+    _ -> "no"
+  }
+  [
+    unaided,
+    reached,
+    done,
+    int.to_string(int.max(top - total, 0)),
+    int.to_string(set.size(gathered.done)),
+    int.to_string(list.length(gathered.deaths)),
+    int.to_string(share_of_kills(experience(gathered))),
+    int.to_string({ ms + 30_000 } / 60_000),
+    stopped_words(ending)
+      |> string.replace("\n", " ")
+      |> string.replace("\t", " "),
+  ]
+  |> string.join("\t")
+}
+
+/// The level with the part of it that `total` experience has passed, as `49.85`: hundredths of
+/// the way from its least experience to the next level's, never the next level itself.
+fn with_part(
+  least: fn(Int) -> Result(Int, Nil),
+  level: Int,
+  total: Int,
+) -> Result(String, Nil) {
+  use part <- result.map(case level >= route_bot.top_level {
+    True -> Ok(0)
+    False -> {
+      use floor <- result.try(least(level))
+      use next <- result.map(least(level + 1))
+      let span = next - floor
+      int.clamp({ { total - floor } * 100 + span / 2 } / span, min: 0, max: 99)
+    }
+  })
+  int.to_string(level)
+  <> "."
+  <> string.pad_start(int.to_string(part), to: 2, with: "0")
+}
+
+/// What stopped the run, with whose fault it is.
+fn stopped_words(ending: Ending) -> String {
+  ending_words(ending)
+  <> case tag(ending) {
+    Some(tag) -> " [" <> tag_words(tag) <> "]"
+    None -> ""
+  }
+}
+
 /// The report in words.
 pub fn render(
   tables tables: table_store.Tables,
@@ -743,15 +845,11 @@ pub fn render(
     Some(level) -> int.to_string(level)
     None -> "none (the run began with a typed level)"
   }
-  let tagged = case tag(ending) {
-    Some(tag) -> " [" <> tag_words(tag) <> "]"
-    None -> ""
-  }
   [
     [
       "Level with no stand-in: " <> unaided,
       "Level with stand-ins: " <> int.to_string(gathered.reached),
-      "Stopped: " <> ending_words(ending) <> tagged,
+      "Stopped: " <> stopped_words(ending),
       "Quests done: " <> int.to_string(set.size(gathered.done)),
       "Peak memory: "
         <> int.to_string(gathered.peak_bytes / 1_048_576)
