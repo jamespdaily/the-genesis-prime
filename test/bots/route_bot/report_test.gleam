@@ -485,6 +485,27 @@ pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named
     as words
 }
 
+pub fn the_report_names_a_creature_left_out_because_it_killed_the_bot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([
+        heard(entry()),
+        route_bot_support.note(bot_state.LeftAlone(
+          creature_id: 33_951,
+          why: fight_plan.KilledTheBot,
+        )),
+      ]),
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  assert string.contains(
+    words,
+    "Creatures left out:\n  Creature2 33951: the bot was killed by it",
+  )
+    as words
+}
+
 pub fn the_report_names_each_item_put_on_and_each_refused_with_its_code_test() -> Nil {
   use <- owned_test.run(5000)
   let words = fn(notes) {

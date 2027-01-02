@@ -25,9 +25,7 @@
 
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
-import genesis_prime/data/table/id.{
-  type PrerequisiteId, type PublicEventObjectiveId,
-}
+import genesis_prime/data/table/id.{type PublicEventObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
@@ -41,6 +39,7 @@ import genesis_prime/shared/item/look
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
 import genesis_prime/shared/public_event/goals
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/sprint
@@ -191,10 +190,10 @@ pub type State {
     camp: camp.Camp,
     cast: cast_state.State,
     strike: strike.State,
-    /// The visibility prerequisites of the world that fail for the player, as the join named
+    /// The sight keys of the world that fail for the player, as the join named
     /// them and the unit's end-of-step check last told its map
     /// (genesis_prime/unit/sight/visibility_check).
-    hidden: Set(PrerequisiteId),
+    hidden: Set(SightKey),
     /// The place the player's departures terminal lands it at, from the end of its cast until
     /// the move begins (genesis_prime/shared/player/departures); none otherwise.
     departing: Option(Place),

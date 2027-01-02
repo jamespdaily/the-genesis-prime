@@ -317,7 +317,7 @@ pub fn told_hidden(outs outs: List(unit_out.Out)) -> List(List(Int)) {
         ..,
       )))) ->
         Ok(list.sort(
-          list.map(set.to_list(hidden), fn(each) { each.value }),
+          list.map(set.to_list(hidden), fn(each) { each.prerequisite_id.value }),
           int.compare,
         ))
       _ -> Error(Nil)

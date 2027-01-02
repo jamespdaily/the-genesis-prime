@@ -293,17 +293,28 @@ pub fn is_marked(
   index index: Int,
   bit bit: Int,
 ) -> Bool {
+  bit >= 0
+  && bit < quest_row.mask_bits
+  && int.bitwise_and(
+    marks(view:, quest:, index:),
+    int.bitwise_shift_left(1, bit),
+  )
+  != 0
+}
+
+/// The stored mask of the quest's checklist objective at `index`, a bit for each checklist
+/// index counted: 0 for an objective that is no checklist and a quest not in the active
+/// list.
+pub fn marks(
+  view view: QuestView,
+  quest quest: Quest,
+  index index: Int,
+) -> Int {
   let quest = as_logged(view:, quest:)
   case dict.get(view.entries, quest.id), list.drop(quest.objectives, index) {
     Ok(Active(progress:, ..)), [objective, ..]
-      if index >= 0
-      && bit >= 0
-      && bit < quest_row.mask_bits
-      && objective.checklist
-    -> {
-      let stored = list.drop(progress, index) |> list.first |> result.unwrap(0)
-      int.bitwise_and(stored, int.bitwise_shift_left(1, bit)) != 0
-    }
-    _, _ -> False
+      if index >= 0 && objective.checklist
+    -> list.drop(progress, index) |> list.first |> result.unwrap(0)
+    _, _ -> 0
   }
 }

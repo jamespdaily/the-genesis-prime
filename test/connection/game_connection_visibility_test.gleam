@@ -15,11 +15,12 @@ import genesis_prime/connection/connection as game_connection
 import genesis_prime/connection/state as connection_state
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_place
-import genesis_prime/data/table/id.{ClassId, PrerequisiteId}
+import genesis_prime/data/table/id.{ClassId}
 import genesis_prime/map/message as map_message
 import genesis_prime/platform/socket/exchange.{AskGame} as _
 import genesis_prime/platform/step/step.{type ConnectionStep, OwnEffect}
 import genesis_prime/platform/store/store.{Character}
+import genesis_prime/shared/quest/visibility
 import genesis_prime/unit/exchange.{TellMap}
 import gleam/dict
 import gleam/int
@@ -40,7 +41,9 @@ fn settings() -> game_connection.Settings {
     ..support.settings(),
     visibility: dict.from_list([
       #(3460, [
-        prerequisite_support.single(id: planted, condition: #(116, 2, 0, 0)),
+        visibility.of_no_unit(
+          prerequisite_support.single(id: planted, condition: #(116, 2, 0, 0)),
+        ),
       ]),
     ]),
   )
@@ -68,11 +71,8 @@ fn visibility_told(
   })
 }
 
-fn numbers(hidden hidden: Set(id.PrerequisiteId)) -> List(Int) {
-  list.map(set.to_list(hidden), fn(found) {
-    let PrerequisiteId(number) = found
-    number
-  })
+fn numbers(hidden hidden: Set(visibility.SightKey)) -> List(Int) {
+  list.map(set.to_list(hidden), fn(found) { found.prerequisite_id.value })
   |> list.sort(by: int.compare)
 }
 
@@ -92,12 +92,14 @@ pub fn an_item_change_rechecks_the_creatures_it_gates_test() -> Nil {
       ..support.settings(),
       visibility: dict.from_list([
         #(3460, [
-          prerequisite_support.single(id: planted_on_item, condition: #(
-            246,
-            2,
-            0,
-            item.item2_id.value,
-          )),
+          visibility.of_no_unit(
+            prerequisite_support.single(id: planted_on_item, condition: #(
+              246,
+              2,
+              0,
+              item.item2_id.value,
+            )),
+          ),
         ]),
       ]),
     )

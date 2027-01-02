@@ -37,7 +37,7 @@ import genesis_prime/data/content/refusal.{Refusal}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_outfit_group_entry
 import genesis_prime/data/table/id.{
-  Creature2Id, Spell4EffectsId, Spell4Id, UnitProperty2Id,
+  Creature2Id, PrerequisiteId, Spell4EffectsId, Spell4Id, UnitProperty2Id,
 }
 import genesis_prime/data/table/loader/store
 import genesis_prime/data/world/combatant
@@ -62,6 +62,7 @@ import genesis_prime/shared/creature/spawn.{
 }
 import genesis_prime/shared/creature/static_object.{StaticObject}
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_properties
@@ -1621,7 +1622,7 @@ pub fn a_spawn_is_a_vendor_when_its_creature_has_stock_test() -> Nil {
 fn visibility_ids(selection selection: Selection) -> List(Int) {
   dict.get(selection.visibility, 3460)
   |> result.unwrap([])
-  |> list.map(fn(one) { prerequisite.id(one).value })
+  |> list.map(fn(one) { prerequisite.id(one.prerequisite).value })
 }
 
 pub fn a_started_spawn_whose_visibility_prerequisite_has_no_row_fails_the_spawn_load_test() -> Nil {
@@ -4861,4 +4862,40 @@ pub fn a_creature_with_an_override_row_keeps_its_own_property_list_test() -> Nil
     as "the override's 5000.0 plus 14 x Stamina 8.06"
   assert held(plain, 7) == 538.362060546875
     as "370.9032 from the client's rows plus 14 x Stamina 11.96135"
+}
+
+pub fn the_loads_visibility_keys_name_each_list_place_once_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Prerequisite 15881, the visibility of Creature2 39904, reads the unit's place on the
+  // lists of quests 7898 and 8042 (type 94). The Virtual Battle Beast is on no list, so two
+  // of it have the one key of every unit, with no place; goals 14482 and 14541 count two Timed
+  // Explosives at places 0 and 1.
+  let keys = fn(selection: Selection) {
+    dict.get(selection.visibility, 3460)
+    |> result.unwrap([])
+    |> list.flat_map(fn(one) { one.keys })
+  }
+  let at = visibility.ListPlace(PrerequisiteId(15_881), _)
+  let on_no_list =
+    selected_beast_changed(
+      changes: [#("prerequisiteIdVisibility", Integer(15_881))],
+      rows: [
+        spawn_support.beast_row(number: 1),
+        spawn_support.beast_row(number: 2),
+      ],
+    )
+  assert keys(on_no_list) == [visibility.EveryUnit(PrerequisiteId(15_881))]
+    as "two units on no list give one key, and no place"
+  let explosive = fn(number) {
+    spawn.Row(
+      ..spawn_support.beast_row(number:),
+      entity_type: 10,
+      creature_id: 39_904,
+      display_info_id: 24_352,
+      faction_id: 219,
+      base_faction_id: 219,
+    )
+  }
+  let two_places = selected(rows: [explosive(1), explosive(2)])
+  assert keys(two_places) == [at(0), at(1)] as "two places give two keys"
 }

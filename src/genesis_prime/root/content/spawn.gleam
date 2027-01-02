@@ -9,7 +9,7 @@
 //// the same load  ─▶ spawn.summon_checks(tables, formulas, kinds) ─▶ put_summon_checks(key, checks)
 //// a map's start, a creature's start ─▶ summon_checks(key): what a run-only spawn is checked with
 //// the same load  ─▶ each world's visibility ─▶ put_visibility (after the worlds)
-//// the connection's settings ─▶ visibility(key): each world's visibility prerequisites, loaded
+//// the connection's settings ─▶ visibility(key): each world's visibility gates
 //// the same load  ─▶ counts(rows) ─▶ objective_units.reused ─▶ put_reused_unit_objectives(key)
 //// the connection's settings ─▶ reused_unit_objectives(key): the objectives whose unit counts again
 //// the same load  ─▶ loaded_spawns(stored and placed rows) ─▶ put_loaded_spawns(key)
@@ -25,9 +25,9 @@
 ////   put with the worlds' terms, so a map answers a development summon and a
 ////   creature's start builds the same run-only spawn from them, with no table
 ////   read during play.
-//// - **The visibility prerequisites** are one term (id 0 of table `spawn_visibility`),
-////   put with the worlds' terms: for each world with any, the loaded prerequisites
-////   its started spawns and sent objects hide behind, so the connection works out
+//// - **The visibility gates** are one term (id 0 of table `spawn_visibility`),
+////   put with the worlds' terms: for each world with any, the gates its started
+////   spawns and sent objects hide behind, so the connection works out
 ////   what a player sees with no table read during play.
 //// - **The reused unit objectives** are one term (id 0 of table `spawn_reused_unit_objectives`),
 ////   put with the worlds' terms: the objectives, of every type that counts a use of a unit
@@ -47,7 +47,7 @@ import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/spawn.{
   type Row, type SummonChecks, type WorldSpawns, Row,
 }
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility.{type Gate}
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -269,19 +269,19 @@ pub fn put_each(
   so_far
 }
 
-/// Writes the visibility prerequisites of the worlds under the key, once: a world
+/// Writes the visibility gates of the worlds under the key, once: a world
 /// with none has no entry.
 pub fn put_visibility(
   key key: Key,
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
 ) -> Nil {
   store.put_content(key:, table: visibility_table, id: 0, value: visibility)
 }
 
-/// The visibility prerequisites of each world as the load put them under the key:
+/// The visibility gates of each world as the load put them under the key:
 /// a world with none has no entry. The load puts the term before the tree starts,
 /// so a reader that finds none is a bug and crashes.
-pub fn visibility(key key: Key) -> Dict(Int, List(Prerequisite)) {
+pub fn visibility(key key: Key) -> Dict(Int, List(Gate)) {
   store.content(key:, table: visibility_table, id: 0)
 }
 

@@ -18,7 +18,7 @@ import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PathSoldierEventId, type PrerequisiteId, type Spell4Id,
+  type Creature2Id, type PathSoldierEventId, type Spell4Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -46,6 +46,7 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type Answer, type PlotChange}
 import genesis_prime/shared/public_event/news.{type News}
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -195,18 +196,18 @@ pub type Told {
   /// The unit's player is in the group `group_id`, 0 for none. Taken only from a unit that is
   /// in the map.
   GroupChanged(unit: UnitAddress, group_id: Int)
-  /// The visibility prerequisites that fail for the connection's player are now
+  /// The sight keys that fail for the connection's player are now
   /// `hidden`, as its connection's end-of-step check found
   /// (genesis_prime/shared/quest/visibility `hidden`). A tell, sent only when the set
-  /// changed. The map shows the player each unit whose prerequisite left the set
-  /// and hides each unit whose prerequisite entered it, within the player's sight:
+  /// changed. The map shows the player each unit whose key left the set
+  /// and hides each unit whose key entered it, within the player's sight:
   /// a shown static object is `ObjectsSeen`, a hidden one `ObjectsUnseen`; a shown
   /// creature's spawn is seen as when it first comes in sight (`Seen`, and a
   /// creature is started for it if none lives), a hidden one is `Unseen` and its
   /// ring `Withdrew`, as when the player leaves its sight; a unit out of sight is
   /// sent nothing. Taken only from a connection that is in the map, and a set equal
   /// to the one held changes nothing.
-  VisibilityChanged(unit: UnitAddress, hidden: Set(PrerequisiteId))
+  VisibilityChanged(unit: UnitAddress, hidden: Set(SightKey))
   /// A creature's answer to the map's `Seen`: the picture the creature `unit_id` of
   /// life `life` builds for the player of the unit `by` from its state when it took
   /// the `Seen` of `generation`, `burst` in the order the player's connection writes it
@@ -456,16 +457,16 @@ pub type Message {
   /// for (`Joined`). `joiner` is the connection that hosts the player: the map registers it
   /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
   /// enters dead (its saved health is 0, genesis_prime/unit/life/player_life `entering`),
-  /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
-  /// prerequisites of the world that fail for the player (genesis_prime/shared/quest/visibility
+  /// True otherwise and for the Holocrypt's join. `hidden` is the sight keys
+  /// of the world that fail for the player (genesis_prime/shared/quest/visibility
   /// `hidden_at_entry`): the map shows it no static object and no creature whose
-  /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
+  /// sight key is in it, from the join on. An ask, answered `Joined`.
   Join(
     joiner: ConnectionId,
     character: Character,
     place: Place,
     alive: Bool,
-    hidden: Set(PrerequisiteId),
+    hidden: Set(SightKey),
     /// What the unit the map starts for the join is made from beside the map's own placement
     /// (genesis_prime/unit/start), and the accept ordinal of the joiner's connection, by which the
     /// unit finds its player's script. The unit's link is `joiner`.
