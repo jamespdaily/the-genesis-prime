@@ -200,7 +200,7 @@ fn one_action(
         }
       },
       moved: fn(_, _) { None },
-      watching: Watching(..tutorial_bot_test.unwatched(), passing:),
+      watching: Watching(..tutorial_bot_test.raw_socket(), passing:),
       answer:,
     )
   run
