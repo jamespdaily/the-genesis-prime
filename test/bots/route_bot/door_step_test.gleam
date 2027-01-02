@@ -52,6 +52,7 @@ fn planted(
   quest_plan.Sources(
     ..ground(),
     doors: doors.of(
+      side: quest_plan_support.exile,
       exits:,
       pads: list.append(pads, quest_plan_support.stored_pads()),
       stands: dict.from_list([
@@ -270,8 +271,9 @@ pub fn a_bot_on_the_pad_steps_off_and_on_and_reads_the_move_test() -> Nil {
     quest_plan.Sources(
       ..ground(),
       doors: doors.of(
+        side: quest_plan_support.exile,
         exits: [],
-        pads: [cave_pads.PlacePad(pad:, landing:)],
+        pads: [cave_pads.PlacePad(pad:, landing:, side: None)],
         stands: dict.from_list([
           #(1061, set.from_list(quest_plan_support.ground_stands)),
         ]),

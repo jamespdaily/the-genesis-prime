@@ -169,8 +169,8 @@ pub fn each_stored_exit_and_pad_has_a_class_test() -> Nil {
   use <- owned_test.run(60_000)
   let exits = quest_plan_support.stored_exits()
   let pads = quest_plan_support.stored_pads()
-  assert list.length(exits) == 29
-  assert list.length(pads) == 87
+  assert list.length(exits) == 39
+  assert list.length(pads) == 97
   assert list.all(exits, fn(exit) {
     doors.class_of_exit(
       creature: exit.0,
@@ -184,7 +184,7 @@ pub fn each_stored_exit_and_pad_has_a_class_test() -> Nil {
     doors.class_of_pad(pad:, pads:, legs: route_bot.door_legs())
     != doors.Unclassed
   })
-  // The bot asks for the door into a world, so no world has two.
+  // The bot asks for the door into a world, so no world has two where it plays.
   let worlds =
     list.map(doors.into(doors: quest_plan_support.lab_doors()), fn(door) {
       start_place.world_id(door.landing)

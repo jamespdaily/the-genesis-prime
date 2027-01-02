@@ -17,6 +17,10 @@
 ////   database with the places and the world database (`GENESIS_WORLD_DATA`) and run
 ////   where `GENESIS_WHOLE_DATA` is 1: in `./check part spawn-counts`, all in one run.
 ////
+//// `drusera_portals` is no zone: it holds the portals of one quest chain in the two
+//// capitals and the exit teleporters of two story worlds, so its stands lie under no one
+//// WorldZone and no step is its own. `drusera_portals_test` checks its stands.
+////
 //// An entry of a list below is a case the client's data leaves unmet, with its reason; the
 //// test fails when the list and the data disagree, so it cannot go stale.
 
@@ -128,7 +132,7 @@ fn read_places() -> Read {
   let names =
     content_support.psql(
       database:,
-      sql: "select distinct place from content.spawn where place <> '' and place not in (select place from content.dungeon) order by 1",
+      sql: "select distinct place from content.spawn where place not in ('', 'drusera_portals') and place not in (select place from content.dungeon) order by 1",
     )
     |> string.split("\n")
     |> list.filter(fn(line) { line != "" })
@@ -253,6 +257,10 @@ fn unmet(read: Read, zone: Zone) -> List(Int) {
 /// The steps no unit can do, and why.
 const unmet_steps: List(#(Int, String)) = [
   #(
+    15_863,
+    "Quest2 8833 kills units of TargetGroup 6593 (Creature2 47365, 47367, 47368 and 47370 to 47374), which no row stands",
+  ),
+  #(
     16_136,
     "Quest2 8848 uses a Medical Refrigerator (Creature2 51176) with no row in bezgelor's files, and a hidden item goal (QuestObjective 16147) names no creature",
   ),
@@ -292,6 +300,16 @@ const unmet_steps: List(#(Int, String)) = [
   #(
     16_506,
     "Quest2 9148 uses the museum display that stands in Thayd, met for a player: the test looks in the zone's own world alone",
+  ),
+  #(17_863, "Quest2 9368 counts 8 of Creature2 57065, which no row stands"),
+  #(
+    18_663,
+    "Quest2 9729 talks to Creature2 67338, which stands in World 1061 alone: the test looks in the zone's own world",
+  ),
+  #(18_690, "Quest2 9755 uses Creature2 67598, which no row stands"),
+  #(
+    18_709,
+    "Quest2 9757 uses Creature2 67621, which stands in World 51 alone: the test looks in the zone's own world",
   ),
   #(
     19_020,
@@ -554,11 +572,13 @@ pub fn every_zone_file_was_compared_with_this_world_database_test() -> Nil {
       list.any(zone.worlds, list.contains(worlds, _))
     })
   assert compared != [] as "a zone shares a world with stored stands"
-  list.each(compared, fn(zone) {
-    let assert Ok(text) = simplifile.read("priv/places/" <> zone.name <> ".sql")
-      as zone.name
+  // The portals' file is no zone's, but it stands beside the stored stands of both capitals.
+  let names = ["drusera_portals", ..list.map(compared, fn(zone) { zone.name })]
+  list.each(names, fn(name) {
+    let assert Ok(text) = simplifile.read("priv/places/" <> name <> ".sql")
+      as name
     assert string.contains(text, "\n-- compared with spawn.tsv " <> sha <> "\n")
-      as { zone.name <> " was compared with another world database" }
+      as { name <> " was compared with another world database" }
   })
 }
 

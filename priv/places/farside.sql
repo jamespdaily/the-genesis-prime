@@ -20,6 +20,11 @@
 -- them. The Snapperling 38712 keeps its rows, since quests 7746 and 7747 count its kills.
 -- The Scavenger 38134 at (4276, -1380) and the Snapper 38126 at (4274, -1378) have no row: they
 -- would fight the player at the starter 38707, 3 and 4 from it.
+-- The Prickly Cactus 38681 and the Valo Alera 38682, plants no tradeskill gathers (entity type
+-- 5), stand at each place their retail pages give: the height is the client's floor there (its
+-- ground, or the lowest floor above the caves), the area that of the nearest stand of this file
+-- above the caves. Each of those places holds its plant at once, a guess: retail had only part
+-- of them standing at a time.
 --
 -- Gap: the use steps of Farside's quests 9144 and 9145, at a display in Illium and one in Thayd, cannot be done, as no unit stands for either display
 -- Gap: five steps of Farside's quests (objectives 9907, 9987, 14140, 14486 and 15690) are done on units the server stands at their circle, not on creatures where retail had them
@@ -27,7 +32,8 @@
 -- Gap: objective 9902 of Farside's quest 6170 also counts a kill made without the battle suit its text asks for
 -- Gap: objective 10055 of Farside's quest 6493 also counts a kill made without the battle suit its text asks for
 -- Gap: objective 10075 of Farside's quest 6502 also counts a kill made without the battle suit its text asks for
--- Gap: Farside has no harvest nodes, and none of its objects that are not creatures
+-- Gap: Farside has no harvest nodes a tradeskill gathers, and none of its objects that are not creatures
+-- Gap: the Prickly Cactus and the Valo Alera of Farside have no recorded health, and stand at the health the client's formula gives
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
@@ -6910,7 +6916,86 @@ values
   ('retail_record', 0, 46024, 1421, 2040, 2986.675, -713.74, -2022.847, 0.0, 0, 0, 26267, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/alpha-complex-research-terminal-76', '20150416012914', true),
   ('retail_record', 14, 51705, 1421, 1490, 3968.68, -721.34, -5125.59, 0.0, 0, 0, 23861, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/transport-to-space-station-venture-28', '20181115183343', true),
   ('retail_record', 14, 46003, 1421, 1491, 4424.82, -708.0, -5587.08, 3.1416, 0, 0, 23861, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/transport-to-space-station-venture-28', '20181115183343', false),
-  ('retail_record', 0, 46027, 1421, 1491, 4426.0, -708.08, -5597.0, 0.0, 0, 0, 28898, 0, 466, 466, 0, 0, 'http://www.jabbithole.com:80/npcs/captain-tero-28', '20181115183222', true);
+  ('retail_record', 0, 46027, 1421, 1491, 4426.0, -708.08, -5597.0, 0.0, 0, 0, 28898, 0, 466, 466, 0, 0, 'http://www.jabbithole.com:80/npcs/captain-tero-28', '20181115183222', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3936.0, -930.34, -1352.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3939.0, -922.53, -1391.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3942.0, -946.97, -1630.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3947.0, -933.0, -1299.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3948.0, -930.97, -1369.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3964.0, -942.47, -1654.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3965.0, -949.5, -1583.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3972.0, -914.84, -1737.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3981.0, -945.59, -1490.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 3991.0, -937.4, -1370.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4000.0, -940.22, -1375.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4016.0, -938.47, -1337.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4022.0, -950.47, -1566.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4022.0, -950.84, -1541.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4060.0, -940.22, -1286.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4070.0, -941.84, -1537.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4071.0, -925.93, -1313.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4072.0, -948.84, -1620.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4103.0, -933.34, -1804.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4111.0, -949.28, -1610.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4116.0, -928.72, -1326.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2140, 4155.0, -931.22, -1523.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2140, 4157.0, -931.78, -1507.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4158.0, -928.84, -1324.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4161.0, -934.18, -1385.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4162.0, -932.59, -1789.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4198.0, -925.72, -1353.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4204.0, -931.4, -1393.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2031, 4205.0, -932.34, -1759.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4210.0, -927.47, -1586.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4214.0, -921.84, -1679.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2031, 4215.0, -929.65, -1732.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2029, 4219.0, -934.22, -1411.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2030, 4248.0, -918.12, -1411.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38681, 1421, 2030, 4248.0, -922.59, -1293.0, 0.0, 0, 0, 27950, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/prickly-cactus-75', '20150416171036', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3899.0, -927.75, -1441.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3910.0, -929.9, -1463.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3921.0, -918.22, -1402.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3924.0, -936.72, -1458.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3929.0, -913.22, -1392.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3940.0, -929.47, -1480.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3947.0, -946.53, -1552.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3947.0, -928.84, -1373.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3949.0, -937.97, -1526.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3949.0, -935.97, -1352.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3953.0, -931.97, -1492.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3958.0, -948.72, -1588.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3965.0, -950.34, -1601.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3973.0, -951.28, -1593.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3974.0, -916.27, -1728.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3980.0, -937.22, -1379.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 3991.0, -950.34, -1571.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4007.0, -934.0, -1391.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4022.0, -932.09, -1832.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4028.0, -940.22, -1303.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4085.0, -926.22, -1309.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4095.0, -931.34, -1792.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4116.0, -931.84, -1292.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4120.0, -947.59, -1610.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2140, 4142.0, -928.97, -1543.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4151.0, -929.28, -1336.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2140, 4152.0, -931.84, -1514.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2140, 4156.0, -919.97, -1561.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4160.0, -928.65, -1295.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4162.0, -932.59, -1378.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4169.0, -933.97, -1705.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2140, 4170.0, -924.4, -1579.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4175.0, -935.53, -1696.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4179.0, -926.09, -1392.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2031, 4204.0, -932.9, -1753.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2030, 4204.0, -926.34, -1360.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4211.0, -930.34, -1384.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4216.0, -922.22, -1675.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4229.0, -913.81, -1609.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2030, 4230.0, -920.84, -1290.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2030, 4249.0, -918.28, -1418.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4257.0, -889.03, -1511.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2030, 4267.0, -928.78, -1290.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38682, 1421, 2029, 4290.0, -894.96, -1454.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true);
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, its.level

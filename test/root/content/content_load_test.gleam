@@ -180,8 +180,8 @@ pub fn the_load_puts_the_migrated_databases_spawns_in_the_worlds_term_test() -> 
     as "objective 21286 (quest 10518) counts 5 of Creature2 73464, which stands 5 times"
   assert dict.size(content_spawn.world(key:, world_id: 870).by_id) == 0
     as "a World row with no spawn that starts has an empty term"
-  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 69
-    as "in World 22 the Caretaker (Creature2 38401, the giver of quest 7759, whose row the fixture holds) at the two places the server gives it, one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, the Defend starter of migration 0201, two quest people of migration 0203 at their goals' markers (Creature2 13809 and 30224), and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
+  assert dict.size(content_spawn.world(key:, world_id: 22).by_id) == 70
+    as "in World 22 the Dominion's receiver of Drusera's quests (Creature2 61415) at WorldLocation2 53071, the receiver circle of quest 10575, which the fixture holds, the Caretaker (Creature2 38401, the giver of quest 7759, whose row the fixture holds) at the two places the server gives it, one checklist unit the fixture's rows lack a stored row for (Creature2 26910), the Canimid of migration 0191, the Defend starter of migration 0201, two quest people of migration 0203 at their goals' markers (Creature2 13809 and 30224), and the 62 units the server places there because that migration gives the world stored rows, five of them for objective 17984 (quest 9426, group 8855)"
   assert list.sort(
       dict.keys(content_terrain.world(key:, world_id: 3460).areas),
       int.compare,
@@ -371,8 +371,8 @@ pub fn an_objective_table_loads_its_rows_and_a_refused_row_stops_the_load_test()
     ),
     ObjectiveTable(
       table: kill_objective.table,
-      size: 10,
-      members: [8010, 8249, 8866, 15_996],
+      size: 12,
+      members: [8010, 8249, 8866, 14_232, 14_583, 15_996],
       not_a_member: 7515,
       carried: fn(settings) { settings.script_rows.kills },
       // QuestObjective 4000000 is no row of the client's table.

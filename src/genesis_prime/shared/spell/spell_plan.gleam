@@ -780,6 +780,8 @@ pub type Trigger {
   LandsHeal
   /// 251: a direct strike of the holder's lands a multi-hit.
   LandsMultiHit
+  /// 253: a direct heal of the holder's lands a multi-heal.
+  LandsMultiHeal
   /// 147: a heal of the holder's lands as a critical (`proc_event`, raised for the caster's
   /// own heal of a go or a tick, which is the one heal rolled a critical).
   LandsCriticalHeal
@@ -6832,7 +6834,6 @@ fn proc_waits_on(kind kind: Int) -> Result(String, Nil) {
       )
     46 -> Ok("a crowd control on the holder ending")
     2 -> Ok("the holder killing a player")
-    253 -> Ok("the holder landing a multi-heal")
     69 -> Ok("a cast of a spell ending")
     76 -> Ok("a spell of another unit landing on the holder")
     _ -> Error(Nil)
@@ -6850,6 +6851,7 @@ fn proc_read_of_a_kind_to_read(
     0 -> Ok(Died)
     12 -> Ok(LandsHit)
     251 -> Ok(LandsMultiHit)
+    253 -> Ok(LandsMultiHeal)
     13 -> Ok(LandsMeleeHit)
     145 -> Ok(LandsCritical)
     1 -> Ok(Kills)
@@ -7631,20 +7633,34 @@ fn delay_reading(
   }
 }
 
+/// The reading of a QuestAdvanceObjective row (`quest_advance_of`).
+fn quest_advance_reading(
+  tables tables: table_store.Tables,
+  effect effect: spell4_effects.Spell4Effects,
+) -> Result(RowReading, PlanError) {
+  use read <- result.map(quest_advance_of(tables:, effect:))
+  case read {
+    Ok(quest_advance) -> Applied(read_as(QuestAdvanceEffect(quest_advance:)))
+    Error(why) -> LeftOut(why:)
+  }
+}
+
 /// A QuestAdvanceObjective row (`Spell4Effects.effectType.42`) as a `QuestAdvance` on the
 /// caster (bit 1 of its targetFlags) or, for a row aimed at the primary target alone, on the
 /// primary target, which is the caster in a press: left out with `QuestAdvanceColumnNotRead` when
 /// a column the client does not read for the type is not 0 (`quest_advance_unread_column`) and
 /// with `QuestAdvanceAddsNothing` when the amount is below 1. Its apply prerequisites are read
 /// as a heal's are (`applied_condition_of`). The quest and the index are not looked up: a pair
-/// the tables lack names no objective at run time.
-fn quest_advance_reading(
+/// the tables lack names no objective at run time. The row's aim is not judged, so a caller
+/// says whom the row reaches: the plans take the rows of that aim alone, and a throw takes
+/// the row of its spell's area (genesis_prime/unit/movement/pad).
+pub fn quest_advance_of(
   tables tables: table_store.Tables,
   effect effect: spell4_effects.Spell4Effects,
-) -> Result(RowReading, PlanError) {
+) -> Result(Result(QuestAdvance, LeftOutReason), PlanError) {
   case quest_advance_unread_column(effect:), effect.data_bits02 < 1 {
-    Some(column), _ -> Ok(LeftOut(why: QuestAdvanceColumnNotRead(column:)))
-    None, True -> Ok(LeftOut(why: QuestAdvanceAddsNothing))
+    Some(column), _ -> Ok(Error(QuestAdvanceColumnNotRead(column:)))
+    None, True -> Ok(Error(QuestAdvanceAddsNothing))
     None, False -> {
       let aim = own_row_aim_of(target_flags: effect.target_flags)
       // Both aims land on the caster's own unit, which a target apply prerequisite reads as
@@ -7655,21 +7671,17 @@ fn quest_advance_reading(
         effect:,
         reach: OnlyTheCaster,
       ))
-      Applied(
-        read_as(
-          QuestAdvanceEffect(quest_advance: QuestAdvance(
-            effect_id: Spell4EffectsId(effect.id),
-            phase_flags: effect.phase_flags,
-            aim:,
-            condition:,
-            tag: tag_of(effect:),
-            quest_id: effect.data_bits00,
-            objective_index: effect.data_bits01,
-            amount: effect.data_bits02,
-            delay_ms: effect.delay_time,
-          )),
-        ),
-      )
+      Ok(QuestAdvance(
+        effect_id: Spell4EffectsId(effect.id),
+        phase_flags: effect.phase_flags,
+        aim:,
+        condition:,
+        tag: tag_of(effect:),
+        quest_id: effect.data_bits00,
+        objective_index: effect.data_bits01,
+        amount: effect.data_bits02,
+        delay_ms: effect.delay_time,
+      ))
     }
   }
 }

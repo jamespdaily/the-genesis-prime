@@ -329,7 +329,11 @@ pub fn play(
       creation:,
       sources: quest_plan.Sources(
         ..setup.sources,
-        doors: doors_of(world, pads: setup.sources.teleporters),
+        doors: doors_of(
+          world,
+          side: creation.faction_id,
+          pads: setup.sources.teleporters,
+        ),
         only: play.only,
       ),
       family:,
@@ -668,15 +672,20 @@ fn arrived(now: Subject(Now), frames: List(Frame)) -> Nil {
   }
 }
 
-/// The doors the server's stored exits and teleporter pads make, with the creatures each
-/// world stands.
-fn doors_of(world: World, pads pads: List(cave_pads.PlacePad)) -> doors.Doors {
+/// The doors the server's stored exits and teleporter pads make for the side, with the
+/// creatures each world stands.
+fn doors_of(
+  world: World,
+  side side: Int,
+  pads pads: List(cave_pads.PlacePad),
+) -> doors.Doors {
   let loaded =
     table_store.with_content(
       tables: world.tables,
       key: world.started.settings.world.spawns,
     )
   doors.of(
+    side:,
     exits: row_data.exits(tables: loaded),
     pads:,
     stands: world.spawned,
@@ -684,8 +693,8 @@ fn doors_of(world: World, pads pads: List(cave_pads.PlacePad)) -> doors.Doors {
   )
 }
 
-/// The leg's zones and world in place of the landing's, the player's facts kept, with the
-/// creatures spawned where the leg's exit lands. The start leg of the creation's landing is
+/// The leg's zones, world and doors in place of the landing's, the player's facts kept, with
+/// the creatures spawned where the leg's exit lands. The start leg of the creation's landing is
 /// that landing itself, so its family is the creation's.
 fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
   let family = case leg.level == 1 && leg.world == route.family.world_id {
@@ -714,6 +723,7 @@ fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
   quest_plan.Sources(
     ..route.sources,
     zone_family: Some(quest_plan.Family(..family, past_exit:)),
+    doors: doors.standing_in(doors: route.sources.doors, world: leg.world),
   )
 }
 

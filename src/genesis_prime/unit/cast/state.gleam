@@ -54,7 +54,9 @@ import genesis_prime/shared/spell/rapid_transport
 import genesis_prime/shared/spell/ride
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
-import genesis_prime/shared/spell/spell_plan.{type Proxy, type Spell}
+import genesis_prime/shared/spell/spell_plan.{
+  type Limits, type Proxy, type Spell,
+}
 import genesis_prime/shared/spell/summon
 import genesis_prime/shared/spell/ticking
 import genesis_prime/shared/spell/unit_state
@@ -170,6 +172,9 @@ pub type Caster {
     /// The chance of a critical heal and its severity, from the player's critical
     /// properties (genesis_prime/shared/combat/rating `critical_of`).
     critical: rating.Critical,
+    /// The chance of a multi-heal and the size of the extra heal, from the player's
+    /// multi-hit properties (genesis_prime/shared/combat/rating `multi_hit_of`).
+    multi_hit: rating.MultiHit,
     /// A snapshot of the player's quest log, which the quest conditions of a prerequisite
     /// (types 6, 68, 43 and 22 to 36) read: the client reads the checking player's own log.
     quests: QuestView,
@@ -229,8 +234,27 @@ pub type CasterChange {
   /// the shield conversion to it and caps each vital at its maximum
   /// (genesis_prime/unit/life/player_life `healed`); the go's 0x7f4, or a drain's 0x247, shows
   /// the result of the same split (genesis_prime/unit/life/heal_split). `critical` is whether the heal rolled
-  /// a critical, whose severity `amount` already holds.
-  Heal(vital: effect_kind.Vital, amount: Int, critical: Bool)
+  /// a critical, whose severity `amount` already holds. `multi` is the extra heal of a
+  /// multi-heal, which the life raises with it.
+  Heal(
+    vital: effect_kind.Vital,
+    amount: Int,
+    critical: Bool,
+    multi: Option(MultiHeal),
+  )
+}
+
+/// How the damage or healing of a spell came to its unit: by a go of the spell, or by a
+/// tick of one of its periodic rows.
+pub type Application {
+  Direct
+  Periodic
+}
+
+/// The extra heal of a multi-heal: the formula's `amount` of it, before the heal
+/// multipliers, and how the heal it comes with was applied.
+pub type MultiHeal {
+  MultiHeal(amount: Int, application: Application)
 }
 
 /// What the rule asks the connection to do, in order.
@@ -1785,10 +1809,13 @@ pub type UsedUnit {
     /// A static object has no death and is alive.
     alive: Bool,
     /// Whether the server offers the unit's use now: an open objective counts it and its
-    /// bit is clear (`objective.use_targets`), or a path mission of the character's path
-    /// offers it (`path_target.offers`). The client sends 0xb3 only for a unit whose
-    /// interaction it offers.
+    /// bit is clear (`objective.use_targets`), a path mission of the character's path
+    /// offers it (`path_target.offers`), or it is an exit that is a portal with no spell
+    /// (`zone_exit.offers_press`). The client sends 0xb3 only for a unit whose interaction
+    /// it offers.
     offered: Bool,
+    /// How far the client takes the press (`zone_exit.press_limits`).
+    limits: Limits,
   )
 }
 
@@ -2275,7 +2302,7 @@ pub type Restricting {
 /// (genesis_prime/shared/combat/damage `amount_on_caster`), which the change carries, and the
 /// `split` of it the go tells the client: the amount after the heal multipliers and the
 /// shield conversion, and the part the vitals had no room for
-/// (genesis_prime/unit/life/heal_split).
+/// (genesis_prime/unit/life/heal_split). `extra` is the multi-heal's extra heal.
 pub type Healed {
   Healed(
     effect_id: Spell4EffectsId,
@@ -2284,7 +2311,14 @@ pub type Healed {
     amount: Int,
     split: heal_parts.Split,
     critical: Bool,
+    extra: Option(Extra),
   )
+}
+
+/// The extra heal of a go's or a tick's heal: the formula's `amount` of it and the split of
+/// it, measured from the room the main heal left.
+pub type Extra {
+  Extra(amount: Int, split: heal_parts.Split)
 }
 
 /// What a target apply prerequisite gives for a unit a row reaches: the check of the

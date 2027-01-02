@@ -30,6 +30,7 @@ import genesis_prime/platform/step/step.{type TimerId}
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/combat/cooldown
 import genesis_prime/shared/combat/damage
+import genesis_prime/shared/combat/heal_parts
 import genesis_prime/shared/combat/hit
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/class_resource
@@ -54,11 +55,11 @@ import genesis_prime/unit/cast/state.{
   ChargeLevel, ChargeStep, CooldownModifierEnds, CooldownModifierStarts,
   Deflected, DrainDue, FieldLook, FindProxyTickUnits, Finish, ForcedMoveStart,
   Gain, Go, Heal, Healed, HeldChange, Hit, HitOtherPlayer, Immune, Lingering,
-  Live, Look, ModifierEnd, ModifierStart, NodesEnd, NotBuilt, PlayerChangeEnd,
-  ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse, RepeatHeld, RestrictionEnd,
-  Send, StartChild, StartHeld, Starts, State, StateEnd, StrikeWithBlow,
-  TargetModifierStart, TellHeal, Tick, TickAsked, TickStrike, TickingOn,
-  UnitSide, WindowEnd,
+  Live, Look, ModifierEnd, ModifierStart, MultiHeal, NodesEnd, NotBuilt,
+  Periodic, PlayerChangeEnd, ProcDue, ProxyTickAsked, QuestAdvanceDue, Refuse,
+  RepeatHeld, RestrictionEnd, Send, StartChild, StartHeld, Starts, State,
+  StateEnd, StrikeWithBlow, TargetModifierStart, TellHeal, Tick, TickAsked,
+  TickStrike, TickingOn, UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
 import gleam/bool
@@ -369,8 +370,8 @@ fn tick_timers_cancelled(
 /// or none after its last (genesis_prime/shared/spell/ticking `next_tick`). Any tick timer of the
 /// cast fires every tick due with it, so ticks due together keep that order whichever
 /// timer fires first. A heal tick on the caster takes the next of `heal_rolls` for its
-/// critical roll, in that order (one roll for each heal tick is the server's guess); a tick
-/// with no roll left is a plain heal.
+/// critical and multi-heal rolls, in that order (one of each for each heal tick is the
+/// server's guess); a tick with none left is a plain, single heal.
 pub fn ticks_due(
   cast cast: State,
   caster caster: Caster,
@@ -378,7 +379,7 @@ pub fn ticks_due(
   cast_id cast_id: Int,
   start_child start_child: fn(State, Caster, Holder, Proxy, Int) ->
     #(State, List(Effect)),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
 ) -> #(State, List(Effect)) {
   let #(cast, landed, fired, _) =
     due_ticks_landed(
@@ -402,7 +403,7 @@ pub fn ticks_due(
   #(cast, list.append(landed, armed))
 }
 
-/// How many critical rolls the timer may take when it fires at `now_ms`: one for each heal
+/// How many heals may draw their rolls when the timer fires at `now_ms`: one for each heal
 /// tick on the caster `caster` due with it, in the cast the timer ticks. One roll for each
 /// heal tick is the server's guess: no client code is traced for it. A timer that ticks
 /// no cast takes none.
@@ -492,10 +493,10 @@ fn due_ticks_landed(
   cast_id cast_id: Int,
   start_child start_child: fn(State, Caster, Holder, Proxy, Int) ->
     #(State, List(Effect)),
-  heal_rolls heal_rolls: List(Float),
+  heal_rolls heal_rolls: List(hit.HealDraw),
   landed landed: List(Effect),
   fired fired: Set(TickKey),
-) -> #(State, List(Effect), Set(TickKey), List(Float)) {
+) -> #(State, List(Effect), Set(TickKey), List(hit.HealDraw)) {
   let due = case cast_state.holder_of(cast:, cast_id:) {
     Ok(holder) ->
       earliest_due(ticking: holder.ticking, now_ms:)
@@ -587,8 +588,8 @@ fn tick_landed(
   tick tick: Int,
   start_child start_child: fn(State, Caster, Holder, Proxy, Int) ->
     #(State, List(Effect)),
-  heal_rolls heal_rolls: List(Float),
-) -> #(State, Caster, List(Effect), List(Float)) {
+  heal_rolls heal_rolls: List(hit.HealDraw),
+) -> #(State, Caster, List(Effect), List(hit.HealDraw)) {
   case dict.get(holder.ticking, key) {
     Error(Nil) -> #(cast, caster, [], heal_rolls)
     Ok(row) -> {
@@ -600,7 +601,7 @@ fn tick_landed(
         )
       {
         True -> hit.heal_roll_taken(rolls: heal_rolls)
-        False -> #(None, heal_rolls)
+        False -> #(hit.no_heal_draw, heal_rolls)
       }
       let asking = fn(what) {
         #(
@@ -847,9 +848,9 @@ fn next_tick_armed(
 
 /// A heal tick on the caster: its 0x7f8 with the heal's description, told to the
 /// map, then the heal, the formula read for the caster as it is at the tick, made critical
-/// when `heal_roll` is below the caster's crit chance (`hit.heal_rolled`), and
+/// and given its multi-heal's extra heal by the rolls of `heal_roll` (`hit.heal_rolled`), and
 /// split by the room its vitals have then (`cast_heal.split_of`); the caster comes back with the
-/// heal's split added to its vitals, for a heal tick due with it. A dead caster is healed
+/// heal's split and the extra one's added to its vitals, for a heal tick due with it. A dead caster is healed
 /// nothing and shown nothing.
 fn healed_by_tick(
   caster caster: Caster,
@@ -858,13 +859,14 @@ fn healed_by_tick(
   vital vital: effect_kind.Vital,
   formula formula: damage.Formula,
   passed_in passed_in: Option(Float),
-  heal_roll heal_roll: Option(Float),
+  heal_roll heal_roll: hit.HealDraw,
 ) -> #(Caster, List(Effect)) {
   use <- bool.guard(when: caster.dead, return: #(caster, []))
   let rolled =
     hit.heal_rolled(
-      roll: heal_roll,
+      draw: heal_roll,
       critical: caster.critical,
+      multi: caster.multi_hit,
       amount: damage.amount_on_caster(
         formula:,
         caster: cast_heal.on_caster_of(caster:, passed_in:),
@@ -872,6 +874,8 @@ fn healed_by_tick(
     )
   let amount = rolled.amount
   let split = cast_heal.split_of(vital:, amount:, caster:)
+  let extra =
+    cast_heal.extra_of(vital:, amount: rolled.extra, caster:, after: split)
   let healed =
     Healed(
       effect_id:,
@@ -880,9 +884,16 @@ fn healed_by_tick(
       amount:,
       split:,
       critical: rolled.critical,
+      extra:,
     )
   #(
-    cast_heal.raised_by(caster:, split:),
+    cast_heal.raised_by(
+      caster:,
+      split: heal_parts.total(
+        split:,
+        extra: option.map(extra, fn(extra) { extra.split }),
+      ),
+    ),
     list.flatten([
       tick_written(cast_id:, effect_id:, unit_id: caster.unit_id, descriptions: [
         cast_heal.heal_description(healed:),
@@ -890,7 +901,14 @@ fn healed_by_tick(
       [
         CasterChangeStarts(
           source: unit_properties.Source(cast_id:, effect_id:),
-          change: Heal(vital:, amount:, critical: healed.critical),
+          change: Heal(
+            vital:,
+            amount:,
+            critical: healed.critical,
+            multi: option.map(extra, fn(extra) {
+              MultiHeal(amount: extra.amount, application: Periodic)
+            }),
+          ),
         ),
       ],
     ]),

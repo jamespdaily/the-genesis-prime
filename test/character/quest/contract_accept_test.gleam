@@ -23,6 +23,7 @@
 
 import character/quest/quest_turn_in_support as turn_in_support
 import character/world_entry_support
+import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/quest.{Acceptable, Refused, SendState}
 import genesis_prime/character/quest/quest_advance
 import genesis_prime/character/quest/quest_log
@@ -488,7 +489,7 @@ pub fn one_contract_walks_accept_objective_and_turn_in_to_the_track_points_test(
       tables:,
       advances: [Advance(quest_id: 9884, objective_index: 0, amount: 1)],
       with: None,
-      tools: set.new(),
+      scripts: objective.no_rows(),
       now_ms: 0,
     )
   let rows = quest_log.rows(log: advanced.log, now_ms: 0)

@@ -35,6 +35,7 @@ import gleam/bool
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/option.{None}
 import gleam/pair
 
 /// The blows of Transference rows among those the struck units took.
@@ -124,7 +125,12 @@ fn paid_one(
               cast_id:,
               effect_id: one.drain.effect_id,
             ),
-            change: cast_state.Heal(vital:, amount:, critical: False),
+            change: cast_state.Heal(
+              vital:,
+              amount:,
+              critical: False,
+              multi: None,
+            ),
           ),
         ],
       )

@@ -103,7 +103,8 @@
 ////   (genesis_prime/character/quest/kill_objective): a row naming an objective the table lacks or no
 ////   quest lists, one that is not a visible scripted objective, one with no marker row, one
 ////   whose reward pane lists no creature the server fights, or one a spell effect or an item
-////   names is refused. The creatures of its pane stand at its marker
+////   names is refused, but for the goals that Spell4 66449 alone advances. The creatures of
+////   its pane stand at its marker
 ////   (genesis_prime/map/objective_spawn).
 //// - **The click objectives** are checked against the same rows
 ////   (genesis_prime/character/quest/click_objective): a row naming an objective the table lacks or no
@@ -897,7 +898,10 @@ fn read(
         kinds:,
         factions: factions_for_spawns,
         sets: sets_for_spawns,
-        standing_creatures: result.unwrap(standing, or: set.new()),
+        standing_creatures: content_standing_creature.that_must_stand(
+          standing: result.unwrap(standing, or: set.new()),
+          step_ons: step_on_rows,
+        ),
         vendor_creatures:,
         routes:,
         grounds: result.unwrap(grounds, or: dict.new()),

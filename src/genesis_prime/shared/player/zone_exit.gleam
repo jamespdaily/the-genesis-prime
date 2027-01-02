@@ -1,11 +1,14 @@
-//// The exits of the start zones, the capital ships and the crashed ships' Departments: the
-//// objects of Northern Wilds, Everstar Grove, Crimson Isle and Levian Bay, the ships of Thayd,
-//// Illium, Wilderrun and Malgrave, and the Departments' consoles of Western Grimvault, that
-//// ask the player yes or no (`ClientSideInteraction.interactionType` 4) and take it to
-//// another place; and the Unstable Ground of Flamedancer Enclave (Creature2 36236), whose
-//// press asks nothing. The client's rows hold no place a press leads to, so each landing is a
-//// row of the `zone_exit` content table with its source; a later exit is a new row. "The
-//// yes" below is the press where no question is asked.
+//// The exits of the start zones, the capital ships, the crashed ships' Departments, the
+//// rooms of Drusera's receivers and her story quests: the objects of Northern Wilds,
+//// Everstar Grove, Crimson Isle and Levian Bay, the ships of Thayd, Illium, Wilderrun and
+//// Malgrave, the Departments' consoles of Western Grimvault, and the levers, doors and
+//// panels under Thayd and Illium, that ask the player yes or no
+//// (`ClientSideInteraction.interactionType` 4) and take it to another place; the Unstable
+//// Ground of Flamedancer Enclave (Creature2 36236), whose press asks nothing; and Drusera's
+//// portals in Thayd and Illium, which have no activate spell. The client's rows hold no
+//// place a press leads to, so each landing is a row of the `zone_exit` content table with
+//// its source; a later exit is a new row. "The yes" below is the press where no question is
+//// asked.
 ////
 //// ```
 //// content.load: rows ─▶ select(rows, tables) ─▶ Exits | refusals (the load stops)
@@ -24,6 +27,12 @@
 //// - **Who may press** is the press's to judge: the activate column's prerequisite, and
 ////   `Creature2.prerequisiteIdAnimState` (`objective_link.of`). A yes to a ship's warning
 ////   spell, for a player below its level, travels too.
+//// - **A portal with no spell** is an InstancePortal of type 1 or 3 whose four activate
+////   columns are all spell 0: the client marks its press (chooser `0x140479560`, interaction
+////   kind 36) and sends 0xb3 (`0x14039d4a0`). The server offers that press to every player
+////   the unit is shown to (`offers_press`), up to `portal_press_reach` from it
+////   (`press_limits`). Any other creature with no activate spell is no exit: a ship whose
+////   column for the player is spell 0 is not offered.
 //// - **An exit waits for its quest's earlier steps.** While a quest of the log lists the
 ////   row's objective and it is neither open nor done, the yes moves nobody. Quests 3963 and
 ////   5594 cannot be abandoned (Quest2.flags 0x4000), so a player who left with a step undone
@@ -39,7 +48,7 @@
 ////
 //// | What goes wrong | What happens | Where |
 //// |---|---|---|
-//// | A row's creature has no Creature2 row, or no activate spell that asks yes or no, or nothing | The load stops, naming the row | `select` |
+//// | A row's creature has no Creature2 row, or is no portal with no spell and has no activate spell that asks yes or no, or nothing | The load stops, naming the row | `select` |
 //// | A row's landing has no WorldLocation2 row in a world | The load stops, naming the row | `select` |
 //// | A row's objective is in no quest, or its reward pane does not list the creature | The load stops, naming the row | `select` |
 //// | A creature with no row | No landing | `landing` |
@@ -53,6 +62,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
   type Creature2Id, Creature2Id, Spell4Id, WorldLocation2Id,
 }
+import genesis_prime/data/table/instance_portal
 import genesis_prime/data/table/loader/store.{type Key} as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/spell4
@@ -63,6 +73,7 @@ import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/spell/activate
+import genesis_prime/shared/spell/spell_plan.{type Limits}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -79,6 +90,15 @@ const yes_or_no = 4
 
 /// No `ClientSideInteraction`: the spell asks the player nothing. No row of the table has it.
 const no_interaction = 0
+
+/// The InstancePortal.instancePortalTypeEnum values whose creature the client marks with
+/// the press of interaction kind 36 (`InstancePortal.instancePortalTypeEnum`, chooser
+/// `0x140479560`).
+const pressed_portal_types = [1, 3]
+
+/// How far from a portal the client takes its press, between the two bodies' edges: the
+/// range of interaction kind 36 (`0x140c48b70`).
+const portal_press_reach = 6.0
 
 /// One row of the zone_exit table as the load reads it.
 pub type Row {
@@ -144,7 +164,13 @@ fn exit_of_row(
   tables tables: table_store.Tables,
   listed listed: Listed,
 ) -> Result(Exit, List(String)) {
-  let creature_broken = case presses_to_leave(tables:, id: row.creature_id) {
+  let creature_broken = case
+    presses_to_leave(tables:, id: row.creature_id)
+    || is_portal_with_no_spell(
+      tables:,
+      creature_id: Creature2Id(row.creature_id),
+    )
+  {
     True -> []
     False -> [
       "Creature2 "
@@ -174,6 +200,58 @@ fn exit_of_row(
           result.unwrap_error(steps, []),
         ]),
       )
+  }
+}
+
+/// Whether the client marks the creature with a portal's press.
+fn is_pressed_portal(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Bool {
+  {
+    use row <- result.try(creature2.get(tables:, id: creature_id))
+    instance_portal.get(tables:, id: creature2.instance_portal_id(row))
+  }
+  |> result.map(fn(portal) {
+    list.contains(pressed_portal_types, portal.instance_portal_type_enum)
+  })
+  |> result.unwrap(False)
+}
+
+/// Whether the creature is such a portal and has no activate spell in any column.
+fn is_portal_with_no_spell(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Bool {
+  is_pressed_portal(tables:, creature_id:)
+  && case creature2.get(tables:, id: creature_id) {
+    Ok(row) ->
+      list.all(activate.creature_of(row:).columns, fn(column) {
+        column.spell4_id == 0
+      })
+    Error(Nil) -> False
+  }
+}
+
+/// Whether the server offers the creature's press to whoever is shown it, as an exit that is
+/// a portal with no spell: no quest goal and no spell column says who may take it.
+pub fn offers_press(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Bool {
+  is_portal_with_no_spell(tables:, creature_id:)
+  && is_exit(tables:, creature_id:)
+}
+
+/// How far the client takes a press that sends 0xb3 at the creature: a portal's reach, or
+/// that of any other use (`activate.use_limits`).
+pub fn press_limits(
+  tables tables: table_store.Tables,
+  creature_id creature_id: Creature2Id,
+) -> Limits {
+  case is_pressed_portal(tables:, creature_id:) {
+    True -> activate.reach_limits(max: portal_press_reach)
+    False -> activate.use_limits
   }
 }
 

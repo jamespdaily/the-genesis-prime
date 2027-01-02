@@ -3,10 +3,15 @@
 //// tests read their expected values from the rows they name, never from these builders.
 
 import bots/game_client
+import character/world_entry_support
 import genesis_prime/character/message as character_message
 import genesis_prime/data/message/cast_activate.{CastActivate}
+import genesis_prime/data/message/client_side_interaction_result.{
+  ClientSideInteractionResult,
+}
 import genesis_prime/data/message/instance_settings_hide
 import genesis_prime/data/message/instance_settings_show.{InstanceSettingsShow}
+import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/player_movement.{PlayerMovement}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/table/id.{Creature2Id}
@@ -14,6 +19,7 @@ import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_combat
+import genesis_prime/shared/quest/objective_event
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
 import genesis_prime/unit/message as unit_message
@@ -27,6 +33,7 @@ import gleam/dict
 import gleam/list
 import gleam/result
 import root/unit_take_support
+import support/character_tables
 
 /// `Creature2.33528`: the entrance.
 pub const entrance_creature = 33_528
@@ -89,6 +96,31 @@ pub fn confirmed(outs outs: List(Out)) -> List(Int) {
       }
     }
   })
+}
+
+/// The player's `answer` to the yes-or-no question of the cast `cast_id`, whose spell's base
+/// is `spell4_base_id`.
+pub fn question_answered(
+  unit unit: unit_state.State,
+  cast_id cast_id: Int,
+  answer answer: InteractionResult,
+  spell4_base_id spell4_base_id: Int,
+  unit_settings unit_settings: UnitSettings,
+) -> #(unit_state.State, List(Out)) {
+  unit_take_support.take_under(
+    state: unit,
+    monotonic_ms: 0,
+    unit_settings:,
+    input: unit_input.Intended(
+      intent: intent_unit.Casting(
+        cast: intent_unit.Answered(answer: ClientSideInteractionResult(
+          cast_id:,
+          result: answer,
+          spell4_base_id_plus_one: spell4_base_id + 1,
+        )),
+      ),
+    ),
+  )
 }
 
 /// `unit` shown an object of `creature_id` at `place`.
@@ -262,4 +294,27 @@ pub fn shown_existing(outs: List(Out)) -> Result(Int, Nil) {
     }
     _ -> panic as "one dialog frame for one input"
   }
+}
+
+/// A ready player of the side and level, as the entry of its character makes the unit.
+pub fn player_of(faction faction: Int, level level: Int) -> unit_state.State {
+  let #(_, entered) =
+    world_entry_support.entry(
+      tables: character_tables.shared(),
+      character: world_entry_support.character(class: 1, faction:, level:),
+    )
+  unit_state.State(..entered, readiness: readiness.ClientReady)
+}
+
+/// The uses the unit tells its character among `outs`.
+pub fn used(outs outs: List(Out)) -> List(objective_event.Event) {
+  list.filter_map(outs, fn(out) {
+    case out {
+      out.ToCharacter(character_message.Event(
+        event: character_message.Counted(objective_event.Used(..) as event),
+        ..,
+      )) -> Ok(event)
+      _ -> Error(Nil)
+    }
+  })
 }

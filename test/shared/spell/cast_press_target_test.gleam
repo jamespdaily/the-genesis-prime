@@ -331,6 +331,7 @@ pub fn a_heal_pressed_at_another_player_does_not_heal_the_caster_test() -> Nil {
             overheal: 21,
           ),
           critical: False,
+          extra: None,
         ),
       ]),
       descriptions: [],
@@ -373,7 +374,7 @@ pub fn a_heal_pressed_at_another_player_does_not_heal_the_caster_test() -> Nil {
   assert cast_proc.hit_events(
       spell: mind_over_body(),
       struck: [healed],
-      application: cast_proc.Direct,
+      application: cast_state.Direct,
     )
     == []
     as "and raises no proc event for the healer"
@@ -396,6 +397,7 @@ fn landed(
     vital:,
     split:,
     critical: False,
+    extra: None,
   )
 }
 

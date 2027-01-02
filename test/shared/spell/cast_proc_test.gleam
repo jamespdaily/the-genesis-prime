@@ -2202,7 +2202,7 @@ fn hit_triggers_of(
   cast_proc.hit_events(
     spell: hitter(school:),
     struck: [creature_hit(unit_id: 31, descriptions:)],
-    application: cast_proc.Direct,
+    application: cast_state.Direct,
   )
   |> list.map(fn(event) { event.trigger })
 }
@@ -3211,6 +3211,7 @@ pub fn a_critical_heal_raises_a_critical_heal_and_a_received_critical_heal_at_th
     cast_state.Caster(
       ..healer(health: 500),
       critical: rating.Critical(chance: 0.25, severity: 1.5),
+      multi_hit: rating.MultiHit(chance: 0.0, size: 0.0),
     )
   let started_by = fn(heal_rolls) {
     let steps =

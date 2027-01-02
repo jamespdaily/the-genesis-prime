@@ -314,12 +314,17 @@ pub fn heard_one_by_one(frames frames: List(Frame)) -> Log {
 
 /// The place of a WorldLocation2 row of the fixture, as the server's reader makes it.
 pub fn place_of(location_id location_id: Int) -> Place {
+  place_in(tables: fixture_tables.shared(), location_id:)
+}
+
+/// `place_of` over these tables.
+pub fn place_in(
+  tables tables: table_store.Tables,
+  location_id location_id: Int,
+) -> Place {
   let assert Ok(row) =
-    world_location2.get(
-      tables: fixture_tables.shared(),
-      id: WorldLocation2Id(location_id),
-    )
-    as "the fixture holds the WorldLocation2 row"
+    world_location2.get(tables:, id: WorldLocation2Id(location_id))
+    as "the tables hold the WorldLocation2 row"
   let assert Ok(place) = start_place.of_row(row:)
     as "the row is one the server can place a unit at"
   place
@@ -523,10 +528,11 @@ pub fn lab_doors() -> doors.Doors {
   doors_standing(lab: lab_stands)
 }
 
-/// The doors of the stored exits and pads, with `ground_stands` and these creatures in the
-/// lab.
+/// The doors of World 1061 for an Exile, of the stored exits and pads, with `ground_stands`
+/// and these creatures in the lab.
 pub fn doors_standing(lab lab: List(Int)) -> doors.Doors {
   doors.of(
+    side: exile,
     exits: stored_exits(),
     pads: stored_pads(),
     stands: dict.from_list([
@@ -535,6 +541,7 @@ pub fn doors_standing(lab lab: List(Int)) -> doors.Doors {
     ]),
     legs: route_bot.door_legs(),
   )
+  |> doors.standing_in(world: 1061)
 }
 
 /// The goal places the migrations store, read once for the run.
@@ -570,5 +577,13 @@ pub fn malgrave_sources(
         stored_places: goal_places(),
       ),
     ),
+  )
+}
+
+/// The zones the client reports at the WorldLocation2 row of the fixture.
+pub fn zones_reported_at(location_id location_id: Int) -> List(Int) {
+  top_zone.chain_or_zone(
+    tables: fixture_tables.shared(),
+    world_zone_id: start_place.world_zone_id(place_of(location_id)),
   )
 }

@@ -532,6 +532,7 @@ fn intended(
           pads: unit_settings.cave_pads,
           from: state.movement,
           to: moved.movement,
+          now_ms: now.monotonic_ms,
         )
       {
         Some(pad.WithinTheMap(place:)) ->

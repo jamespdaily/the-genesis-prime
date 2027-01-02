@@ -46,8 +46,9 @@
 ////   records a health above 0. A scratch Python script apart from the server's code, over `spawn.tsv`'s type 5
 ////   rows and the client's Creature2, TradeskillHarvestingInfo and TradeskillTier rows, counts 5,015 of them:
 ////   1,001, 1,309 and 856 in worlds 22, 51 and 1061 are Mining (1,329), Survivalist (902) and Relic Hunter (935)
-////   nodes with health, which start, beside 1,828 Farmer nodes and 21 whose tier has no TradeskillTier row,
-////   which do not.
+////   nodes with health, which start. So do 3 plants of world 51 (`harvest_node.is_plant`, Creature2 30796,
+////   30798 and 30799, whose rows name no tier and no prerequisite). Beside them are 1,828 Farmer nodes and 18
+////   whose tier has no TradeskillTier row and that have a prerequisite, which do not start.
 //// - The creatures of kill objectives that the load places at their markers
 ////   (`objective_spawn.place`, in the worlds that hold a stored spawn) start in
 ////   addition: each world starts its stored spawns' decoded number below plus the
@@ -492,6 +493,8 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         + 3
         + class_started_in(51)
         + 1309
+        // the plants, the three Fallen Trees
+        + 3
         // the rows captured at a health of 0
         + 66,
       // + 1: the Coldburrow Xenobreeder, which migration 0072 stores in World 426
@@ -508,6 +511,9 @@ pub fn the_whole_world_database_starts_the_decoded_number_of_spawns_in_each_worl
         // the quest people of migration 0203's standing_creature rows, Creature2 58989 twice:
         // this database holds no place's row, so it stands at two goals' markers
         + 12
+        // the dust devils of Malgrave (Creature2 36581), Friendly to both, which start
+        // because they throw a player (the step_on_spell table)
+        + 11
         + 856
         // the rows captured at a health of 0
         + 86

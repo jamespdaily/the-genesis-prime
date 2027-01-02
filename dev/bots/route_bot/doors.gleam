@@ -10,13 +10,14 @@
 //// is the route's own change of leg, and a place with no way back is
 //// not entered.
 
+import genesis_prime/data/table/id.{Faction2Id}
 import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place.{type Place}
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
-import gleam/option.{type Option}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set.{type Set}
 
@@ -112,13 +113,19 @@ pub fn none() -> Doors {
   Doors(into: [], back: [], stands: dict.new())
 }
 
-/// The doors the stored exits and pads make, with the creatures that stand in each world.
+/// The doors the stored exits and the pads that carry the player's side make, with the
+/// creatures that stand in each world.
 pub fn of(
+  side side: Int,
   exits exits: List(#(Int, Place)),
   pads pads: List(cave_pads.PlacePad),
   stands stands: Dict(Int, Set(Int)),
   legs legs: Legs,
 ) -> Doors {
+  let pads =
+    list.filter(pads, fn(pad) {
+      pad.side == None || pad.side == Some(Faction2Id(side))
+    })
   let pressed =
     list.filter_map(exits, fn(exit) {
       case class_of_exit(creature: exit.0, landing: exit.1, pads:, legs:) {
@@ -138,6 +145,20 @@ pub fn of(
     back: list.key_filter(classed, Back),
     stands:,
   )
+}
+
+/// The doors that stand in the leg's world: a story world has one portal in each side's
+/// capital, and the bot presses what stands where it plays.
+pub fn standing_in(doors doors: Doors, world world: Int) -> Doors {
+  let here = stands_in(doors:, world:)
+  let into =
+    list.filter(doors.into, fn(door) {
+      case door {
+        Pressed(creature:, ..) -> set.contains(here, creature)
+        Stepped(pad:, ..) -> start_place.world_id(pad) == world
+      }
+    })
+  Doors(..doors, into:)
 }
 
 /// Whether there is no door.

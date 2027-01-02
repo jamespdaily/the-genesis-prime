@@ -429,7 +429,7 @@ pub fn gaps() -> List(gap.Entry) {
       "that the link of a tool goal to its spell and one count for each press at a new unit, or for each cast on the caster, are what the quest's own script does: no client table or rule gives either, so the link is the spell whose row advances the goal, else the one spell whose Spell4 description names the quest (the one whose cast group is the goal's group when several do), and the count is a choice of the server",
       "that the server gave a tracker button for a tool goal: no recording shows the 0x176 of one, so the button is a choice of the server",
       "a type 5 tool goal that has no row in the table: one aimed at the caster, one with no spawned unit, one no press could count, and one whose quest several spells or none name finishes when the quest is accepted, or stays open when a spell effect or an item names it",
-      "the quests 6916, 4951, 7652, 7668 and 8058, whose tool goals cannot be finished: 6916's button spell advances nothing itself, 4951's spell cannot be planned, and 7652's and 7668's and 8058's spells belong to a unit the player is caught by or builds",
+      "the quests 6916 and 4951, whose tool goals cannot be finished: 6916's button spell advances nothing itself, and 4951's spell cannot be planned",
       "the extractor robot of quests 5887 and 5888: the press counts, and no robot comes and no sample is dug up, since the script its spell signals is not in the client",
       "the quests 5825 and 6650, whose rows free nothing while their givers do not stand",
       "the delay of a spell's effect after its go: a press of Spell4 41170 counts at the go, and its Activate comes 1.9 s later, a choice of the server",

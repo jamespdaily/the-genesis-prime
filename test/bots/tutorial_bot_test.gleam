@@ -9518,6 +9518,7 @@ pub fn the_bot_is_heard_after_a_teleporter_moved_it_test() -> Nil {
     cave_pads.PlacePad(
       pad: hillside,
       landing: quest_plan_support.place_of(location_id: 21_763),
+      side: None,
     )
   let onto_the_door = moved_to_x(sent: _, x: start_place.x(hillside))
   let reported = fn(sent) {

@@ -1,0 +1,297 @@
+[roots]
+table	id	name	used_by
+Creature2	50377	the Exile portal into world 2173	drusera_portals tests
+Creature2	50402	the Dominion portal into world 2173	drusera_portals tests
+Creature2	50431	the Exile portal into world 2189	drusera_portals tests
+Creature2	50439	the Dominion portal into world 2189	drusera_portals tests
+Creature2	50853	the Exile portal into world 2352	drusera_portals tests
+Creature2	50854	the Dominion portal into world 2352	drusera_portals tests
+Creature2	56259	the Exile portal into world 2967	drusera_portals tests
+Creature2	56258	the Dominion portal into world 2967	drusera_portals tests
+Creature2	56261	the Exile portal into world 2988	drusera_portals tests
+Creature2	56260	the Dominion portal into world 2988	drusera_portals tests
+Creature2	48308	the exit teleporter of a story world	drusera_portals tests
+WorldLocation2	40023	the marker in Thayd the Exile portals stand on	drusera_portals tests
+WorldLocation2	40027	the marker in Illium the Dominion portals stand on	drusera_portals tests
+WorldLocation2	38712	the landing in world 2173	drusera_portals tests
+WorldLocation2	38927	the landing in world 2189	drusera_portals tests
+WorldLocation2	39878	the landing in world 2352	drusera_portals tests
+WorldLocation2	48762	the landing in world 2967	drusera_portals tests
+WorldLocation2	42563	the landing in world 2988	drusera_portals tests
+Quest2	8869	a quest of the Drusera chain	drusera_portals tests
+Quest2	8870	a quest of the Drusera chain	drusera_portals tests
+Quest2	8872	a quest of the Drusera chain	drusera_portals tests
+Quest2	8873	a quest of the Drusera chain	drusera_portals tests
+Quest2	9084	a quest of the Drusera chain	drusera_portals tests
+Quest2	9085	a quest of the Drusera chain	drusera_portals tests
+Quest2	9086	a quest of the Drusera chain	drusera_portals tests
+Quest2	9089	a quest of the Drusera chain	drusera_portals tests
+Quest2	9088	a quest of the Drusera chain	drusera_portals tests
+Quest2	9090	a quest of the Drusera chain	drusera_portals tests
+Quest2	10096	a quest that opens the Drusera chain	drusera_portals tests
+Quest2	10097	a quest that opens the Drusera chain	drusera_portals tests
+CommunicatorMessages	4983	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	4984	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	4998	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	4999	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	5268	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	5279	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	5425	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	5426	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	5427	a call that gives a quest of the chain	drusera_portals tests
+CommunicatorMessages	5428	a call that gives a quest of the chain	drusera_portals tests
+Prerequisite	20634	what shows a pair of portals	drusera_portals tests
+Prerequisite	20645	what shows a pair of portals	drusera_portals tests
+Prerequisite	23605	what shows a pair of portals	drusera_portals tests
+Prerequisite	26094	what shows a pair of portals	drusera_portals tests
+Prerequisite	26095	what shows a pair of portals	drusera_portals tests
+[CommunicatorMessages]
+ID	localizedTextIdMessage	delay	flags	creatureId	worldId	worldZoneId	minLevel	maxLevel	quest00	quest01	quest02	state00	state01	state02	factionId	classId	raceId	factionIdReputation	reputationMin	reputationMax	questIdDelivered	prerequisiteId	displayDuration	communicatorMessagesIdNext	communicatorPortraitPlacementEnum	communicatorOverlayEnum	communicatorBackgroundEnum
+4983	584345	2000	0	61415	0	0	22	0	8870	10097	0	11	3	0	166	0	0	0	0	0	8870	0	0	0	0	0	0
+4984	584347	2000	0	61412	0	0	22	0	8869	10096	0	11	3	0	167	0	0	0	0	0	8869	0	0	0	0	0	0
+4998	0	2000	0	48664	0	0	28	0	8873	8870	0	11	3	0	166	0	0	0	0	0	8873	0	0	0	0	0	0
+4999	0	2000	0	48664	0	0	28	0	8872	8869	0	11	3	0	167	0	0	0	0	0	8872	0	0	0	0	0	0
+5268	0	2000	0	53451	0	0	34	0	9084	8872	0	11	3	0	0	0	0	0	0	0	9084	0	0	0	0	2	4
+5279	0	2000	0	53451	0	0	34	0	9085	8873	0	11	3	0	0	0	0	0	0	0	9085	0	0	0	0	2	4
+5425	0	0	0	48664	0	0	40	0	9086	9084	0	11	3	0	0	0	0	0	0	0	9086	0	0	0	0	0	0
+5426	0	0	0	48664	0	0	40	0	9089	9085	0	11	3	0	0	0	0	0	0	0	9089	0	0	0	0	0	0
+5427	0	0	0	48664	0	0	45	0	9088	9086	0	11	3	0	0	0	0	0	0	0	9088	0	0	0	0	0	0
+5428	0	0	0	48664	0	0	45	0	9090	9089	0	11	3	0	0	0	0	0	0	0	9090	0	0	0	0	0	0
+[Creature2]
+ID	CreationTypeEnum	description	localizedTextIdName	creature2AoiSizeEnum	unitRaceId	creature2DifficultyId	creature2ArcheTypeId	creature2TierId	creature2ModelInfoId	creature2DisplayGroupId	creature2OutfitGroupId	prerequisiteIdVisibility	modelScale	spell4IdActivate00	spell4IdActivate01	spell4IdActivate02	spell4IdActivate03	prerequisiteIdActivateSpell00	prerequisiteIdActivateSpell01	prerequisiteIdActivateSpell02	prerequisiteIdActivateSpell03	activateSpellCastTime	activateSpellMinRange	activateSpellMaxRange	localizedTextIdActivateSpellText	spell4VisualGroupIdActivateSpell	trainerClassIdMask	tradeSkillIdTrainer	tradeSkillIdStation	questIdGiven00	questIdGiven01	questIdGiven02	questIdGiven03	questIdGiven04	questIdGiven05	questIdGiven06	questIdGiven07	questIdGiven08	questIdGiven09	questIdGiven10	questIdGiven11	questIdGiven12	questIdGiven13	questIdGiven14	questIdGiven15	questIdGiven16	questIdGiven17	questIdGiven18	questIdGiven19	questIdGiven20	questIdGiven21	questIdGiven22	questIdGiven23	questIdGiven24	questIdReceive00	questIdReceive01	questIdReceive02	questIdReceive03	questIdReceive04	questIdReceive05	questIdReceive06	questIdReceive07	questIdReceive08	questIdReceive09	questIdReceive10	questIdReceive11	questIdReceive12	questIdReceive13	questIdReceive14	questIdReceive15	questIdReceive16	questIdReceive17	questIdReceive18	questIdReceive19	questIdReceive20	questIdReceive21	questIdReceive22	questIdReceive23	questIdReceive24	questAnimStateId	prerequisiteIdAnimState	questAnimObjectiveIndex	flags	uiFlags	activationFlags	aimYawConstraint	aimPitchUpConstraint	aimPitchDownConstraint	item2IdMTXKey00	item2IdMTXKey01	creature2FamilyId	creature2TractId	bindPointId	resourceConversionGroupId	taxiNodeId	pathScientistExperimentationId	datacubeId	datacubeVolumeId	factionId	minLevel	maxLevel	rescanCooldownTypeEnum	rescanCooldown	creature2AffiliationId	itemIdDisplayItemRight	soundEventIdAggro	soundEventIdAware	soundImpactDescriptionIdOrigin	soundImpactDescriptionIdTarget	soundSwitchIdModel	soundCombatLoopId	randomTextLineIdGoodbye00	randomTextLineIdGoodbye01	randomTextLineIdGoodbye02	randomTextLineIdGoodbye03	randomTextLineIdGoodbye04	randomTextLineIdGoodbye05	randomTextLineIdGoodbye06	randomTextLineIdGoodbye07	randomTextLineIdGoodbye08	randomTextLineIdGoodbye09	randomTextLineIdHello00	randomTextLineIdHello01	randomTextLineIdHello02	randomTextLineIdHello03	randomTextLineIdHello04	randomTextLineIdHello05	randomTextLineIdHello06	randomTextLineIdHello07	randomTextLineIdHello08	randomTextLineIdHello09	randomTextLineIdIntro	localizedTextIdDefaultGreeting	randomTextLineIdReturn00	randomTextLineIdReturn01	randomTextLineIdReturn02	randomTextLineIdReturn03	randomTextLineIdReturn04	randomTextLineIdReturn05	randomTextLineIdReturn06	randomTextLineIdReturn07	randomTextLineIdReturn08	randomTextLineIdReturn09	localizedTextIdReturnGreeting	randomTextLineIdCompleted	localizedTextIdCompletedGreeting	unitVoiceTypeId	gossipSetId	unitVisualTypeId	spell4VisualGroupIdAttached	genericStringGroupsIdInteractContext	creature2ActionSetId	creature2ActionTextId	pathMissionIdSoldier	instancePortalId	modelSequenceIdAnimationPriority00	modelSequenceIdAnimationPriority01	modelSequenceIdAnimationPriority02	modelSequenceIdAnimationPriority03	modelSequenceIdAnimationPriority04	prerequisiteIdPriority00	prerequisiteIdPriority01	prerequisiteIdPriority02	prerequisiteIdPriority03	prerequisiteIdPriority04	donutDrawDistance	archiveArticleIdInteractUnlock	tradeskillHarvestingInfoId	ccStateImmunitiesFlags	creature2ResistId	unitVehicleId	creature2DisplayInfoIdPortraitOverride
+48308	10	W2173 - Instance Exit Teleporter - DEN1	440417	2	0	0	29	1	0	28504	0	0	0x3f800000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	175	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+50377	14	Mysterious Portal - Drusera Instance 1 - w2173 (Exile)	455550	3	37	1	29	1	0	32316	0	20634	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	78	1120	1118	0	0	0	20634	0	0	0	0	0xbf800000	0	0	0	1	0	0
+50402	14	Mysterious Portal - Drusera Instance 1 - w2173 (Dominion)	455621	3	37	1	29	1	0	32316	0	20634	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	79	1120	1118	0	0	0	20634	0	0	0	0	0xbf800000	0	0	0	1	0	0
+50431	14	Mysterious Portal - Drusera Instance 2 - w2189 (Exile)	455810	3	37	1	29	1	0	32316	0	20645	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	80	1120	1118	0	0	0	20645	0	0	0	0	0xbf800000	0	0	0	1	0	0
+50439	14	Mysterious Portal - Drusera Instance 2 - w2189 (Dominion)	455869	3	37	1	29	1	0	32316	0	20645	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	81	1120	1118	0	0	0	20645	0	0	0	0	0xbf800000	0	0	0	1	0	0
+50853	14	Mysterious Portal - Drusera Instance 3 - w2352 (Exile)	461109	3	37	1	29	1	0	32383	0	23605	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	101	1120	1118	0	0	0	23605	0	0	0	0	0xbf800000	0	0	0	1	0	0
+50854	14	Mysterious Portal - Drusera Instance 3 - w2352 (Dominion)	461110	3	37	1	29	1	0	32383	0	23605	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	100	1120	1118	0	0	0	23605	0	0	0	0	0xbf800000	0	0	0	1	0	0
+56258	14	Mysterious Portal - Drusera Instance 4 - w2967 (Dominion)	530797	3	37	1	29	1	0	32462	0	26094	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	12435	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	69	0	0	0	107	1120	1118	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+56259	14	Mysterious Portal - Drusera Instance 4 - w2967 (Exile)	530806	3	37	1	29	1	0	32462	0	26094	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	69	0	0	0	108	1120	1118	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+56260	14	Mysterious Portal - Drusera Instance 5 - w2988 (Dominion)	530809	3	37	1	29	1	0	32462	0	26095	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	24723	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	69	0	0	0	109	1120	1118	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+56261	14	Mysterious Portal - Drusera Instance 5 - w2988 (Exile)	530810	3	37	1	29	1	0	32462	0	26095	0x40400000	0	0	0	0	0	0	0	0	0	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	17	47	0	0x00000000	0x00000000	0x00000000	0	0	0	0	0	0	0	0	0	0	219	1	1	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	69	0	0	0	110	1120	1118	0	0	0	0	0	0	0	0	0xbf800000	0	0	0	1	0	0
+[Creature2DisplayGroupEntry]
+id	creature2DisplayGroupId	creature2DisplayInfoId	weight
+26696	28504	26221	1
+32721	32316	29666	1
+32797	32383	29742	1
+32943	32462	29834	1
+[Creature2DisplayInfo]
+ID	statusFlags	assetPath	assetTexture00	assetTexture01	assetTexture02	assetTexture03	assetTexture04	assetTexture05	modelTextureId00	modelTextureId01	modelTextureId02	modelTextureId03	modelTextureId04	modelTextureId05	colorShiftTexturePath	colorShiftTextureIdMask	materialDataIdSkinColor0	materialDataIdSkinColor1	materialDataIdWeaponColor0	materialDataIdWeaponColor1	materialDataIdArmorColor0	materialDataIdArmorColor1	materialDataIdDefault0	materialDataIdDefault1	creatureMaterialEnum	scale	hitRadius	walkLand	walkAir	walkWater	walkHover	runLand	runAir	runWater	runHover	itemVisualTypeIdFeet	swimWaterDepth	raceId	sex	itemDisplayId00	itemDisplayId01	itemDisplayId02	itemDisplayId03	itemDisplayId04	itemDisplayId05	itemDisplayId06	itemDisplayId07	itemDisplayId08	itemDisplayId09	itemDisplayId10	itemDisplayId11	itemDisplayId12	itemDisplayId13	itemDisplayId14	itemDisplayId15	itemDisplayId16	itemDisplayId17	itemDisplayId18	itemDisplayId19	modelMeshId00	modelMeshId01	modelMeshId02	modelMeshId03	modelMeshId04	modelMeshId05	modelMeshId06	modelMeshId07	modelMeshId08	modelMeshId09	modelMeshId10	modelMeshId11	modelMeshId12	modelMeshId13	modelMeshId14	modelMeshId15	groundOffsetHover	groundOffsetFly
+26221	0	Art\\Prop\\Constructed\\Floors\\Eldan\\PRP_Floor_Pod_Teleport_002.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x41700000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	1	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29666	0	Art\\FX\\Flux\\Props\\Portal\\Portal_Quest_BLU.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29742	0	Art\\FX\\Flux\\Props\\Portal_PPL\\Portal_Quest_PPL.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+29834	0	Art\\FX\\Flux\\Props\\Portal\\Portal_Generic_BLU.m3							0	0	0	0	0	0		0	0	0	0	0	0	0	0	0	0	0x3f800000	0x3f800000	0x40400000	0x41100000	0x40100000	0x40400000	0x41200000	0x41f00000	0x40f00000	0x41200000	0	0x3f000000	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0xbf800000	0xbf800000
+[HookAsset]
+ID	asset	scale	offsetX	offsetY	offsetZ	rotationX	rotationY	rotationZ
+2297	Art\\Prop\\Constructed\\Quest\\AlphaSanctum\\PRP_EldanOrders_Evokers_000.m3	0x3f800000	0x00000000	0xc0a66666	0x00000000	0x00000000	0x00000000	0x00000000
+[HousingDecorInfo]
+ID	housingDecorTypeId	hookTypeId	localizedTextIdName	flags	hookAssetId	cost	costCurrencyTypeId	creature2IdActiveProp	prerequisiteIdUnlock	spell4IdInteriorBuff	housingDecorLimitCategoryId	altPreviewAsset	altEditAsset	minScale	maxScale
+2305	39	12	712418	0	2297	10000	1	0	38675	0	0			0x3e4ccccd	0x41000000
+[Item2]
+ID	itemBudgetId	itemStatId	itemRuneInstanceId	itemQualityId	itemSpecialId00	itemImbuementId	item2FamilyId	item2CategoryId	item2TypeId	itemDisplayId	itemSourceId	classRequired	raceRequired	faction2IdRequired	powerLevel	requiredLevel	requiredItemLevel	prerequisiteId	equippedSlotFlags	maxStackCount	maxCharges	expirationTimeMinutes	quest2IdActivation	quest2IdActivationRequired	questObjectiveActivationRequired	tradeskillAdditiveId	tradeskillCatalystId	housingDecorInfoId	housingWarplotBossTokenId	genericUnlockSetId	flags	bindFlags	buyFromVendorStackCount	currencyTypeId0	currencyTypeId1	currencyAmount0	currencyAmount1	currencyTypeId0SellToVendor	currencyTypeId1SellToVendor	currencyAmount0SellToVendor	currencyAmount1SellToVendor	itemColorSetId	supportPowerPercentage	localizedTextIdName	localizedTextIdTooltip	buttonTemplate	buttonIcon	soundEventIdEquip
+83312	0	0	0	3	0	0	20	67	155	0	0	0	0	0	15	0	0	0	0	99	0	0	0	0	0	0	0	2305	0	0	257	8	1	0	0	0	0	0	0	0	0	0	0x00000000	713111	713115		IconSprites:Icon_ItemMisc_EldanInsignia	0
+84630	3	37	0	4	0	0	1	1	1	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730033	730034			0
+84631	3	37	0	4	0	0	1	2	8	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730035	730036			0
+84632	3	34	0	4	0	0	1	3	15	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730037	730038			0
+84633	3	34	0	4	0	0	1	2	13	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730039	730040			0
+84634	3	34	0	4	0	0	1	3	20	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730041	730042			0
+84635	3	34	0	4	0	0	1	1	5	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730043	730044			0
+84636	3	34	0	4	0	0	1	2	12	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730045	730046			0
+84637	3	34	0	4	0	0	1	3	19	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730047	730048			0
+84638	10	41	0	4	0	0	1	1	2	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730049	730050			0
+84639	6	41	0	4	0	0	1	2	9	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730051	730052			0
+84640	4	41	0	4	0	0	1	3	16	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730053	730054			0
+84641	8	41	0	4	0	0	1	1	3	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730055	730056			0
+84642	6	41	0	4	0	0	1	2	10	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730057	730058			0
+84643	4	41	0	4	0	0	1	3	17	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730059	730060			0
+84644	3	34	0	4	0	0	1	1	1	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730061	730062			0
+84645	3	34	0	4	0	0	1	2	8	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730063	730064			0
+84646	3	34	0	4	0	0	1	3	15	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730065	730066			0
+84647	3	34	0	4	0	0	1	2	13	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730067	730068			0
+84648	3	34	0	4	0	0	1	3	20	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730069	730070			0
+84649	3	34	0	4	0	0	1	1	5	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730071	730072			0
+84650	5	41	0	4	0	0	1	2	12	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730073	730074			0
+84651	7	41	0	4	0	0	1	3	19	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730075	730076			0
+84652	6	41	0	4	0	0	1	1	2	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730077	730078			0
+84653	6	41	0	4	0	0	1	2	9	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730079	730080			0
+84654	8	41	0	4	0	0	1	3	16	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730081	730082			0
+84655	7	41	0	4	0	0	1	1	3	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730083	730084			0
+84656	6	41	0	4	0	0	1	2	10	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730085	730086			0
+84657	4	41	0	4	0	0	1	3	17	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730087	730088			0
+84658	3	44	0	4	0	0	1	1	6	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730089	730090			0
+84659	3	44	0	4	0	0	1	1	6	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	1	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730091	730092			0
+84660	3	45	0	4	0	0	1	1	1	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730093	730094			0
+84661	3	55	0	4	0	0	1	2	8	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730095	730096			0
+84662	3	45	0	4	0	0	1	2	8	0	77	0	0	0	24	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730097	730098			0
+84664	3	56	0	4	0	0	1	2	13	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730101	730102			0
+84665	3	46	0	4	0	0	1	2	13	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730103	730104			0
+84666	3	56	0	4	0	0	1	3	20	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730105	730106			0
+84667	3	36	0	4	0	0	1	1	6	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730107	730108			0
+84668	3	56	0	4	0	0	1	2	13	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730109	730110			0
+84669	3	46	0	4	0	0	1	2	13	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730111	730112			0
+84670	3	56	0	4	0	0	1	3	20	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730113	730114			0
+84671	3	36	0	4	0	0	1	1	6	0	77	0	0	0	30	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0xbf800000	730115	730116			0
+84672	3	45	0	4	0	0	1	1	5	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730117	730118			0
+84673	3	55	0	4	0	0	1	2	12	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730119	730120			0
+84674	3	45	0	4	0	0	1	2	12	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730121	730122			0
+84675	3	55	0	4	0	0	1	3	19	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730123	730124			0
+84676	3	45	0	4	0	0	1	1	5	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730125	730126			0
+84677	3	56	0	4	0	0	1	2	12	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730127	730128			0
+84678	3	45	0	4	0	0	1	2	12	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730129	730130			0
+84679	3	57	0	4	0	0	1	3	19	0	77	0	0	0	36	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730131	730132			0
+84680	3	44	0	4	0	0	1	1	2	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730133	730134			0
+84681	3	54	0	4	0	0	1	2	9	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730135	730136			0
+84682	3	44	0	4	0	0	1	2	9	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730137	730138			0
+84683	3	54	0	4	0	0	1	3	16	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730139	730140			0
+84684	3	44	0	4	0	0	1	1	2	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730141	730142			0
+84685	3	54	0	4	0	0	1	2	9	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730143	730144			0
+84686	3	44	0	4	0	0	1	2	9	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730145	730146			0
+84687	3	54	0	4	0	0	1	3	16	0	77	0	0	0	42	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730147	730148			0
+84688	7	51	0	4	0	0	1	1	3	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730149	730150			0
+84689	6	59	0	4	0	0	1	2	10	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730151	730152			0
+84690	4	51	0	4	0	0	1	2	10	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730153	730154			0
+84691	6	59	0	4	0	0	1	3	17	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730155	730156			0
+84692	8	51	0	4	0	0	1	1	3	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730157	730158			0
+84693	4	59	0	4	0	0	1	2	10	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730159	730160			0
+84694	7	51	0	4	0	0	1	2	10	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730161	730162			0
+84695	4	59	0	4	0	0	1	3	17	0	77	0	0	0	47	0	0	0	0	1	0	0	0	0	0	0	0	0	0	0	0	8	1	0	0	0	0	0	0	0	0	0	0x3f800000	730163	730164			0
+[Prerequisite]
+ID	flags	prerequisiteTypeId0	prerequisiteTypeId1	prerequisiteTypeId2	prerequisiteComparisonId0	prerequisiteComparisonId1	prerequisiteComparisonId2	objectId0	objectId1	objectId2	value0	value1	value2	localizedTextIdFailure
+20634	1	6	6	0	1	1	0	8869	8870	0	1	1	0	0
+20645	1	6	6	0	1	1	0	8872	8873	0	1	1	0	0
+23605	1	6	6	0	1	1	0	9084	9085	0	1	1	0	0
+26094	1	6	6	0	1	1	0	9086	9089	0	1	1	0	0
+26095	1	6	6	0	1	1	0	9088	9090	0	1	1	0	0
+38675	1	6	6	0	1	1	0	10096	10097	0	3	3	0	0
+[Quest2]
+ID	localizedTextIdTitle	localizedTextIdText	flags	conLevel	type	preq_level	preq_flags	preq_quest0	preq_quest01	preq_quest02	preq_race	preq_item	questPlayerFactionEnum	worldZoneId	localizedTextIdCompletionOverride	reward_xpOverride	reward_cashOverride	pushed_itemId0	pushed_itemId01	pushed_itemId02	pushed_itemId03	pushed_itemId04	pushed_itemId05	pushed_itemCount0	pushed_itemCount01	pushed_itemCount02	pushed_itemCount03	pushed_itemCount04	pushed_itemCount05	objective0	objective01	objective02	objective03	objective04	objective05	localizedTextIdGiverTextUnknown	localizedTextIdGiverTextAccepted	localizedTextIdReceiverTextAccepted	localizedTextIdReceiverTextAchieved	localizedTextIdGiverSayAccepted	localizedTextIdReceiverSayCompleted	preq_class	groupId	factionIdPreq0	factionIdPreq01	factionIdPreq02	factionLevelPreq0	factionLevelPreq01	factionLevelPreq02	factionLevelCompPreq0	factionLevelCompPreq01	factionLevelCompPreq02	questIdExclusionPreq0	questIdExclusionPreq1	questIdExclusionPreq2	localizedTextIdAcceptResponse	localizedTextIdCompleteResponse	WorldLocation2IdReceiver	worldLocation2IdAltReceiver00	worldLocation2IdAltReceiver01	worldLocation2IdAltReceiver02	prerequisiteIdAltReceiver00	prerequisiteIdAltReceiver01	prerequisiteIdAltReceiver02	questDirectionIdAltReceiver00	questDirectionIdAltReceiver01	questDirectionIdAltReceiver02	localizedTextIdCompletedSummary	localizedTextIdGiverIncompleteResponse	localizedTextIdReceiverIncompleteResponse	quest2DifficultyId	maxTimeAllowedMS	prerequisiteId	questShareEnum	subMissionPathType	localizedTextIdCompletedObjectiveShort	quest2SubTypeId	localizedTextIdMoreInfoSay00	localizedTextIdMoreInfoSay01	localizedTextIdMoreInfoSay02	localizedTextIdMoreInfoSay03	localizedTextIdMoreInfoSay04	localizedTextIdMoreInfoText00	localizedTextIdMoreInfoText01	localizedTextIdMoreInfoText02	localizedTextIdMoreInfoText03	localizedTextIdMoreInfoText04	virtualItemIdPushed00	virtualItemIdPushed01	virtualItemIdPushed02	virtualItemIdPushed03	virtualItemPushedCount00	virtualItemPushedCount01	virtualItemPushedCount02	virtualItemPushedCount03	virtualItemPushedObjectiveFlagsEnum00	virtualItemPushedObjectiveFlagsEnum01	virtualItemPushedObjectiveFlagsEnum02	virtualItemPushedObjectiveFlagsEnum03	questDirectionIdCompletion	faction2IdRewardReputation00	faction2IdRewardReputation01	rewardReputationOverride00	rewardReputationOverride01	questCategoryId	localizedTextIdGiverSayDecline	periodicQuestGroupId	periodicQuestWeight	questRepeatPeriodEnum	questContentFinderTypeEnum	groupSize
+8869	442228	442249	1028	22	0	22	0	10096	0	0	0	0	0	122	442281	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15934	15935	15936	0	0	0	442271	442272	442275	442276	442273	442277	0	0	0	0	0	0	0	0	false	false	false	0	0	0	442278	442279	0	0	0	0	0	0	0	0	0	0	442250	0	686553	5	0	0	0	-1	442282	0	442265	442267	442269	0	0	442266	442268	442270	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2122	0	0	0x00000000	0x00000000	60	442274	0	1	0	0	0
+8870	442231	442251	1028	22	0	22	0	10097	0	0	0	0	1	2191	442361	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15937	15938	15939	0	0	0	442364	442365	442368	442369	442366	442370	0	0	0	0	0	0	0	0	false	false	false	0	0	0	442381	442382	0	0	0	0	0	0	0	0	0	0	442252	0	686554	5	0	0	0	-1	442362	0	442374	442376	442378	0	0	442375	442377	442379	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2123	0	0	0x00000000	0x00000000	60	442367	0	1	0	0	0
+8872	442390	442415	1028	28	0	28	0	8869	0	0	0	0	0	122	442485	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15943	15944	15945	0	0	0	442475	0	442478	442479	442476	442480	0	0	0	0	0	0	0	0	false	false	false	0	0	0	442481	442482	0	0	0	0	0	0	0	0	0	0	442416	0	0	5	0	0	0	-1	442510	0	442518	0	0	0	0	442519	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2122	0	0	0x00000000	0x00000000	60	442477	0	1	0	0	0
+8873	442393	442417	1028	28	0	28	0	8870	0	0	0	0	1	2191	442454	0	0	0	0	0	0	0	0	0	0	0	0	0	0	15940	15941	15942	0	0	0	442456	0	442459	442460	442457	442461	0	0	0	0	0	0	0	0	false	false	false	0	0	0	442483	442484	0	0	0	0	0	0	0	0	0	0	442418	0	0	5	0	0	0	-1	442455	0	442520	0	0	0	0	442521	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2123	0	0	0x00000000	0x00000000	60	442458	0	1	0	0	0
+9084	496634	496635	1028	34	0	34	0	8872	0	0	0	0	0	122	496647	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16409	16410	16411	0	0	0	496639	496763	496642	496643	496640	496644	0	0	0	0	0	0	0	0	false	false	false	0	0	0	496645	496646	0	0	0	0	0	0	0	0	0	0	496636	686574	686575	5	0	0	0	-1	496648	0	496637	0	0	0	0	496638	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2122	0	0	0x00000000	0x00000000	60	496641	0	1	0	0	0
+9085	497064	497065	1028	34	0	34	0	8873	0	0	0	0	1	2191	497078	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16415	16416	16417	0	0	0	497069	497070	497073	497074	497071	497075	0	0	0	0	0	0	0	0	false	false	false	0	0	0	497076	497077	0	0	0	0	0	0	0	0	0	0	497066	686576	686577	5	0	0	0	-1	497079	0	497067	0	0	0	0	497068	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2123	0	0	0x00000000	0x00000000	60	497072	0	1	0	0	0
+9086	497099	497100	1028	40	0	40	0	9084	0	0	0	0	0	122	497113	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16418	16419	16420	0	0	0	497104	497105	497108	497109	497106	497110	0	0	0	0	0	0	0	0	false	false	false	0	0	0	497111	497112	0	0	0	0	0	0	0	0	0	0	497101	686578	686579	5	0	0	0	-1	497114	0	497102	0	0	0	0	497103	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2122	0	0	0x00000000	0x00000000	60	497107	0	1	0	0	0
+9088	497288	497316	1028	45	0	45	0	9086	0	0	0	0	0	122	497299	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16421	16422	16423	0	0	0	497291	497292	497295	497296	497293	497343	0	0	0	0	0	0	0	0	false	false	false	0	0	0	497297	497298	0	0	0	0	0	0	0	0	0	0	497317	686580	679304	5	0	0	0	-1	497300	0	497289	0	0	0	0	497290	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2122	0	0	0x00000000	0x00000000	60	497294	0	1	0	0	0
+9089	497356	514222	1028	40	0	40	0	9085	0	0	0	0	1	2191	497365	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16424	16425	16426	0	0	0	497357	497358	497361	497362	497359	514237	0	0	0	0	0	0	0	0	false	false	false	0	0	0	497363	497364	0	0	0	0	0	0	0	0	0	0	514224	686582	686583	5	0	0	0	-1	497366	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2123	0	0	0x00000000	0x00000000	60	497360	0	1	0	0	0
+9090	497383	497384	1028	45	0	45	0	9089	0	0	0	0	1	2191	497395	0	0	0	0	0	0	0	0	0	0	0	0	0	0	16427	16428	16429	0	0	0	497386	497387	497390	497391	497388	497392	0	0	0	0	0	0	0	0	false	false	false	0	0	0	497393	497394	0	0	0	0	0	0	0	0	0	0	497385	686584	686585	5	0	0	0	-1	497396	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	2123	0	0	0x00000000	0x00000000	60	497389	0	1	0	0	0
+10096	699791	700357	2098188	15	6	15	0	0	0	0	0	0	0	122	699792	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19311	19312	19314	19313	0	0	700359	718519	718517	700368	700366	700369	0	0	0	0	0	0	0	0	false	false	false	0	0	0	700360	700362	0	0	0	0	0	0	0	0	0	0	700358	731453	731454	1	0	0	0	-1	700228	0	718717	718719	0	0	0	718718	718720	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	60	700367	0	1	0	0	0
+10097	700231	700333	2098188	15	6	15	0	0	0	0	0	0	1	2191	700232	0	0	0	0	0	0	0	0	0	0	0	0	0	0	19315	19316	19317	19318	0	0	700343	700344	718516	700348	700345	700370	0	0	0	0	0	0	0	0	false	false	false	0	0	0	700335	700361	0	0	0	0	0	0	0	0	0	0	700334	731451	731452	1	0	0	0	-1	700233	0	718721	718722	0	0	0	700342	718723	0	0	0	0	0	0	0	0	0	0	0	-1	-1	-1	-1	0	0	0	0x00000000	0x00000000	60	700347	0	1	0	0	0
+[Quest2Reward]
+ID	quest2Id	quest2RewardTypeId	objectId	objectAmount	flags
+8675	10096	1	83312	1	0
+8676	10097	1	83312	1	0
+8752	8869	1	84630	1	1
+8753	8869	1	84631	1	1
+8754	8869	1	84646	1	1
+8755	8869	1	84632	1	1
+8756	8869	1	84661	1	1
+8757	8869	1	84662	1	1
+8758	8869	1	84660	1	1
+8759	8870	1	84644	1	1
+8760	8870	1	84645	1	1
+8761	8870	1	84646	1	1
+8762	8870	1	84660	1	1
+8763	8870	1	84661	1	1
+8764	8870	1	84662	1	1
+8765	8870	1	84632	1	1
+8766	8872	1	84633	1	1
+8767	8872	1	84634	1	1
+8768	8872	1	84658	1	1
+8769	8872	1	84664	1	1
+8770	8872	1	84665	1	1
+8771	8872	1	84666	1	1
+8772	8872	1	84667	1	1
+8773	8873	1	84647	1	1
+8774	8873	1	84648	1	1
+8775	8873	1	84659	1	1
+8776	8873	1	84668	1	1
+8777	8873	1	84669	1	1
+8778	8873	1	84670	1	1
+8779	8873	1	84671	1	1
+8780	9084	1	84635	1	1
+8781	9084	1	84636	1	1
+8782	9084	1	84637	1	1
+8783	9084	1	84672	1	1
+8784	9084	1	84673	1	1
+8785	9084	1	84674	1	1
+8786	9084	1	84675	1	1
+8787	9085	1	84649	1	1
+8788	9085	1	84650	1	1
+8789	9085	1	84651	1	1
+8790	9085	1	84676	1	1
+8791	9085	1	84677	1	1
+8792	9085	1	84678	1	1
+8793	9085	1	84679	1	1
+8794	9086	1	84638	1	1
+8795	9086	1	84639	1	1
+8796	9086	1	84640	1	1
+8797	9086	1	84680	1	1
+8798	9086	1	84681	1	1
+8799	9086	1	84682	1	1
+8800	9086	1	84683	1	1
+8801	9088	1	84641	1	1
+8802	9088	1	84642	1	1
+8803	9088	1	84643	1	1
+8804	9088	1	84688	1	1
+8805	9088	1	84689	1	1
+8806	9088	1	84690	1	1
+8807	9088	1	84691	1	1
+8808	9089	1	84652	1	1
+8809	9089	1	84653	1	1
+8810	9089	1	84654	1	1
+8811	9089	1	84684	1	1
+8812	9089	1	84685	1	1
+8813	9089	1	84686	1	1
+8814	9089	1	84687	1	1
+8815	9090	1	84655	1	1
+8816	9090	1	84656	1	1
+8817	9090	1	84657	1	1
+8818	9090	1	84692	1	1
+8819	9090	1	84693	1	1
+8820	9090	1	84694	1	1
+8821	9090	1	84695	1	1
+[QuestObjective]
+ID	type	flags	data	count	localizedTextIdFull	worldLocationsIdIndicator00	worldLocationsIdIndicator01	worldLocationsIdIndicator02	worldLocationsIdIndicator03	maxTimeAllowedMS	localizedTextIdShort	targetGroupIdRewardPane	questDirectionId
+15934	22	0	6063	1	442283	40023	0	0	0	0	442284	0	0
+15935	17	3	2593	1	442355	40023	0	0	0	0	442356	7880	0
+15936	5	3	0	1	455513	0	0	0	0	0	455514	0	2099
+15937	22	0	6064	1	442371	40027	0	0	0	0	455516	0	0
+15938	17	3	2593	1	442372	40027	0	0	0	0	455517	7880	0
+15939	5	3	0	1	442373	0	0	0	0	0	455515	0	2099
+15940	22	0	6064	1	442462	40027	0	0	0	0	442463	0	0
+15941	22	3	5984	1	442464	40027	0	0	0	0	442465	7880	0
+15942	5	3	0	1	442466	0	0	0	0	0	442467	0	2180
+15943	22	0	6063	1	442486	40023	0	0	0	0	442487	0	0
+15944	22	3	5984	1	442488	40023	0	0	0	0	442489	7880	0
+15945	5	3	0	1	442490	0	0	0	0	0	442491	0	2180
+16409	22	0	6063	1	496649	40023	0	0	0	0	496650	0	0
+16410	17	3	2762	1	496651	40023	0	0	0	0	496652	7880	0
+16411	5	3	0	1	496653	0	0	0	0	0	496654	0	2316
+16415	22	0	6064	1	497080	40027	0	0	0	0	497081	0	0
+16416	17	3	2762	1	497082	40027	0	0	0	0	497083	7880	0
+16417	5	3	0	1	497084	0	0	0	0	0	497085	0	2316
+16418	22	0	6063	1	497115	40023	0	0	0	0	497116	0	0
+16419	17	3	2894	1	497117	40023	0	0	0	0	497118	7880	0
+16420	5	3	0	1	497119	0	0	0	0	0	497120	0	2317
+16421	22	0	6063	1	497303	40023	0	0	0	0	497304	0	0
+16422	17	3	3004	1	497305	40023	0	0	0	0	497306	7880	0
+16423	5	3	0	1	497307	0	0	0	0	0	497308	0	2318
+16424	22	0	6064	1	497367	40027	0	0	0	0	497368	0	0
+16425	17	3	2894	1	497369	40027	0	0	0	0	497370	7880	0
+16426	5	3	0	1	497371	0	0	0	0	0	497372	0	2317
+16427	22	0	6064	1	497397	40027	0	0	0	0	497398	0	0
+16428	17	3	3004	1	497399	40027	0	0	0	0	497400	7880	0
+16429	5	3	0	1	497401	0	0	0	0	0	497402	0	2318
+19311	22	0	8302	1	699740	50601	0	0	0	0	699741	0	0
+19312	3	3	71580	1	699793	50601	0	0	0	0	700147	0	0
+19313	5	3	0	1	699794	50601	0	0	0	0	699795	0	0
+19314	12	3	71609	1	700148	50601	0	0	0	0	700149	0	0
+19315	22	0	8303	1	700234	50602	0	0	0	0	700235	0	0
+19316	3	3	71582	1	700236	50616	0	0	0	0	700237	0	0
+19317	12	3	71610	1	700238	50602	0	0	0	0	700239	0	0
+19318	5	3	0	1	700240	50602	0	0	0	0	700241	0	0
+[TargetGroup]
+ID	localizedTextIdDisplayString	type	data0	data1	data2	data3	data4	data5	data6
+7880	483652	1	50377	50402	50431	50439	50853	50854	0
