@@ -19,8 +19,9 @@ import tools/owned_test
 import unitest
 
 pub fn the_checklist_goals_the_pane_rule_changes_are_these_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_tables")
   use <- unitest.guard(client_tables.present())
-  use <- owned_test.run(600_000)
   let tables = client_tables.shared()
 
   // Each as the objective, its quest and the units added to it.

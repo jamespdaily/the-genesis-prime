@@ -17,18 +17,15 @@
 import genesis_prime/character/quest/objective.{Advanced, SendProgress}
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Faction2Id}
+import genesis_prime/data/table/id.{Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/pane_checklist
-import genesis_prime/data/world/target_group
 import genesis_prime/shared/quest/objective_event.{Used}
-import genesis_prime/shared/quest/quest_row
-import genesis_prime/shared/quest/quest_view
 import gleam/list
-import gleam/set
 import support/character_tables
 import support/fixture_tables
 import support/planted_table.{Integer}
+import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
 
@@ -38,21 +35,6 @@ const exile_quest = 8096
 
 /// The index of the circuits' objective in each quest.
 const circuits_slot = 1
-
-/// The unit of a creature as the client's group test reads it.
-fn unit_of(
-  tables tables: table_store.Tables,
-  creature creature: Int,
-) -> target_group.Unit {
-  let assert Ok(row) = creature2.get(tables, Creature2Id(creature))
-    as "the fixture holds the creature's row"
-  target_group.Unit(
-    creature_id: Creature2Id(creature),
-    faction_id: Faction2Id(row.faction_id),
-    unit_race_id: creature2.unit_race_id(row),
-    set_id: 0,
-  )
-}
 
 /// The log of the quest accepted with its first objective done and nothing else counted.
 fn accepted_log(
@@ -78,18 +60,15 @@ fn press(
   creature creature: Int,
   index index: Int,
 ) -> objective.Advanced {
-  objective.advance(
-    reused: set.new(),
-    log:,
+  quest_support.advanced(
     tables:,
+    log:,
     event: Used(
-      target: unit_of(tables:, creature:),
+      target: quest_plan_support.unit_of(tables:, creature:),
       checklist_index: index,
       unit: quest_support.unit_ref(unit_id: index + 1),
       by_item: False,
     ),
-    now_ms: 0,
-    scripts: objective.no_rows(),
   )
 }
 
@@ -99,13 +78,7 @@ fn shown(
   log log: quest_log.QuestLog,
   quest_id quest_id: Int,
 ) -> Int {
-  let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
-    as "the fixture holds the quest"
-  quest_view.objective_progress(
-    view: quest_log.view(log:),
-    quest:,
-    index: circuits_slot,
-  )
+  quest_support.shown_progress(tables:, log:, quest_id:, index: circuits_slot)
 }
 
 /// The count the client shows after one press of the creature on a fresh log.
