@@ -12119,15 +12119,6 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
     as "one respawn's wait"
 }
 
-/// A unit of the creature standing at `x`, for the presses of quest 8050.
-fn body(
-  unit_id unit_id: Int,
-  creature_id creature_id: Int,
-  x x: Float,
-) -> List(Frame) {
-  tutorial_bot_support.standing_at(unit_id:, creature_id:, x:)
-}
-
 /// What the scripted server writes to a press on a body that counts: the confirmation and
 /// the progress, and the quest done with the second count.
 fn counted_press(
@@ -12161,8 +12152,16 @@ pub fn a_stand_that_counted_is_not_pressed_again_after_its_respawn_test() -> Nil
       entry: ready_entry(
         list.flatten([
           [quest_plan_support.told(quest: 8050, state: 1)],
-          body(unit_id: 0x2600, creature_id: 40_114, x: 4600.65),
-          body(unit_id: 0x2601, creature_id: 40_115, x: 4590.0),
+          tutorial_bot_support.standing_at(
+            unit_id: 0x2600,
+            creature_id: 40_114,
+            x: 4600.65,
+          ),
+          tutorial_bot_support.standing_at(
+            unit_id: 0x2601,
+            creature_id: 40_115,
+            x: 4590.0,
+          ),
         ]),
       ),
       sources: wilds_sources([40_114, 40_115]),
@@ -12181,7 +12180,11 @@ pub fn a_stand_that_counted_is_not_pressed_again_after_its_respawn_test() -> Nil
               list.flatten([
                 counted_press(client_cast_id:, progress: 1),
                 [destroyed(unit_id: 0x2600)],
-                body(unit_id: 0x2602, creature_id: 40_114, x: 4600.65),
+                tutorial_bot_support.standing_at(
+                  unit_id: 0x2602,
+                  creature_id: 40_114,
+                  x: 4600.65,
+                ),
               ])
             [], [client_cast_id, ..] ->
               counted_press(client_cast_id:, progress: 2)
@@ -12207,7 +12210,11 @@ pub fn a_press_that_did_not_count_leaves_its_stand_open_test() -> Nil {
       entry: ready_entry(
         list.flatten([
           [quest_plan_support.told(quest: 8050, state: 1)],
-          body(unit_id: 0x2600, creature_id: 40_114, x: 4600.65),
+          tutorial_bot_support.standing_at(
+            unit_id: 0x2600,
+            creature_id: 40_114,
+            x: 4600.65,
+          ),
         ]),
       ),
       sources: wilds_sources([40_114, 40_115]),
@@ -12231,8 +12238,16 @@ pub fn a_press_that_did_not_count_leaves_its_stand_open_test() -> Nil {
               list.flatten([
                 counted_press(client_cast_id:, progress: 1),
                 [destroyed(unit_id: 0x2602)],
-                body(unit_id: 0x2603, creature_id: 40_114, x: 4600.65),
-                body(unit_id: 0x2601, creature_id: 40_115, x: 4590.0),
+                tutorial_bot_support.standing_at(
+                  unit_id: 0x2603,
+                  creature_id: 40_114,
+                  x: 4600.65,
+                ),
+                tutorial_bot_support.standing_at(
+                  unit_id: 0x2601,
+                  creature_id: 40_115,
+                  x: 4590.0,
+                ),
               ])
             [], [], [client_cast_id, ..] ->
               counted_press(client_cast_id:, progress: 2)
@@ -12242,7 +12257,11 @@ pub fn a_press_that_did_not_count_leaves_its_stand_open_test() -> Nil {
                   list.flatten([
                     coming_back(own:),
                     [destroyed(unit_id: 0x2600)],
-                    body(unit_id: 0x2602, creature_id: 40_114, x: 4600.65),
+                    tutorial_bot_support.standing_at(
+                      unit_id: 0x2602,
+                      creature_id: 40_114,
+                      x: 4600.65,
+                    ),
                   ])
                 False -> []
               }

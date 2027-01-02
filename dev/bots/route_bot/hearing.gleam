@@ -255,18 +255,22 @@ pub fn health_after(
   frames frames: List(Frame),
 ) -> Dict(Int, Int) {
   list.fold(frames, healths, fn(healths, frame) {
-    case frame.message_id {
-      0x0262 ->
-        case game_client.created_unit(body: frame.body) {
-          Ok(game_client.CreatureCreated(unit:)) ->
-            with_health(healths, unit_id: unit.unit_id, tail: unit.tail)
-          Ok(game_client.HarvestCreated(unit:)) ->
-            with_health(healths, unit_id: unit.unit_id, tail: unit.tail)
-          _ -> healths
-        }
-      _ -> healths
+    case fought_created(frame) {
+      Ok(#(unit_id, tail)) -> with_health(healths, unit_id:, tail:)
+      Error(Nil) -> healths
     }
   })
+}
+
+/// The unit a 0x262 creates and its tail, when it is one a fight can strike: a creature or a
+/// harvest node.
+fn fought_created(frame: Frame) -> Result(#(Int, UnitCreateTail), Nil) {
+  use <- bool.guard(when: frame.message_id != 0x0262, return: Error(Nil))
+  case game_client.created_unit(body: frame.body) {
+    Ok(game_client.CreatureCreated(unit:)) -> Ok(#(unit.unit_id, unit.tail))
+    Ok(game_client.HarvestCreated(unit:)) -> Ok(#(unit.unit_id, unit.tail))
+    _ -> Error(Nil)
+  }
 }
 
 /// The maximum health of each unit after the frames: the Base Health (property 7) its
@@ -277,19 +281,13 @@ fn max_health_after(
 ) -> Dict(Int, Int) {
   list.fold(frames, held, fn(held, frame) {
     let told = case frame.message_id {
-      0x0262 ->
-        case game_client.created_unit(body: frame.body) {
-          Ok(game_client.CreatureCreated(unit:)) ->
-            Ok(#(unit.unit_id, unit.tail.properties))
-          Ok(game_client.HarvestCreated(unit:)) ->
-            Ok(#(unit.unit_id, unit.tail.properties))
-          _ -> Error(Nil)
-        }
       0x093A ->
         unit_properties_changed.decode(frame.body)
         |> result.map(fn(changed) { #(changed.unit_id, changed.properties) })
         |> result.replace_error(Nil)
-      _ -> Error(Nil)
+      _ ->
+        fought_created(frame)
+        |> result.map(fn(created) { #(created.0, { created.1 }.properties) })
     }
     {
       use #(unit_id, properties) <- result.try(told)

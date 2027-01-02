@@ -158,6 +158,18 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "a unit is wounded before a tool only for a condition that bounds its health from above in a TargetCast whose conditions must all hold: a tool that asks for another vital, or holds the bound in a list where any one is enough, is pressed at the unit as it is",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "of the creatures a quest link names for a slot, one with no activate spell is used only when it is the first named and no two others have an activate spell",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a stand that counted a press is every place within 1 m of it along the ground, a guess, so another creature's spawn that near is left alone too",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "a shape's facing is worked out from the target's place when the bot first looks, since the bot does not keep the caster's rotation: a caster that turns during its cast is read wrong",
     ),
     gap.Entry(

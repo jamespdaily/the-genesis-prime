@@ -2189,16 +2189,89 @@ pub fn health_at_most(prerequisite prerequisite: Prerequisite) -> Option(Int) {
   case prerequisite {
     Prerequisite(any: True, ..) -> None
     Prerequisite(any: False, conditions:, ..) ->
-      list.filter_map(conditions, fn(condition) {
-        case condition {
-          HealthPercent(relation:, value:) -> upper_bound(relation:, value:)
-          VitalPercent(relation:, vital:, value:) if vital == health_vital ->
-            upper_bound(relation:, value:)
-          _ -> Error(Nil)
-        }
-      })
+      list.filter_map(conditions, health_bound)
       |> list.reduce(int.min)
       |> option.from_result
+  }
+}
+
+/// The greatest percent of its health the condition lets a unit hold, for a condition that
+/// bounds the health from above.
+fn health_bound(condition condition: Condition) -> Result(Int, Nil) {
+  case condition {
+    HealthPercent(relation:, value:) -> upper_bound(relation:, value:)
+    VitalPercent(relation:, vital:, value:) if vital == health_vital ->
+      upper_bound(relation:, value:)
+    TargetOfLiveCast(..)
+    | UnderCastBy(..)
+    | StackCount(..)
+    | StackCountByCaster(..)
+    | InCombat(..)
+    | Roll(..)
+    | VitalPercent(..)
+    | VitalCurrent(..)
+    | Nested(..)
+    | ResourceSlot(..)
+    | UnderGroup(..)
+    | Stealthed(..)
+    | Difficulty(..)
+    | CurrentFaction(..)
+    | BaseFaction(..)
+    | UnitLevel(..)
+    | TrueLevel(..)
+    | DeathState(..)
+    | CcStateSet(..)
+    | AnyCcState(..)
+    | JumpFlag(..)
+    | MovingFlag(..)
+    | EffectHeld(..)
+    | PlayerRace(..)
+    | UnitClass(..)
+    | InZone(..)
+    | IsPlayer(..)
+    | PlayerPath(..)
+    | Gender(..)
+    | InWorld(..)
+    | QuestState(..)
+    | ObjectiveDone(..)
+    | ObjectiveOpen(..)
+    | TargetCounted(..)
+    | ObjectiveProgress(..)
+    | NeverHeld(..)
+    | FirstUnitPresent(..)
+    | TitleOwned(..)
+    | AmpUnlocked(..)
+    | NeverMet
+    | ServerGated(..)
+    | IsCreature(..)
+    | InTargetGroup(..)
+    | SpellKnown(..)
+    | BarHolds(..)
+    | AmpHeld(..)
+    | EntitlementCount(..)
+    | ActionSetOpen(..)
+    | ItemHeld(..)
+    | WorldDifficulty(..)
+    | WorldPrimeLevel(..)
+    | InDuel(..)
+    | HealthyGamingState(..)
+    | ObjectiveStatus(..)
+    | ObjectiveBit(..)
+    | ObjectiveCount(..)
+    | PublicEventActive(..)
+    | PlaneShared(..)
+    | MountAllowedHere(..)
+    | CarriesCasterGroup(..)
+    | InArc(..)
+    | HeldTradeskillTier(..)
+    | DyeUnlocked(..)
+    | LookUnlocked(..)
+    | WorldDistance(..)
+    | AchievementCompleted(..)
+    | InteractionActive(..)
+    | AchievementBitSet(..)
+    | NoCase
+    | Unread(..) -> Error(Nil)
   }
 }
 
