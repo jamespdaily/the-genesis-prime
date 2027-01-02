@@ -485,6 +485,27 @@ pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named
     as words
 }
 
+pub fn the_report_names_a_creature_left_out_because_it_killed_the_bot_test() -> Nil {
+  use <- owned_test.run(5000)
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered([
+        heard(entry()),
+        route_bot_support.note(bot_state.LeftAlone(
+          creature_id: 33_951,
+          why: fight_plan.KilledTheBot,
+        )),
+      ]),
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  assert string.contains(
+    words,
+    "Creatures left out:\n  Creature2 33951: the bot was killed by it",
+  )
+    as words
+}
+
 pub fn the_report_names_each_item_put_on_and_each_refused_with_its_code_test() -> Nil {
   use <- owned_test.run(5000)
   let words = fn(notes) {
@@ -564,4 +585,91 @@ pub fn a_walk_ordered_behind_a_door_is_told_on_the_ground_alone_test() -> Nil {
     == Some(Stood(Walked(from_zone: 13, to_zone: 29, metres: 5.0)))
   // Between a place of World 1833 and one of the leg's world no distance lies.
   assert walk(Some(1833)) == None
+}
+
+/// The result line's fields: level with no stand-in, level, done, XP short of 50, quests,
+/// deaths, share of XP from kills, minutes and the stop.
+fn result_fields(
+  gathered: report.Gathered,
+  ending: report.Ending,
+) -> List(String) {
+  let assert Ok(line) =
+    report.result_line(
+      tables: fixture_tables.shared(),
+      gathered:,
+      ending:,
+      ms: 150_000,
+    )
+    as "the fixture holds the XpPerLevel rows"
+  string.split(line, "\t")
+}
+
+/// A character made ready at 46 that gained 8,486,734 XP and was told level 49.
+fn at_49_from_46() -> report.Gathered {
+  gathered([
+    Stood(TypedLevel(46)),
+    heard(entry()),
+    heard([gained(8_486_734, 2), level(49)]),
+  ])
+}
+
+pub fn a_result_line_gives_the_level_with_its_part_and_the_experience_short_of_50_test() -> Nil {
+  use <- owned_test.run(5000)
+  // XpPerLevel `minXpForLevel`: row 46 17,487,670, row 49 23,862,010, row 50 26,360,090, so
+  // 25,974,404 is 0.85 of the way from 49 to 50 and 385,686 short of 50.
+  let assert [unaided, reached, done, short, quests, deaths, share, minutes, _] =
+    result_fields(at_49_from_46(), report.RuleStopped(route_bot.Reached))
+  assert [unaided, reached, done, short] == ["-", "49.85", "yes", "385686"]
+  assert [quests, deaths, share, minutes] == ["0", "0", "100", "3"]
+  let assert [unaided, reached, _, short, ..] =
+    result_fields(
+      gathered([heard(entry())]),
+      report.RuleStopped(route_bot.Reached),
+    )
+  assert [unaided, reached, short] == ["1.00", "1.00", "26360090"]
+    as "a new character with no experience"
+}
+
+pub fn a_result_line_is_done_only_at_the_stretchs_end_or_level_50_test() -> Nil {
+  use <- owned_test.run(5000)
+  let cases = [
+    #(report.RuleStopped(route_bot.Reached), "yes"),
+    #(report.RuleStopped(route_bot.LegDone(next_level: 14)), "yes"),
+    #(report.RuleStopped(route_bot.QuestBound(quests: 4)), "no"),
+    #(report.RuleStopped(route_bot.MinuteBound(minutes: 300)), "no"),
+    #(
+      report.RuleStopped(route_bot.FareShort(fare: 10, credits: 1, kills: 2)),
+      "no",
+    ),
+    #(report.RuleStopped(route_bot.LevelShort(why: route_bot.NoPrey)), "no"),
+    #(report.BotStopped(stops.BarRefused(result: 1)), "no"),
+    #(report.Stuck(words: "the landing"), "no"),
+    #(report.Overdue(limit_ms: 1000), "no"),
+    #(report.ServerFailed(words: "closed"), "no"),
+    #(report.BotCrashed(words: "a panic\non two\tlines"), "no"),
+  ]
+  list.each(cases, fn(one) {
+    let #(ending, done) = one
+    let fields = result_fields(at_49_from_46(), ending)
+    assert list.length(fields) == 9
+      as { "one line of nine fields: " <> string.inspect(fields) }
+    let assert [_, _, told, ..] = fields
+    assert #(ending, told) == #(ending, done)
+  })
+}
+
+pub fn a_result_line_of_a_new_character_keeps_its_level_with_no_stand_in_test() -> Nil {
+  use <- owned_test.run(5000)
+  // XpPerLevel `minXpForLevel`: row 6 6,280, row 7 8,920, row 8 12,510, so 6,544 XP is a
+  // tenth of the way from 6 to 7.
+  let walked =
+    gathered([
+      heard(entry()),
+      heard([gained(6544, 3), level(6)]),
+      Stood(Walked(from_zone: 13, to_zone: 29, metres: 100.0)),
+      heard([gained(5966, 3), level(8)]),
+    ])
+  let assert [unaided, reached, ..] =
+    result_fields(walked, report.RuleStopped(route_bot.Reached))
+  assert [unaided, reached] == ["6.10", "8.00"]
 }

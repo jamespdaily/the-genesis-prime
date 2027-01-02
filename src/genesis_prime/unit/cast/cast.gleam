@@ -7503,6 +7503,19 @@ fn go(
         quest_advances_armed(cast:, cast_id:, caster:, aimed:, live:)
       let #(cast, charge_gives) =
         charges_given(cast:, cast_id:, caster:, aimed:, live:)
+      // Only a quest button's tool is kept: an ability that missed its target, or that the
+      // target was immune to, holds nothing on it and may be cast at it again.
+      let cast = case live.pressed == Some(QuestButton) {
+        True ->
+          cast_tick.kept_after_go(
+            cast:,
+            caster:,
+            spell:,
+            cast_id:,
+            unit_id: live.primary_target,
+          )
+        False -> cast
+      }
       #(
         cast,
         list.flatten([
