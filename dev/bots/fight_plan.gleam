@@ -56,7 +56,7 @@ import bots/game_client
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{Creature2Id, Spell4BaseId}
+import genesis_prime/data/table/id.{type ClassId, Creature2Id, Spell4BaseId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
 import genesis_prime/shared/combat/area
@@ -68,6 +68,7 @@ import genesis_prime/shared/spell/lasts
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_plan.{type Spell}
+import genesis_prime/shared/spell/spell_tier
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/float
@@ -1301,6 +1302,38 @@ pub fn action_set(
     |> dict.from_list
   list.repeat(Nil, 12)
   |> list.index_map(fn(_, slot) { result.unwrap(dict.get(held, slot), 0) })
+}
+
+/// What a Save (0x00B1) spends besides the bar: each ability's tier above 1, by Spell4Base id,
+/// and the AMPs the set holds, by EldanAugmentation id.
+pub type Kit {
+  Kit(tiers: List(#(Int, Int)), amps: List(Int))
+}
+
+pub fn tiers_of_bar(
+  bar _bar: List(Slotted),
+  tiers _tiers: spell_tier.SpellTiers,
+  points _points: Int,
+  level _level: Int,
+) -> List(#(Int, Int)) {
+  []
+}
+
+pub fn tier_changes(
+  wanted _wanted: List(#(Int, Int)),
+  held _held: List(#(Int, Int)),
+  tiers _tiers: spell_tier.SpellTiers,
+) -> List(#(Int, Int)) {
+  []
+}
+
+pub fn amps_of_level(
+  tables _tables: table_store.Tables,
+  class_id _class_id: ClassId,
+  level _level: Int,
+  held held: List(Int),
+) -> List(Int) {
+  held
 }
 
 /// The creatures known to stand nowhere, each until the time its respawn is due, with those

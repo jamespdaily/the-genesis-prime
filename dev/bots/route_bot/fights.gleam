@@ -1279,6 +1279,7 @@ pub fn with_bar(bot: Bot) -> Result(Bot, Halt) {
         game: bot.game,
         bar: fight_plan.action_set(bar: abilities, open_slots: open),
         changes: [],
+        amp_ids: [],
       )
       let began = list.length(bot.chunks)
       let results = fn(bot: Bot) {

@@ -72,6 +72,8 @@ pub type Told {
   PassedOver(creature_id: Int, level: Int)
   /// It put the item on, or the server refused to with this code.
   Equipped(item2_id: Int, refused: Option(Int))
+  /// The server accepted its save of this level's bar with these tiers and AMPs.
+  KitSaved(level: Int, kit: fight_plan.Kit)
 }
 
 /// Why a route's hunt at a level, or in a leg, ends.

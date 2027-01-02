@@ -109,6 +109,8 @@ pub type Note {
   Equipped(item2_id: Int, refused: Option(Int))
   /// The bot passed over a unit of the creature as too dear at this level.
   PassedOver(creature_id: Int, level: Int)
+  /// The server accepted the save of this level's bar with these tiers and AMPs.
+  KitSaved(level: Int, kit: fight_plan.Kit)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -263,6 +265,7 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     }
     Equipped(item2_id:, refused:) ->
       Gathered(..gathered, equipped: [#(item2_id, refused), ..gathered.equipped])
+    KitSaved(..) -> gathered
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {

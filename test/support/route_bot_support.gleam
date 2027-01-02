@@ -416,6 +416,7 @@ pub fn note(told: bot_state.Told) -> report.Note {
       report.PassedOver(creature_id:, level:)
     bot_state.Equipped(item2_id:, refused:) ->
       report.Equipped(item2_id:, refused:)
+    bot_state.KitSaved(level:, kit:) -> report.KitSaved(level:, kit:)
   }
 }
 

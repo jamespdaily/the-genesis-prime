@@ -637,25 +637,25 @@ pub fn action_set_results_in(frames frames: List(Frame)) -> List(Int) {
 }
 
 /// Sends the ability builder's Save (0x00B1, opcode.0xb1) for action set 0: the bar as it is,
-/// no AMPs, and each `#(Spell4Base id, tier)` as a tier edit.
+/// the AMPs (EldanAugmentation ids) the set holds, and each `#(Spell4Base id, tier)` as a tier
+/// edit.
 pub fn save_tiers(
   game game: Game,
   bar bar: List(Int),
   changes changes: List(#(Int, Int)),
+  amp_ids amp_ids: List(Int),
 ) -> Nil {
   send_encoded(
     game:,
     message_id: action_set_save.message_id,
-    encoded: action_set_save.encode(
-      ActionSetSave(
-        spell4_base_ids: bar,
-        action_set_index: 0,
-        tier_changes: list.map(changes, fn(change) {
-          ActionSetTierChange(spell4_base_id: change.0, tier: change.1)
-        }),
-        amp_ids: [],
-      ),
-    ),
+    encoded: action_set_save.encode(ActionSetSave(
+      spell4_base_ids: bar,
+      action_set_index: 0,
+      tier_changes: list.map(changes, fn(change) {
+        ActionSetTierChange(spell4_base_id: change.0, tier: change.1)
+      }),
+      amp_ids:,
+    )),
   )
 }
 
