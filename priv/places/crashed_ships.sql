@@ -1,7 +1,8 @@
 -- The two crashed ships of Western Grimvault in World 1061: the Fist of Azrion (WorldZone 2081)
 -- and the Widowmaker (WorldZone 2309), 500 apart along x under the ground. Written by hand: the
 -- exit console of each ship, its Luring Flare, its jump pads, its crew, the entry console of
--- each ship's Department and the Fist's terminal. The yes at a ship's consoles is a row of
+-- each ship's Department, the Fist's terminal, each ship's Medical Refrigerators, sample tubes
+-- and Beam Tether Anchors, and the Dominion's captain. The yes at a ship's consoles is a row of
 -- `content.zone_exit`.
 --
 -- The exit consoles (Creature2 38467 and 46792) are `bezgelor` rows of bezgelor 3211739ae's
@@ -40,8 +41,24 @@
 -- Creature2.factionId; its level the middle of the range its retail pages give, kept inside its
 -- Creature2 range.
 --
--- Guess of this server: a facing of 0, as no record gives where a flare or a unit of the crew
--- faces. A jump pad's facing of 0 is bezgelor's.
+-- The Medical Refrigerators (Creature2 50989 in the Fist, 51176 in the Widowmaker, 8 each) are
+-- `bezgelor` rows of bezgelor 3211739ae's crashed_ships.json, each bound to its prop of the
+-- client's map, a medical station beside which the retail record saw one. A Filled Sample Tube
+-- (51030, 51319) stands at the same place in each. The tubes follow the refrigerators in the
+-- same order, as a tube and its refrigerator take one list place, which the row order gives.
+--
+-- The Beam Tether Anchors (Creature2 39073, 24 a ship) are `retail_record` rows at the metres
+-- Jabbithole's pages beam-tether-anchor-291 (the Fist), -292 (the Widowmaker) and -70 (Western
+-- Grimvault) give in either ship, the two ships being one shape 500 apart. Which sightings are
+-- one anchor is bezgelor 3211739ae's choice (designed_scenery.json): where two lie close, the
+-- anchor stands between them, up to 3 from each. Its height is a floor of the client's map
+-- there.
+--
+-- The Dominion's captain is a `client` row at each of the two places the client names: 37790 at
+-- `WorldLocation2 40290` on the top deck and, saved, 42418 at `34064` on the entry deck.
+--
+-- Guess of this server: a facing of 0, as no record gives where a flare, a unit of the crew, an
+-- anchor or the captain faces. A jump pad's facing of 0 is bezgelor's.
 --
 -- Left out, as the retail record saw none of the name within 5 in either ship: bezgelor's
 -- Mutated Legionnaire (46468) at (1455.5, -4081.5) of the Fist; its Mutated Trooper (46467) at
@@ -50,12 +67,15 @@
 --
 -- compared with spawn.tsv e343e8f9966072cf0147fe738cb19e2ebc9987440e9f8325babda3133ddef002
 --
--- Gap: 11 of the 17 jump pad places of each of Grimvault's crashed ships are bezgelor's guesses from one frame of a recording, so a pad may stand off its place
--- Gap: the four jump pads of each crashed ship on floating pallets, the pallets and the 27 Beam Tether Anchors of each ship do not stand
+-- Gap: 11 of the 17 jump pad places of each of Grimvault's crashed ships are bezgelor's guesses from one frame of a recording, so a pad may stand off its place. The upper decks are reached only by pads, so quests 8025, 8848, 8539 and 8823 cannot be done if a throw misses
+-- Gap: the four jump pads of each crashed ship on floating pallets, the pallets and the three Beam Tether Anchors of each ship over them do not stand
 -- Gap: no way up from the holds of the crashed ships is known, so the 19 creatures of each hold do not stand and Corrupted Ship Waste stands at the Fist's door
--- Gap: the main quest chain of each crashed ship stays shut, as no Beam Tether Anchor stands and the press of a power circuit was once refused with result 100
+-- Gap: the main quest chain of each crashed ship stays shut at quests 7682 and 8096, as the power circuits do not stand aboard and a press of one was once refused with result 100
 -- Gap: 24 of the 58 places of the crashed ships' Sick Bay creatures are bezgelor's guesses
--- Gap: the route bot uses no jump pad, so it cannot do quests 7687 and 7688
+-- Gap: the route bot uses no jump pad, so it cannot do quests 7687, 7688, 8025, 8848, 8539 and 8823
+-- Gap: no Corrupted Fridgelet comes out of a refrigerator of the crashed ships
+-- Gap: the Dominion's captain of the Fist of Azrion does not run, cower or speak
+-- Gap: the step of quest 8539 to reach the captain (QuestObjective 15120) also counts at the ship's door outside, where the client's marker is
 -- Gap: what the force fields of the crashed ships' Departments (Creature2 42455 and 46982) do is not served
 -- Gap: Corrupted Legionnaire, Corrupted Garr, Dagun, Cryonymph and Zeke the Anguished do not stand in Grimvault's crashed ships, as no sighting of them there was found
 
@@ -531,7 +551,89 @@ values
   ('bezgelor', 0, 50497, 1061, 2309, 1963.5, -1487.92, -4044.5, 0.0, 0, 0, 25682, 9435, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 62236, 1061, 2309, 1861.5, -1487.97, -4013.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
   ('bezgelor', 0, 62236, 1061, 2309, 1949.5, -1487.92, -4044.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
-  ('bezgelor', 0, 62236, 1061, 2309, 1990.5, -1487.92, -4046.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false);
+  ('bezgelor', 0, 62236, 1061, 2309, 1990.5, -1487.92, -4046.5, 0.0, 0, 0, 23940, 9053, 978, 978, 0, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1191.66, -1426.14, -4345.15, -1.5708, 0, 0, 21386, 0, 219, 219, 3644293, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1201.29, -1426.26, -4428.7, 0, 0, 0, 21386, 0, 219, 219, 3644262, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1208.41, -1426.26, -4508.79, -1.5708, 0, 0, 21386, 0, 219, 219, 3644256, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1223.2, -1426.02, -4369.34, -3.14159, 0, 0, 21386, 0, 219, 219, 3644289, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1227.9, -1426.14, -4389.19, 0, 0, 0, 21386, 0, 219, 219, 3644271, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1270.64, -1426.14, -4531.29, 1.5708, 0, 0, 21386, 0, 219, 219, 3644248, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1270.47, -1426.0, -4472.12, 1.5708, 0, 0, 21386, 0, 219, 219, 3644253, 0, null, null, false),
+  ('bezgelor', 10, 50989, 1061, 2329, 1270.47, -1426.14, -4396.45, 1.5708, 0, 0, 21386, 0, 219, 219, 3644274, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1691.65, -1426.14, -4345.15, -1.5708, 0, 0, 23437, 0, 219, 219, 3644312, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1700.87, -1426.26, -4427.88, 0, 0, 0, 23437, 0, 219, 219, 3644315, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1708.83, -1426.26, -4507.5, -1.5708, 0, 0, 23437, 0, 219, 219, 3644313, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1724.29, -1426.02, -4369.91, -3.14159, 0, 0, 23437, 0, 219, 219, 3644314, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1727.89, -1426.22, -4389.19, 0, 0, 0, 23437, 0, 219, 219, 3644310, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1770.64, -1426.14, -4531.53, 1.5708, 0, 0, 23437, 0, 219, 219, 3644317, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1770.47, -1426.0, -4469.73, 1.5708, 0, 0, 23437, 0, 219, 219, 3644311, 0, null, null, false),
+  ('bezgelor', 10, 51176, 1061, 2515, 1770.46, -1426.14, -4396.45, 1.5708, 0, 0, 23437, 0, 219, 219, 3644316, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1191.66, -1426.14, -4345.15, -1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1201.29, -1426.26, -4428.7, 0, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1208.41, -1426.26, -4508.79, -1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1223.2, -1426.02, -4369.34, -3.14159, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1227.9, -1426.14, -4389.19, 0, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1270.64, -1426.14, -4531.29, 1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1270.47, -1426.0, -4472.12, 1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51030, 1061, 2329, 1270.47, -1426.14, -4396.45, 1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1691.65, -1426.14, -4345.15, -1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1700.87, -1426.26, -4427.88, 0, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1708.83, -1426.26, -4507.5, -1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1724.29, -1426.02, -4369.91, -3.14159, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1727.89, -1426.22, -4389.19, 0, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1770.64, -1426.14, -4531.53, 1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1770.47, -1426.0, -4469.73, 1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('bezgelor', 8, 51319, 1061, 2515, 1770.46, -1426.14, -4396.45, 1.5708, 0, 0, 29009, 0, 219, 219, 0, 0, null, null, false),
+  ('retail_record', 10, 39073, 1061, 2081, 1446.5, -1443.03, -4014.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1474.5, -1446.08, -4006.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1487.5, -1446.08, -4006.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1501.5, -1444.12, -3984.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1528.5, -1435.73, -3989.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1322.5, -1426.81, -4177.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1322.5, -1426.84, -4138.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1328.5, -1487.54, -4055.9, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1343.5, -1487.54, -4055.9, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1460.5, -1487.54, -4055.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1490.5, -1487.54, -4055.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1330.5, -1426.82, -4273.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1330.5, -1426.82, -4261.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1330.5, -1426.82, -4250.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1481.5, -1426.79, -4157.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1485.5, -1426.91, -4171.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1483.5, -1425.62, -4143.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1490.5, -1426.83, -4177.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1490.5, -1426.8, -4137.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1498.5, -1426.83, -4234.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1505.5, -1426.83, -4234.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1513.5, -1426.83, -4234.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1481.5, -1426.79, -4262.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2081, 1525.5, -1426.86, -4239.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1946.5, -1443.02, -4014.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1974.5, -1446.08, -4006.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1987.5, -1446.08, -4006.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 2001.5, -1444.12, -3984.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 2028.5, -1435.73, -3989.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1822.5, -1426.81, -4177.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1822.5, -1426.83, -4138.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1828.5, -1487.54, -4055.9, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1843.5, -1487.54, -4055.9, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1960.5, -1487.54, -4055.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1990.5, -1487.54, -4055.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1830.5, -1426.82, -4273.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1830.5, -1426.82, -4261.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1830.5, -1426.82, -4250.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1981.5, -1426.78, -4157.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1985.5, -1426.95, -4171.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1983.5, -1425.67, -4143.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1990.5, -1426.84, -4177.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-291', '20150417134713', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1990.5, -1426.8, -4137.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1998.5, -1426.82, -4234.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-70', '20170915175749', true),
+  ('retail_record', 10, 39073, 1061, 2309, 2005.5, -1426.82, -4234.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 2013.5, -1426.82, -4234.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 1981.5, -1426.78, -4262.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('retail_record', 10, 39073, 1061, 2309, 2025.5, -1426.85, -4239.5, 0, 0, 0, 27453, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/beam-tether-anchor-292', '20160426030621', true),
+  ('client', 0, 37790, 1061, 2081, 1533.234, -1426.449, -4157.76, 0, 0, 0, 32672, 0, 219, 219, 0, 0, null, null, false),
+  ('client', 0, 42418, 1061, 2081, 1486.64, -1530.789, -4152.14, 0, 0, 0, 32672, 0, 219, 219, 0, 0, null, null, false);
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, 45
