@@ -1,12 +1,14 @@
 //// The throw of a creature a player steps on, such as a Jumpshroom: the unit casts the
-//// creature's spell on the player, whose client flies them, and gives the player the changes
-//// the client works out nothing of.
+//// creature's spell on the player, whose client flies them, gives the player the changes
+//// the client works out nothing of, and hands the character what the spell counts for a
+//// quest.
 ////
 //// ```
 //// pad.walked: Thrown ─▶ begin ─▶ 0x7ff  the creature's cast, its primary target the player
 ////                                0x7f4  the player, with the throw and the changes
 ////                                0x93a  each change (gravity, speed, slow fall)
 ////                                a timer for the first change to end
+////                                Advanced(rows whose prerequisite passes) ─▶ character
 //// the timer ─▶ due ─▶ 0x93a with the values of the changes that end as before
 ////                       ├ a change still runs: a timer for it
 ////                       └ none: 0x7fe
@@ -21,6 +23,9 @@
 ////   gravity twice.
 //// - **Each change ends at its own time** (a jump pad's slow fall before its gravity and
 ////   speed), and one timer serves them in turn.
+//// - **A quest row counts at the throw**, for a player who passes its target apply
+////   prerequisite then (`Spell4Effects` 90480 and Prerequisite 14656, a zone): the row is
+////   part of the cast itself. A throw that does not happen counts nothing.
 //// - **A rider is thrown too**, as bezgelor does and the client flies the unit it rides
 ////   (`0x1405d6c10`). Nobody is thrown within 2.5 s of the last throw's start: bezgelor's own
 ////   guess.
@@ -32,17 +37,24 @@
 //// | The last throw began under 2.5 s ago | Nobody is thrown, and the player steps off and back | `begin` |
 //// | The timer fires and no throw runs | Nothing | `due` |
 //// | The player dies in the air | Each change ends at its time all the same | `due` |
+//// | A quest row's prerequisite fails, or the server cannot read it | The player is thrown and the row counts nothing | `begin` |
 
 import genesis_prime/data/gap
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/cave_pads.{type StepOn}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/step/step.{type Now, TimerId}
+import genesis_prime/shared/quest/objective_advance.{type Advance, Advance}
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/cast/frame as cast_frame
 import genesis_prime/unit/cast/state as cast_state
+import genesis_prime/unit/cast/tick as cast_tick
 import genesis_prime/unit/out.{type Out}
+import genesis_prime/unit/player/objective as unit_objective
 import genesis_prime/unit/sight/properties as connection_properties
+import genesis_prime/unit/spell/casting as connection_casting
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/unit_settings.{type UnitSettings}
 import gleam/bool
@@ -139,8 +151,22 @@ pub fn begin(
     })
     |> list.sort(fn(one, other) { int.compare(one.0, other.0) })
   let running = unit_state.Throw(cast_id:, holds:, began_ms: now.monotonic_ms)
+  let thrown = unit_state.State(..changed, throws: number, throw: Some(running))
+  let #(thrown, counted) = case
+    advances_of(entered:, tables: unit_settings.tables, throw:)
+  {
+    [] -> #(thrown, [])
+    advances ->
+      unit_objective.advanced(
+        entered: thrown,
+        unit_settings:,
+        now:,
+        advances:,
+        with: None,
+      )
+  }
   #(
-    unit_state.State(..changed, throws: number, throw: Some(running)),
+    thrown,
     list.flatten([
       cancelled,
       [
@@ -149,8 +175,37 @@ pub fn begin(
       ],
       list.flatten(told),
       next_end(holds:, now:),
+      counted,
     ]),
   )
+}
+
+/// What the throw's quest rows count for the player: those whose prerequisite the player
+/// passes, read from its subject as a visibility check reads it
+/// (genesis_prime/unit/sight/visibility_check).
+fn advances_of(
+  entered entered: unit_state.State,
+  tables tables: table_store.Tables,
+  throw throw: StepOn,
+) -> List(Advance) {
+  use <- bool.guard(list.is_empty(throw.advances), [])
+  let subject =
+    cast_tick.subject_of(
+      cast: entered.cast,
+      caster: connection_casting.caster_of(tables:, entered:),
+    )
+  list.filter_map(throw.advances, fn(row) {
+    let passes = case row.gate {
+      None -> True
+      Some(id) -> prerequisite.is_met(tables:, id:, subject:)
+    }
+    use <- bool.guard(!passes, Error(Nil))
+    Ok(Advance(
+      quest_id: row.quest_id,
+      objective_index: row.objective_index,
+      amount: row.amount,
+    ))
+  })
 }
 
 /// The timer fired: the changes that end next give their values back, and with the last of
@@ -252,7 +307,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Jumpshrooms",
-      missing: "Only the four Jumpshrooms and the jump pad of the crashed ships throw: the other units that throw or speed up a player who steps on them are not served.",
+      missing: "Only the four Jumpshrooms, the jump pad of the crashed ships and the dust devils of Malgrave throw: the other units that throw or speed up a player who steps on them are not served.",
     ),
     gap.Entry(
       area: "Jumpshrooms",
@@ -269,6 +324,23 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Jump pads",
       missing: "The server serves no fall damage, so the pad's spell that takes falling damage away (Spell4 41888) is not cast.",
+    ),
+    gap.Entry(
+      area: "Dust devils",
+      missing: "The client gives the 5 m a dust devil reaches round its foot as a circle: that the same 5 m is also how far above or below it a player is thrown is this server's choice.",
+    ),
+    gap.Entry(
+      area: "Dust devils",
+      missing: "A player who stands still in a dust devil is not thrown, though the client's spell on it would throw them every 1.5 s.",
+    ),
+    gap.Entry(area: "Dust devils", missing: "The dust devils do not patrol."),
+    gap.Entry(
+      area: "Dust devils",
+      missing: "The spell the throw starts after 3 s (Spell4 28076) is not cast.",
+    ),
+    gap.Entry(
+      area: "Dust devils",
+      missing: "One dust devil can be ridden six times for the quest Windy Things: no source says that each ride needs another one.",
     ),
   ]
 }

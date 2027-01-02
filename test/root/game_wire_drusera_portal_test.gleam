@@ -110,7 +110,7 @@ fn played(side: Side, tables: table_store.Tables) -> Nil {
           start_place.y(marker),
           start_place.z(marker),
         ),
-        place: "drusera_portals",
+        places: ["drusera_portals"],
         stands: [],
       ),
     )
