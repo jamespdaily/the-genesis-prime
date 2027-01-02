@@ -99,6 +99,7 @@ import genesis_prime/data/message/unit_create_plug
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
+import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{UnitProperty}
@@ -11924,4 +11925,328 @@ pub fn a_bot_off_a_route_sends_what_it_sent_before_test() -> Nil {
   let on_route = warned_fight(on_route: True, warned: True)
   assert list.length(on_route.steps) >= 2
     as "the same warning moves a bot on a route"
+}
+
+// A tool whose target must be wounded, and the stands a press counted at.
+
+/// A unit of Creature2 41884, the Defiled Protector of quest 8604, at this health of 1000,
+/// standing at `x`.
+fn protector(
+  unit_id unit_id: Int,
+  health health: Int,
+  x x: Float,
+) -> List(Frame) {
+  [
+    tutorial_bot_support.created_with_health(
+      unit_id:,
+      creature_id: 41_884,
+      health:,
+      base_health: 1000.0,
+    ),
+    tutorial_bot_support.moved_to(unit_id:, x:),
+  ]
+}
+
+fn health_told(unit_id unit_id: Int, health health: Int) -> Frame {
+  message_support.encoded_frame(
+    unit_health.message_id,
+    unit_health.encode(
+      UnitHealth(unit_id:, health:, dead: case health {
+        0 -> 1
+        _ -> 0
+      }),
+    ),
+  )
+}
+
+/// What the scripted server writes to a strike (0x9a) that leaves the unit at this health,
+/// which kills it at 0.
+fn strike_leaving(
+  frame frame: Frame,
+  unit_id unit_id: Int,
+  health health: Int,
+) -> List(Frame) {
+  list.flat_map(killer_cast_ids([frame]), fn(client_cast_id) {
+    list.append(
+      [
+        confirmed_press(client_cast_id:, spell4_id: 1),
+        health_told(unit_id:, health:),
+      ],
+      case health {
+        0 -> [death(unit_id:, dead: 1)]
+        _ -> []
+      },
+    )
+  })
+}
+
+/// A route over quest 8604, whose tool (Spell4 43164) takes a target at half health or less
+/// (Prerequisite 17071), with a clock the watching reads.
+fn protectors_run(
+  units units: List(Frame),
+  watching watching: Watching,
+  answer answer: fn(List(Frame)) -> List(Frame),
+) -> PeerRun {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 12)
+  let #(run, _) =
+    route_run(
+      peer:,
+      entry: ready_entry([
+        quest_plan_support.told(quest: 8604, state: 1),
+        ..units
+      ]),
+      sources: wilds_sources([41_884]),
+      turn: quests_only,
+      watching:,
+      answer:,
+    )
+  run
+}
+
+/// The strikes (0x9a) and tool presses (0x9d) the bot sent, in order.
+fn strikes_and_tools(sent sent: List(Frame)) -> List(String) {
+  list.filter_map(sent, fn(frame) {
+    case frame.message_id {
+      0x009A -> Ok("strike")
+      0x009D -> Ok("tool")
+      _ -> Error(Nil)
+    }
+  })
+}
+
+pub fn the_bot_wounds_a_unit_before_its_tool_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The first strike leaves the unit at 75 %, the second at 51 %, the third at 50 %: the tool
+  // goes then, and not before, and the next strike kills the unit.
+  let struck = process.new_subject()
+  let run =
+    protectors_run(
+      units: protector(unit_id: 0x2500, health: 1000, x: 4600.65),
+      watching: raw_socket(),
+      answer: fn(sent) {
+        list.flat_map(sent, fn(frame) {
+          case frame.message_id {
+            0x009A -> {
+              let nth = count(of: struck)
+              process.send(struck, Nil)
+              let health = case nth {
+                0 -> 750
+                1 -> 510
+                2 -> 500
+                _ -> 0
+              }
+              strike_leaving(frame:, unit_id: 0x2500, health:)
+            }
+            0x009D ->
+              list.flat_map(tool_presses_in([frame]), fn(client_cast_id) {
+                [
+                  confirmed_press(client_cast_id:, spell4_id: 43_164),
+                  quest_plan_support.credited(quest: 8604, slot: 0, progress: 1),
+                  quest_plan_support.told(quest: 8604, state: 3),
+                ]
+              })
+            _ -> []
+          }
+        })
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.aside == [] as string.inspect(played.aside)
+  assert strikes_and_tools(sent: run.sent)
+    == ["strike", "strike", "strike", "tool", "strike"]
+}
+
+pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Each strike kills. The bot takes the other unit, then waits one respawn for the first,
+  // and after the third death sets the quest aside with the reason (the bound of 3 is the
+  // bot's own, a guess).
+  let struck = process.new_subject()
+  let waited = process.new_subject()
+  let back = process.new_subject()
+  let run =
+    protectors_run(
+      units: list.append(
+        protector(unit_id: 0x2500, health: 1000, x: 4600.65),
+        protector(unit_id: 0x2501, health: 1000, x: 4590.0),
+      ),
+      watching: Watching(..raw_socket(), passing: fn(ms) {
+        case ms == 60_000 {
+          True -> process.send(waited, Nil)
+          False -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        let returned = case count(of: waited) > 0 && count(of: back) == 0 {
+          True -> {
+            process.send(back, Nil)
+            [
+              destroyed(unit_id: 0x2500),
+              ..protector(unit_id: 0x2500, health: 1000, x: 4600.65)
+            ]
+          }
+          False -> []
+        }
+        let killed =
+          list.flat_map(sent, fn(frame) {
+            case frame.message_id {
+              0x009A -> {
+                let unit_id = case count(of: struck) {
+                  1 -> 0x2501
+                  _ -> 0x2500
+                }
+                process.send(struck, Nil)
+                strike_leaving(frame:, unit_id:, health: 0)
+              }
+              _ -> []
+            }
+          })
+        list.append(returned, killed)
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  let assert [aside] = played.aside as string.inspect(played.aside)
+  assert aside.quest_id == 8604
+  assert string.contains(aside.reason, "died before the tool")
+    as string.inspect(aside)
+  assert strikes_and_tools(sent: run.sent) == ["strike", "strike", "strike"]
+  assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
+    as "one respawn's wait"
+}
+
+/// A unit of the creature standing at `x`, for the presses of quest 8050.
+fn body(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  x x: Float,
+) -> List(Frame) {
+  tutorial_bot_support.standing_at(unit_id:, creature_id:, x:)
+}
+
+/// What the scripted server writes to a press on a body that counts: the confirmation and
+/// the progress, and the quest done with the second count.
+fn counted_press(
+  client_cast_id client_cast_id: Int,
+  progress progress: Int,
+) -> List(Frame) {
+  list.append(
+    [
+      confirmed_press(client_cast_id:, spell4_id: 41_294),
+      quest_plan_support.credited(quest: 8050, slot: 0, progress:),
+    ],
+    case progress {
+      2 -> [quest_plan_support.told(quest: 8050, state: 3)]
+      _ -> []
+    },
+  )
+}
+
+/// The client cast id of the press (0x97) in the frame at the unit, if it is one.
+fn press_of(frame frame: Frame, unit unit: Int) -> List(Int) {
+  presses_at(sent: [frame], unit:)
+}
+
+pub fn a_stand_that_counted_is_not_pressed_again_after_its_respawn_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Quest2 8050 counts a stand once. The body at the first stand counts, is removed and
+  // comes back there under a new unit id: the bot goes to the other stand.
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 8050, state: 1)],
+          body(unit_id: 0x2600, creature_id: 40_114, x: 4600.65),
+          body(unit_id: 0x2601, creature_id: 40_115, x: 4590.0),
+        ]),
+      ),
+      sources: wilds_sources([40_114, 40_115]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        list.flat_map(sent, fn(frame) {
+          case
+            press_of(frame:, unit: 0x2600),
+            list.append(
+              press_of(frame:, unit: 0x2601),
+              press_of(frame:, unit: 0x2602),
+            )
+          {
+            [client_cast_id, ..], _ ->
+              list.flatten([
+                counted_press(client_cast_id:, progress: 1),
+                [destroyed(unit_id: 0x2600)],
+                body(unit_id: 0x2602, creature_id: 40_114, x: 4600.65),
+              ])
+            [], [client_cast_id, ..] ->
+              counted_press(client_cast_id:, progress: 2)
+            [], [] -> []
+          }
+        })
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.aside == [] as string.inspect(played.aside)
+  assert pressed_units(sent: run.sent) == [0x2600, 0x2601]
+}
+
+pub fn a_press_that_did_not_count_leaves_its_stand_open_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The bot dies in its first cast, which counts nothing, so the body that comes back at
+  // that stand is pressed. That one counts, and the next body there is left for the other
+  // stand.
+  let own = exile_unit()
+  let #(run, _) =
+    route_run(
+      peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+      entry: ready_entry(
+        list.flatten([
+          [quest_plan_support.told(quest: 8050, state: 1)],
+          body(unit_id: 0x2600, creature_id: 40_114, x: 4600.65),
+        ]),
+      ),
+      sources: wilds_sources([40_114, 40_115]),
+      turn: quests_only,
+      watching: unwatched(),
+      answer: fn(sent) {
+        list.flat_map(sent, fn(frame) {
+          case
+            press_of(frame:, unit: 0x2600),
+            press_of(frame:, unit: 0x2602),
+            list.append(
+              press_of(frame:, unit: 0x2601),
+              press_of(frame:, unit: 0x2603),
+            )
+          {
+            [client_cast_id, ..], _, _ -> [
+              confirmed_press(client_cast_id:, spell4_id: 41_294),
+              ..dying(own:, cooldown_ms: 0)
+            ]
+            [], [client_cast_id, ..], _ ->
+              list.flatten([
+                counted_press(client_cast_id:, progress: 1),
+                [destroyed(unit_id: 0x2602)],
+                body(unit_id: 0x2603, creature_id: 40_114, x: 4600.65),
+                body(unit_id: 0x2601, creature_id: 40_115, x: 4590.0),
+              ])
+            [], [], [client_cast_id, ..] ->
+              counted_press(client_cast_id:, progress: 2)
+            [], [], [] ->
+              case frame.message_id == choose_resurrection.message_id {
+                True ->
+                  list.flatten([
+                    coming_back(own:),
+                    [destroyed(unit_id: 0x2600)],
+                    body(unit_id: 0x2602, creature_id: 40_114, x: 4600.65),
+                  ])
+                False -> []
+              }
+          }
+        })
+      },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.aside == [] as string.inspect(played.aside)
+  assert pressed_units(sent: run.sent) == [0x2600, 0x2602, 0x2601]
 }

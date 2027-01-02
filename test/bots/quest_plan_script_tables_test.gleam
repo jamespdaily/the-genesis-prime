@@ -663,6 +663,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
           creatures:,
           cast_ms:,
           limits:,
+          ..,
         ) -> {
           let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
             as "the tool's spell has a Spell4 row"
@@ -729,6 +730,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
         pane,
         1500,
         Limits(min: 0.0, max: 20.0, vertical: -1.0),
+        None,
       )
       as { int.to_string(pressed) <> " of 5 is asked one press more" }
   })
@@ -824,6 +826,7 @@ pub fn the_bot_presses_the_button_of_a_goal_a_spell_advances_test() -> Nil {
           creatures: target_group.listed_creatures(tables:, group: goal.group),
           cast_ms: spell.cast_time,
           limits: spell_plan.limits_of(row: spell),
+          wound: None,
         )
         as {
           "quest "

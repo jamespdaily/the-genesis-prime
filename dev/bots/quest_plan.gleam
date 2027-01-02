@@ -950,7 +950,8 @@ pub type Action {
   PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
   /// Press the button of the tool's spell (Spell4 `spell4_id`) at the nearest unit not yet
   /// pressed of any of these creatures, and wait the cast time. `limits` are the spell's own
-  /// range limits, which the bot stands inside.
+  /// range limits, which the bot stands inside. `wound` is the percent of its health the unit
+  /// may have at most when the spell asks for a wounded target (`wound_percent`).
   UseTool(
     quest_id: Int,
     slot: Int,
@@ -958,6 +959,7 @@ pub type Action {
     creatures: List(Int),
     cast_ms: Int,
     limits: spell_plan.Limits,
+    wound: Option(Int),
   )
   /// Press the button of the spell of a cast goal with no reward pane, with no target,
   /// standing at the objective's marker.
@@ -2504,6 +2506,7 @@ fn button_press(
         creatures:,
         cast_ms: spell.cast_time,
         limits: spell_plan.limits_of(row: spell),
+        wound: None,
       )
   }
 }
