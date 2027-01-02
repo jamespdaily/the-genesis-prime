@@ -153,6 +153,8 @@ pub opaque type Gathered {
     waits: List(#(List(Int), Int)),
     deaths: List(#(bot_state.Died, Int, List(Int))),
     left_alone: List(#(Int, fight_plan.LeftOut)),
+    /// The creatures a unit of which was passed over as too dear, each with the level.
+    passed_over: Set(#(Int, Int)),
     /// What came of the warned strikes of each spell.
     telegraphs: Dict(Int, Strikes),
     /// The time in the turns of fights, and the damage dealt and taken.
@@ -214,6 +216,7 @@ pub fn new() -> Gathered {
     waits: [],
     deaths: [],
     left_alone: [],
+    passed_over: set.new(),
     telegraphs: dict.new(),
     fought: Fight(ms: 0, dealt: 0, taken: 0),
     equipped: [],
@@ -254,7 +257,10 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
         ),
       )
     }
-    PassedOver(..) -> gathered
+    PassedOver(creature_id:, level:) -> {
+      let passed_over = set.insert(gathered.passed_over, #(creature_id, level))
+      Gathered(..gathered, passed_over:)
+    }
     Equipped(item2_id:, refused:) ->
       Gathered(..gathered, equipped: [#(item2_id, refused), ..gathered.equipped])
     StartZone(zone:, left:) ->
@@ -867,6 +873,7 @@ pub fn render(
     section("Respawn waits", wait_lines(gathered)),
     section("Deaths", death_lines(gathered)),
     section("Creatures left out", left_alone_lines(gathered)),
+    section("Prey passed over as too dear", passed_over_lines(gathered)),
     section("Telegraphs by spell", telegraph_lines(gathered)),
     section("Fights", fought_lines(gathered.fought)),
     gear_section(gathered),
@@ -915,6 +922,21 @@ fn left_alone_lines(gathered: Gathered) -> List(String) {
     <> ": "
     <> fight_plan.left_words(why: left.1)
     <> " it"
+  })
+}
+
+/// One line for each creature and level at which a unit of it was passed over.
+fn passed_over_lines(gathered: Gathered) -> List(String) {
+  set.to_list(gathered.passed_over)
+  |> list.sort(fn(left, right) {
+    int.compare(left.1, right.1)
+    |> order.break_tie(int.compare(left.0, right.0))
+  })
+  |> list.map(fn(passed) {
+    "Creature2 "
+    <> int.to_string(passed.0)
+    <> " at level "
+    <> int.to_string(passed.1)
   })
 }
 

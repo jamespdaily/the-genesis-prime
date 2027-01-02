@@ -189,6 +189,8 @@ pub type Units {
     fighting: Set(Int),
     /// The faction each unit's 0x262 gave it, the bot's own unit among them.
     factions: Dict(Int, Int),
+    /// The Creature2DisplayInfo each creature's 0x262 gave it, whose hit radius is its body.
+    displays: Dict(Int, Int),
     /// The units that hold a tool the bot pressed on them, each with the tool's Spell4, until
     /// the client holds the unit no more: the server keeps the tool on a unit that long, and
     /// refuses it a second time where the spell's prerequisite asks.
@@ -209,6 +211,7 @@ pub fn no_units() -> Units {
     deaths: dict.new(),
     fighting: set.new(),
     factions: dict.new(),
+    displays: dict.new(),
     holding_tool: set.new(),
     done: [],
   )
@@ -341,9 +344,16 @@ pub type Bot {
     /// What the bot heard of its fights: who strikes it, what it gave up and what it may not
     /// press.
     foes: fight_plan.Foes,
+    /// The units it passed over as too dear, until it judges them again.
+    passed_over: Dict(Int, Passed),
     /// The items it holds and those that wait to be put on.
     wearing: wearing.Wearing,
   )
+}
+
+/// Where a unit was judged too dear: the bot's level then and the place it stood at.
+pub type Passed {
+  Passed(level: Int, from: Point)
 }
 
 /// A saved bar and the level its open slots were filled at.

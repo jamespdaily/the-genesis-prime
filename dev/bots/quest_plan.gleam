@@ -1395,7 +1395,9 @@ fn set_aside(log log: Log, aside aside: Aside) -> Log {
     return: log,
   )
   Log(..log, aside: list.append(log.aside, [aside]), lost: case aside.kind {
-    aside_kind.RepeatedDeath -> dict.insert(log.lost, aside.quest_id, log.level)
+    // Both are judged against the bot's health, which a level raises.
+    aside_kind.RepeatedDeath | aside_kind.TooDear ->
+      dict.insert(log.lost, aside.quest_id, log.level)
     _ -> dict.delete(log.lost, aside.quest_id)
   })
 }

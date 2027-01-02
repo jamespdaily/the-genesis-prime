@@ -12,7 +12,7 @@ import bots/route_bot/hearing
 import bots/route_bot/moving
 import bots/route_bot/stops.{
   type Stop, BarRefused, NoCreatureToFight, NoUnitStands, PressRefused,
-  PressRefusedDead,
+  PressRefusedDead, TooDear,
 }
 import bots/route_bot/waiting
 import bots/silence
@@ -94,6 +94,7 @@ pub fn slay(
       |> fight_plan.standing_groups(empty: bot.empty, now_ms: bot.env.now())
     _, _ -> [creatures]
   }
+  let bot = judged_again(bot)
   slay_since(
     bot:,
     creatures:,
@@ -102,6 +103,109 @@ pub fn slay(
     before: bot.units.deaths,
     draws: 0,
   )
+}
+
+/// How far the bot goes from where it judged a unit before it is on new ground and judges it
+/// again: a guess.
+const new_ground_metres = 100.0
+
+/// The bot that keeps of the units it passed over only those judged at its level on the
+/// ground it stands on. It is asked at the start of a slay, so a slay judges each unit once.
+fn judged_again(bot: Bot) -> Bot {
+  let level = quest_plan.level(log: bot.log)
+  let passed_over =
+    dict.filter(bot.passed_over, fn(_, passed) {
+      passed.level == level
+      && creature_route.distance(bot.at, passed.from) <=. new_ground_metres
+    })
+  Bot(..bot, passed_over:)
+}
+
+/// The bot that has passed over these units, each told to the run.
+fn passed_over(bot: Bot, units: List(Int)) -> Bot {
+  let level = quest_plan.level(log: bot.log)
+  use bot, unit_id <- list.fold(units, bot)
+  case dict.get(bot.units.creatures, unit_id) {
+    Ok(creature_id) -> bot.env.told(bot_state.PassedOver(creature_id:, level:))
+    Error(Nil) -> Nil
+  }
+  let passed = bot_state.Passed(level:, from: bot.at)
+  Bot(..bot, passed_over: dict.insert(bot.passed_over, unit_id, passed))
+}
+
+/// `find_first` past the units passed over. With none other standing, the slay's creatures
+/// among those are the reason.
+fn find_unpassed(
+  bot: Bot,
+  groups groups: List(List(Int)),
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int, Point, List(List(Int))), Halt) {
+  let units = set.from_list(dict.keys(bot.passed_over))
+  let places =
+    list.filter_map(set.to_list(units), dict.get(bot.units.others, _))
+  let #(hidden, restored) = finding.hiding(bot, units:, places:)
+  case find_first(hidden, groups:, creatures:) {
+    Ok(#(found, unit_id, at, groups)) ->
+      Ok(#(restored(found), unit_id, at, groups))
+    Error(halt) -> {
+      let dear =
+        list.any(set.to_list(units), fn(unit_id) {
+          dict.get(bot.units.creatures, unit_id)
+          |> result.map(list.contains(creatures, _))
+          |> result.unwrap(False)
+        })
+      Error(case bot_state.in_halt(halt:, change: restored) {
+        Stopped(bot:, stop: NoUnitStands(..)) if dear ->
+          Stopped(bot:, stop: TooDear(creature_ids: creatures))
+        halt -> halt
+      })
+    }
+  }
+}
+
+/// The unit a slay takes on, where it was seen and where the bot stands for a place of it; none
+/// when every unit looked at is too dear. A route takes the fight that costs least
+/// (`finding.safest`); with no unit it may judge, and in a play that is no route, the
+/// loneliest or the one found, from along x.
+fn picked(
+  bot: Bot,
+  creatures creatures: List(Int),
+  killer killer: fight_plan.Press,
+  found found: #(Int, Point),
+) -> #(Bot, Option(#(Int, Point, fn(Point) -> Point))) {
+  let along_x = fn(unit: #(Int, Point)) {
+    #(unit.0, unit.1, fight_plan.stand_place(
+      unit: _,
+      stand_metres: killer.stand_metres,
+    ))
+  }
+  case bot.going {
+    None -> #(
+      bot,
+      Some(along_x(
+        finding.loneliest(bot:, creatures:, stand_metres: killer.stand_metres)
+        |> result.unwrap(found),
+      )),
+    )
+    Some(_) -> {
+      let choice = finding.safest(bot:, creatures:, press: killer)
+      let bot = passed_over(bot, choice.dear)
+      case choice.fight, choice.dear {
+        Some(fight), _ -> {
+          let beside = fn(unit: Point) {
+            #(
+              unit.0 +. fight.stand.0 -. fight.unit.0,
+              unit.1,
+              unit.2 +. fight.stand.2 -. fight.unit.2,
+            )
+          }
+          #(bot, Some(#(fight.unit_id, fight.unit, beside)))
+        }
+        None, [] -> #(bot, Some(along_x(found)))
+        None, _ -> #(bot, None)
+      }
+    }
+  }
 }
 
 /// The creatures of a slay a route fights, or the stop when it may fight none
@@ -132,13 +236,25 @@ const draws_most = 10
 /// How far the bot walks from a fight it cannot end: past any creature's ring, a guess.
 const walk_off_metres = 100.0
 
+/// The server's `leash_range`: a unit farther than this goes home, and the bot does not go
+/// back to it. The bot is not given the game numbers.
+const leash_metres = 55.0
+
 /// The units that fight the bot: those that struck it or hold a threat toward it
 /// (`fight_plan.attackers`), and, while its unit is in a fight with none of those, each
 /// hostile unit in a fight whose ring it stands in.
 fn attackers(bot: Bot) -> List(fight_plan.Attacker) {
   let living = fn(unit_id) {
     !set.contains(bot.units.dead, unit_id)
-    && dict.has_key(bot.units.others, unit_id)
+    && case dict.get(bot.units.others, unit_id) {
+      Ok(seen_at) ->
+        creature_route.distance(
+          bot.at,
+          moving.place_now(bot:, unit_id:, seen_at:),
+        )
+        <=. leash_metres
+      Error(Nil) -> False
+    }
   }
   let known =
     fight_plan.attackers(
@@ -304,7 +420,7 @@ fn slay_since(
   use bot <- result.try(alone_and_rested(bot:))
   use <- bool.guard(when: enough(bot), return: Ok(bot))
   use bot <- result.try(with_bar(bot))
-  use #(bot, found, found_at, groups) <- result.try(find_first(
+  use #(bot, found, found_at, groups) <- result.try(find_unpassed(
     bot,
     groups:,
     creatures:,
@@ -312,16 +428,42 @@ fn slay_since(
   let wanted = result.unwrap(list.first(groups), creatures)
   use plan <- result.try(plan_of(bot))
   let killer = plan.killer
-  let #(unit_id, at) =
-    finding.loneliest(
-      bot:,
-      creatures: wanted,
-      stand_metres: killer.stand_metres,
-    )
-    |> result.unwrap(#(found, found_at))
+  let #(bot, pick) =
+    picked(bot, creatures: wanted, killer:, found: #(found, found_at))
+  case pick {
+    None -> slay_since(bot:, creatures:, groups:, kills:, before:, draws:)
+    Some(#(unit_id, at, stand_for)) ->
+      slay_one(
+        bot:,
+        unit_id:,
+        at:,
+        stand_for:,
+        creatures:,
+        groups:,
+        kills:,
+        before:,
+        draws:,
+      )
+  }
+}
+
+/// `slay_since` from the unit it took on.
+fn slay_one(
+  bot bot: Bot,
+  unit_id unit_id: Int,
+  at at: Point,
+  stand_for stand_for: fn(Point) -> Point,
+  creatures creatures: List(Int),
+  groups groups: List(List(Int)),
+  kills kills: Int,
+  before before: Dict(Int, Int),
+  draws draws: Int,
+) -> Result(Bot, Halt) {
+  use plan <- result.try(plan_of(bot))
+  let killer = plan.killer
   use <- unless_left_alone(bot:, unit_id:)
   let unit = moving.place_now(bot:, unit_id:, seen_at: at)
-  let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
+  let stands = stand_for(unit)
   use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
   let again = fn(bot: Bot, draws) {
     slay_since(
@@ -441,7 +583,8 @@ fn find_first(
     [group, next, ..rest] ->
       case finding.find_by_walking(bot, group, or_stop: True) {
         Ok(#(bot, unit_id, at)) -> Ok(#(bot, unit_id, at, groups))
-        Error(Stopped(bot: looked, stop: NoUnitStands(..)) as halt) ->
+        Error(Stopped(bot: looked, stop: NoUnitStands(..)) as halt)
+        | Error(Stopped(bot: looked, stop: TooDear(..)) as halt) ->
           case bot_state.is_dead(bot: looked) {
             True -> Error(halt)
             False -> {
@@ -589,7 +732,7 @@ pub fn wound(
   let killer = plan.killer
   use <- unless_left_alone(bot:, unit_id:)
   let unit = moving.place_now(bot:, unit_id:, seen_at: at)
-  let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
+  let stands = finding.side_of(bot:, unit_id:, at: unit, press: killer)
   use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
   use bot, from <- when_there(ready:, gone: Ok)
   fight_turns(
@@ -1325,8 +1468,10 @@ fn ready_to_strike(
       )
     }
     fight_plan.StandAt(place:) -> {
+      // A route stays on the side it chose.
+      let toward = option.or(bot.holding, option.map(bot.going, fn(_) { from }))
       let place =
-        option.map(bot.holding, soldier_hold.stand_toward(
+        option.map(toward, soldier_hold.stand_toward(
           unit:,
           starter: _,
           stand_metres: press.stand_metres,

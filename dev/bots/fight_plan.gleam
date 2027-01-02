@@ -28,6 +28,14 @@
 ////   (`SpellCoolDown` of `spellCoolDownIdGlobal`).
 //// - **A tap ability's recharge** (RapidTap) starts when its tap window closes, the spell's
 ////   `thresholdTime` after the press (`opcode.0x816`), so the window is counted with it.
+//// - **The price of a fight** is the health of every unit the fight brings, times what the
+////   bot has taken for each point it dealt: the prey, each hostile unit whose aggro ring holds
+////   the stand, and each the killer's own area takes from it. The side of the prey with the
+////   lowest price is stood on. A unit with no told health makes the price unknown, which is
+////   never paid. The area row's range is taken to a unit's edge, a guess: the server takes it
+////   to its centre, but a strike with no area row takes any body its shape touches, and the
+////   Medic's bar holds one of the same cone (Spell4 70975). The other abilities of a fight,
+////   whose shapes differ, are not priced.
 //// - **The stand distance** is a distance from the creature at which the press strikes it, by
 ////   the area the server strikes with (`area.select_ordered`), with a step of slack either side so
 ////   a creature's small move does not lose it. It is the one nearest to just outside the
@@ -102,6 +110,8 @@ pub type Press {
     /// with no primary target strikes with it: a creature that is immune answers it with the
     /// 'Immune' log (0x247 type 18).
     strikes_damage: Bool,
+    /// The area the server strikes with at this press.
+    area: spell_area.SpellArea,
     /// The most units one go of the press strikes (its area's target count,
     /// Spell4AoeTargetConstraints), 0 for a press with none.
     strikes_most: Int,
@@ -252,29 +262,218 @@ pub type Choice {
   Choice(fight: Option(Engagement), dear: List(Int))
 }
 
-/// The health the fight of `prey` from `stand` costs the bot, none where it cannot say.
-pub fn price(
-  prey _prey: Hostile,
-  stand _stand: #(Float, Float, Float),
-  hostiles _hostiles: List(Hostile),
-  press _press: Press,
-  ring_metres _ring_metres: Float,
-  exchange _exchange: Exchange,
+/// The damage the bot must have dealt before it prices by what it measured, and until then
+/// one taken for two dealt: guesses.
+const measured_past_dealt = 100_000
+
+/// The most of its own health the bot pays for one fight, in percent: a guess.
+const paid_percent = 70
+
+/// The most prey one look prices, the nearest ones: a bound of this bot's own, a guess.
+const prey_priced_most = 12
+
+/// The most hostile units within a strike of a prey before its fight is too dear uncounted:
+/// a bound of this bot's own, a guess. With it one look tests at most `prey_priced_most` x 8
+/// sides x this many units against each shape of the strike.
+const units_priced_most = 32
+
+/// What a fight with all of these units costs the bot in health, none when the health of one
+/// was not told.
+pub fn price_of(
+  units units: List(Hostile),
+  exchange exchange: Exchange,
 ) -> Option(Int) {
-  None
+  list.try_map(units, fn(unit) { option.to_result(unit.health, Nil) })
+  |> result.map(fn(healths) {
+    let health = int.sum(healths)
+    case exchange.dealt > measured_past_dealt {
+      True -> health * exchange.taken / exchange.dealt
+      False -> health / 2
+    }
+  })
+  |> option.from_result
 }
 
-/// The prey to fight and the side of it to stand on.
+/// Whether the bot, whose health at most is `most_health`, pays this price.
+pub fn pays(price price: Option(Int), most_health most_health: Int) -> Bool {
+  case price {
+    Some(price) -> price * 100 <= most_health * paid_percent
+    None -> False
+  }
+}
+
+/// The health the fight of `prey` from `stand` costs the bot: that of the prey, of each
+/// hostile unit whose aggro ring holds the stand and of each the press takes from it, facing
+/// the prey. None where it cannot say.
+pub fn price(
+  prey prey: Hostile,
+  stand stand: #(Float, Float, Float),
+  hostiles hostiles: List(Hostile),
+  press press: Press,
+  ring_metres ring_metres: Float,
+  exchange exchange: Exchange,
+) -> Option(Int) {
+  let centre =
+    area.Pose(
+      at: area.Point(x: stand.0, z: stand.2),
+      yaw: game_client.yaw_toward(from: #(stand.0, stand.2), target: #(
+        prey.at.0,
+        prey.at.2,
+      )),
+    )
+  let woken =
+    list.filter(hostiles, fn(other) {
+      other.unit_id != prey.unit_id
+      && {
+        creature_route.distance(stand, other.at) <=. ring_metres
+        || struck(
+          found: press.area,
+          centre:,
+          at: area.Point(x: other.at.0, z: other.at.2),
+          hit_radius: other.hit_radius,
+        )
+      }
+    })
+  price_of(units: [prey, ..woken], exchange:)
+}
+
+/// The eight directions around a unit a stand is tried in, on the ground's two axes, the
+/// first the one of `stand_place`.
+const directions = [
+  #(1.0, 0.0),
+  #(0.707, 0.707),
+  #(0.0, 1.0),
+  #(-0.707, 0.707),
+  #(-1.0, 0.0),
+  #(-0.707, -0.707),
+  #(0.0, -1.0),
+  #(0.707, -0.707),
+]
+
+/// The places `metres` from the unit in each of the eight directions.
+pub fn around(
+  unit unit: #(Float, Float, Float),
+  metres metres: Float,
+) -> List(#(Float, Float, Float)) {
+  list.map(directions, fn(direction) {
+    #(unit.0 +. direction.0 *. metres, unit.1, unit.2 +. direction.1 *. metres)
+  })
+}
+
+/// The first of the places with the fewest of `units` within `ring_metres` of it.
+pub fn emptiest(
+  places places: List(#(Float, Float, Float)),
+  units units: List(#(Float, Float, Float)),
+  ring_metres ring_metres: Float,
+) -> Result(#(Float, Float, Float), Nil) {
+  list.map(places, fn(place) {
+    let crowd =
+      list.count(units, fn(unit) {
+        creature_route.distance(place, unit) <=. ring_metres
+      })
+    #(crowd, place)
+  })
+  |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+  |> list.first
+  |> result.map(fn(held) { held.1 })
+}
+
+/// The side of the prey whose fight costs least, the nearest to `from` of equal ones, and its
+/// price.
+pub fn cheapest(
+  prey prey: Hostile,
+  hostiles hostiles: List(Hostile),
+  press press: Press,
+  ring_metres ring_metres: Float,
+  exchange exchange: Exchange,
+  from from: #(Float, Float, Float),
+) -> #(#(Float, Float, Float), Option(Int)) {
+  // What no side's ring or strike reaches is left out before any area is tried.
+  let range = row_of(found: press.area).max_range
+  let reached =
+    list.filter(hostiles, fn(other) {
+      creature_route.distance(prey.at, other.at)
+      <=. press.stand_metres
+      +. float.max(ring_metres, range +. other.hit_radius)
+    })
+  let sides =
+    around(unit: prey.at, metres: press.stand_metres)
+    |> list.sort(fn(left, right) {
+      float.compare(
+        creature_route.distance(from, left),
+        creature_route.distance(from, right),
+      )
+    })
+  let crowded = list.length(reached) > units_priced_most
+  list.map(sides, fn(stand) {
+    case crowded {
+      True -> #(stand, None)
+      False -> #(
+        stand,
+        price(prey:, stand:, hostiles: reached, press:, ring_metres:, exchange:),
+      )
+    }
+  })
+  |> list.sort(fn(left, right) { none_last(left.1, right.1, int.compare) })
+  |> list.first
+  |> result.unwrap(#(
+    stand_place(unit: prey.at, stand_metres: press.stand_metres),
+    None,
+  ))
+}
+
+/// The order of two things that may be unknown, an unknown one after every known one.
+fn none_last(
+  left: Option(a),
+  right: Option(a),
+  compare: fn(a, a) -> order.Order,
+) -> order.Order {
+  case left, right {
+    Some(left), Some(right) -> compare(left, right)
+    Some(_), None -> order.Lt
+    None, Some(_) -> order.Gt
+    None, None -> order.Eq
+  }
+}
+
+/// The prey to fight, the side of it to stand on and the prey judged too dear: of the
+/// `prey_priced_most` nearest to `from`, the one whose fight costs least, the nearest of equal
+/// ones, among those the bot pays.
 pub fn safest(
-  prey _prey: List(Hostile),
-  hostiles _hostiles: List(Hostile),
-  press _press: Press,
-  ring_metres _ring_metres: Float,
-  exchange _exchange: Exchange,
-  most_health _most_health: Int,
-  from _from: #(Float, Float, Float),
+  prey prey: List(Hostile),
+  hostiles hostiles: List(Hostile),
+  press press: Press,
+  ring_metres ring_metres: Float,
+  exchange exchange: Exchange,
+  most_health most_health: Int,
+  from from: #(Float, Float, Float),
 ) -> Choice {
-  Choice(fight: None, dear: [])
+  let judged =
+    list.sort(prey, fn(left, right) {
+      float.compare(
+        creature_route.distance(from, left.at),
+        creature_route.distance(from, right.at),
+      )
+      |> order.break_tie(int.compare(left.unit_id, right.unit_id))
+    })
+    |> list.take(prey_priced_most)
+    |> list.map(fn(one) {
+      let #(stand, price) =
+        cheapest(prey: one, hostiles:, press:, ring_metres:, exchange:, from:)
+      case price, pays(price:, most_health:) {
+        Some(price), True ->
+          Ok(Engagement(unit_id: one.unit_id, unit: one.at, stand:, price:))
+        _, _ -> Error(one.unit_id)
+      }
+    })
+  let #(paid, dear) = result.partition(judged)
+  // `partition` gives each list in reverse.
+  let fight =
+    list.reverse(paid)
+    |> list.sort(fn(left, right) { int.compare(left.price, right.price) })
+    |> list.first
+    |> option.from_result
+  Choice(fight:, dear: list.reverse(dear))
 }
 
 /// How many players a creature's difficulty row is made for.
@@ -565,6 +764,10 @@ fn press_of(
   let linger_ms = ends_ms - lands_ms
   let recharge_ms = recharge_ms(spell:)
   let wait_ms = int.max(global_ms, int.max(ends_ms, lands_ms + recharge_ms))
+  use found <- result.try(spell_area.of_spell(
+    areas: rows.areas,
+    spell4_id: spell.spell4_id,
+  ))
   use reach <- result.try(reach_of(spell:, rows:))
   use stand_metres <- result.map(stand_of(
     reach:,
@@ -581,6 +784,7 @@ fn press_of(
     stand_metres:,
     reach_metres: #(reach.0, reach.1),
     strikes_damage:,
+    area: found,
     strikes_most: strikes_most(spell:, areas: rows.areas),
   )
 }
@@ -643,40 +847,52 @@ fn stand_of(
 /// Whether a creature `metres` ahead of the caster, as a point, is struck by any go of the
 /// spell's area.
 fn strikes_at(found found: spell_area.SpellArea, metres metres: Float) -> Bool {
-  let row = case found.row {
-    Some(row) -> row
-    None ->
-      area.Row(
-        min_range: 0.0,
-        max_range: farthest_metres *. 2.0,
-        degrees: 360.0,
-        target_count: 1000,
-        order: area.Nearest,
-      )
-  }
+  struck(
+    found:,
+    centre: area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0),
+    at: area.Point(x: 0.0, z: float.negate(metres)),
+    hit_radius: 0.0,
+  )
+}
+
+/// The area row of a strike, or, for a spell with none, one that only the shapes bound.
+fn row_of(found found: spell_area.SpellArea) -> area.Row {
+  option.unwrap(
+    found.row,
+    area.Row(
+      min_range: 0.0,
+      max_range: farthest_metres *. 2.0,
+      degrees: 360.0,
+      target_count: 1000,
+      order: area.Nearest,
+    ),
+  )
+}
+
+/// Whether any go of the spell's area, struck from `centre`, takes a unit at `at` whose body
+/// is `hit_radius` wide, the row's range taken to its edge.
+fn struck(
+  found found: spell_area.SpellArea,
+  centre centre: area.Pose,
+  at at: area.Point,
+  hit_radius hit_radius: Float,
+) -> Bool {
+  let row = row_of(found:)
+  let row = area.Row(..row, max_range: row.max_range +. hit_radius)
   let candidate =
-    area.Candidate(
-      unit_id: 1,
-      at: area.Point(x: 0.0, z: float.negate(metres)),
-      hit_radius: 0.0,
-      health: 0,
-      missing_health: 0,
-    )
-  let centre = area.Pose(at: area.Point(x: 0.0, z: 0.0), yaw: 0.0)
-  list.index_map(found.inside_by_go, fn(inside, _) { inside })
+    area.Candidate(unit_id: 1, at:, hit_radius:, health: 0, missing_health: 0)
+  found.inside_by_go
+  |> option.values
+  |> list.unique
   |> list.any(fn(inside) {
-    case inside {
-      None -> False
-      Some(inside) ->
-        area.select_ordered(
-          candidates: [candidate],
-          centre:,
-          row:,
-          inside:,
-          seed: 0,
-        )
-        != []
-    }
+    area.select_ordered(
+      candidates: [candidate],
+      centre:,
+      row:,
+      inside:,
+      seed: 0,
+    )
+    != []
   })
 }
 
@@ -1133,14 +1349,9 @@ fn compare_weakness(
   left: Option(#(Int, Int)),
   right: Option(#(Int, Int)),
 ) -> order.Order {
-  case left, right {
-    Some(left), Some(right) ->
-      int.compare(left.0, right.0)
-      |> order.break_tie(int.compare(left.1, right.1))
-    Some(_), None -> order.Lt
-    None, Some(_) -> order.Gt
-    None, None -> order.Eq
-  }
+  use left, right <- none_last(left, right)
+  int.compare(left.0, right.0)
+  |> order.break_tie(int.compare(left.1, right.1))
 }
 
 /// Why the walker leaves a creature out of its fights.

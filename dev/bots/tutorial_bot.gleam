@@ -848,6 +848,8 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
         True, _ -> died_hunting(halted, halt)
         False, Stopped(stop: NoUnitStands(..), ..) ->
           Ok(hunt_ended(halted, NoPreyStands))
+        False, Stopped(stop: stops.TooDear(..) as stop, ..) ->
+          Ok(hunt_ended(halted, CouldNotFight(words: stops.describe(stop:))))
         False, Stopped(stop:, ..) ->
           case stops.sets_quest_aside(stop:) {
             None -> Error(halt)
@@ -1433,6 +1435,7 @@ fn at_the_entry(
       holdouts: dict.new(),
       holding: None,
       foes: fight_plan.no_foes(),
+      passed_over: dict.new(),
       wearing: wearing.new(),
     ),
     frames: entry,

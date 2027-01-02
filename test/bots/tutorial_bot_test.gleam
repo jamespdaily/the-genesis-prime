@@ -23,7 +23,7 @@ import bots/fight_plan
 import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
-import bots/route_bot/bot_state.{Units}
+import bots/route_bot/bot_state
 import bots/route_bot/finding
 import bots/route_bot/hearing
 import bots/route_bot/moving
@@ -154,20 +154,7 @@ const battle_beast = 73_464
 const beast_at = #(-131.5, -875.25, 333.5)
 
 fn heard(frames: List(Frame)) -> bot_state.Units {
-  hearing.hear(
-    units: Units(
-      creatures: dict.new(),
-      others: dict.new(),
-      spent: set.new(),
-      dead: set.new(),
-      deaths: dict.new(),
-      fighting: set.new(),
-      factions: dict.new(),
-      holding_tool: set.new(),
-      done: [],
-    ),
-    frames:,
-  )
+  hearing.hear(units: bot_state.no_units(), frames:)
 }
 
 pub fn a_creature_whose_death_news_came_in_an_earlier_read_is_not_chosen_test() -> Nil {
