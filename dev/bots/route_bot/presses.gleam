@@ -406,10 +406,22 @@ fn wounded_press(
   let #(bot, answered) =
     button_answered(bot:, client_cast_id:, spell4_id: tool.spell4_id)
   let too_healthy = cast_result.to_value(cast_result.PrereqTargetCast)
+  let played = fn() {
+    played_press(
+      bot:,
+      answered:,
+      client_cast_id:,
+      spell4_id: tool.spell4_id,
+      cast_ms: tool.cast_ms,
+    )
+  }
   case answered {
     PressRefusedWith(results:) ->
-      case list.contains(results, too_healthy) {
-        True -> {
+      case
+        list.contains(results, too_healthy),
+        again > 0 && refused_for_a_state(answered)
+      {
+        True, _ -> {
           // The told health was too high: fight on from under what it is now.
           let health =
             dict.get(bot.foes.health, unit_id)
@@ -419,35 +431,12 @@ fn wounded_press(
           let until = fights.Wound(..until, health:)
           wounded_press(bot, tool, unit_id:, at:, until:, next:, again:)
         }
-        False if again > 0 ->
-          case refused_for_a_state(results) {
-            True ->
-              wounded_press(
-                pressing_again(bot),
-                tool,
-                unit_id:,
-                at:,
-                until:,
-                next:,
-                again: again - 1,
-              )
-            False ->
-              played_press(
-                bot:,
-                answered:,
-                client_cast_id:,
-                spell4_id: tool.spell4_id,
-                cast_ms: tool.cast_ms,
-              )
-          }
-        False ->
-          played_press(
-            bot:,
-            answered:,
-            client_cast_id:,
-            spell4_id: tool.spell4_id,
-            cast_ms: tool.cast_ms,
-          )
+        False, True -> {
+          let bot = pressing_again(bot)
+          let again = again - 1
+          wounded_press(bot, tool, unit_id:, at:, until:, next:, again:)
+        }
+        False, False -> played()
       }
     PressConfirmed(server_cast_id:) -> {
       // A window's answers take the cast time, and the go they bring is read below.
@@ -485,14 +474,7 @@ fn wounded_press(
         Untold -> result.try(waiting.went(bot:), counted)
       }
     }
-    PressUnanswered ->
-      played_press(
-        bot:,
-        answered:,
-        client_cast_id:,
-        spell4_id: tool.spell4_id,
-        cast_ms: tool.cast_ms,
-      )
+    PressUnanswered -> played()
   }
 }
 
@@ -604,7 +586,7 @@ fn use_tool_as_it_is(
   let client_cast_id = bot.cast_id
   let bot = press_button(bot:, spell4_id:, unit_id:, at:)
   let #(bot, answered) = button_answered(bot:, client_cast_id:, spell4_id:)
-  case again > 0 && answered_for_a_state(answered) {
+  case again > 0 && refused_for_a_state(answered) {
     True ->
       use_tool_as_it_is(
         bot: pressing_again(bot),
@@ -650,7 +632,7 @@ fn pressed_alone(
   let client_cast_id = bot.cast_id
   let bot = press_button(bot:, spell4_id:, unit_id: 0, at: bot.at)
   let #(bot, answered) = button_answered(bot:, client_cast_id:, spell4_id:)
-  case again > 0 && answered_for_a_state(answered) {
+  case again > 0 && refused_for_a_state(answered) {
     True ->
       pressed_alone(
         bot: pressing_again(bot),
@@ -664,32 +646,24 @@ fn pressed_alone(
   }
 }
 
-/// Whether the press was refused for a state on the caster (`refused_for_a_state`).
-fn answered_for_a_state(answered: PressAnswer) -> Bool {
-  case answered {
-    PressRefusedWith(results:) -> refused_for_a_state(results)
-    PressConfirmed(..) | PressUnanswered -> False
-  }
-}
-
-/// Whether a result of the refusal is the one some state on the caster gives
+/// Whether the press was refused with the result some state on the caster gives
 /// (`crowd_control.caster_result`): the server held one that took hold after the bot's last
 /// read.
-fn refused_for_a_state(results: List(Int)) -> Bool {
-  int.range(
-    from: 0,
-    to: crowd_control_state.to_value(crowd_control_state.AbilityRestriction) + 1,
-    with: False,
-    run: fn(found, number) {
-      found
-      || list.contains(
-        results,
-        crowd_control.caster_result(state: crowd_control_state.from_value(
-          number,
-        )),
+fn refused_for_a_state(answered: PressAnswer) -> Bool {
+  case answered {
+    PressRefusedWith(results:) ->
+      int.range(
+        from: 0,
+        to: crowd_control_state.to_value(crowd_control_state.AbilityRestriction)
+          + 1,
+        with: False,
+        run: fn(found, number) {
+          let state = crowd_control_state.from_value(number)
+          found || list.contains(results, crowd_control.caster_result(state:))
+        },
       )
-    },
-  )
+    PressConfirmed(..) | PressUnanswered -> False
+  }
 }
 
 /// The bot after the wait before a refused press is sent again, with what was written
@@ -982,7 +956,7 @@ fn pressed_with(
         option.is_some(bot.going)
         && again > 0
         && {
-          list.contains(results, not_useable) || refused_for_a_state(results)
+          list.contains(results, not_useable) || refused_for_a_state(answered)
         }
       {
         True -> {

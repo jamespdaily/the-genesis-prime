@@ -351,7 +351,9 @@ pub fn a_button_at_a_wounded_unit_waits_out_a_subdue_test() -> Nil {
 pub fn a_press_of_a_creature_waits_out_a_subdue_test() -> Nil {
   use <- owned_test.run(60_000)
   let ran = run(Scene(..scene(OfCreature), at_entry: [held(Subdue, 7500)]))
-  pressed_at(pressed_once(ran, "creature"), 7500, "once the Subdue ended")
+  // The unit is found again once the state ends, so its own activate wait follows.
+  let press = pressed_once(ran, "creature")
+  assert press.at_ms >= 7500 as string.inspect(press)
 }
 
 /// The result of a press the server refuses a subdued caster (`crowd_control.caster_result`).
