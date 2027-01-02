@@ -122,6 +122,15 @@ pub fn stored_by_the_world_database() -> List(Row) {
   )
 }
 
+/// The stored spawns the place files give the creatures, in a migrated database of the
+/// caller's own.
+pub fn stored_in_places(creatures creatures: List(Int)) -> List(Row) {
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  content_support.stored_spawns(database:)
+  |> list.filter(fn(row) { list.contains(creatures, row.creature_id) })
+}
+
 /// The number of a row's spawn id.
 pub fn number_of(row row: Row) -> Int {
   let SpawnId(number) = row.id

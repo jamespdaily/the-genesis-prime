@@ -29,7 +29,6 @@ import gleam/list
 import gleam/option.{None}
 import gleam/set
 import gleam/string
-import shared/creature/spawn_support
 import support/content_support
 import support/database_support
 import support/exo_lab_support
@@ -38,8 +37,6 @@ import support/place_support
 import support/quest_plan_support
 import support/quest_support
 import tools/owned_test
-
-const unix_ms = 1_745_526_400_000
 
 fn stored_places() -> dict.Dict(Int, List(place_objective.StoredPlace)) {
   dict.from_list([
@@ -106,24 +103,15 @@ fn counted_where(
   stored stored: dict.Dict(Int, List(place_objective.StoredPlace)),
 ) -> List(Int) {
   let settled =
-    objective.settle(
+    exo_lab_support.settled_at(
       log: quest_support.logged(tables:, quest_id:, done:),
       tables:,
-      items: [],
-      materials: [],
-      tradeskills: [],
-      zones:,
-      place:,
-      standing: fn() { [] },
-      numbers: spawn_support.numbers,
-      arrival_objectives: set.new(),
       scripts: objective.ScriptRows(
         ..objective.no_rows(),
         stored_places: stored,
       ),
-      held_objectives: set.new(),
-      unix_ms:,
-      now_ms: 0,
+      place:,
+      zones:,
     )
   list.filter_map(settled.effects, fn(effect) {
     case effect {

@@ -47,8 +47,6 @@ import shared/creature/spawn_support
 import shared/quest/prerequisite_support
 import support/character_tables
 import support/collect_placement_support as collect
-import support/content_support
-import support/database_support
 import support/quest_support
 import support/settle_support
 import tools/owned_test
@@ -68,20 +66,11 @@ fn of_creature(
   })
 }
 
-/// The stored rows of these creatures.
-fn stored_rows(creatures: List(Int)) -> List(spawn.Row) {
-  let database =
-    database_support.new_database_with_places(on: database_support.shared())
-  list.filter(content_support.stored_spawns(database:), fn(row) {
-    list.contains(creatures, row.creature_id)
-  })
-}
-
 /// The load of the stored rows of these creatures.
 fn stored_of(creatures: List(Int)) -> spawn.Selection {
   let selection =
     spawn_support.selected_from_client(
-      rows: stored_rows(creatures),
+      rows: collect.stored_in_places(creatures),
       vendor_creatures: set.new(),
     )
   assert selection.refusals == [] as "every stored row loads"
@@ -267,7 +256,7 @@ pub fn a_refrigerator_and_its_tube_share_their_list_place_test() -> Nil {
   let placed =
     collect.placed_over(
       tables: character_tables.content_tables(),
-      stored: stored_rows(
+      stored: collect.stored_in_places(
         list.flat_map(sides, fn(side) { [side.refrigerator, side.tube] }),
       ),
     )

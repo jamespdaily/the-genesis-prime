@@ -122,14 +122,6 @@ fn crew() -> List(Row) {
   crew
 }
 
-/// The stored spawns of the creatures.
-fn stored_of(creatures: List(Int)) -> List(Row) {
-  let database =
-    database_support.new_database_with_places(on: database_support.shared())
-  content_support.stored_spawns(database:)
-  |> list.filter(fn(row) { list.contains(creatures, row.creature_id) })
-}
-
 /// The stands, as #(creature, x, y, z), that are on no floor the client's map gives there.
 fn off_the_floors(rows: List(Row)) -> List(#(Int, Float, Float, Float)) {
   let floors = floor_list.read(path: "test/fixture/crashed_ship_floors.tsv")
@@ -285,7 +277,7 @@ pub fn a_troopers_kind_stands_in_the_widowmaker_and_a_legionnaires_in_the_fist_t
 
 /// The stored spawns of the two Luring Flares.
 fn flares() -> List(Row) {
-  stored_of([38_200, 40_389])
+  collect.stored_in_places([38_200, 40_389])
 }
 
 pub fn the_luring_flares_stand_inside_the_ships_test() -> Nil {
@@ -322,7 +314,7 @@ pub fn no_luring_flare_stands_at_a_ships_door_test() -> Nil {
 
 /// The stored spawns of the jump pad.
 fn pads() -> List(Row) {
-  stored_of([jump_pad])
+  collect.stored_in_places([jump_pad])
 }
 
 pub fn each_ship_has_the_same_seventeen_pads_test() -> Nil {
@@ -520,7 +512,7 @@ const anchor = 39_073
 
 pub fn each_ship_has_the_same_24_anchors_on_a_floor_test() -> Nil {
   use <- owned_test.run(60_000)
-  let anchors = stored_of([anchor])
+  let anchors = collect.stored_in_places([anchor])
   let fist_anchors = crew_of_the_fist(anchors)
   let widowmaker_anchors = crew_of_the_widowmaker(anchors)
   assert #(list.length(fist_anchors), list.length(widowmaker_anchors))
@@ -539,7 +531,7 @@ pub fn each_ship_has_the_same_24_anchors_on_a_floor_test() -> Nil {
 
 pub fn no_anchor_stands_over_the_pallets_test() -> Nil {
   use <- owned_test.run(60_000)
-  let anchors = stored_of([anchor])
+  let anchors = collect.stored_in_places([anchor])
   assert anchors != [] as "the anchors stand"
   // The three floating pallets of the Fist and, `apart` east of them, the Widowmaker's.
   let pallets =
@@ -553,7 +545,7 @@ pub fn no_anchor_stands_over_the_pallets_test() -> Nil {
 pub fn the_captain_stands_on_the_decks_and_not_at_the_door_test() -> Nil {
   use <- owned_test.run(60_000)
   let tables = character_tables.content_tables()
-  let captains = stored_of([37_790, 42_418])
+  let captains = collect.stored_in_places([37_790, 42_418])
   // #(the captain, the WorldLocation2 that names the place, its deck)
   list.each([#(37_790, 40_290, Top), #(42_418, 34_064, Entry)], fn(captain) {
     let #(creature, location, deck) = captain
