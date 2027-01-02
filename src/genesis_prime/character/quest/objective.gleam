@@ -2191,7 +2191,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "a Flank Point of the quests 7664 and 8054 is secured on foot, from 4 m past its hit radius and at any height, all three guesses: retail is only known to count it in the quest's tank",
+      missing: "a Flank Point of the quests 7664 and 8054 is secured on foot or mounted, from 4 m past its hit radius and at any height, all three guesses: retail is only known to count it in the quest's tank",
     ),
     gap.Entry(
       area: "Quest objectives",
@@ -2204,6 +2204,10 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest objectives",
       missing: "a kill that counts for a type 46 objective by a unit that holds the player on its threat list: the server reads hostility from the faction level and the character's reputation standings only, so a Neutral unit of the rank that the player kills counts nothing",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "the unit the tool of quest 8604 is used on stays hostile and keeps its look and its name: the server applies none of the effects of types 9, 31 and 82 of Spell4 43164. Only the player who used it is refused a second use on that unit, and another player may still use it",
     ),
     gap.Entry(
       area: "Quest objectives",

@@ -151,11 +151,28 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
         _ -> Error(Nil)
       }
     })
+  // A press of several creatures a quest link names is a use of each, as a press of one is.
+  let linked = fn(slot: Slot, ways: List(quest_plan.Way)) {
+    let creatures =
+      objective_link.creatures_linked(
+        tables:,
+        quest_id: slot.quest.id,
+        index: slot.index,
+      )
+    list.all(ways, fn(way) {
+      list.any(creatures, fn(creature) { creature.value == way.creature })
+    })
+  }
   let uses =
-    list.filter_map(planned, fn(pair) {
+    list.flat_map(planned, fn(pair) {
       case pair.1 {
-        UseUnit(creature:, ..) | Press(creature:, ..) -> Ok(#(pair.0, creature))
-        _ -> Error(Nil)
+        UseUnit(creature:, ..) | Press(creature:, ..) -> [#(pair.0, creature)]
+        PressOneOf(ways:, ..) ->
+          case linked(pair.0, ways) {
+            True -> list.map(ways, fn(way) { #(pair.0, way.creature) })
+            False -> []
+          }
+        _ -> []
       }
     })
   let stops =
@@ -335,7 +352,11 @@ pub fn every_type_5_and_32_slot_the_planner_plays_is_one_the_server_counts_and_e
   let presses =
     list.filter_map(planned, fn(pair) {
       case pair.1 {
-        PressOneOf(ways:, ..) -> Ok(#(pair.0, ways))
+        PressOneOf(ways:, ..) ->
+          case linked(pair.0, ways) {
+            True -> Error(Nil)
+            False -> Ok(#(pair.0, ways))
+          }
         _ -> Error(Nil)
       }
     })
@@ -663,6 +684,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
           creatures:,
           cast_ms:,
           limits:,
+          ..,
         ) -> {
           let assert Ok(spell) = spell4.get(tables:, id: Spell4Id(spell4_id))
             as "the tool's spell has a Spell4 row"
@@ -729,6 +751,7 @@ pub fn a_tool_slot_is_pressed_at_the_nearest_unit_of_its_pane_until_its_count_te
         pane,
         1500,
         Limits(min: 0.0, max: 20.0, vertical: -1.0),
+        None,
       )
       as { int.to_string(pressed) <> " of 5 is asked one press more" }
   })
@@ -824,6 +847,7 @@ pub fn the_bot_presses_the_button_of_a_goal_a_spell_advances_test() -> Nil {
           creatures: target_group.listed_creatures(tables:, group: goal.group),
           cast_ms: spell.cast_time,
           limits: spell_plan.limits_of(row: spell),
+          wound: None,
         )
         as {
           "quest "

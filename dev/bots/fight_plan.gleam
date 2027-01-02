@@ -1187,6 +1187,8 @@ pub type Foes {
   Foes(
     /// The last health told of each unit, by its creation and each 0x937.
     health: Dict(Int, Int),
+    /// The last maximum health told of each unit, by its creation and each 0x93a.
+    max_health: Dict(Int, Int),
     /// The caster of each cast a 0x7ff started.
     casters: Dict(Int, Int),
     /// The damage each unit's casts did on the walker in its fight, and when the first did.
@@ -1215,6 +1217,7 @@ pub type Foes {
 pub fn no_foes() -> Foes {
   Foes(
     health: dict.new(),
+    max_health: dict.new(),
     casters: dict.new(),
     struck: dict.new(),
     threats: set.new(),

@@ -29,7 +29,9 @@ import connection/intent_support
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/item_use.{ItemUse} as use_message
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Item2Id, Spell4Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, Item2Id, PrerequisiteId, Spell4Id,
+}
 import genesis_prime/data/world/start_place.{Facing}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/prerequisite
@@ -38,6 +40,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tool_press
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/spell/shortcut_spell
@@ -328,4 +331,48 @@ pub fn a_gathering_channel_holds_only_while_the_node_is_ahead_test() -> Nil {
       == results
       as why
   })
+}
+
+pub fn a_quest_tool_reads_the_health_of_its_target_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // The other caller of the target's subject: the use of a tool. The spell is Spell4 43164,
+  // whose TargetCast is Prerequisite 17071, at a Defiled Protector (Creature2 41884).
+  let tables = fixture_tables.shared()
+  let assert Ok(shortcut_spell.Aimed(spell:, ..)) =
+    shortcut_spell.planned_of(
+      shortcuts: shortcut_spell.shortcuts(tables:),
+      spell4_id: 43_164,
+    )
+    as "the fixture plans Spell4 43164 as a spell aimed at a unit"
+  let assert Ok(gate) =
+    prerequisite.load(
+      id: PrerequisiteId(17_071),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "the fixture holds Prerequisite 17071"
+  let verdict = fn(current) {
+    let caster =
+      cast_state.Caster(
+        ..gatherer(level: 20, tiers: []),
+        creatures_health: dict.from_list([
+          #(
+            the_node,
+            shown.CreatureHealth(health: current, maximum: Some(100_000)),
+          ),
+        ]),
+      )
+    let assert Ok(subject) =
+      tool_press.judged(
+        cast: cast_state.new(),
+        caster:,
+        spell:,
+        place: tool_slot,
+        unit_id: the_node,
+        target: support.usable_at(creature_id: 41_884, x: 4098.0, radius: 0.25),
+      )
+      as "the unit passes the checks of the spell's targeting"
+    prerequisite.check(prerequisite: gate, subject:)
+  }
+  assert verdict(51_000) == prerequisite.Fails as "51 % is above the limit"
+  assert verdict(50_000) == prerequisite.Passes as "50 % is at the limit"
 }

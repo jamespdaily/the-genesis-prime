@@ -545,7 +545,68 @@ pub fn fight_by_turns(
     killer:,
     turns:,
     progress: dict.new(),
+    until: None,
   )
+}
+
+/// Where a fight that leaves its unit standing ends: its health at `percent` of its maximum
+/// or under, and at `health` or under once a refusal showed the told health too high.
+pub type Wound {
+  Wound(percent: Int, health: Option(Int))
+}
+
+/// Whether the told health of the unit is down to the wound; never while its maximum is not
+/// known.
+fn wounded(bot: Bot, unit_id unit_id: Int, until until: Wound) -> Bool {
+  case
+    dict.get(bot.foes.health, unit_id),
+    dict.get(bot.foes.max_health, unit_id)
+  {
+    Ok(health), Ok(most) ->
+      health * 100 <= most * until.percent
+      && health <= option.unwrap(until.health, health)
+    _, _ -> False
+  }
+}
+
+/// Fights the unit until it is wounded and leaves it standing; a hit that takes it past the
+/// wound leaves it dead. A unit that already fights the bot is fought on with no rest first,
+/// which would kill it.
+pub fn wound(
+  bot: Bot,
+  unit_id unit_id: Int,
+  at at: Point,
+  until until: Wound,
+) -> Result(Bot, Halt) {
+  use bot <- result.try(case set.contains(bot.units.fighting, unit_id) {
+    True -> Ok(bot)
+    False -> alone_and_rested(bot:)
+  })
+  use bot <- result.try(with_bar(bot))
+  use plan <- result.try(plan_of(bot))
+  let killer = plan.killer
+  use <- unless_left_alone(bot:, unit_id:)
+  let unit = moving.place_now(bot:, unit_id:, seen_at: at)
+  let stands = fight_plan.stand_place(unit:, stand_metres: killer.stand_metres)
+  use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
+  use bot, from <- when_there(ready:, gone: Ok)
+  fight_turns(
+    bot,
+    unit_id:,
+    from:,
+    unit:,
+    killer:,
+    turns: turns_at_most,
+    progress: dict.new(),
+    until: Some(until),
+  )
+}
+
+/// The kill of a unit the bot left standing, once its tool is pressed: the server changes no
+/// side for it, so it goes on fighting.
+pub fn finish(bot: Bot, unit_id unit_id: Int) -> Result(Bot, Halt) {
+  use plan <- result.try(plan_of(bot))
+  fought_out(bot, unit_id:, from: bot.at, killer: plan.killer)
 }
 
 fn fight_turns(
@@ -556,9 +617,11 @@ fn fight_turns(
   killer killer: fight_plan.Press,
   turns turns: Int,
   progress progress: Dict(Int, fight_plan.Progress),
+  until until: Option(Wound),
 ) -> Result(Bot, Halt) {
   use <- bool.guard(
-    when: set.contains(bot.units.dead, unit_id),
+    when: set.contains(bot.units.dead, unit_id)
+      || option.map(until, wounded(bot, unit_id:, until: _)) == Some(True),
     return: Ok(bot),
   )
   use <- bool.guard(when: bot_state.is_dead(bot:), return: Error(died(bot)))
@@ -618,6 +681,7 @@ fn fight_turns(
           killer:,
           turns: turns - 1,
           progress:,
+          until:,
         )
     }
   })
@@ -662,7 +726,7 @@ fn fight_turns(
       }
   })
   let again = fn(bot, turns, progress) {
-    fight_turns(bot, unit_id:, from:, unit:, killer:, turns:, progress:)
+    fight_turns(bot, unit_id:, from:, unit:, killer:, turns:, progress:, until:)
   }
   case health_then, health_told(bot, unit_id: struck) {
     Ok(health_then), Ok(health) -> {

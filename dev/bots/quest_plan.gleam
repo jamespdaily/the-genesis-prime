@@ -1138,7 +1138,8 @@ pub type Action {
   PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
   /// Press the button of the tool's spell (Spell4 `spell4_id`) at the nearest unit not yet
   /// pressed of any of these creatures, and wait the cast time. `limits` are the spell's own
-  /// range limits, which the bot stands inside.
+  /// range limits, which the bot stands inside. `wound` is the percent of its health the unit
+  /// may have at most when the spell asks for a wounded target (`wound_percent`).
   UseTool(
     quest_id: Int,
     slot: Int,
@@ -1146,6 +1147,7 @@ pub type Action {
     creatures: List(Int),
     cast_ms: Int,
     limits: spell_plan.Limits,
+    wound: Option(Int),
   )
   /// Press the button of the spell of a cast goal with no reward pane, with no target,
   /// standing at the objective's marker.
@@ -2576,16 +2578,23 @@ fn virtual_item(
   }
 }
 
-/// The use of the first creature a quest link names for the slot, else the stop.
+/// The press of the creatures a quest link names for the slot that have an activate spell,
+/// when several do; else the use of the first it names, and the stop with none.
 fn linked_use(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
   slot slot: Int,
   unhandled unhandled: Action,
 ) -> Action {
-  case objective_link.creatures_linked(tables:, quest_id:, index: slot) {
+  let linked =
+    objective_link.creatures_linked(tables:, quest_id:, index: slot)
+    |> list.map(fn(creature) { creature.value })
+  case linked {
     [creature, ..] ->
-      use_or_press(tables:, quest_id:, slot:, creature: creature.value)
+      case list.filter_map(linked, way_of(tables:, creature: _)) {
+        [_, _, ..] as ways -> PressOneOf(quest_id:, slot:, ways:)
+        [] | [_] -> use_or_press(tables:, quest_id:, slot:, creature:)
+      }
     [] -> unhandled
   }
 }
@@ -2793,8 +2802,23 @@ fn button_press(
         creatures:,
         cast_ms: spell.cast_time,
         limits: spell_plan.limits_of(row: spell),
+        wound: wound_percent(tables:, spell:),
       )
   }
+}
+
+/// The percent of its health a target of the spell may have at most, by the spell's
+/// TargetCast (`prerequisite.health_at_most`); none for a spell that asks no wound.
+fn wound_percent(
+  tables tables: table_store.Tables,
+  spell spell: spell4.Spell4,
+) -> Option(Int) {
+  prerequisite.load(
+    id: spell4.prerequisite_id_target_cast(spell),
+    lookups: prerequisite.lookups_of(tables:),
+  )
+  |> result.map(prerequisite.health_at_most)
+  |> result.unwrap(None)
 }
 
 /// The action of a cast goal (type 11, 35 or 36): the press of its spell at a unit of its

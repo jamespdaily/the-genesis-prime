@@ -171,6 +171,18 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "a unit is wounded before a tool only for a condition that bounds its health from above in a TargetCast whose conditions must all hold: a tool that asks for another vital, or holds the bound in a list where any one is enough, is pressed at the unit as it is",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "of the creatures a quest link names for a slot, one with no activate spell is used only when it is the first named and no two others have an activate spell",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a stand that counted a press is every place within 1 m of it along the ground, a guess, so another creature's spawn that near is left alone too",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "a shape's facing is worked out from the target's place when the bot first looks, since the bot does not keep the caster's rotation: a caster that turns during its cast is read wrong",
     ),
     gap.Entry(
@@ -657,9 +669,12 @@ fn abandoning(bot: Bot, going: Going) -> Bot {
 fn taken_back(bot: Bot, quest_id: Int) -> Bot {
   let had_abandoned =
     option.map(bot.going, fn(going) { set.contains(going.abandoned, quest_id) })
-  let used = case had_abandoned {
-    Some(True) -> dict.filter(bot.used, fn(at, _) { at.0 != quest_id })
-    Some(False) | None -> bot.used
+  let slots = case had_abandoned {
+    Some(True) ->
+      dict.filter(bot.slots, fn(at, _) {
+        option.map(at, fn(at) { at.0 }) != Some(quest_id)
+      })
+    Some(False) | None -> bot.slots
   }
   let bot =
     entering.going_on(bot, fn(going) {
@@ -667,7 +682,7 @@ fn taken_back(bot: Bot, quest_id: Int) -> Bot {
     })
   Bot(
     ..bot,
-    used:,
+    slots:,
     deaths: dict.delete(bot.deaths, OnStep(quest_id: Some(quest_id))),
     log: quest_plan.returned(log: bot.log, quest_id:),
   )
@@ -1232,8 +1247,8 @@ fn carry_out(
     quest_plan.Press(creature:, cast_ms:, ..) ->
       presses.press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
     quest_plan.PressOneOf(ways:, ..) -> presses.press(bot:, ways:)
-    quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, ..) ->
-      presses.use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:)
+    quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, wound:, ..) ->
+      presses.use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:, wound:)
     quest_plan.UseToolAlone(spell4_id:, place:, cast_ms:, ..) ->
       presses.use_tool_alone(
         bot:,
@@ -1286,29 +1301,46 @@ fn carry_out(
     )
     waiting.judged(bot: hearing.heard_since(bot:, began:), action:, before:)
     |> result.map(hearing.mounted(_, since: began))
+    |> result.map(stand_counted(_, action:))
   }
   |> result.map_error(waiting.naming_the_refusal(_, action:))
 }
 
+/// The bot after a press of a unit that counted: its stand kept for the quest and slot,
+/// unless the server counts a stand again there (`Sources.reused`).
+fn stand_counted(bot: Bot, action action: quest_plan.Action) -> Bot {
+  case action, bot.working, bot.stand {
+    quest_plan.Press(..), Some(at), Some(stand)
+    | quest_plan.PressOneOf(..), Some(at), Some(stand)
+    -> {
+      use <- bool.guard(when: counts_a_unit_again(bot, at), return: bot)
+      bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+        bot_state.Slot(..slot, counted: [stand, ..slot.counted])
+      })
+    }
+    _, _, _ -> bot
+  }
+}
+
 /// On a route, the bot with the units already used for the action's quest and slot as the
-/// ones used up: an accept and a turn-in use none up, and neither does a slot whose unit the
-/// server counts again (`Sources.reused`). A play of the tutorial keeps the one set of used
-/// units it has, which its committed measure is of.
+/// ones used up and the stands it counted at left out: an accept and a turn-in use none up,
+/// and neither does a slot whose unit the server counts again (`Sources.reused`). A play of
+/// the tutorial keeps the one set of used units it has, which its committed measure is of.
 fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
   use <- bool.guard(when: option.is_none(bot.going), return: bot)
   let working = quest_plan.named(action:)
-  let spent = case action {
-    quest_plan.Accept(..) | quest_plan.TurnIn(..) | quest_plan.Hold(..) ->
-      set.new()
+  let once = case action {
+    quest_plan.Accept(..) | quest_plan.TurnIn(..) | quest_plan.Hold(..) -> None
     _ ->
-      working
-      |> option.then(fn(at) {
+      option.then(working, fn(at) {
         use <- bool.guard(when: counts_a_unit_again(bot, at), return: None)
-        option.from_result(dict.get(bot.used, at))
+        Some(at)
       })
-      |> option.unwrap(set.new())
   }
-  Bot(..bot, working:, units: Units(..bot.units, spent:))
+  // Nothing is ever used or counted under no slot, so `once` of none reads an empty record.
+  let slot = bot_state.slot_of(bot:, at: once)
+  let units = Units(..bot.units, spent: slot.used, done: slot.counted)
+  Bot(..bot, working:, units:)
 }
 
 /// Whether the server counts a use of one unit again for the objective of this quest and slot.
@@ -1381,7 +1413,8 @@ fn at_the_entry(
       deaths: dict.new(),
       going: None,
       planned_level: 1,
-      used: dict.new(),
+      stand: None,
+      slots: dict.new(),
       waited: set.new(),
       working: None,
       asked: None,
