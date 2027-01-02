@@ -114,6 +114,7 @@ pub fn the_data_device_is_refused_while_the_creature_is_near_test() -> Nil {
   let #(play, started) = at_the_data_device("Near Walker")
   let #(gone, play) = pressed(play, data_device, 1)
   assert created(gone, brinlanya) != [] as "she is within 128 m of the player"
+  let play = at_its_return(play, data_device)
   let #(again, play) = pressed(play, data_device, 2)
   assert bot_frames.cast_of(frames: again, client_cast_id: 2)
     == bot_frames.Refused(result: 100)
@@ -164,7 +165,7 @@ fn pressed(
   creature_id: Int,
   client_cast_id: Int,
 ) -> #(List(Frame), Play) {
-  let assert [unit_id, ..] = created(play.seen, creature_id)
+  let assert Ok(unit_id) = list.last(created(play.seen, creature_id))
     as "the device is in sight"
   let #(answer, have) =
     quest_bot.activate(
@@ -186,6 +187,20 @@ fn pressed(
       seen: list.append(play.seen, frames),
     ),
   )
+}
+
+/// The play once the used device is shown again, under a new unit id, after the 30 s the
+/// server holds a used object away (`used_object_release_ms`).
+fn at_its_return(play: Play, creature_id: Int) -> Play {
+  driven_time.advance(time: play.time, ms: 30_000)
+  let #(frames, have) =
+    game_wire_support.read_settled(
+      time: play.time,
+      game: play.game,
+      have: play.have,
+    )
+  assert created(frames, creature_id) != [] as "the device is shown again"
+  played_wire_support.Play(..play, have:, seen: list.append(play.seen, frames))
 }
 
 /// The unit ids of the creatures of this Creature2 row the frames create.
