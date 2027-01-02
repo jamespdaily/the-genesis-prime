@@ -56,15 +56,15 @@ import genesis_prime/data/content/refusal
 import genesis_prime/data/message/soldier_event_result.{FailTimeOut, Success}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type Creature2Id, Creature2Id, PathSoldierEventId, TargetGroupId,
+  type Creature2Id, Creature2Id, PathSoldierEventId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_event_wave
-import genesis_prime/data/table/target_group
 import genesis_prime/data/world/combatant
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
 import genesis_prime/map/map
 import genesis_prime/map/message.{SoldierEnded} as map_message
 import genesis_prime/map/soldier_event as rule
@@ -1071,23 +1071,6 @@ pub fn the_core_terminals_attackers_stand_on_its_platform_test() -> Nil {
   })
 }
 
-/// The map of event 185's press with an Exile in it: the starter's spawn is spawn 1.
-fn at_the_terminal(
-  key key: table_store.Key,
-  tables tables: table_store.Tables,
-) -> map.State {
-  let state =
-    map_support.on_tables_with_summons(
-      tables:,
-      spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
-      kinds: spawns.default_kinds(),
-      summons: content_spawn.summon_checks(key),
-    )
-  let state =
-    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
-  support.entered(state:, connection: 1, x: 0.0, faction_id: 167)
-}
-
 /// The news of the event's end among what the step told connection 1.
 fn end_told(
   taken: QuietServiceStep(map_message.Outgoing),
@@ -1153,7 +1136,7 @@ pub fn the_press_counts_first_and_the_win_second_test() -> Nil {
   // The map takes the press at 10 s, and the first wave comes 3 s later.
   let #(state, started) =
     support.press_starter(
-      state: at_the_terminal(key:, tables:),
+      state: starter_map(key:, tables:, starter: 26_268),
       at_ms: 10_000,
       connection: 1,
       event_id: 185,
@@ -1466,18 +1449,8 @@ fn brought_kinds(tables: table_store.Tables, event_id: Int) -> List(Int) {
 
 /// The creatures of the TargetGroup, a list of creatures, in the order of their ids.
 fn group_creatures(tables: table_store.Tables, group_id: Int) -> List(Int) {
-  let assert Ok(row) = target_group.get(tables:, id: TargetGroupId(group_id))
-    as "the fixture holds the TargetGroup"
-  [
-    row.data0,
-    row.data1,
-    row.data2,
-    row.data3,
-    row.data4,
-    row.data5,
-    row.data6,
-  ]
-  |> list.filter(fn(creature_id) { creature_id != 0 })
+  target_group.creatures_of(tables:, group: group_id)
+  |> list.map(fn(creature) { creature.value })
   |> list.sort(int.compare)
 }
 

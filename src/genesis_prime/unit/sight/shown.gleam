@@ -55,7 +55,7 @@
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -83,6 +83,7 @@ import genesis_prime/shared/unit/unit_facts.{
 import genesis_prime/unit/life/player_life.{type Life}
 import genesis_prime/unit/sight/held_state.{type HeldState}
 import genesis_prime/unit/sight/player_state.{type PlayerState, PlayerState}
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
@@ -553,6 +554,25 @@ pub fn place_of(
     Ok(ShownObject(place:, ..)) -> Ok(place)
     Ok(ShownPlayer(..)) | Ok(ShownPet(..)) | Error(Nil) -> Error(Nil)
   }
+}
+
+/// The places at monotonic time `now_ms` of the shown creatures and objects made from this
+/// Creature2 row, dead ones too: the client holds a corpse until the server removes the unit.
+pub fn places_of(
+  picture picture: Picture,
+  creature_id creature_id: Int,
+  now_ms now_ms: Int,
+) -> List(Place) {
+  dict.fold(picture, [], fn(places, unit_id, one) {
+    use <- bool.guard(
+      when: creature_of(shown: one) != Ok(Creature2Id(creature_id)),
+      return: places,
+    )
+    case place_of(picture:, unit_id:, now_ms:) {
+      Ok(place) -> [place, ..places]
+      Error(Nil) -> places
+    }
+  })
 }
 
 /// What the creature's rotation is held to by its owner's `CreatureFaces` news, or none for a

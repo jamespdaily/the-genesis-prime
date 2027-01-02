@@ -14,6 +14,7 @@ import bots/game_client
 import bots/quest_plan.{Aside}
 import bots/refusal_kind
 import bots/route_bot
+import bots/route_bot/doors
 import bots/route_bot/stops
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/data/table/character_creation as creation_table
@@ -1573,6 +1574,7 @@ pub fn every_code_the_server_returns_lands_under_exactly_one_refusal_kind_test()
           quest_rule.PrerequisiteType(prerequisite_type: 0),
         ),
         quest_plan.GiverNotSpawned(2002, [7]),
+        quest_plan.NoDoor(2003, doors.ground(22)),
       ],
     )
   let assert Ok(refused) =

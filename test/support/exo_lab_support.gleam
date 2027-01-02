@@ -118,16 +118,19 @@ pub const floor_stand =
 /// Flame-Watcher (35945), the floor, and Dorian Walker (42670) beside the floor, where the
 /// way back lands. Each display is the one of the creature's display group.
 pub fn stand_the_way_in(db db: pog.Connection) -> Nil {
-  list.each(
-    [
-      floor_stand,
-      "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 0, 35945, 1061, 1948, 3058.1, -827.1, 3385.0, 0, 0, 0, 21321, 0, 1117, 1117, 0, 0, null, null, false)",
-      "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 0, 42670, 1061, 1948, 2233.0, -868.4, 3771.0, 0, 0, 0, 25510, 8952, 171, 171, 0, 0, null, null, false)",
-    ],
-    fn(sql) {
-      let assert Ok(_) = pog.query(sql) |> pog.execute(db)
-        as "the stand goes in"
-      Nil
-    },
-  )
+  stand(db:, statements: [
+    floor_stand,
+    "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 0, 35945, 1061, 1948, 3058.1, -827.1, 3385.0, 0, 0, 0, 21321, 0, 1117, 1117, 0, 0, null, null, false)",
+    "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 0, 42670, 1061, 1948, 2233.0, -868.4, 3771.0, 0, 0, 0, 25510, 8952, 171, 171, 0, 0, null, null, false)",
+  ])
+}
+
+/// Runs each statement that stands something in a test's database.
+pub fn stand(
+  db db: pog.Connection,
+  statements statements: List(String),
+) -> Nil {
+  use sql <- list.each(statements)
+  let assert Ok(_) = pog.query(sql) |> pog.execute(db) as "the stand goes in"
+  Nil
 }

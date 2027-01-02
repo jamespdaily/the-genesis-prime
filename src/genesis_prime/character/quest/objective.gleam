@@ -2258,6 +2258,14 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
+      missing: "when Brinlanya Moonstone of quest 6810 appears: her row names no condition, so the server shows her once the goal of the quest's data device is done, as a guess",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "a way to finish quest 6585: its goal names Spell4 34169, which hits only a unit the player is not shown, so a press of the player's tool (Spell4 34168) is refused and counts nothing",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
       missing: "a cast of a spell aimed at the caster whose objective sets a reward pane: it counts at the go, not on a unit of the pane",
     ),
     gap.Entry(

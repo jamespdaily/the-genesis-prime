@@ -137,6 +137,22 @@ pub fn effect_row(
   ])
 }
 
+/// The values of Spell4Effects 182477, the Stealth row of Spell4 34970 (aimed at the caster,
+/// durationTime 3000, dataBits02 1), as a row of Telekinetic Strike under an id no client row
+/// holds.
+pub fn timed_stealth_row() -> List(Cell) {
+  planted_table.row(spell4_effects.schema, [
+    #("ID", Integer(99_836)),
+    #("spellId", Integer(32_893)),
+    #("targetFlags", Integer(1)),
+    #("effectType", Integer(83)),
+    #("durationTime", Integer(3000)),
+    #("dataBits02", Integer(1)),
+    #("phaseFlags", Integer(-1)),
+    #("orderIndex", Integer(9)),
+  ])
+}
+
 /// A Spell4Effects row in memory with every column 0 but its id, spell, type, aim and
 /// phases (every one), for a test of a function that reads one row.
 pub fn blank_effect(

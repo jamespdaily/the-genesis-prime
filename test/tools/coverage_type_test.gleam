@@ -688,7 +688,7 @@ pub fn the_type_8_rows_naming_only_vital_kinds_are_counted_as_handled_test() -> 
   assert !string.contains(reason, "#") as "the reason names no issue"
 }
 
-pub fn the_type_83_rows_aimed_at_other_units_or_timed_are_counted_as_not_handled_test() -> Nil {
+pub fn the_type_83_rows_aimed_at_other_units_are_counted_as_not_handled_and_a_timed_one_is_read_test() -> Nil {
   use <- owned_test.run(10_000)
   use <- unitest.tag("coverage")
   // Planted: four type 83 rows, flags 1, 2, 4 and 1 with a durationTime of 8000, and one
@@ -704,11 +704,11 @@ pub fn the_type_83_rows_aimed_at_other_units_or_timed_are_counted_as_not_handled
   assert line.rows == 4
   assert line.status
     == HandledWithGap(
-      reason: "rows aimed at another unit, behind a target prerequisite whose conditions the plan cannot check or timed (a delayTime or durationTime: timed stealth), which the plan refuses",
+      reason: "rows aimed at another unit, behind a target prerequisite whose conditions the plan cannot check or delayed (a delayTime: delayed stealth), which the plan refuses",
       fact_key: "Spell4Effects.effectType.83",
-      unread_rows: 3,
+      unread_rows: 2,
     )
-    as "two of the four rows aim only at others and the timed one is refused by the plan: three are not read"
+    as "two of the four rows aim only at others and are not read; the row with a durationTime is planned, to end at its time"
 }
 
 pub fn type_42_rows_are_counted_read_by_their_aim_test() -> Nil {

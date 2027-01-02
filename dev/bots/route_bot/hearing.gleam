@@ -107,10 +107,26 @@ pub fn heard_since(bot bot: Bot, began began: Int) -> Bot {
 
 /// The World of the last 0xAD of the frames, none when they hold none that reads.
 pub fn world_in(frames frames: List(Frame)) -> Option(Int) {
+  option.map(entered_in(frames), fn(entered) { entered.world_id })
+}
+
+/// The position the last 0xAD of the frames puts the bot at, none when they hold none that
+/// reads.
+fn position_in(frames: List(Frame)) -> Option(#(Float, Float, Float)) {
+  use entered <- option.then(entered_in(frames))
+  let value = fn(number) { float32.bits(number) |> result.try(float32.value) }
+  option.from_result({
+    use x <- result.try(value(entered.position_x))
+    use y <- result.try(value(entered.position_y))
+    use z <- result.map(value(entered.position_z))
+    #(x, y, z)
+  })
+}
+
+fn entered_in(frames: List(Frame)) -> Option(enter_world.EnterWorld) {
   bot_frames.decoded(frames, enter_world.message_id, enter_world.decode)
   |> list.last
   |> option.from_result
-  |> option.map(fn(entered) { entered.world_id })
 }
 
 /// What the bot holds after the frames it read and the bytes beyond them.
@@ -134,6 +150,7 @@ pub fn took(
     max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
     health: bot_frames.own_health_in(frames:, own: bot.own, or: bot.health),
     now_world: option.or(world_in(frames:), bot.now_world),
+    now_at: option.or(position_in(frames), bot.now_at),
     control: option.or(
       option.from_result(list.last(controls_in(frames:))),
       bot.control,
@@ -370,17 +387,22 @@ pub fn ahead(of now: Int, held held: Int, frames frames: List(Frame)) -> Int {
 
 /// What the units hold after the frames the bot read: each creature created, each unit's
 /// faction, where each unit stands, and every unit that is dead, whichever read told it
-/// (`learn_life`).
+/// (`learn_life`). A unit the client holds no more holds no tool: a respawn removes it and
+/// creates it again, so each frame is looked at in turn.
 pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
   let #(dead, deaths) =
     list.fold(frames, #(units.dead, units.deaths), learn_life)
+  let #(others, holding_tool) =
+    list.fold(frames, #(units.others, units.holding_tool), fn(held, frame) {
+      let others = game_client.observe(others: held.0, frame:)
+      #(others, set.filter(held.1, fn(pair) { dict.has_key(others, pair.0) }))
+    })
   Units(
     ..units,
     creatures: list.fold(frames, units.creatures, learn),
     factions: list.fold(frames, units.factions, learn_faction),
-    others: list.fold(frames, units.others, fn(others, frame) {
-      game_client.observe(others:, frame:)
-    }),
+    others:,
+    holding_tool:,
     dead:,
     deaths:,
     fighting: list.fold(

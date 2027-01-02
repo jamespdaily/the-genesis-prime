@@ -15,6 +15,7 @@ import bots/quest_plan.{
   StandIn, StateOf, Stop, Talk, TurnIn, UnhandledObjective, UseTool,
   UseToolAlone, UseUnit, Visit, VisitZone, WaitsOnQuest, Way,
 }
+import bots/route_bot
 import bots/route_bot/doors
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/quest/objective
@@ -351,7 +352,8 @@ fn string_of(action action: Action) -> String {
     Stop(NoGiver(quest_id:)) -> "no giver of quest " <> int.to_string(quest_id)
     Stop(..) -> "a stop"
     Accept(quest_id:, ..) -> "an accept of " <> int.to_string(quest_id)
-    Visit(..)
+    quest_plan.AcceptByCall(..)
+    | Visit(..)
     | Talk(..)
     | UseUnit(..)
     | Press(..)
@@ -897,6 +899,7 @@ fn cast_time_of(action action: Action) -> Result(#(Int, Int), Nil) {
     Press(creature:, cast_ms:, ..) | Project(creature:, cast_ms:, ..) ->
       Ok(#(creature, cast_ms))
     Accept(..)
+    | quest_plan.AcceptByCall(..)
     | PressOneOf(..)
     | UseTool(..)
     | UseToolAlone(..)
@@ -3222,8 +3225,9 @@ fn refused_ids(refusals refusals: quest_plan.Refusals) -> List(Int) {
       quest_plan.NotRead(quest_id:, ..)
       | quest_plan.GiverNotSpawned(quest_id:, ..)
       | quest_plan.GiverHidden(quest_id:, ..) -> Ok(quest_id)
-      quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
-        Error(Nil)
+      quest_plan.OutsideFamily(..)
+      | quest_plan.NoDoor(..)
+      | quest_plan.ChecksUnreadable(..) -> Error(Nil)
     }
   })
 }
@@ -4788,7 +4792,7 @@ fn exile_in_malgrave() -> quest_plan.Sources {
 
 /// The sources of a bot that stands in Exo-Lab XC42.
 fn in_the_lab(sources sources: quest_plan.Sources) -> quest_plan.Sources {
-  quest_plan.Sources(..sources, here: Some(1833))
+  quest_plan.Sources(..sources, here: Some(doors.ground(1833)))
 }
 
 pub fn quest_6844_needs_a_ride_with_the_stored_exits_loaded_test() -> Nil {
@@ -4798,7 +4802,13 @@ pub fn quest_6844_needs_a_ride_with_the_stored_exits_loaded_test() -> Nil {
   // lands at WorldLocation2 23560, in zone 1569 under 1558: a start zone's exit is no door,
   // so the goal still needs a ride.
   let doors = quest_plan_support.lab_doors()
-  assert doors.to(doors:, world: 1833) != None as "the stored rows are loaded"
+  assert doors.next_door(
+      doors:,
+      from: doors.ground(1061),
+      to: doors.ground(1833),
+    )
+    != None
+    as "the stored rows are loaded"
   let sources =
     quest_plan.Sources(
       ..exile_in_zone(zone: 1414)
@@ -4873,16 +4883,26 @@ pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
   let sources = exile_in_malgrave()
   let lab = in_the_lab(sources:)
   let landing = quest_plan_support.place_of(location_id: 29_589)
-  let door = doors.Pressed(creature: 36_236, landing:)
+  let door =
+    doors.Door(
+      from: doors.ground(1061),
+      way: doors.Pressed(creature: 36_236),
+      landing:,
+    )
   let way_back =
-    doors.Stepped(
-      pad: landing,
+    doors.Door(
+      from: doors.ground(1833),
+      way: doors.Stepped(pad: landing),
       landing: quest_plan_support.place_of(location_id: 32_715),
     )
   let turn = fn(sources, told) {
     let log = lab_log(told:)
     let action = quest_plan.next(sources:, log:)
-    #(action, quest_plan.door_for(sources:, log:, action:))
+    let through = case quest_plan.passage(sources:, log:, action:) {
+      quest_plan.By(door:, ..) -> Some(door)
+      quest_plan.Here | quest_plan.NoWay(..) -> None
+    }
+    #(action, through)
   }
   assert turn(sources, [#(7375, 1), #(7378, 2)])
     == #(TurnIn(7378, [42_670]), None)
@@ -4988,6 +5008,311 @@ pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
   assert quest_plan.offered(sources: at([]), log: done, quest_id: quest)
     == Error(quest_plan.GiverNotSpawned(quest, [35_945]))
     as "no giver stands"
+}
+
+pub fn a_portal_is_open_only_while_its_quest_is_accepted_test() -> Nil {
+  // deadline: 20 s measured: the stored exits and pads over the fixture tables
+  use <- owned_test.run(60_000)
+  // Creature2 50377 and 50402 show while Quest2 8869 or 8870 is accepted (Prerequisite
+  // 20634). Quest state 1 is accepted, 2 achieved.
+  let story = doors.ground(2173)
+  use #(faction, world_id, zone, quest) <- list.each([
+    #(quest_plan_support.exile, 51, 137, 8869),
+    #(quest_plan_support.dominion, 22, 1402, 8870),
+  ])
+  let sources = quest_plan_support.capital_sources(faction:, world_id:, zone:)
+  let open = fn(told) {
+    let log = lab_log(told:)
+    doors.next_door(
+      doors: quest_plan.opened(sources:, log:).doors,
+      from: doors.ground(world_id),
+      to: story,
+    )
+    != None
+  }
+  assert !open([]) as "not offered"
+  assert open([#(quest, 1)]) as "accepted"
+  assert !open([#(quest, 2)]) as "achieved"
+}
+
+pub fn a_story_quest_is_offered_on_any_leg_and_no_other_quest_of_its_zone_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // The ten quests of Drusera and the two the chains start with, of zones 122 and 2191.
+  assert route_bot.story_quests(side: route_bot.Exile)
+    == [10_096, 8869, 8872, 9084, 9086, 9088]
+  assert route_bot.story_quests(side: route_bot.Dominion)
+    == [10_097, 8870, 8873, 9085, 9089, 9090]
+  // A leg in Malgrave, whose zones hold neither. Quest2 9578 is another quest of zone 122.
+  let malgrave =
+    quest_plan_support.malgrave_sources(
+      faction: quest_plan_support.exile,
+      spawned: quest_plan_support.ground_stands,
+    )
+  let sources =
+    quest_plan.Sources(
+      ..malgrave,
+      story: set.from_list(route_bot.story_quests(side: route_bot.Exile)),
+    )
+  let offered = fn(quest_id) {
+    quest_plan.offered(sources:, log: lab_log(told: []), quest_id:)
+  }
+  list.each(route_bot.story_quests(side: route_bot.Exile), fn(quest_id) {
+    assert offered(quest_id) != Error(quest_plan.OutsideFamily(quest_id:))
+  })
+  assert offered(9578) == Error(quest_plan.OutsideFamily(9578))
+}
+
+pub fn a_goal_with_no_way_there_sets_the_quest_aside_by_its_place_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9088's first goal is the marker in Thayd (World 51). No door leads there from
+  // Malgrave (World 1061).
+  let malgrave =
+    quest_plan_support.malgrave_sources(
+      faction: quest_plan_support.exile,
+      spawned: quest_plan_support.ground_stands,
+    )
+  let sources =
+    quest_plan.Sources(
+      ..malgrave,
+      doors: doors.standing_in(
+        doors: quest_plan_support.capital_doors(quest_plan_support.exile),
+        world: 1061,
+      ),
+      story: set.from_list([9088]),
+      only: Some(set.from_list([9088])),
+    )
+  let held = lab_log(told: [#(9088, 1)])
+  assert quest_plan.next(sources:, log: held)
+    == quest_plan.Pass(
+      quest_id: 9088,
+      slot: Some(0),
+      kind: aside_kind.NeedsRide,
+      reason: "no door leads to World 51",
+    )
+    as "a held quest is set aside"
+  // 9086 completed at level 45, the call of 9088 rings (CommunicatorMessages 5427), and the
+  // quest is not taken.
+  let not_held = quest_plan.ring(sources:, log: lab_log(told: [#(9086, 3)]))
+  assert quest_plan.next(sources:, log: not_held) == Finished
+    as "a quest not held is not taken"
+}
+
+/// The sources of a character of the faction on a capital's leg that takes up one quest.
+fn taking_up(
+  faction faction: Int,
+  world_id world_id: Int,
+  zone zone: Int,
+  quest quest: Int,
+) -> quest_plan.Sources {
+  quest_plan.Sources(
+    ..quest_plan_support.capital_sources(faction:, world_id:, zone:),
+    only: Some(set.from_list([quest])),
+  )
+}
+
+/// Whether the quest is refused because no door leads to it.
+fn refused_for_a_door(
+  sources sources: quest_plan.Sources,
+  log log: quest_plan.Log,
+  quest_id quest_id: Int,
+) -> Bool {
+  let assert Ok(refusals) = quest_plan.refused(sources:, log:)
+    as "the plan reads the offers"
+  list.any(refusals.refused, fn(refusal) {
+    case refusal {
+      quest_plan.NoDoor(quest_id: refused, ..) -> refused == quest_id
+      _ -> False
+    }
+  })
+}
+
+pub fn a_leg_in_the_other_capital_takes_no_portal_it_cannot_come_back_from_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Creature2 50431 (World 51) and 50439 (World 22) lead to World 2189, and its pad sends each
+  // side to its own capital: an Exile of World 22 who takes the portal there lands in World 51
+  // and no door leads back.
+  use #(faction, world_id, zone, quest) <- list.each([
+    #(quest_plan_support.exile, 22, 1402, 8872),
+    #(quest_plan_support.dominion, 51, 137, 8873),
+  ])
+  let sources = taking_up(faction:, world_id:, zone:, quest:)
+  let held = lab_log(told: [#(quest, 1)])
+  assert doors.next_door(
+      doors: quest_plan.opened(sources:, log: held).doors,
+      from: doors.ground(world_id),
+      to: doors.ground(2189),
+    )
+    == None
+    as "no way through the other capital's portal"
+  let assert quest_plan.Pass(kind: aside_kind.NeedsRide, ..) =
+    quest_plan.next(sources:, log: held)
+    as "the held quest is set aside"
+}
+
+pub fn a_story_quest_with_no_way_on_a_leg_stays_for_a_later_one_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 8870 is given by a call (CommunicatorMessages 4983) and handed in to Creature2
+  // 61415, who stands in the Enigma Chamber under Illium. No door leaves Farside (World 1421).
+  let at = fn(world_id, zone) {
+    taking_up(
+      faction: quest_plan_support.dominion,
+      world_id:,
+      zone:,
+      quest: 8870,
+    )
+  }
+  let farside = at(1421, 936)
+  let done = quest_plan.ring(sources: farside, log: lab_log([#(10_097, 3)]))
+  let action = quest_plan.next(sources: farside, log: done)
+  assert action == Finished as "neither taken nor set aside"
+  assert refused_for_a_door(sources: farside, log: done, quest_id: 8870)
+  let carried = quest_plan.sent(log: done, action:)
+  let wilderrun = at(22, 1402)
+  assert quest_plan.next(
+      sources: wilderrun,
+      log: quest_plan.ring(sources: wilderrun, log: carried),
+    )
+    == Accept(8870, [61_415], True)
+    as "taken on the leg that has the way"
+}
+
+pub fn a_quest_whose_giver_no_door_leads_to_is_not_taken_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // A Dominion character on the leg in Thayd (World 51) has no way to Creature2 61415.
+  let sources =
+    taking_up(
+      faction: quest_plan_support.dominion,
+      world_id: 51,
+      zone: 137,
+      quest: 8870,
+    )
+  let done = quest_plan.ring(sources:, log: lab_log([#(10_097, 3)]))
+  assert quest_plan.next(sources:, log: done) == Finished
+  let assert Ok(refusals) = quest_plan.refused(sources:, log: done)
+  assert list.contains(
+    refusals.refused,
+    quest_plan.NoDoor(8870, doors.Area(22, Some(doors.Chamber))),
+  )
+    as "refused by the place of its receiver"
+}
+
+pub fn a_story_quest_with_a_goal_no_door_leads_to_is_not_taken_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Quest2 9085 is handed in to Creature2 61415, whom the doors under Illium reach. Its
+  // second goal is a zone of a story world, and these stands hold no portal into it.
+  let sources =
+    taking_up(
+      faction: quest_plan_support.dominion,
+      world_id: 22,
+      zone: 1402,
+      quest: 9085,
+    )
+  let done = quest_plan.ring(sources:, log: lab_log([#(8873, 3)]))
+  assert quest_plan.next(sources:, log: done) == Finished
+    as "neither taken nor set aside"
+  assert refused_for_a_door(sources:, log: done, quest_id: 9085)
+}
+
+pub fn a_giver_behind_a_shut_door_is_asked_for_by_call_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Creature2 61415 is planted in World 2173 alone (WorldLocation2 38712), behind the portal
+  // 50402, which shows only while 8870 is held. No client row stands it there.
+  let places =
+    quest_plan_support.capital_places()
+    |> dict.upsert(22, fn(held) {
+      dict.delete(option.unwrap(held, dict.new()), 61_415)
+    })
+    |> dict.insert(
+      2173,
+      dict.from_list([#(61_415, [quest_plan_support.position_of(38_712)])]),
+    )
+  let sources =
+    taking_up(
+      faction: quest_plan_support.dominion,
+      world_id: 22,
+      zone: 1402,
+      quest: 8870,
+    )
+  let planted =
+    quest_plan.Sources(
+      ..sources,
+      doors: doors.of(
+          side: quest_plan_support.dominion,
+          exits: quest_plan_support.stored_exits(),
+          pads: quest_plan_support.stored_pads(),
+          stands: doors.stands(rooms: quest_plan_support.rooms(), places:),
+          rooms: quest_plan_support.rooms(),
+          legs: route_bot.door_legs(),
+        )
+        |> doors.standing_in(world: 22),
+    )
+  let done = quest_plan.ring(sources: planted, log: lab_log([#(10_097, 3)]))
+  assert quest_plan.next(sources: planted, log: done)
+    == quest_plan.AcceptByCall(8870)
+}
+
+pub fn a_goal_with_every_door_shut_is_not_walked_to_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // The one door here is the portal 50377, planted to land under Illium (WorldLocation2
+  // 45956), and no pad. It is shut without 8869 or 8870. 9088's first goal is in Thayd.
+  let malgrave =
+    quest_plan_support.malgrave_sources(
+      faction: quest_plan_support.exile,
+      spawned: quest_plan_support.ground_stands,
+    )
+  let sources =
+    quest_plan.Sources(
+      ..malgrave,
+      doors: doors.of(
+        side: quest_plan_support.exile,
+        exits: [#(50_377, quest_plan_support.place_of(45_956))],
+        pads: [],
+        stands: doors.stands(
+          rooms: quest_plan_support.rooms(),
+          places: quest_plan_support.capital_places(),
+        ),
+        rooms: quest_plan_support.rooms(),
+        legs: route_bot.door_legs(),
+      ),
+      story: set.from_list([9088]),
+      only: Some(set.from_list([9088])),
+    )
+  assert !doors.is_empty(sources.doors) as "a door is stored"
+  assert quest_plan.next(sources:, log: lab_log(told: [#(9088, 1)]))
+    == quest_plan.Pass(
+      quest_id: 9088,
+      slot: Some(0),
+      kind: aside_kind.NeedsRide,
+      reason: "no door leads to World 51",
+    )
+}
+
+pub fn a_story_quest_whose_giver_no_door_leads_to_is_refused_by_its_place_test() -> Nil {
+  // deadline: 20 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // 8870's call has not rung, so only Creature2 61415 in the Enigma Chamber would give it.
+  // No door leaves Farside (World 1421).
+  let sources =
+    taking_up(
+      faction: quest_plan_support.dominion,
+      world_id: 1421,
+      zone: 936,
+      quest: 8870,
+    )
+  assert quest_plan.offered(
+      sources:,
+      log: lab_log([#(10_097, 3)]),
+      quest_id: 8870,
+    )
+    == Error(quest_plan.NoDoor(8870, doors.Area(22, Some(doors.Chamber))))
 }
 
 pub fn a_goal_with_six_linked_creatures_is_pressed_on_any_of_them_test() -> Nil {

@@ -1,6 +1,7 @@
 //// What the tests of the tutorial bot's planner (`bots/quest_plan`) share: its sources over
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
+import bots/game_client
 import bots/quest_plan.{
   type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
   Scripts, Sources, UseUnit,
@@ -15,6 +16,7 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/objective
 import genesis_prime/character/quest/tool_objective
 import genesis_prime/data/message/enter_world.{EnterWorld}
+import genesis_prime/data/message/float32
 import genesis_prime/data/message/unit_stat_change
 import genesis_prime/data/message/unit_stat_changed.{UnitStatChanged}
 import genesis_prime/data/message/unit_stat_level.{UnitStatLevel}
@@ -34,7 +36,7 @@ import genesis_prime/shared/player/top_zone
 import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/unit/movement/projector
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/list
 import gleam/option.{None, Some}
@@ -125,6 +127,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     holdouts: [],
     doors: doors.none(),
     here: None,
+    story: set.new(),
     only: None,
   )
 }
@@ -537,12 +540,120 @@ pub fn doors_standing(lab lab: List(Int)) -> doors.Doors {
     exits: stored_exits(),
     pads: stored_pads(),
     stands: dict.from_list([
-      #(1061, set.from_list(ground_stands)),
-      #(1833, set.from_list(lab)),
+      #(doors.ground(1061), set.from_list(ground_stands)),
+      #(doors.ground(1833), set.from_list(lab)),
     ]),
+    rooms: rooms(),
     legs: route_bot.door_legs(),
   )
   |> doors.standing_in(world: 1061)
+}
+
+/// The rooms under the capitals, their landings read from the fixture tables.
+pub fn rooms() -> doors.Rooms {
+  let assert Ok(rooms) = doors.rooms(tables: fixture_tables.shared())
+    as "the fixture tables hold each room's landing"
+  rooms
+}
+
+/// A position x, y, z.
+fn at(x: Float, y: Float, z: Float) -> #(Float, Float, Float) {
+  #(x, y, z)
+}
+
+/// A WorldLocation2's position.
+pub fn position_of(location_id location_id: Int) -> #(Float, Float, Float) {
+  game_client.point_of(place: place_of(location_id))
+}
+
+/// Where the creatures of the capitals' doors and receivers stand, by world and creature:
+/// 62142, 62159, 62188 and 61412 are rows of the world database, 62186, 62187, 62189 and
+/// 61415 of the place file `receiver_rooms`, and the portals of `drusera_portals` stand at
+/// WorldLocation2 40023 in Thayd and 40027 in Illium.
+pub fn capital_places() -> Dict(Int, Dict(Int, List(#(Float, Float, Float)))) {
+  dict.from_list([
+    #(
+      22,
+      dict.from_list([
+        #(62_188, [at(-3458.512, -879.9229, -1054.016)]),
+        #(62_186, [at(-3153.83, -1034.367, -1781.568)]),
+        #(62_187, [at(-3253.91, -1026.505, -1791.011)]),
+        #(62_189, [at(-3156.048, -1037.313, -1760.541)]),
+        #(61_415, [at(-3251.606, -1026.71, -1827.412)]),
+        #(50_402, [position_of(40_027)]),
+        #(50_439, [position_of(40_027)]),
+      ]),
+    ),
+    #(
+      51,
+      dict.from_list([
+        #(62_142, [at(3871.625, -892.5154, -3067.943)]),
+        #(62_159, [at(3769.559, -1104.244, -1346.852)]),
+        #(61_412, [at(3757.754, -1108.519, -1251.891)]),
+        #(50_377, [position_of(40_023)]),
+        #(50_431, [position_of(40_023)]),
+      ]),
+    ),
+  ])
+}
+
+/// The doors of the stored exits and pads for a side, with the capitals' stands.
+pub fn capital_doors(side side: Int) -> doors.Doors {
+  doors.of(
+    side:,
+    exits: stored_exits(),
+    pads: stored_pads(),
+    stands: doors.stands(rooms: rooms(), places: capital_places()),
+    rooms: rooms(),
+    legs: route_bot.door_legs(),
+  )
+}
+
+/// The sources of a character of the faction on a leg of a capital's world and zone: the
+/// creatures of the capital's open ground spawned, its doors and the side's story quests.
+pub fn capital_sources(
+  faction faction: Int,
+  world_id world_id: Int,
+  zone zone: Int,
+) -> Sources {
+  let tables = fixture_tables.shared()
+  let doors = doors.standing_in(doors: capital_doors(faction), world: world_id)
+  let spawned = doors.stands_in(doors:, area: doors.ground(world_id))
+  let base = case faction == dominion {
+    True -> dominion_zone_sources_over(tables:, spawned:)
+    False -> zone_sources_over(tables:, spawned:)
+  }
+  let base = base |> in_world(world_id:) |> in_zone(zone:)
+  Sources(
+    ..base,
+    doors:,
+    story: set.from_list(
+      route_bot.story_quests(side: route_bot.side_of(faction_id: faction)),
+    ),
+    scripts: Scripts(
+      ..base.scripts,
+      rows: objective.ScriptRows(
+        ..base.scripts.rows,
+        stored_places: goal_places(),
+      ),
+    ),
+  )
+}
+
+/// The 0xAD that puts the bot in the world of a WorldLocation2, at its place.
+pub fn landed(location_id location_id: Int) -> Frame {
+  let place = place_of(location_id)
+  message_support.encoded_frame(
+    enter_world.message_id,
+    enter_world.encode(EnterWorld(
+      world_id: start_place.world_id(place),
+      position_x: float32.to_bits(start_place.x(place)),
+      position_y: float32.to_bits(start_place.y(place)),
+      position_z: float32.to_bits(start_place.z(place)),
+      unread_5: 0,
+      unread_6: 0,
+    )),
+  )
 }
 
 /// The goal places the migrations store, read once for the run.

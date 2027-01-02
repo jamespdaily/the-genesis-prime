@@ -169,6 +169,7 @@ import genesis_prime/shared/creature/creature_unit_type.{
 import genesis_prime/shared/creature/field_unit
 import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/creature/killed_unit
+import genesis_prime/shared/creature/quest_stand
 import genesis_prime/shared/creature/spawn_cell.{type Cells}
 import genesis_prime/shared/creature/spawn_ground
 import genesis_prime/shared/creature/static_object.{type StaticObject}
@@ -4027,9 +4028,12 @@ fn bases_shared(shared shared: Shared, bases bases: Bases) -> #(Bases, Shared) {
 }
 
 /// The creature's visibility prerequisite, `None` for 0, which the client reads
-/// as no prerequisite.
+/// as no prerequisite; the server's own gate where it gives the creature one
+/// (`quest_stand`).
 fn visibility_of(creature creature: Creature2) -> Option(PrerequisiteId) {
-  let prerequisite_id = creature2.prerequisite_id_visibility(creature)
+  let prerequisite_id =
+    quest_stand.gate_of(creature_id: creature.id)
+    |> result.unwrap(creature2.prerequisite_id_visibility(creature))
   use <- bool.guard(when: prerequisite_id.value == 0, return: None)
   Some(prerequisite_id)
 }
@@ -4127,7 +4131,7 @@ fn loaded_prerequisite(
       let found =
         prerequisite.load(
           id: prerequisite_id,
-          lookups: prerequisite.lookups_of(tables:),
+          lookups: quest_stand.lookups(prerequisite.lookups_of(tables:)),
         )
       #(dict.insert(cache, prerequisite_id.value, found), found)
     }

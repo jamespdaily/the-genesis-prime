@@ -23,6 +23,9 @@
 //// - Type 10: gender, type 109: World (`Prerequisite.prerequisiteTypeId.10`, `.109`).
 //// - Types 1, 2, 3 and 52: level, race, class and path (`Prerequisite.prerequisiteTypeId.1`).
 //// - Type 26: the player is in the zone or one above it (`Prerequisite.prerequisiteTypeId.26`).
+//// - Type 31: whether a unit of the Creature2 stands within the value of the player, by the
+////   units the player is shown, corpses too (`Prerequisite.prerequisiteTypeId.31`, `0x14049ed50`).
+////   Only a player's press holds them (`Surroundings`).
 //// - Types 38 and 39: who the first unit is (`Prerequisite.prerequisiteTypeId.38`, `.39`).
 //// - Type 44: the first unit is in the TargetGroup the value names, by its Creature2 id and
 ////   current faction (`Prerequisite.prerequisiteTypeId.44`, `0x14049ee40`, `0x1403b4a20`).
@@ -72,6 +75,7 @@ import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
@@ -419,6 +423,11 @@ type Condition {
   /// Type 130: whether the first unit carries a cast by the second unit whose spell is
   /// in the spell group (`Prerequisite.prerequisiteTypeId.130`, `0x140469a70`).
   CarriesCasterGroup(comparison: Comparison, group: Int)
+  /// Type 31: whether the checking player holds a unit of the Creature2 row within `within`
+  /// of itself (`Prerequisite.prerequisiteTypeId.31`, `0x14049ed50`): the distance in x, y
+  /// and z with no hit radius, equal counting as within. Comparison 1 passes when one is
+  /// held, 2 when none is, any other fails. The second unit is not used.
+  CreatureNearby(comparison: Comparison, creature_id: Int, within: Int)
   /// Type 108: whether the second unit stands in the arc around the first unit's
   /// facing, `None` for the objectId 0 that names no arc
   /// (`Prerequisite.prerequisiteTypeId.108`, `0x14049d940`).
@@ -768,6 +777,20 @@ pub type Subject {
     /// client's answer, which type 170 reads (`0x14049c880`): `None` for every check but a
     /// press of a unit, so type 170 is not read for it.
     open_interactions: Option(List(Int)),
+    /// Where the checking player stands and the units its client holds, which type 31 reads
+    /// (`0x14049ed50`): `None` for a check with no picture of them, whose conditions of
+    /// type 31 are not read.
+    surroundings: Option(Surroundings),
+  )
+}
+
+/// Where the checking player stands and the units its client holds: every unit the server has
+/// sent this player and not removed, corpses too (`game.unit_list`).
+pub type Surroundings {
+  Surroundings(
+    player: Place,
+    /// The places of the held units made from this Creature2 row.
+    held: fn(Int) -> List(Place),
   )
 }
 
@@ -902,6 +925,7 @@ pub fn of_struck(
     first_unit: unit,
     goals:,
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -957,6 +981,7 @@ pub fn of_target(
     first_unit: NonPlayer(creature2_id: creature_id),
     goals:,
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1064,6 +1089,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     first_unit: NonPlayer(creature2_id: facts.creature_id),
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1097,6 +1123,7 @@ pub fn bare_subject() -> Subject {
     first_unit: UnknownUnit,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1209,6 +1236,7 @@ pub fn of_wearer(
     first_unit: TheChecker,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1637,6 +1665,7 @@ pub fn live_cast_of(
     | PlaneShared(..)
     | MountAllowedHere(..)
     | CarriesCasterGroup(..)
+    | CreatureNearby(..)
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
@@ -2034,6 +2063,12 @@ fn condition_of(
         objective: object_id,
         value:,
       )
+    31 ->
+      CreatureNearby(
+        comparison: comparison_of(comparison),
+        creature_id: object_id,
+        within: unsigned(value),
+      )
     232 -> PlaneShared(comparison: comparison_of(comparison), value:)
     239 ->
       ActionSetOpen(comparison: comparison_of(comparison), action_set: value)
@@ -2148,6 +2183,7 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | PlaneShared(..)
     | MountAllowedHere(..)
     | CarriesCasterGroup(..)
+    | CreatureNearby(..)
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
@@ -2309,6 +2345,7 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | PlaneShared(..)
       | MountAllowedHere(..)
       | CarriesCasterGroup(..)
+      | CreatureNearby(..)
       | InArc(..)
       | WorldDistance(..)
       | HeldTradeskillTier(..)
@@ -2420,6 +2457,7 @@ pub fn objective_links(
       | PlaneShared(..)
       | MountAllowedHere(..)
       | CarriesCasterGroup(..)
+      | CreatureNearby(..)
       | InArc(..)
       | WorldDistance(..)
       | HeldTradeskillTier(..)
@@ -2459,6 +2497,7 @@ pub fn press_unread_types(
       StackCountByCaster(..) -> [60]
       InArc(..) -> [108]
       CarriesCasterGroup(..) -> [130]
+      CreatureNearby(..) -> [31]
       DyeUnlocked(ramp_prerequisite: Some(ramp), ..) ->
         press_unread_types(prerequisite: ramp)
       Nested(row: None, ..)
@@ -2548,7 +2587,8 @@ pub const casts_held_types = [15, 59, 102, 129]
 
 /// The PrerequisiteTypes of the conditions the client decides and a check of the character
 /// does not, in the prerequisite and the rows it nests, each once: those the server does not
-/// decode, and type 170, which only a press of a unit reads.
+/// decode, type 170, which only a press of a unit reads, and type 31, which only a player's
+/// press reads, as it reads the units the player is shown.
 pub fn unread_types(prerequisite prerequisite: Prerequisite) -> List(Int) {
   unread_by(prerequisite:, on_the_character: True, reading_height: True)
 }
@@ -2582,6 +2622,7 @@ fn unread_by(
       Nested(row: Some(nested), ..) ->
         unread_by(prerequisite: nested, on_the_character:, reading_height:)
       InteractionActive(..) -> [170]
+      CreatureNearby(..) -> [31]
       AchievementCompleted(..) if !on_the_character -> [7]
       AchievementBitSet(..) if !on_the_character -> [201]
       EntitlementCount(..) if !on_the_character -> [273]
@@ -2699,10 +2740,6 @@ pub fn prerequisite_type_reading(
     20 ->
       open("Which server message sets the group object and its member count")
     24 -> open("What the bit set holds")
-    31 ->
-      open(
-        "What the list at game word 0x6f30 holds and what slot 8 of an entry returns",
-      )
     63 -> open("Which unit a VisualEffect's prerequisite is checked against")
     80 -> open("That slot 0x40 returns the current health in each unit class")
     95 ->
@@ -2866,6 +2903,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     | PlaneShared(..)
     | MountAllowedHere(..)
     | CarriesCasterGroup(..)
+    | CreatureNearby(..)
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
@@ -3207,6 +3245,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     | PlaneShared(..)
     | MountAllowedHere(..)
     | CarriesCasterGroup(..)
+    | CreatureNearby(..)
     | InArc(..)
     | WorldDistance(..)
     | HeldTradeskillTier(..)
@@ -3767,6 +3806,19 @@ fn condition_decided(
           )
       },
     )
+    CreatureNearby(comparison:, creature_id:, within:) -> #(
+      rolls,
+      // Which unit the server shows stays its own choice: a visibility prerequisite of this
+      // type is not decided, so its unit stays shown.
+      case purpose, subject.surroundings {
+        Gating, Some(surroundings) ->
+          asked(
+            comparison:,
+            holds: holds_nearby(surroundings:, creature_id:, within:),
+          )
+        Gating, None | Showing, _ -> NotRead(prerequisite_type: 31)
+      },
+    )
     CarriesCasterGroup(comparison:, group:) -> #(
       rolls,
       case subject.second_unit {
@@ -3897,6 +3949,20 @@ fn checklist_bit_set(entry entry: AchievementEntry, bit bit: Int) -> Bool {
       int.bitwise_and(word, int.bitwise_shift_left(1, place)) != 0
     Error(Nil) -> False
   }
+}
+
+/// Whether a unit of the Creature2 row the player holds is at most `within` from it, in x, y
+/// and z (`0x14049ed50`).
+fn holds_nearby(
+  surroundings surroundings: Surroundings,
+  creature_id creature_id: Int,
+  within within: Int,
+) -> Bool {
+  let limit = int.to_float(within)
+  list.any(surroundings.held(creature_id), fn(place) {
+    start_place.squared_distance(first: surroundings.player, second: place)
+    <=. limit *. limit
+  })
 }
 
 /// What a quest condition gives from the subject's quest log: `NotRead` of its type when
@@ -4396,6 +4462,10 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Prerequisites",
+      missing: "type 31 (a unit within a distance of the player) outside a player's press: only a press of a unit, a cast in the world and a summoned unit's go-to read it, so the spell plan treats an effect row behind it as unread, and the visibility of a creature and the character's checks read it as not read; and the other players, the pets and the bots the client counts too: the server looks only at shown creatures and objects",
+    ),
+    gap.Entry(
+      area: "Prerequisites",
       missing: "types 7 and 201 where the spell plan checks a gate: it treats them as unread on the unit side, so it refuses an effect row and a Proxy's press gate behind one, while a cast's own gates and a creature's activate, animation state, animation priority and visibility gates read the unit's copy of the entries",
     ),
     gap.Entry(
@@ -4584,5 +4654,6 @@ pub fn entering_subject(
     first_unit: TheChecker,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
