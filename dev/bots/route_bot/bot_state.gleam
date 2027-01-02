@@ -316,7 +316,8 @@ pub type Kept {
 
 /// Where a route stands: the zones moved on to, the kills made in this one and at one level,
 /// the level and reason a hunt ended, the hunts that failed running, the creatures this zone's
-/// hunts leave out, whether this zone's exit was tried, the quests completed before the route and the quests abandoned.
+/// hunts leave out, whether this zone's exit was tried, the quests completed before the route
+/// and the quests abandoned.
 pub type Going {
   Going(
     route: Route,
