@@ -5198,12 +5198,13 @@ pub fn a_quest_whose_giver_no_door_leads_to_is_not_taken_test() -> Nil {
 pub fn a_story_quest_with_a_goal_no_door_leads_to_is_not_taken_test() -> Nil {
   // deadline: 20 s measured: the planner over the fixture tables
   use <- owned_test.run(60_000)
-  // Quest2 9085's second goal is a zone of a story world, which no door leaving Farside reaches.
+  // Quest2 9085 is handed in to Creature2 61415, whom the doors under Illium reach. Its
+  // second goal is a zone of a story world, and these stands hold no portal into it.
   let sources =
     taking_up(
       faction: quest_plan_support.dominion,
-      world_id: 1421,
-      zone: 936,
+      world_id: 22,
+      zone: 1402,
       quest: 9085,
     )
   let done = quest_plan.ring(sources:, log: lab_log([#(8873, 3)]))
