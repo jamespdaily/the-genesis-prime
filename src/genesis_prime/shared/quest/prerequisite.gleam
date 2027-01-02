@@ -3910,8 +3910,6 @@ fn checklist_bit_set(entry entry: AchievementEntry, bit bit: Int) -> Bool {
   }
 }
 
-/// What a quest condition gives from the subject's quest log: `NotRead` of its type when
-/// the subject holds none (a creature's side).
 /// Whether a unit of the Creature2 row the player holds is at most `within` from it, in x, y
 /// and z (`0x14049ed50`).
 fn holds_nearby(
@@ -3926,6 +3924,8 @@ fn holds_nearby(
   })
 }
 
+/// What a quest condition gives from the subject's quest log: `NotRead` of its type when
+/// the subject holds none (a creature's side).
 fn with_quest_log(
   subject subject: Subject,
   prerequisite_type prerequisite_type: Int,

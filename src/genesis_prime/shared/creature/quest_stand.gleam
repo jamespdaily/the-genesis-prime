@@ -5,7 +5,9 @@
 //// goal of quest 6810's data device (its objective of index 0) is done, and stays shown
 //// after the quest is completed. The device's Prerequisite 11604 opens only while the player
 //// holds no unit of her within 128 m, so a player shown her before the data is taken could
-//// never take it.
+//// never take it. No client row and no retail record says when she appears. The lead is
+//// bezgelor, which gates her on the same quest and shows her only while the quest's kill
+//// goal is open; this server does not hide her again.
 ////
 //// ```
 //// spawn gate ─▶ PrerequisiteId -31923 ─▶ a row of type 68 (objective done) the server holds
