@@ -169,7 +169,7 @@ pub fn each_stored_exit_and_pad_has_a_class_test() -> Nil {
   use <- owned_test.run(60_000)
   let exits = quest_plan_support.stored_exits()
   let pads = quest_plan_support.stored_pads()
-  assert list.length(exits) == 39
+  assert list.length(exits) == 45
   assert list.length(pads) == 97
   assert list.all(exits, fn(exit) {
     doors.class_of_exit(
