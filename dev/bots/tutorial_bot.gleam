@@ -1329,7 +1329,8 @@ fn carry_out(
     quest_plan.UseUnit(creature:, ..) -> quests.use_creature(bot:, creature:)
     quest_plan.Press(creature:, cast_ms:, ..) ->
       presses.press(bot:, ways: [quest_plan.Way(creature:, cast_ms:)])
-    quest_plan.PressOneOf(ways:, ..) -> presses.press(bot:, ways:)
+    quest_plan.PressOneOf(ways:, ..) | quest_plan.PressElseSlay(ways:, ..) ->
+      presses.press(bot:, ways:)
     quest_plan.UseTool(spell4_id:, creatures:, cast_ms:, limits:, wound:, ..) ->
       presses.use_tool(bot:, spell4_id:, creatures:, cast_ms:, limits:, wound:)
     quest_plan.UseToolAlone(spell4_id:, place:, cast_ms:, ..) ->

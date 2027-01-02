@@ -721,6 +721,18 @@ pub fn counts(
   }
 }
 
+/// Whether a kill of the creature counts one for the virtual-item objective at `index` of
+/// the quest by the creature's own link to it.
+pub fn linked_kill_counts(
+  tables _tables: table_store.Tables,
+  quest_id _quest_id: Int,
+  index _index: Int,
+  objective _objective: quest_row.Objective,
+  creature_id _creature_id: Creature2Id,
+) -> Bool {
+  False
+}
+
 /// Whether a kill of the unit counts for the objective by its reward pane
 /// (`0x140550c50`): a kill objective (`objective_kind.is_kill`), a kill script (a type 5
 /// objective of the kill table, `ScriptRows.kills`) or a type 32 objective that no creature

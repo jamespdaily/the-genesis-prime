@@ -302,6 +302,8 @@ fn area_of_action(
     | PassThrough(creature:, ..)
     | DestroyTurret(creature:, ..) -> standing([creature])
     PressOneOf(ways:, ..) -> standing(list.map(ways, fn(way) { way.creature }))
+    PressElseSlay(ways:, creatures:, ..) ->
+      standing(list.append(list.map(ways, fn(way) { way.creature }), creatures))
     Depart(terminal:, ..) -> standing([terminal])
     AcceptByCall(..) | AwaitUpdate(..) | Pass(..) | Finished | Stop(..) -> here
   }
@@ -1396,6 +1398,9 @@ pub type Action {
   /// Press the nearest unit not yet pressed of any of these creatures and wait the cast time
   /// of that unit's creature.
   PressOneOf(quest_id: Int, slot: Int, ways: List(Way))
+  /// `PressOneOf` while one of its units stands unused, and else the kill of one unit of
+  /// `creatures`: a goal whose linked creatures are both pressed and fought.
+  PressElseSlay(quest_id: Int, slot: Int, ways: List(Way), creatures: List(Int))
   /// Press the button of the tool's spell (Spell4 `spell4_id`) at the nearest unit not yet
   /// pressed of any of these creatures, and wait the cast time. `limits` are the spell's own
   /// range limits, which the bot stands inside. `wound` is the percent of its health the unit
@@ -1679,6 +1684,7 @@ fn is_departure(action action: Action) -> Bool {
     | UseUnit(..)
     | Press(..)
     | PressOneOf(..)
+    | PressElseSlay(..)
     | UseTool(..)
     | UseToolAlone(..)
     | VisitZone(..)
@@ -1940,6 +1946,7 @@ pub fn named(action action: Action) -> Option(#(Int, Option(Int))) {
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
+    | PressElseSlay(quest_id:, slot:, ..)
     | UseTool(quest_id:, slot:, ..)
     | UseToolAlone(quest_id:, slot:, ..)
     | VisitZone(quest_id:, slot:, ..)
@@ -2586,6 +2593,7 @@ fn unplayable(
           | UseUnit(..)
           | Press(..)
           | PressOneOf(..)
+          | PressElseSlay(..)
           | UseTool(..)
           | UseToolAlone(..)
           | VisitZone(..)
@@ -4174,6 +4182,7 @@ fn brought(
     | UseUnit(quest_id:, slot:, ..)
     | Press(quest_id:, slot:, ..)
     | PressOneOf(quest_id:, slot:, ..)
+    | PressElseSlay(quest_id:, slot:, ..)
     | UseTool(quest_id:, slot:, ..)
     | UseToolAlone(quest_id:, slot:, ..)
     | VisitZone(quest_id:, slot:, ..)

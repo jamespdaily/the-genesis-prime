@@ -151,6 +151,46 @@ pub fn entered(
   #(Play(time:, game:, have:, seen:, player:, character:, cast_id: 1), started)
 }
 
+/// The statement that stands one unit of a Creature2 row on a server's content tables, as
+/// a `Setup` takes it. `prop` is the map object the unit is bound to, 0 for none.
+pub fn stand(
+  entity_type entity_type: Int,
+  creature creature: Int,
+  world world: Int,
+  area area: Int,
+  at at: #(Float, Float, Float),
+  display display: Int,
+  outfit outfit: Int,
+  faction faction: Int,
+  prop prop: Int,
+) -> String {
+  "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, facing_guess) values ('server_choice', "
+  <> int.to_string(entity_type)
+  <> ", "
+  <> int.to_string(creature)
+  <> ", "
+  <> int.to_string(world)
+  <> ", "
+  <> int.to_string(area)
+  <> ", "
+  <> float.to_string(at.0)
+  <> ", "
+  <> float.to_string(at.1)
+  <> ", "
+  <> float.to_string(at.2)
+  <> ", 0, 0, 0, "
+  <> int.to_string(display)
+  <> ", "
+  <> int.to_string(outfit)
+  <> ", "
+  <> int.to_string(faction)
+  <> ", "
+  <> int.to_string(faction)
+  <> ", "
+  <> int.to_string(prop)
+  <> ", 0, false)"
+}
+
 fn filled(database database: String, setup setup: Setup) -> Nil {
   list.each(setup.places, fn(place) {
     let assert Ok(_) =
@@ -280,6 +320,19 @@ pub fn standing(
 
 /// The quest handed in over the communicator.
 pub fn handed_in(play: Play, quest_id: Int) -> Play {
+  turned_in(play, quest_id, by_communicator: True)
+}
+
+/// The quest handed in to the creature that receives it, which stands by the player.
+pub fn handed_in_at(play: Play, quest_id: Int) -> Play {
+  turned_in(play, quest_id, by_communicator: False)
+}
+
+fn turned_in(
+  play: Play,
+  quest_id: Int,
+  by_communicator by_communicator: Bool,
+) -> Play {
   let #(answer, have) =
     quest_bot.turn_in_settled(
       game: play.game,
@@ -287,7 +340,7 @@ pub fn handed_in(play: Play, quest_id: Int) -> Play {
       read: reading(play.time),
       quest_id:,
       reward_id: 0,
-      by_communicator: True,
+      by_communicator:,
     )
   assert told_state(answer.frames, quest_id, 3)
     as { "Quest2 " <> int.to_string(quest_id) <> " is handed in" }

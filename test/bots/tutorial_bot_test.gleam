@@ -591,7 +591,7 @@ const player = 0x1
 /// The Spell4 of the interrupting press's cast, whose root its Proxy child names.
 const interrupter_spell4 = 58_591
 
-fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
+pub fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
   cast_frame.went_frame(go: SpellGo(
     cast_id:,
     ignore_cooldown: 0,
@@ -1148,6 +1148,7 @@ fn stand_in_run(
         | quest_plan.UseUnit(..)
         | quest_plan.Press(..)
         | quest_plan.PressOneOf(..)
+        | quest_plan.PressElseSlay(..)
         | quest_plan.UseTool(..)
         | quest_plan.UseToolAlone(..)
         | quest_plan.VisitZone(..)
