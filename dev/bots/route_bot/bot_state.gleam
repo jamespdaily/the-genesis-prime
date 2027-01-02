@@ -16,6 +16,7 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option}
+import gleam/result
 import gleam/set.{type Set}
 
 /// What the caller gives the bot to move the world on.
@@ -176,7 +177,7 @@ pub type Units {
     fighting: Set(Int),
     /// The faction each unit's 0x262 gave it, the bot's own unit among them.
     factions: Dict(Int, Int),
-    /// The stands the goal in hand has counted at (`Bot.counted`): the bot looks for no unit
+    /// The stands the goal in hand has counted at (`Slot.counted`): the bot looks for no unit
     /// there.
     done: List(Point),
   )
@@ -194,6 +195,36 @@ pub fn no_units() -> Units {
     factions: dict.new(),
     done: [],
   )
+}
+
+/// What the bot keeps for one slot of one quest.
+pub type Slot {
+  Slot(
+    /// The units used up for the slot: a unit used for one objective still counts for
+    /// another, and still takes a turn-in.
+    used: Set(Int),
+    /// The stands where a press counted, for a slot whose server counts a stand once: a body
+    /// that respawns there counts nothing, under whatever unit id.
+    counted: List(Point),
+    /// How many units in a row a wounded press lost (`presses.use_tool`).
+    lost: Int,
+  )
+}
+
+/// What is kept for the slot `at` of `Bot.slots`: nothing used, counted or lost when the bot
+/// holds no record of it.
+pub fn slot_of(bot bot: Bot, at at: Option(#(Int, Option(Int)))) -> Slot {
+  dict.get(bot.slots, at)
+  |> result.unwrap(Slot(used: set.new(), counted: [], lost: 0))
+}
+
+/// The bot with the record of the slot `at` changed by `change`.
+pub fn with_slot(
+  bot bot: Bot,
+  at at: Option(#(Int, Option(Int))),
+  change change: fn(Slot) -> Slot,
+) -> Bot {
+  Bot(..bot, slots: dict.insert(bot.slots, at, change(slot_of(bot:, at:))))
 }
 
 /// Everything the bot keeps between steps. Only `tutorial_bot.at_the_entry` builds one; the
@@ -250,17 +281,11 @@ pub type Bot {
     going: Option(Going),
     /// The level the fight plan was last made at.
     planned_level: Int,
-    /// The units used up for each slot of each quest: a unit used for one objective still
-    /// counts for another, and still takes a turn-in.
-    used: Dict(#(Int, Option(Int)), Set(Int)),
     /// Where the unit of the last activate press stood, none before one.
     stand: Option(Point),
-    /// The stands where a press counted, for each slot of each quest whose server counts a
-    /// stand once: a body that respawns there counts nothing, under whatever unit id.
-    counted: Dict(#(Int, Option(Int)), List(Point)),
-    /// How many units were lost to a wounded press, for each slot of each quest
-    /// (`presses.use_tool`).
-    wound_tries: Dict(Option(#(Int, Option(Int))), Int),
+    /// The record of each slot of each quest, by what `working` was: none is a play that
+    /// names no slot.
+    slots: Dict(Option(#(Int, Option(Int))), Slot),
     /// The used units whose respawn the bot has waited for: each is waited for once.
     waited: Set(Int),
     /// The quest and slot the action being carried out works on, none for a hunt.

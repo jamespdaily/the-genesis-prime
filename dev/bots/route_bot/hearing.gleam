@@ -452,11 +452,14 @@ pub fn kills_since(
 pub fn spend(bot: Bot, unit_id: Int) -> Bot {
   use <- bool.guard(when: bot_state.is_dead(bot:), return: bot)
   let spent = set.insert(bot.units.spent, unit_id)
-  let used = case bot.working {
-    Some(at) -> dict.insert(bot.used, at, spent)
-    None -> bot.used
+  let bot = Bot(..bot, units: Units(..bot.units, spent:))
+  case bot.working {
+    Some(_) ->
+      bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+        bot_state.Slot(..slot, used: spent)
+      })
+    None -> bot
   }
-  Bot(..bot, used:, units: Units(..bot.units, spent:))
 }
 
 /// The Creature2 of the unit a 0x262 creates, when it creates a creature, a harvest node or an

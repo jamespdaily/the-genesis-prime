@@ -164,7 +164,9 @@ pub fn entered_world(
       zone:,
       visiting_from: None,
       // Unit ids start again in a new world, so an old one would name another unit.
-      used: dict.new(),
+      slots: dict.map_values(bot.slots, fn(_, slot) {
+        bot_state.Slot(..slot, used: set.new())
+      }),
       waited: set.new(),
       pools: hearing.pools_after(dict.new(), frames:, own: own.unit_id),
       map_ahead_ms: hearing.ahead(

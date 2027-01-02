@@ -261,6 +261,24 @@ pub fn find_by_walking(
   creatures: List(Int),
   or_stop or_stop: Bool,
 ) -> Result(#(Bot, Int, Point), Halt) {
+  let look = walk_for(_, creatures, or_stop:)
+  let fresh = set.difference(used_units_of(bot, creatures), bot.waited)
+  after_a_respawn(
+    look(bot),
+    waits: fn(_) { !set.is_empty(fresh) },
+    again: fn(empty) {
+      look(Bot(..empty, waited: set.union(empty.waited, fresh)))
+    },
+  )
+}
+
+/// `find_by_walking` with no wait for a respawn: the nearest unit in sight, else the walk over
+/// the nearest places.
+pub fn walk_for(
+  bot: Bot,
+  creatures: List(Int),
+  or_stop or_stop: Bool,
+) -> Result(#(Bot, Int, Point), Halt) {
   let places =
     list.flat_map(creatures, fn(creature) {
       dict.get(bot.env.places, creature) |> result.unwrap(or: [])
@@ -273,27 +291,17 @@ pub fn find_by_walking(
       )
     })
     |> list.take(places_tried)
-  let look = fn(bot: Bot) {
-    case nearest(units: bot.units, from: bot.at, creatures:) {
-      Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
-      Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
-    }
+  case nearest(units: bot.units, from: bot.at, creatures:) {
+    Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
+    Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
   }
-  let fresh = set.difference(used_units_of(bot, creatures), bot.waited)
-  after_a_respawn(
-    look(bot),
-    waits: fn(_) { !set.is_empty(fresh) },
-    again: fn(empty) {
-      look(Bot(..empty, waited: set.union(empty.waited, fresh)))
-    },
-  )
 }
 
 /// The units of these creatures the bot used up, which the server may have removed for a
 /// respawn: a route keeps them by quest and slot (`working_on`).
 fn used_units_of(bot: Bot, creatures: List(Int)) -> Set(Int) {
-  dict.values(bot.used)
-  |> list.fold(set.new(), set.union)
+  dict.values(bot.slots)
+  |> list.fold(set.new(), fn(all, slot) { set.union(all, slot.used) })
   |> set.filter(fn(unit_id) {
     dict.get(bot.units.creatures, unit_id)
     |> result.map(list.contains(creatures, _))

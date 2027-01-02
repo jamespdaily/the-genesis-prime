@@ -271,32 +271,31 @@ type Tool {
   Tool(spell4_id: Int, creatures: List(Int), cast_ms: Int, limits: Limits)
 }
 
-/// The most units one quest slot's wounded press may lose, each dead before the press or
-/// refused as too healthy: a bound of this bot's own, a guess.
+/// The most units in a row one quest slot's wounded press may lose, each dead before its
+/// count or refused as too healthy: a bound of this bot's own, a guess.
 const wound_tries_most = 3
 
 /// Wounds a unit, presses the tool on it while it lives and then kills it. A unit lost on
-/// the way costs a try, and with the tries spent the step is blocked.
+/// the way costs a try, a count gives the tries back, and with the tries spent the step is
+/// blocked.
 fn use_tool_wounded(
   bot: Bot,
   tool: Tool,
   until until: fights.Wound,
 ) -> Result(Bot, Halt) {
-  let tries = dict.get(bot.wound_tries, bot.working) |> result.unwrap(0)
   use <- bool.guard(
-    when: tries >= wound_tries_most,
+    when: bot_state.slot_of(bot:, at: bot.working).lost >= wound_tries_most,
     return: Error(Blocked(
       bot:,
-      reason: "a unit died before the tool, or was refused it as too healthy, "
+      reason: "a unit died before the tool counted, or was refused it as too healthy, "
         <> int.to_string(wound_tries_most)
-        <> " times (the bot's own bound, a guess)",
+        <> " times in a row (the bot's own bound, a guess)",
     )),
   )
   let lost = fn(bot: Bot) {
-    Bot(
-      ..bot,
-      wound_tries: dict.insert(bot.wound_tries, bot.working, tries + 1),
-    )
+    bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+      bot_state.Slot(..slot, lost: slot.lost + 1)
+    })
   }
   let next = fn(bot: Bot) {
     use_tool_wounded(
@@ -318,6 +317,7 @@ fn use_tool_wounded(
   let bot =
     moving.move(bot, to: fight_plan.stand_place(unit: at, stand_metres: metres))
   let client_cast_id = bot.cast_id
+  let began = list.length(bot.chunks)
   let bot = press_button(bot:, spell4_id: tool.spell4_id, unit_id:, at:)
   let #(bot, answered) =
     button_answered(bot:, client_cast_id:, spell4_id: tool.spell4_id)
@@ -347,14 +347,20 @@ fn use_tool_wounded(
           )
       }
     PressConfirmed(..) -> {
-      use bot <- result.try(played_press(
-        bot: hearing.spend(bot, unit_id),
-        answered:,
-        client_cast_id:,
-        spell4_id: tool.spell4_id,
-        cast_ms: tool.cast_ms,
-      ))
-      fights.finish(bot, unit_id:)
+      let #(bot, go) =
+        after_the_cast(bot:, began:, unit_id:, cast_ms: tool.cast_ms)
+      let counted = fn(bot: Bot) {
+        let bot =
+          bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+            bot_state.Slot(..slot, lost: 0)
+          })
+        fights.finish(hearing.spend(bot, unit_id), unit_id:)
+      }
+      case go {
+        Counted -> counted(bot)
+        UnitDied -> next(bot)
+        Untold -> result.try(waiting.went(bot:), counted)
+      }
     }
     PressUnanswered ->
       played_press(
@@ -367,23 +373,71 @@ fn use_tool_wounded(
   }
 }
 
+/// What the bot has read of a confirmed wounded press once its cast time has passed.
+type Go {
+  /// The go wrote the objective's progress.
+  Counted
+  /// The unit died and no progress came: the server counts nothing on a dead unit, which is
+  /// one unit lost.
+  UnitDied
+  /// Neither, or the bot's own unit died: `waiting.went` reads the go.
+  Untold
+}
+
+/// The bot after the cast time, read until the go's progress (0x361) since `began` chunks ago
+/// or the unit's death: a unit that dies in the cast may leave a go that writes no progress.
+fn after_the_cast(
+  bot bot: Bot,
+  began began: Int,
+  unit_id unit_id: Int,
+  cast_ms cast_ms: Int,
+) -> #(Bot, Go) {
+  let progressed = fn(bot: Bot) {
+    list.any(hearing.read_since(bot:, began:), fn(frame) {
+      frame.message_id == quest_objective_progress.message_id
+    })
+  }
+  let told = fn(bot: Bot) {
+    progressed(bot)
+    || bot_state.is_dead(bot:)
+    || set.contains(bot.units.dead, unit_id)
+  }
+  bot.env.advance(cast_ms)
+  let bot = hearing.settle(bot)
+  let bot = case told(bot) {
+    True -> bot
+    False ->
+      waiting.waited_for(
+        bot:,
+        found: told,
+        waiting_for: "the progress of the tool's go, or the death of its unit",
+      )
+      |> result.unwrap(or: bot)
+  }
+  let go = case progressed(bot), bot_state.is_dead(bot:) {
+    True, _ -> Counted
+    False, False ->
+      case set.contains(bot.units.dead, unit_id) {
+        True -> UnitDied
+        False -> Untold
+      }
+    False, True -> Untold
+  }
+  #(bot, go)
+}
+
 /// The unit to wound: the nearest of the creatures the bot has not used, else one found at
-/// their places, after one respawn's wait when none stands.
+/// their places, after one respawn's wait when none stands. Each such search may wait, since
+/// the slot's count comes from the same stands again and again; a wait that brings no unit
+/// ends it.
 fn wounded_target(
   bot: Bot,
   creatures: List(Int),
 ) -> Result(#(Bot, Int, Point), Halt) {
-  case finding.nearest(units: bot.units, from: bot.at, creatures:) {
-    Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
-    Error(Nil) -> {
-      let look = finding.find_by_walking(_, creatures, or_stop: True)
-      finding.after_a_respawn(
-        look(bot),
-        waits: fn(_) { True },
-        again: fn(empty) { look(hearing.settle(empty)) },
-      )
-    }
-  }
+  let look = finding.walk_for(_, creatures, or_stop: True)
+  finding.after_a_respawn(look(bot), waits: fn(_) { True }, again: fn(empty) {
+    look(hearing.settle(empty))
+  })
 }
 
 /// `use_tool` of a spell that asks for no wound.

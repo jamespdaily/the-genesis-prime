@@ -539,15 +539,12 @@ fn abandoning(bot: Bot, going: Going) -> Bot {
 fn taken_back(bot: Bot, quest_id: Int) -> Bot {
   let had_abandoned =
     option.map(bot.going, fn(going) { set.contains(going.abandoned, quest_id) })
-  let #(used, counted, wound_tries) = case had_abandoned {
-    Some(True) -> #(
-      dict.filter(bot.used, fn(at, _) { at.0 != quest_id }),
-      dict.filter(bot.counted, fn(at, _) { at.0 != quest_id }),
-      dict.filter(bot.wound_tries, fn(at, _) {
+  let slots = case had_abandoned {
+    Some(True) ->
+      dict.filter(bot.slots, fn(at, _) {
         option.map(at, fn(at) { at.0 }) != Some(quest_id)
-      }),
-    )
-    Some(False) | None -> #(bot.used, bot.counted, bot.wound_tries)
+      })
+    Some(False) | None -> bot.slots
   }
   let bot =
     entering.going_on(bot, fn(going) {
@@ -555,9 +552,7 @@ fn taken_back(bot: Bot, quest_id: Int) -> Bot {
     })
   Bot(
     ..bot,
-    used:,
-    counted:,
-    wound_tries:,
+    slots:,
     deaths: dict.delete(bot.deaths, OnStep(quest_id: Some(quest_id))),
     log: quest_plan.returned(log: bot.log, quest_id:),
   )
@@ -1223,11 +1218,9 @@ fn stand_counted(bot: Bot, action action: quest_plan.Action) -> Bot {
     | quest_plan.PressOneOf(..), Some(at), Some(stand)
     -> {
       use <- bool.guard(when: counts_a_unit_again(bot, at), return: bot)
-      let counted =
-        dict.upsert(bot.counted, at, fn(held) {
-          [stand, ..option.unwrap(held, [])]
-        })
-      Bot(..bot, counted:)
+      bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+        bot_state.Slot(..slot, counted: [stand, ..slot.counted])
+      })
     }
     _, _, _ -> bot
   }
@@ -1248,15 +1241,10 @@ fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
         Some(at)
       })
   }
-  let spent =
-    once
-    |> option.then(fn(at) { option.from_result(dict.get(bot.used, at)) })
-    |> option.unwrap(set.new())
-  let done =
-    once
-    |> option.then(fn(at) { option.from_result(dict.get(bot.counted, at)) })
-    |> option.unwrap([])
-  Bot(..bot, working:, units: Units(..bot.units, spent:, done:))
+  // With no such slot the record of none is read, which holds nothing.
+  let slot = bot_state.slot_of(bot:, at: once)
+  let units = Units(..bot.units, spent: slot.used, done: slot.counted)
+  Bot(..bot, working:, units:)
 }
 
 /// Whether the server counts a use of one unit again for the objective of this quest and slot.
@@ -1329,10 +1317,8 @@ fn at_the_entry(
       deaths: dict.new(),
       going: None,
       planned_level: 1,
-      used: dict.new(),
       stand: None,
-      counted: dict.new(),
-      wound_tries: dict.new(),
+      slots: dict.new(),
       waited: set.new(),
       working: None,
       asked: None,
