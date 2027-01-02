@@ -13,8 +13,9 @@
 //// - The collector keeps what it was told, so a worker that crashes or runs past the limit
 ////   still gives its report.
 //// - `result_line` is the run as one line, for `scripts/workflow/level_table.py`. Its part of
-////   a level is the experience past XpPerLevel `minXpForLevel` of the level the server told,
-////   the experience being that row's for the level the run began at and every gain since.
+////   a level is the experience past XpPerLevel `minXpForLevel` of the level the server told
+////   (`experience.entering`), the experience being that of the level the run began at and
+////   every gain since.
 
 import bots/aside_kind
 import bots/bag_keeping
@@ -28,13 +29,13 @@ import bots/route_bot
 import bots/route_bot/bot_state
 import bots/route_bot/stops
 import bots/telegraph_step
+import genesis_prime/character/experience as character_experience
 import genesis_prime/character/quest/quest_turn_in
 import genesis_prime/data/message/experience_gained.{type ExperienceGained}
 import genesis_prime/data/message/quest_state.{type QuestState}
-import genesis_prime/data/table/id.{Quest2Id, XpPerLevelId}
+import genesis_prime/data/table/id.{Quest2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
-import genesis_prime/data/table/xp_per_level
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
 import gleam/dict.{type Dict}
@@ -379,18 +380,18 @@ pub fn kill_share(gathered gathered: Gathered, level level: Int) -> Int {
   share_of_kills(of_level)
 }
 
-fn sum(of: List(Earned)) -> Int {
-  list.fold(of, 0, fn(sum, earned) { sum + earned.experience })
+fn total_earned(gathered: Gathered) -> Int {
+  sum_of(experience(gathered))
 }
 
-fn total_earned(gathered: Gathered) -> Int {
-  sum(experience(gathered))
+fn sum_of(earned: List(Earned)) -> Int {
+  int.sum(list.map(earned, fn(one) { one.experience }))
 }
 
 /// The share that came from kills, in whole percent; 0 of no experience.
 fn share_of_kills(of: List(Earned)) -> Int {
   let kills = list.filter(of, fn(earned) { earned.kind == kill_kind })
-  int.divide(sum(kills) * 100, sum(of)) |> result.unwrap(0)
+  int.divide(sum_of(kills) * 100, sum_of(of)) |> result.unwrap(0)
 }
 
 /// The quest's override when it has one, else what its own level and difficulty give; 0 for a
@@ -763,9 +764,10 @@ pub fn result_line(
   ms ms: Int,
 ) -> String {
   let least = fn(level) {
-    let assert Ok(row) = xp_per_level.get(tables:, id: XpPerLevelId(level))
+    let assert Ok(floor) =
+      character_experience.entering(tables:, level:, saved: None)
       as { "no XpPerLevel row " <> int.to_string(level) }
-    row.min_xp_for_level
+    floor
   }
   let began =
     list.find_map(gathered.stand_ins, fn(stand_in) {
