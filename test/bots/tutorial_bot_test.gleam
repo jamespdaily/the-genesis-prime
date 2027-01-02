@@ -98,8 +98,6 @@ import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
-import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_plug
@@ -903,7 +901,7 @@ fn run_over_peer_until(
 
 /// A run of `playing` over a scripted peer, in the environment that reads what the peer wrote
 /// and answers what the bot sent.
-fn run_playing_over_peer(
+pub fn run_playing_over_peer(
   spawns spawns: Option(set.Set(Int)),
   peer peer: tutorial_bot_support.Peer,
   sources sources: quest_plan.Sources,
@@ -14074,36 +14072,6 @@ pub fn a_quest_kill_is_followed_by_the_loot_request_test() -> Nil {
 /// How long the knockdown of Spell4 32620 lasts (Spell4Effects 65587).
 const knockdown_ms = 2000
 
-/// The 0x87f that puts the state on the player's unit, which is unit 1 (`opcode.0x87f`).
-fn put_on_the_player(
-  state state: crowd_control_state.CrowdControlState,
-) -> Frame {
-  message_support.encoded_frame(
-    unit_cc_state_applied.message_id,
-    unit_cc_state_applied.encode(UnitCcStateApplied(
-      unit_id: 1,
-      state:,
-      instance_id: 1,
-    )),
-  )
-}
-
-/// The 0x880 that ends it (`opcode.0x880`).
-fn ended_on_the_player(
-  state state: crowd_control_state.CrowdControlState,
-) -> Frame {
-  message_support.encoded_frame(
-    unit_cc_state_ended.message_id,
-    unit_cc_state_ended.encode(UnitCcStateEnded(
-      unit_id: 1,
-      state:,
-      cast_id: 1,
-      instance_id: 1,
-      keeps_flag_4_entries: 0,
-    )),
-  )
-}
-
 /// A play that makes one move, and the milliseconds of the run's clock that had passed at
 /// each 0x637 it sent, in order.
 type Moved {
@@ -14128,7 +14096,7 @@ fn held_for_the_knockdown(
   state state: crowd_control_state.CrowdControlState,
 ) -> Holding {
   Holding(
-    entry: [put_on_the_player(state:)],
+    entry: [tutorial_bot_support.put_on_the_player(state:, instance_id: 1)],
     ends: Some(state),
     ends_after_ms: knockdown_ms,
     after_entry: [],
@@ -14163,7 +14131,10 @@ fn moved_once(moving moving: Moving, holding holding: Holding) -> Moved {
     case holding.ends {
       Some(state) ->
         case waited() >= holding.ends_after_ms {
-          True -> [ended_on_the_player(state:), ..after_entry]
+          True -> [
+            tutorial_bot_support.ended_on_the_player(state:, instance_id: 1),
+            ..after_entry
+          ]
           False -> after_entry
         }
       None -> after_entry
@@ -14284,7 +14255,12 @@ pub fn a_dead_bot_does_not_wait_for_a_hold_test() -> Nil {
         entry: [tutorial_bot_support.death(unit_id: 1, dead: 1)],
         ends: None,
         ends_after_ms: 0,
-        after_entry: [put_on_the_player(state: crowd_control_state.Root)],
+        after_entry: [
+          tutorial_bot_support.put_on_the_player(
+            state: crowd_control_state.Root,
+            instance_id: 1,
+          ),
+        ],
       ),
     )
   assert moved.at_ms == [0]
@@ -14297,7 +14273,12 @@ pub fn a_hold_that_never_ends_stops_the_bot_and_names_the_state_test() -> Nil {
     moved_once(
       moving: Visiting,
       holding: Holding(
-        entry: [put_on_the_player(state: crowd_control_state.Root)],
+        entry: [
+          tutorial_bot_support.put_on_the_player(
+            state: crowd_control_state.Root,
+            instance_id: 1,
+          ),
+        ],
         ends: None,
         ends_after_ms: 0,
         after_entry: [],

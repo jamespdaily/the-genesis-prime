@@ -2164,7 +2164,10 @@ fn work_on(
           option.is_none(finish_goal(row))
           && !stands_in(sources:, quest_id: held.quest_id, slot:, row:)
         })
-      case result.lazy_or(to_play, fn() { list.first(open) }) {
+      case
+        result.lazy_or(to_play, fn() { list.first(open) })
+        |> result.map(shown_by)
+      {
         Ok(#(slot, objective)) -> {
           let action =
             slot_action(
@@ -2194,6 +2197,14 @@ fn work_on(
       }
     }
   }
+}
+
+/// The goal to work on before this one.
+fn shown_by(
+  entry: #(Int, quest_row.Objective),
+) -> #(Int, quest_row.Objective) {
+  let _ = entry
+  todo as "the optional goal that shows a hidden unit"
 }
 
 /// The quest a finish goal names, none for a slot of another kind.

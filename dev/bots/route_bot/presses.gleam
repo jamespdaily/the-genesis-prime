@@ -588,7 +588,7 @@ pub fn use_tool_alone(
 /// with what was written meanwhile read.
 fn cooled(bot bot: Bot, spell4_id spell4_id: Int) -> Result(Bot, Halt) {
   let tables = bot.env.sources.tables
-  use cooldown_ms <- result.map(
+  use cooldown_ms <- result.try(
     quest_plan.spell_cooldown_ms(tables:, spell4_id:)
     |> result.map_error(fn(error) {
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
@@ -596,6 +596,7 @@ fn cooled(bot bot: Bot, spell4_id spell4_id: Int) -> Result(Bot, Halt) {
   )
   bot.env.advance(quest_plan.spell_wait_ms(tables:, spell4_id:, cooldown_ms:))
   hearing.settle(Bot(..bot, held_ms: cooldown_ms))
+  |> moving.released(from: moving.refusing(spell4_id:), waited_ms: 0)
 }
 
 /// The bot after it pressed the button of the spell at the unit, 0 for none, from `at`.
@@ -777,6 +778,11 @@ fn pressed_with(
     bot,
     creatures,
     present: option.is_some(bot.going),
+  ))
+  use bot <- result.try(moving.released(
+    bot,
+    from: moving.refusing(spell4_id: 0),
+    waited_ms: 0,
   ))
   use creature <- result.try(
     dict.get(bot.units.creatures, unit_id)

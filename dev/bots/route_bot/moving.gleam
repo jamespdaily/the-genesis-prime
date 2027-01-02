@@ -108,6 +108,24 @@ fn freed(bot: Bot, waited_ms waited_ms: Int) -> Result(Bot, Halt) {
   }
 }
 
+/// The bot once no state `from` names is held.
+pub fn released(
+  bot: Bot,
+  from from: fn(Bot) -> Option(CrowdControlState),
+  waited_ms waited_ms: Int,
+) -> Result(Bot, Halt) {
+  let _ = #(bot, from, waited_ms)
+  todo as "the wait for the end of a held state"
+}
+
+/// The state that refuses the bot a cast of the spell.
+pub fn refusing(
+  spell4_id spell4_id: Int,
+) -> fn(Bot) -> Option(CrowdControlState) {
+  let _ = spell4_id
+  todo as "the states the spell refuses"
+}
+
 /// The state the server put on the bot's unit that keeps it where it stands, none for a
 /// unit that may move.
 pub fn immobile(bot bot: Bot) -> Option(CrowdControlState) {

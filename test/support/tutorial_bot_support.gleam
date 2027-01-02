@@ -17,6 +17,7 @@ import genesis_prime/data/message/cast_ability
 import genesis_prime/data/message/cast_objective_ability
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/interaction_request
@@ -31,6 +32,8 @@ import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
 import genesis_prime/data/message/static_unit_type
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_create_creature.{
   type UnitCreateCreature, UnitCreateCreature,
 }
@@ -753,6 +756,38 @@ pub fn destroyed(unit_id unit_id: Int) -> Frame {
   message_support.encoded_frame(
     0x0355,
     unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0)),
+  )
+}
+
+/// The 0x87f that puts the state on the player's unit, which is unit 1 (`opcode.0x87f`).
+pub fn put_on_the_player(
+  state state: CrowdControlState,
+  instance_id instance_id: Int,
+) -> Frame {
+  message_support.encoded_frame(
+    unit_cc_state_applied.message_id,
+    unit_cc_state_applied.encode(UnitCcStateApplied(
+      unit_id: player,
+      state:,
+      instance_id:,
+    )),
+  )
+}
+
+/// The 0x880 that ends it (`opcode.0x880`).
+pub fn ended_on_the_player(
+  state state: CrowdControlState,
+  instance_id instance_id: Int,
+) -> Frame {
+  message_support.encoded_frame(
+    unit_cc_state_ended.message_id,
+    unit_cc_state_ended.encode(UnitCcStateEnded(
+      unit_id: player,
+      state:,
+      cast_id: 1,
+      instance_id:,
+      keeps_flag_4_entries: 0,
+    )),
   )
 }
 
