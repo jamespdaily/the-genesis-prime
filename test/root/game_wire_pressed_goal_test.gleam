@@ -214,7 +214,7 @@ fn assert_only_seen(
     target: unit.unit_id,
   )
   let #(taken, have) =
-    game_client.read_until_pong(game: play.game, have:, number: 1)
+    game_wire_support.read_settled(time: play.time, game: play.game, have:)
   driven_time.advance(time: play.time, ms: 2000)
   let #(after, have) =
     game_wire_support.read_settled(time: play.time, game: play.game, have:)
