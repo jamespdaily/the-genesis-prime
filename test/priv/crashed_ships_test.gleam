@@ -1,5 +1,5 @@
-//// The crews, the jump pads and the consoles of the two crashed ships of Western Grimvault,
-//// the place file `crashed_ships`.
+//// The crews, the jump pads, the consoles, the Beam Tether Anchors and the Dominion's captain
+//// of the two crashed ships of Western Grimvault, the place file `crashed_ships`.
 //// Expected values come from these places.
 //// - `QuestObjective` 17925 (quest 9405) and 17945 (quest 9406): 17 of `TargetGroup` 8783;
 ////   17926 (quest 9405): 15 of `TargetGroup` 8789.
@@ -33,6 +33,14 @@
 //// - A Department's goals: `QuestObjective` 13955, 13983 and 17928 (YYZ) and 14635, 14637
 ////   and 17944 (5150), with their TargetGroup 4910, 6502 and 8792. The units are the world
 ////   database's, within 150 of the console's landing.
+//// - The Beam Tether Anchors, Creature2 39073 (QuestObjectives 15119 and 15840, reward panes
+////   8784 and 7332): 24 a ship. Jabbithole's pages beam-tether-anchor-291, -292 and -70 see
+////   27 places in the metres of a ship or of its twin. Three of each ship stand on floating
+////   pallets at x 1295.5, 1340.5 and 1387.5 (1795.5 to 1887.5) and z -4022.7, where the
+////   client's map has no floor.
+//// - The Dominion's captain, Creature2 37790 on the top deck (`WorldLocation2 40290`,
+////   QuestDirection 716) and, saved, 42418 on the entry deck (`WorldLocation2 34064`,
+////   QuestDirection 729).
 
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
@@ -43,6 +51,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/target_group
+import genesis_prime/map/objective_spawn
 import genesis_prime/root/content/zone_exit as content_zone_exit
 import genesis_prime/shared/creature/spawn.{type Row}
 import gleam/float
@@ -111,6 +120,38 @@ fn crew() -> List(Row) {
     })
   assert crew != [] as "the place file stands a crew"
   crew
+}
+
+/// The stands, as #(creature, x, y, z), that are on no floor the client's map gives there.
+fn off_the_floors(rows: List(Row)) -> List(#(Int, Float, Float, Float)) {
+  let floors = floor_list.read(path: "test/fixture/crashed_ship_floors.tsv")
+  list.filter(rows, fn(row) {
+    !list.any(floors, fn(place) {
+      close(place.0, row.x)
+      && close(place.1, row.z)
+      && list.any(place.2, close(_, row.y))
+    })
+  })
+  |> list.map(fn(row) { #(row.creature_id, row.x, row.y, row.z) })
+}
+
+fn close(one: Float, other: Float) -> Bool {
+  float.loosely_equals(one, with: other, tolerating: 0.01)
+}
+
+/// Whether each stand of the Fist has a twin in the Widowmaker.
+fn twinned(
+  fist fist: List(Row),
+  widowmaker widowmaker: List(Row),
+  height height: Float,
+) -> Bool {
+  list.all(fist, fn(row) {
+    list.any(widowmaker, fn(twin) {
+      close(twin.x, row.x +. apart)
+      && float.loosely_equals(twin.y, with: row.y, tolerating: height)
+      && close(twin.z, row.z)
+    })
+  })
 }
 
 fn aboard(crew: List(Row), ship: Int) -> List(Row) {
@@ -184,20 +225,7 @@ fn within(ten radius: Float, x x: Float, z z: Float, row row: Row) -> Bool {
 
 pub fn each_of_the_crew_stands_on_a_floor_of_the_clients_map_test() -> Nil {
   use <- owned_test.run(60_000)
-  let floors = floor_list.read(path: "test/fixture/crashed_ship_floors.tsv")
-  let close = fn(one, other) {
-    float.loosely_equals(one, with: other, tolerating: 0.01)
-  }
-  let off =
-    list.filter(crew(), fn(row) {
-      !list.any(floors, fn(place) {
-        close(place.0, row.x)
-        && close(place.1, row.z)
-        && list.any(place.2, close(_, row.y))
-      })
-    })
-    |> list.map(fn(row) { #(row.creature_id, row.x, row.y, row.z) })
-  assert off == []
+  assert off_the_floors(crew()) == []
 }
 
 /// The creatures of the kill units the marker rule stands within 10 of a door, one for
@@ -249,10 +277,7 @@ pub fn a_troopers_kind_stands_in_the_widowmaker_and_a_legionnaires_in_the_fist_t
 
 /// The stored spawns of the two Luring Flares.
 fn flares() -> List(Row) {
-  let database =
-    database_support.new_database_with_places(on: database_support.shared())
-  content_support.stored_spawns(database:)
-  |> list.filter(fn(row) { list.contains([38_200, 40_389], row.creature_id) })
+  collect.stored_in_places([38_200, 40_389])
 }
 
 pub fn the_luring_flares_stand_inside_the_ships_test() -> Nil {
@@ -289,10 +314,7 @@ pub fn no_luring_flare_stands_at_a_ships_door_test() -> Nil {
 
 /// The stored spawns of the jump pad.
 fn pads() -> List(Row) {
-  let database =
-    database_support.new_database_with_places(on: database_support.shared())
-  content_support.stored_spawns(database:)
-  |> list.filter(fn(row) { row.creature_id == jump_pad })
+  collect.stored_in_places([jump_pad])
 }
 
 pub fn each_ship_has_the_same_seventeen_pads_test() -> Nil {
@@ -301,16 +323,7 @@ pub fn each_ship_has_the_same_seventeen_pads_test() -> Nil {
   let fist_pads = crew_of_the_fist(pads)
   let widowmaker_pads = crew_of_the_widowmaker(pads)
   assert #(list.length(fist_pads), list.length(widowmaker_pads)) == #(17, 17)
-  let close = fn(one, other) {
-    float.loosely_equals(one, with: other, tolerating: 0.01)
-  }
-  assert list.all(fist_pads, fn(pad) {
-    list.any(widowmaker_pads, fn(twin) {
-      close(twin.x, pad.x +. apart)
-      && close(twin.y, pad.y)
-      && close(twin.z, pad.z)
-    })
-  })
+  assert twinned(fist: fist_pads, widowmaker: widowmaker_pads, height: 0.01)
   let assert Ok(creature) =
     creature2.get(tables: fixture_tables.shared(), id: Creature2Id(jump_pad))
   assert list.all(pads, fn(pad) {
@@ -417,13 +430,7 @@ pub fn the_consoles_and_the_terminal_stand_inside_and_not_at_the_door_test() -> 
   ])
   let world = collect.places_and_world_database()
   let placed = collect.placed_beside(world:, stored: world.stored)
-  let by_the_marker_rule =
-    list.flatten([
-      placed.rows,
-      placed.stand_rows,
-      placed.click_rows,
-      placed.checklist_rows,
-    ])
+  let by_the_marker_rule = objective_spawn.rows_of(placed)
   // #(the unit, its zone)
   list.each([#(38_482, 2448), #(46_796, 2513), #(38_368, fist)], fn(unit) {
     let #(creature, zone) = unit
@@ -498,4 +505,64 @@ pub fn each_department_holds_the_units_its_goals_count_test() -> Nil {
       })
     },
   )
+}
+
+/// Creature2 39073, the Beam Tether Anchor.
+const anchor = 39_073
+
+pub fn each_ship_has_the_same_24_anchors_on_a_floor_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let anchors = collect.stored_in_places([anchor])
+  let fist_anchors = crew_of_the_fist(anchors)
+  let widowmaker_anchors = crew_of_the_widowmaker(anchors)
+  assert #(list.length(fist_anchors), list.length(widowmaker_anchors))
+    == #(24, 24)
+  // Each stands on its own ship's floor, and the two ships' floors differ by centimetres.
+  assert twinned(
+    fist: fist_anchors,
+    widowmaker: widowmaker_anchors,
+    height: 0.1,
+  )
+  assert list.all(fist_anchors, fn(row) { row.area_id == fist })
+  assert list.all(widowmaker_anchors, fn(row) { row.area_id == widowmaker })
+  assert list.all(anchors, fn(row) { row.world_id == 1061 })
+  assert off_the_floors(anchors) == []
+}
+
+pub fn no_anchor_stands_over_the_pallets_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let anchors = collect.stored_in_places([anchor])
+  assert anchors != [] as "the anchors stand"
+  // The three floating pallets of the Fist and, `apart` east of them, the Widowmaker's.
+  let pallets =
+    list.flat_map([1295.5, 1340.5, 1387.5], fn(x) { [x, x +. apart] })
+  assert list.filter(anchors, fn(row) {
+      list.any(pallets, fn(x) { within(ten: 10.0, x:, z: -4022.7, row:) })
+    })
+    == []
+}
+
+pub fn the_captain_stands_on_the_decks_and_not_at_the_door_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  let captains = collect.stored_in_places([37_790, 42_418])
+  // #(the captain, the WorldLocation2 that names the place, its deck)
+  list.each([#(37_790, 40_290, Top), #(42_418, 34_064, Entry)], fn(captain) {
+    let #(creature, location, deck) = captain
+    let assert [row] =
+      list.filter(captains, fn(row) { row.creature_id == creature })
+      as "the captain stands once"
+    let assert Ok(named) =
+      world_location2.get(tables:, id: WorldLocation2Id(location))
+    assert row.world_id == named.world_id && row.area_id == named.world_zone_id
+    assert close(row.x, named.position0)
+      && close(row.y, named.position1)
+      && close(row.z, named.position2)
+    assert deck_of(row.y) == Ok(deck)
+  })
+  assert off_the_floors(captains) == []
+  // The server stands neither of them at the door outside, or anywhere else.
+  assert objective_spawn.rows_of(collect.placed_over(tables:, stored: captains))
+    |> list.filter(fn(row) { list.contains([37_790, 42_418], row.creature_id) })
+    == []
 }
