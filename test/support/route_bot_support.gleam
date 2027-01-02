@@ -1068,23 +1068,37 @@ fn travel(
     True -> bot_state.RideTo(node_id:, onward:)
     False -> {
       let place = node_place(world.tables, node_id)
-      let assert Ok(metres) =
-        float.square_root(
-          square(place.0 -. standing.at.0)
-          +. square(place.1 -. standing.at.1)
-          +. square(place.2 -. standing.at.2),
-        )
-        as "a sum of squares has a root"
-      route.tell(
-        report.Stood(report.Walked(
+      case
+        walk_note(
+          away: held(route.now).away,
           from_zone: from.zone,
           to_zone: to.zone,
-          metres:,
-        )),
-      )
+          from: standing.at,
+          to: place,
+        )
+      {
+        Some(note) -> route.tell(note)
+        None -> Nil
+      }
       bot_state.WalkTo(place:, onward:)
     }
   }
+}
+
+/// The note of a walk to the next leg.
+pub fn walk_note(
+  away _away: Option(Int),
+  from_zone from_zone: Int,
+  to_zone to_zone: Int,
+  from from: #(Float, Float, Float),
+  to to: #(Float, Float, Float),
+) -> Option(report.Note) {
+  let assert Ok(metres) =
+    float.square_root(
+      square(to.0 -. from.0) +. square(to.1 -. from.1) +. square(to.2 -. from.2),
+    )
+    as "a sum of squares has a root"
+  Some(report.Stood(report.Walked(from_zone:, to_zone:, metres:)))
 }
 
 /// The leg's zone, with what the bot loads for it.

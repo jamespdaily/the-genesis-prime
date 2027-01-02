@@ -12132,10 +12132,11 @@ pub fn away_from_the_leg_a_quest_is_called_in_or_carried_back_test() -> Nil {
     as "the bot is back before it hands in to the creature"
 }
 
-/// A run that is moved to the lab with no quest, whose route asks for `order` there and ends
-/// elsewhere, with the server's move back where `moves` is True.
+/// A run that is moved to the lab with what `told` gives, whose route asks for `order` there
+/// and ends elsewhere, with the server's move back where `moves` is True.
 fn asked_away(
   order order: bot_state.Turn,
+  told told: List(Frame),
   moves moves: Bool,
 ) -> #(PeerRun, List(bot_state.Standing)) {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
@@ -12143,7 +12144,7 @@ fn asked_away(
   let back = process.new_subject()
   route_run_moved(
     peer:,
-    entry: ready_entry([]),
+    entry: ready_entry(told),
     sources: malgrave(),
     turn: fn(standing) {
       case standing.world == 1833 {
@@ -12188,7 +12189,7 @@ pub fn the_bot_goes_back_before_a_hunt_or_a_ride_test() -> Nil {
       bot_state.RideTo(node_id: 195, onward:),
     ],
     fn(order) {
-      let #(run, stood) = asked_away(order:, moves: True)
+      let #(run, stood) = asked_away(order:, told: [], moves: True)
       let assert Played(played) = run.ended as string.inspect(run.ended)
       assert played.stopped == None
       assert stepped_onto(sent: run.sent, location: 29_589)
@@ -12197,20 +12198,81 @@ pub fn the_bot_goes_back_before_a_hunt_or_a_ride_test() -> Nil {
         as "the order is asked again on the ground"
     },
   )
+  // A way back that fails stops the run, for a hunt and for a quest of the ground: 7378 is
+  // handed in to Creature2 42670 there.
+  list.each(
+    [
+      #(bot_state.HuntOne(creatures: [73_464]), []),
+      #(bot_state.PlayQuest, [quest_plan_support.told(quest: 7378, state: 2)]),
+    ],
+    fn(row) {
+      let #(run, _) = asked_away(order: row.0, told: row.1, moves: False)
+      let assert Played(played) = run.ended as string.inspect(run.ended)
+      let assert Some(stops.StuckAfterTheLanding(step: "the way back", ..)) =
+        played.stopped
+        as string.inspect(played.stopped)
+      assert played.aside == [] as "no quest is set aside for the way"
+    },
+  )
+}
+
+pub fn a_third_death_on_the_way_back_stops_the_run_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // Each step onto the pad kills the bot, which wakes where it died. A fourth step would be
+  // moved to the ground, so a run with no limit ends too.
+  let own = exile_unit()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let reads = process.new_subject()
+  let killed = process.new_subject()
   let #(run, _) =
-    asked_away(order: bot_state.HuntOne(creatures: [73_464]), moves: False)
+    route_run_moved(
+      peer:,
+      entry: ready_entry([]),
+      sources: malgrave(),
+      turn: fn(standing) {
+        case standing.world == 1833 {
+          True -> bot_state.HuntOne(creatures: [73_464])
+          False -> bot_state.EndRoute
+        }
+      },
+      moved: the_same_leg,
+      watching: unwatched(),
+      answer: fn(sent) {
+        process.send(reads, Nil)
+        let chose =
+          list.any(sent, fn(frame) {
+            frame.message_id == choose_resurrection.message_id
+          })
+        case count(of: reads), chose, stepped_onto(sent:, location: 29_589) {
+          1, _, _ -> moved_to(world_id: 1833)
+          _, True, _ -> coming_back(own:)
+          _, _, True ->
+            case count(of: killed) < 3 {
+              True -> {
+                process.send(killed, Nil)
+                dying(own:, cooldown_ms: 0)
+              }
+              False -> moved_to(world_id: 1061)
+            }
+          _, _, False -> []
+        }
+      },
+    )
   let assert Played(played) = run.ended as string.inspect(run.ended)
   let assert Some(stops.StuckAfterTheLanding(step: "the way back", ..)) =
     played.stopped
     as string.inspect(played.stopped)
-  Nil
+  assert list.length(choices_sent(run:)) == 3
+    as "each death is answered, the third too"
 }
 
 pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
   // deadline: 20 s measured
   use <- owned_test.run(60_000)
   // The bot dies in the lab at a talk of 3170 to Creature2 10334 and takes the server's
-  // offer. Wake Here brings it back with no 0xAD; a Holocrypt moves it to the ground.
+  // offer. Wake Here brings it back with no 0xAD; a Holocrypt sends one of the same world,
+  // 1833, and wakes it where it entered (`unit/life/life`, `leaving_for`).
   let own = exile_unit()
   // Creature2 10334 stands on the ground, or in the lab alone, as the bot's world has it. The
   // door into the lab is open to a character that completed 7375.
@@ -12277,7 +12339,7 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
                 True ->
                   list.flatten([
                     coming_back(own:),
-                    moved_to(world_id: 1061),
+                    moved_to(world_id: 1833),
                     tutorial_bot_support.standing_beside_the_player(
                       unit_id: 0x2500,
                       creature_id: 10_334,
@@ -12297,10 +12359,6 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
     assert list.all(stood, fn(standing) { standing.leg == 0 })
       as "the leg stays"
     let assert Ok(last) = list.last(stood)
-    assert last.world
-      == case holocrypt {
-        True -> 1061
-        False -> 1833
-      }
+    assert last.world == 1833 as "the place is kept"
   })
 }

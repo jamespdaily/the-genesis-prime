@@ -226,5 +226,10 @@ pub fn each_side_has_the_portal_of_its_own_capital_test() -> Nil {
       == Some(doors.Stepped(story, place(landing)))
     // No portal stands where a leg plays in another world.
     assert doors.to(doors: doors_of(side, 1061), world:) == None
+    // The pad to The Core (WorldLocation2 33436) stands in World 1061: a door from a leg
+    // there, and none from a leg in a capital.
+    assert doors.to(doors: doors_of(side, 1061), world: 1982)
+      == Some(doors.Stepped(place(33_436), place(33_753)))
+    assert doors.to(doors:, world: 1982) == None
   })
 }

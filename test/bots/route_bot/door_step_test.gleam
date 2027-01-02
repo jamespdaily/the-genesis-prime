@@ -528,3 +528,115 @@ pub fn a_move_after_the_wait_ran_out_is_still_followed_test() -> Nil {
     as "the late move is followed"
   assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
 }
+
+pub fn a_move_read_before_the_next_press_or_step_is_followed_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // The 0xAD of a move that was under way comes while the bot rests out a fight: it presses
+  // nothing in the new world.
+  let own = tutorial_bot_test.exile_unit()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let moved = counter()
+  let #(run, _) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: beside(creature: 36_236, more: [tutorial_bot_test.combat(own, 1)]),
+      sources: ground(),
+      turn: until_in(lab),
+      moved: same_leg(sources: ground()),
+      watching: Watching(..tutorial_bot_test.unwatched(), passing: fn(ms) {
+        case ms == 1000 && moved(0) == 0 {
+          True -> {
+            let _count = moved(1)
+            tutorial_bot_support.write_frames(
+              peer:,
+              frames: list.append(
+                [tutorial_bot_test.combat(own, 0)],
+                tutorial_bot_test.moved_to(world_id: lab),
+              ),
+            )
+          }
+          False -> Nil
+        }
+      }),
+      answer: fn(_) { [] },
+    )
+  assert_played(run)
+  assert presses(sent: run.sent) == 0 as "no press after the move"
+  assert tutorial_bot_test.zones_loaded(run) == [648, 4240]
+
+  // It comes as the bot steps off the pad it stands on: it does not step on again.
+  let stands =
+    tutorial_bot_support.entry_with(
+      quest_id: 3480,
+      bag: tutorial_bot_support.medic_bag,
+    )
+  let at =
+    game_client.placed_at(unit: game_client.unit_create_player_in(stands))
+  let assert Ok(pad) =
+    start_place.place(
+      world_id: lab,
+      world_zone_id: 4240,
+      x: at.0,
+      y: at.1,
+      z: at.2,
+      facing: start_place.unturned,
+    )
+    as "World 1833 is a world"
+  let sources = with_way_back_at(ground(), pad:)
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let reads = counter()
+  let stepped = counter()
+  let spot = #(start_place.x(pad), start_place.y(pad), start_place.z(pad))
+  let #(run, _) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.told(quest: 7378, state: 2),
+      ]),
+      sources:,
+      turn: until_in(1061),
+      moved: same_leg(sources:),
+      watching: tutorial_bot_test.unwatched(),
+      answer: fn(sent) {
+        case reads(1), tutorial_bot_test.moves_in(sent:), stepped(0) {
+          1, _, _ -> tutorial_bot_test.moved_to(world_id: lab)
+          _, [_, ..], 0 -> {
+            let _count = stepped(1)
+            tutorial_bot_test.moved_to(world_id: 1061)
+          }
+          _, _, _ -> []
+        }
+      },
+    )
+  assert_played(run)
+  assert !list.any(tutorial_bot_test.moves_in(sent: run.sent), fn(place) {
+    metres(place, spot) <. 0.5
+  })
+    as "no step onto the pad after the move"
+}
+
+/// `sources` with one way back from the lab, by this pad.
+fn with_way_back_at(
+  sources: quest_plan.Sources,
+  pad pad: Place,
+) -> quest_plan.Sources {
+  quest_plan.Sources(
+    ..sources,
+    doors: doors.of(
+      side: quest_plan_support.exile,
+      exits: [],
+      pads: [
+        cave_pads.PlacePad(
+          pad:,
+          landing: quest_plan_support.place_of(location_id: 32_715),
+          side: None,
+        ),
+      ],
+      stands: dict.from_list([
+        #(1061, set.from_list(quest_plan_support.ground_stands)),
+      ]),
+      legs: route_bot.door_legs(),
+    ),
+  )
+}

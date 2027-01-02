@@ -3976,7 +3976,9 @@ pub fn a_zone_goal_behind_a_teleporter_is_a_visit_of_the_teleporter_test() -> Ni
       facing: start_place.unturned,
     )
     as "World 51 is a world"
-  let to = fn(landing) { [cave_pads.PlacePad(pad: hillside, landing:, side: None)] }
+  let to = fn(landing) {
+    [cave_pads.PlacePad(pad: hillside, landing:, side: None)]
+  }
   // #(case, quest, the stored teleporters, whether the bot rides)
   let rows = [
     #("the Aurin's quest", 8804, to(lab), True),
@@ -4799,6 +4801,13 @@ pub fn a_giver_behind_a_door_offers_only_when_it_opens_test() -> Nil {
       quest_id: 7384,
     )
     == Ok(Nil)
+  // Inside, with 7375 no longer held, the door is shut and the giver stands all the same.
+  assert quest_plan.offered(
+      sources: in_the_lab(sources:),
+      log: lab_log(told: [#(7374, 3)]),
+      quest_id: 7384,
+    )
+    == Ok(Nil)
 }
 
 pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
@@ -4840,6 +4849,22 @@ pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
   assert option.map(quest_plan.named(action:), fn(at) { at.0 }) == Some(7376)
     && through == Some(door)
     as "in again for the held quest"
+  // 7376 is handed in over the communicator (flags 0x8), so no door is taken for it. Its
+  // receiver 42670 is planted behind the door alone, since no client row puts it there.
+  let behind =
+    quest_plan.Sources(
+      ..quest_plan_support.malgrave_sources(
+        faction: quest_plan_support.exile,
+        spawned: [35_945, 36_236],
+      ),
+      doors: quest_plan_support.doors_standing(lab: [
+        42_670,
+        ..quest_plan_support.lab_stands
+      ]),
+    )
+  assert turn(behind, [#(7375, 3), #(7376, 2)])
+    == #(TurnIn(7376, [42_670]), None)
+    as "called in from where the bot stands"
   // With no door the order is the log's: 7375 first, which needs a ride.
   let no_door = quest_plan.Sources(..sources, doors: doors.none())
   let assert #(quest_plan.Pass(quest_id: 7375, ..), None) =
@@ -4863,6 +4888,17 @@ pub fn a_run_limited_to_some_quests_takes_up_no_other_test() -> Nil {
     as "the only one named"
   assert quest_plan.next(sources: limited([7375]), log:) == Finished
     as "none of the named is left to take"
+  // Quest2 6603 slot 0 waits on Quest2 6607, which is offered while 6603 is held.
+  let only_6603 =
+    quest_plan.Sources(
+      ..dominion_in_zone_78(),
+      only: Some(set.from_list([6603])),
+    )
+  let held =
+    dominion_log(frames: [quest_plan_support.told(quest: 6603, state: 1)])
+  let action = quest_plan.next(sources: only_6603, log: held)
+  assert option.map(quest_plan.named(action:), fn(at) { at.0 }) != Some(6607)
+    as "a quest a finish goal names is taken only when the run names it"
 }
 
 pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
