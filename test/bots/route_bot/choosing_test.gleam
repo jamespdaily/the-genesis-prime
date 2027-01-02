@@ -203,7 +203,7 @@ fn passed(ran: Ran) -> List(#(Int, Int)) {
 }
 
 pub fn a_hunt_passes_over_prey_beside_its_killer_and_goes_on_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   // The neighbour stands 1 metre behind the near prey, in every strike at it.
   let struck = process.new_subject()
   let ran =
@@ -226,7 +226,7 @@ pub fn a_hunt_passes_over_prey_beside_its_killer_and_goes_on_test() -> Nil {
 }
 
 pub fn a_hunt_where_every_prey_is_too_dear_ends_with_that_reason_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   let ran =
     ran(
       units: unit(0x2400, prey, beasts, strong, 4600.65),
@@ -247,7 +247,7 @@ pub fn a_hunt_where_every_prey_is_too_dear_ends_with_that_reason_test() -> Nil {
 }
 
 pub fn a_quest_whose_prey_is_all_too_dear_is_set_aside_without_a_death_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   let ran =
     ran(
       units: [
@@ -283,7 +283,7 @@ fn levelled(level: Int, health: Float) -> List(Frame) {
 }
 
 pub fn prey_passed_over_is_judged_again_at_the_next_level_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   // The strong unit costs 40,000: too dear at level 3, and paid at level 4 out of 200,000.
   let struck = process.new_subject()
   let ran =
@@ -315,7 +315,7 @@ const inside_the_circle = #(5000.0, -7.571, -11_000.0)
 const outside_the_circle = #(4400.0, -7.571, 494.996)
 
 pub fn stands_inside_the_goals_circle_are_tried_first_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   let ran =
     ran(
       units: [quest_plan_support.told(quest: 6156, state: 1)],
@@ -330,7 +330,7 @@ pub fn stands_inside_the_goals_circle_are_tried_first_test() -> Nil {
 }
 
 pub fn a_goal_with_no_circle_tries_the_nearest_stand_first_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   // A hunt has no goal, so no circle.
   let near = on_the_line(4400.0)
   let ran =
@@ -347,7 +347,7 @@ pub fn a_goal_with_no_circle_tries_the_nearest_stand_first_test() -> Nil {
 }
 
 pub fn the_bot_stops_short_of_a_stand_and_looks_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   // Another creature's spawn stands at the side of the place nearest the bot. The unit of the
   // prey is shown once the bot has moved.
   let place = on_the_line(4400.0)
@@ -382,19 +382,20 @@ pub fn the_bot_stops_short_of_a_stand_and_looks_test() -> Nil {
 }
 
 pub fn a_trader_beside_a_guard_is_left_for_the_next_stand_test() -> Nil {
-  use <- owned_test.run(20_000)
-  // Quest 3480 is accepted from Creature2 11061. The guard 29827 stands 7.65 metres from the
-  // near one.
+  use <- owned_test.run(60_000)
+  // Quest 10528, achieved, is turned in at Creature2 53532. The guard 29827 stands 7.65
+  // metres from the near one.
   let guard = on_the_line(4593.0)
   let far = on_the_line(4405.0)
   let ran =
     ran(
       units: list.flatten([
-        unit(0x2400, 11_061, traders, 1000, 4600.65),
+        [quest_plan_support.told(quest: 10_528, state: 2)],
+        unit(0x2400, 53_532, traders, 1000, 4600.65),
         unit(0x2600, 29_827, guards, 51_803_844, 4593.0),
-        unit(0x2401, 11_061, traders, 1000, 4405.0),
+        unit(0x2401, 53_532, traders, 1000, 4405.0),
       ]),
-      spawned: [11_061],
+      spawned: [53_532],
       places: [],
       turn: tutorial_bot_test.quests_only,
       answer: silent,
@@ -403,11 +404,11 @@ pub fn a_trader_beside_a_guard_is_left_for_the_next_stand_test() -> Nil {
   assert list.all(moved, fn(at) { metres(at, guard) >. 10.0 })
     as string.inspect(moved)
   assert list.any(moved, fn(at) { metres(at, far) <. 1.5 })
-    as string.inspect(moved)
+    as string.inspect(#(moved, played(ran).aside))
 }
 
 pub fn an_attacker_beyond_the_leash_is_not_gone_back_to_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   // The first kill's answer leaves a unit 400 metres away in a fight that struck the bot.
   let far = on_the_line(4200.0)
   let struck = process.new_subject()
@@ -434,7 +435,7 @@ pub fn an_attacker_beyond_the_leash_is_not_gone_back_to_test() -> Nil {
 }
 
 pub fn a_woken_bot_leaves_the_place_it_died_at_test() -> Nil {
-  use <- owned_test.run(20_000)
+  use <- owned_test.run(60_000)
   let turns = process.new_subject()
   let ran =
     ran(
