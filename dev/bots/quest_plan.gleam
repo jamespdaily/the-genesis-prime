@@ -608,7 +608,12 @@ fn hidden_by(
           quests: Some(quest_log.view(log: asker.log)),
           checker: Some(asker.checker),
         )
-      case set.is_empty(visibility.hidden(prerequisites: [found], subject:)) {
+      case
+        set.is_empty(visibility.hidden(
+          gates: [visibility.of_no_unit(prerequisite: found)],
+          subject:,
+        ))
+      {
         True -> None
         False -> Some(#(creature, id.value))
       }

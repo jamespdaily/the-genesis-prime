@@ -47,7 +47,7 @@ import genesis_prime/root/content/sql
 import genesis_prime/shared/creature/spawn.{
   type Row, type SummonChecks, type WorldSpawns, Row,
 }
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility.{type Gate}
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
@@ -273,7 +273,7 @@ pub fn put_each(
 /// with none has no entry.
 pub fn put_visibility(
   key key: Key,
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
 ) -> Nil {
   store.put_content(key:, table: visibility_table, id: 0, value: visibility)
 }
@@ -281,7 +281,7 @@ pub fn put_visibility(
 /// The visibility prerequisites of each world as the load put them under the key:
 /// a world with none has no entry. The load puts the term before the tree starts,
 /// so a reader that finds none is a bug and crashes.
-pub fn visibility(key key: Key) -> Dict(Int, List(Prerequisite)) {
+pub fn visibility(key key: Key) -> Dict(Int, List(Gate)) {
   store.content(key:, table: visibility_table, id: 0)
 }
 

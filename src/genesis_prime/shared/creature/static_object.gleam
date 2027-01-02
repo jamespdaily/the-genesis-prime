@@ -64,12 +64,11 @@ import genesis_prime/data/message/unit_create_static.{
 }
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
-import genesis_prime/data/table/id.{
-  type Creature2Id, type PrerequisiteId, Creature2Id,
-}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/unit/player_unit
 import genesis_prime/shared/unit/unit_fields
 import gleam/list
@@ -206,7 +205,7 @@ pub type StaticObject {
     /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
     /// object only while this prerequisite does not fail for them
     /// (genesis_prime/shared/quest/visibility).
-    visibility: Option(PrerequisiteId),
+    visibility: Option(SightKey),
   )
 }
 

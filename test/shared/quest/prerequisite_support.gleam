@@ -1100,6 +1100,15 @@ pub fn told_of(
   Subject(..subject, goals: goals_held(event_id: infestation, objectives:))
 }
 
+/// The ids of the prerequisites that fail for the subject in a check with no unit in it.
+pub fn failing(
+  prerequisites: List(Prerequisite),
+  subject: prerequisite.Subject,
+) -> set.Set(PrerequisiteId) {
+  visibility.hidden(list.map(prerequisites, visibility.of_no_unit), subject)
+  |> set.map(fn(key) { key.prerequisite_id })
+}
+
 /// Whether the player who holds this log is shown the fixture's creature, by its visibility
 /// prerequisite alone.
 pub fn creature_shown(creature_id creature_id: Int, log log: QuestLog) -> Bool {
@@ -1117,5 +1126,5 @@ pub fn creature_shown(creature_id creature_id: Int, log log: QuestLog) -> Bool {
       ..holding(held: [], second_unit: None),
       quests: Some(quest_log.view(log:)),
     )
-  visibility.hidden([gate], subject) == set.new()
+  failing([gate], subject) == set.new()
 }

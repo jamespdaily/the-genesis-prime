@@ -7,6 +7,7 @@ import genesis_prime/data/message/client_control_echoed
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/platform/step/step.{type Address, Now}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_casts.{ViewTarget}
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -211,12 +212,14 @@ pub fn unit_settings_with_sight(unit unit: unit_state.State) -> UnitSettings {
     ..the_unit_settings(),
     visibility: dict.from_list([
       #(unit.map.world_id, [
-        prerequisite_support.single(id: sight_planted, condition: #(
-          116,
-          2,
-          0,
-          0,
-        )),
+        visibility.of_no_unit(
+          prerequisite_support.single(id: sight_planted, condition: #(
+            116,
+            2,
+            0,
+            0,
+          )),
+        ),
       ]),
     ]),
   )
@@ -258,7 +261,9 @@ pub fn hiding_past_its_persistence(
           #(#(buff, creature_told_of_the_cast), told),
         ]),
       ),
-      hidden: set.from_list([PrerequisiteId(sight_planted)]),
+      hidden: set.from_list([
+        visibility.EveryUnit(PrerequisiteId(sight_planted)),
+      ]),
     ),
   )
 }

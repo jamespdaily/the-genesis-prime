@@ -29,7 +29,6 @@ import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/shared/creature/creature_combat.{Hostile}
 import genesis_prime/shared/quest/prerequisite.{Subject}
 import genesis_prime/shared/quest/quest_view
-import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/unit/copy
 import genesis_prime/shared/unit/unit_facts
 import genesis_prime/unit/intent/unit as intent_unit
@@ -474,7 +473,7 @@ pub fn the_flank_points_show_only_while_their_goal_is_open_test() -> Nil {
     let hidden = fn(done_mask, progress) {
       let view =
         quest_log.view(log: log(tables:, quest:, done: done_mask, progress:))
-      visibility.hidden(
+      prerequisite_support.failing(
         [loaded],
         Subject(
           ..prerequisite_support.holding(held: [], second_unit: None),

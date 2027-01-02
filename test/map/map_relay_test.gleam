@@ -26,6 +26,7 @@ import genesis_prime/shared/combat/strike_tell.{
   Answered, Attacks, Key, Refused, Released, Threatened,
 }
 import genesis_prime/shared/creature/creature_spawn.{type Spawn, Spawn}
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/unit/unit_news.{Health, PeerNews}
 import genesis_prime/unit/creature/creature
 import gleam/int
@@ -105,7 +106,7 @@ fn relayed(
 fn hideable_beast(number number: Int, x x: Float) -> Spawn {
   Spawn(
     ..spawn_support.battle_beast(number:, x:),
-    visibility: Some(PrerequisiteId(41_803)),
+    visibility: Some(visibility.EveryUnit(PrerequisiteId(41_803))),
   )
 }
 
@@ -161,7 +162,7 @@ pub fn a_second_join_unsees_each_creature_the_first_unit_saw_and_sees_those_in_s
       connection: 1,
       x: 1200.0,
       alive: True,
-      hidden: set.from_list([PrerequisiteId(41_803)]),
+      hidden: set.from_list([visibility.EveryUnit(PrerequisiteId(41_803))]),
     )
   let #(unit_1, _) = spawns.creature_of(state:, spawn: 1)
   let #(unit_2, _) = spawns.creature_of(state:, spawn: 2)
@@ -907,7 +908,7 @@ pub fn the_map_numbers_each_creature_relation_through_join_move_leave_crash_re_e
       state:,
       at_ms: 6600,
       connection: 2,
-      hidden: set.from_list([PrerequisiteId(41_803)]),
+      hidden: set.from_list([visibility.EveryUnit(PrerequisiteId(41_803))]),
     )
   assert told(hidden) == [Unseen(unit_id:, by: 2, generation: b_second)]
   let #(state, shown) =

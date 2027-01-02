@@ -12,6 +12,11 @@
 ////   Fragment Zero's eggs (Creature2 68811, 68812) and its found Captain Hugo (67961) name
 ////   as their visibility: type 118, the status of a public event objective
 ////   (`Prerequisite.prerequisiteTypeId.118`); 1 is open and 2 done.
+//// - `Prerequisite 15881` (`table_rows -- Prerequisite 15881 15634 15880`), the visibility
+////   of Creature2 39904, the Timed Explosive: flags 1 (OR) over 15634 (quest 7898) and
+////   15880 (quest 8042), each of which asks that goal 1 does not count this unit (type 94,
+////   comparison 2, value 1), that goal 0 does (type 94, comparison 1, value 0) and that the
+////   quest is accepted (type 6).
 
 import genesis_prime/data/message/public_event_leave_reason.{LeftArea}
 import genesis_prime/data/message/public_event_objective_status.{
@@ -96,7 +101,7 @@ pub fn a_type_47_visibility_condition_is_not_decided_test() -> Nil {
         <> int.to_string(type_id)
         <> " is not decided"
       }
-    assert visibility.hidden([gated], subject) == set.new()
+    assert prerequisite_support.failing([gated], subject) == set.new()
       as {
         "so the creature behind type "
         <> int.to_string(type_id)
@@ -119,10 +124,13 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
         progress: [1, 0, 1, 0, 0],
       ),
     ])
-  assert visibility.hidden([arrow], player_with(log: open_objective_3))
+  assert prerequisite_support.failing(
+      [arrow],
+      player_with(log: open_objective_3),
+    )
     == set.new()
     as "quest 10527 with objective 3 open passes Prerequisite 41803 (type 43 on quest 10527 value 3), so the unit is shown"
-  assert visibility.hidden(
+  assert prerequisite_support.failing(
       [arrow],
       player_with(log: quest_support.view_of(rows: [])),
     )
@@ -131,7 +139,7 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
   assert !prerequisite.is_read(type_id: 188)
     as "the condition type 188 is one the server does not read"
   let unread = prerequisite_support.single(id: 7, condition: #(188, 1, 0, 0))
-  assert visibility.hidden(
+  assert prerequisite_support.failing(
       [unread],
       player_with(log: quest_support.view_of(rows: [])),
     )
@@ -153,10 +161,11 @@ pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one
     && prerequisite.check(prerequisite: bit_gate, subject: told)
     == prerequisite.Passes
     as "a gate reads goal 228 as open with no bit counted"
-  assert visibility.hidden([status_gate, bit_gate], without)
+  assert prerequisite_support.failing([status_gate, bit_gate], without)
     == set.from_list([PrerequisiteId(8)])
     as "a player told of no event reads goal 228 as inactive"
-  assert visibility.hidden([status_gate, bit_gate], told) == set.new()
+  assert prerequisite_support.failing([status_gate, bit_gate], told)
+    == set.new()
     as "type 118 reads goal 228 as open and type 119 is not read"
 }
 
@@ -193,7 +202,7 @@ fn after_news(held: goals.Goals, news: News) -> goals.Goals {
 fn shows(gate: Prerequisite, held: goals.Goals) -> Bool {
   let player =
     Subject(..player_with(log: quest_support.view_of(rows: [])), goals: held)
-  set.is_empty(visibility.hidden([gate], player))
+  set.is_empty(prerequisite_support.failing([gate], player))
 }
 
 pub fn a_unit_that_waits_for_an_event_goal_shows_only_while_it_is_open_test() -> Nil {
@@ -274,9 +283,94 @@ pub fn a_mount_display_is_hidden_from_a_dominion_character_and_shown_to_an_exile
       )),
     )
   }
-  assert visibility.hidden([exiles_only], faction(167)) == set.new()
+  assert prerequisite_support.failing([exiles_only], faction(167)) == set.new()
     as "an Exile (167) passes Prerequisite 19, so the mount displays are shown"
-  assert visibility.hidden([exiles_only], faction(166))
+  assert prerequisite_support.failing([exiles_only], faction(166))
     == set.from_list([PrerequisiteId(19)])
     as "a Dominion character (166) fails it, so the mount displays are hidden and 74787, with no prerequisite, is shown"
+}
+
+/// Prerequisite 15881 as the client's rows give it, with the rows it nests.
+fn explosive_visibility() -> Prerequisite {
+  let tables = character_tables.shared()
+  let assert Ok(loaded) =
+    prerequisite.load(
+      id: PrerequisiteId(15_881),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "the client's rows hold Prerequisite 15881 and the rows it nests"
+  loaded
+}
+
+/// The list places of the explosives of a quest: its goals name 16 units, 8 in each side's
+/// hall.
+const places = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+/// The keys of the explosives at these list places.
+fn explosives_at(listed: List(Int)) -> set.Set(visibility.SightKey) {
+  set.from_list(
+    list.map(listed, visibility.ListPlace(PrerequisiteId(15_881), _)),
+  )
+}
+
+pub fn a_condition_on_the_units_own_list_place_is_judged_for_each_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let loaded = explosive_visibility()
+  let gates =
+    list.map(places, visibility.gate(prerequisite: loaded, checklist_index: _))
+  let but_place_3 = list.filter(places, fn(place) { place != 3 })
+  // #(what, the bits the marker goal counts, the bits the explosive goal counts, hidden)
+  let rows = [
+    #("no marker counted", 0, 0, places),
+    #("marker 3 counted", 0b1000, 0, but_place_3),
+    #("explosive 3 counted as well", 0b1000, 0b1000, places),
+  ]
+  list.each([7898, 8042], fn(quest_id) {
+    list.each(rows, fn(row) {
+      let #(what, markers, explosives, hidden) = row
+      let log =
+        quest_support.view_of(rows: [
+          quest_support.active(
+            quest_id:,
+            state: 1,
+            placeholder: 0,
+            tracked: False,
+            done_mask: 0,
+            progress: [markers, explosives],
+          ),
+        ])
+      assert visibility.hidden(gates, player_with(log:))
+        == explosives_at(hidden)
+        as { "quest " <> int.to_string(quest_id) <> ": " <> what }
+    })
+  })
+}
+
+pub fn a_condition_that_reads_no_unit_has_one_key_for_all_its_units_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Type 4 is the current faction and type 6 a quest's state.
+  let read_no_unit = [
+    #(7, prerequisite_support.single(id: 7, condition: #(4, 1, 0, 167))),
+    #(8, prerequisite_support.single(id: 8, condition: #(6, 1, 0, 1))),
+  ]
+  list.each(read_no_unit, fn(row) {
+    let #(id, loaded) = row
+    assert list.map([0, 1, 31], visibility.key(
+        prerequisite: loaded,
+        checklist_index: _,
+      ))
+      |> list.unique
+      == [visibility.EveryUnit(PrerequisiteId(id))]
+      as { "prerequisite " <> int.to_string(id) <> " reads no unit" }
+  })
+  // 15881 reads the unit only through the rows it nests, and has a key for each place.
+  assert list.map([0, 5], visibility.key(
+      prerequisite: explosive_visibility(),
+      checklist_index: _,
+    ))
+    == [
+      visibility.ListPlace(PrerequisiteId(15_881), 0),
+      visibility.ListPlace(PrerequisiteId(15_881), 5),
+    ]
+    as "a condition that reads the unit through a nested row"
 }

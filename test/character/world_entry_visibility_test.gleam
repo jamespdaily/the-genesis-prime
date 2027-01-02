@@ -18,6 +18,7 @@ import genesis_prime/character/world_entry
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility
 import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -39,9 +40,14 @@ fn loaded_prerequisite(number number: Int) -> Prerequisite {
 }
 
 /// World 3460's visibility prerequisites, each once, in id order.
-fn world_3460_index() -> dict.Dict(Int, List(Prerequisite)) {
+fn world_3460_index() -> dict.Dict(Int, List(visibility.Gate)) {
   dict.from_list([
-    #(3460, list.map([19, 41_795, 41_803], loaded_prerequisite)),
+    #(
+      3460,
+      list.map([19, 41_795, 41_803], fn(number) {
+        visibility.of_no_unit(loaded_prerequisite(number:))
+      }),
+    ),
   ])
 }
 
@@ -54,7 +60,7 @@ fn join_hidden(faction faction: Int) -> Set(Int) {
 /// The same when the content load holds this index of visibility prerequisites.
 fn join_hidden_by(
   faction faction: Int,
-  index index: dict.Dict(Int, List(Prerequisite)),
+  index index: dict.Dict(Int, List(visibility.Gate)),
 ) -> Set(Int) {
   join_hidden_saved_at(faction:, index:, saved_health: None)
 }
@@ -62,7 +68,7 @@ fn join_hidden_by(
 /// The same for a character whose last save kept this health (None: no save).
 fn join_hidden_saved_at(
   faction faction: Int,
-  index index: dict.Dict(Int, List(Prerequisite)),
+  index index: dict.Dict(Int, List(visibility.Gate)),
   saved_health saved_health: Option(Int),
 ) -> Set(Int) {
   let tables = character_tables.shared()
@@ -93,10 +99,7 @@ fn join_hidden_saved_at(
     })
   let assert [hidden] = asked
     as "the join asks the map once, and the ask names what to hide"
-  set.map(hidden, fn(found) {
-    let PrerequisiteId(number) = found
-    number
-  })
+  set.map(hidden, fn(found) { found.prerequisite_id.value })
 }
 
 /// A planted prerequisite of type 15 (`TargetOfLiveCast`), comparison 1, which passes
@@ -108,12 +111,14 @@ pub fn a_unit_whose_visibility_prerequisite_needs_a_cast_the_player_is_not_casti
   let index =
     dict.from_list([
       #(3460, [
-        prerequisite_support.single(id: needs_a_cast, condition: #(
-          15,
-          1,
-          0,
-          46_073,
-        )),
+        visibility.of_no_unit(
+          prerequisite_support.single(id: needs_a_cast, condition: #(
+            15,
+            1,
+            0,
+            46_073,
+          )),
+        ),
       ]),
     ])
   assert join_hidden_by(faction: 167, index:) == set.from_list([needs_a_cast])
@@ -137,12 +142,14 @@ pub fn a_unit_whose_visibility_prerequisite_reads_health_is_hidden_from_a_player
   let index =
     dict.from_list([
       #(3460, [
-        prerequisite_support.single(id: needs_eleven_health, condition: #(
-          73,
-          4,
-          1,
-          11,
-        )),
+        visibility.of_no_unit(
+          prerequisite_support.single(id: needs_eleven_health, condition: #(
+            73,
+            4,
+            1,
+            11,
+          )),
+        ),
       ]),
     ])
   assert join_hidden_saved_at(faction: 167, index:, saved_health: Some(10))

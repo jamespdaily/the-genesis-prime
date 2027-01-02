@@ -5,7 +5,7 @@
 
 import genesis_prime/data/message/duel_end_reason
 import genesis_prime/data/message/duel_failure
-import genesis_prime/data/table/id.{type PrerequisiteId, Spell4Id}
+import genesis_prime/data/table/id.{Spell4Id}
 import genesis_prime/data/world/public_event.{type Record}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -28,6 +28,7 @@ import genesis_prime/shared/creature/creature_spawn.{type Spawn}
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/player/map_answer
 import genesis_prime/shared/public_event/news
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -186,7 +187,7 @@ pub fn join_hiding(
   connection connection: Int,
   x x: Float,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_hiding_at(state:, at_ms:, connection:, place: at(x), alive:, hidden:)
 }
@@ -198,7 +199,7 @@ pub fn join_hiding_at(
   connection connection: Int,
   place place: Place,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   let #(state, first) =
     join_unstarted_at(
@@ -266,7 +267,7 @@ pub fn join_unstarted(
   connection connection: Int,
   x x: Float,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_unstarted_recorded(
     state:,
@@ -287,7 +288,7 @@ pub fn join_unstarted_recorded(
   connection connection: Int,
   x x: Float,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   writer writer: Option(Writer),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_unstarted_at(
@@ -308,7 +309,7 @@ pub fn join_unstarted_at(
   connection connection: Int,
   place place: Place,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   writer writer: Option(Writer),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   join_unstarted_of(
@@ -332,7 +333,7 @@ pub fn join_unstarted_of(
   character character: Character,
   place place: Place,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   writer writer: Option(Writer),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
@@ -375,7 +376,7 @@ pub fn visibility_changed(
   state state: State,
   at_ms at_ms: Int,
   connection connection: Int,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(State, QuietServiceStep(map_message.Outgoing)) {
   feed(
     state:,

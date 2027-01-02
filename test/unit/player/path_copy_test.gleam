@@ -20,6 +20,7 @@ import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId, Spell4Id}
 import genesis_prime/data/table/spell4
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/state as unit_state
 import genesis_prime/unit/take as unit_take
@@ -60,7 +61,7 @@ fn settled_by(
 /// The ids of the visibility prerequisites that hide the unit's player, in order.
 fn hidden_of(unit unit: unit_state.State) -> List(Int) {
   list.sort(
-    list.map(set.to_list(unit.hidden), fn(each) { each.value }),
+    list.map(set.to_list(unit.hidden), fn(each) { each.prerequisite_id.value }),
     int.compare,
   )
 }
@@ -121,7 +122,9 @@ pub fn a_creature_gated_by_a_path_appears_and_disappears_when_the_unit_is_told_a
     UnitSettings(
       ..unit_take_support.the_unit_settings(),
       visibility: dict.from_list([
-        #(unit.map.world_id, [path_support.gate_of(path: 2)]),
+        #(unit.map.world_id, [
+          visibility.of_no_unit(path_support.gate_of(path: 2)),
+        ]),
       ]),
     )
   // On the Explorer path the unit is not a Scientist, so the creature is hidden, and told so once.
@@ -164,7 +167,9 @@ pub fn a_creature_gated_by_a_path_appears_and_disappears_when_the_unit_is_told_a
         UnitSettings(
           ..unit_settings,
           visibility: dict.from_list([
-            #(unit.map.world_id, [client_gate(row: gate_id)]),
+            #(unit.map.world_id, [
+              visibility.of_no_unit(client_gate(row: gate_id)),
+            ]),
           ]),
         )
       list.each([0, 1, 2, 3], fn(told) {

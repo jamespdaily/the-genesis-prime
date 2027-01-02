@@ -18,7 +18,6 @@ import character/world_entry_support
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/platform/step/step.{LogWarning}
 import genesis_prime/shared/quest/prerequisite
-import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/spell_plan.{type Spell, CastGate, NoCasterCast}
 import genesis_prime/unit/cast/state as cast_state
 import genesis_prime/unit/player/prerequisite_player
@@ -130,7 +129,7 @@ pub fn creature_visibility_on_type_7_stays_shown_without_entries_test() -> Nil {
   assert prerequisite.check_for_visibility(prerequisite: gate, subject: unit)
     == prerequisite.NotRead(prerequisite_type: 7)
     as "a subject without entries reads the type as not read"
-  assert visibility.hidden([gate], unit) == set.new()
+  assert prerequisites.failing([gate], unit) == set.new()
     as "so the creature stays shown"
   // The character's rule decides the same row from the entries it holds.
   let character =

@@ -38,37 +38,79 @@ import gleam/list
 import gleam/option.{type Option}
 import gleam/set.{type Set}
 
-/// The ids of the prerequisites that fail for the subject: every one whose
-/// verdict is `Fails`.
+/// What decides whether one unit is shown: the prerequisite its Creature2 row
+/// names and, where a condition of it reads the check's creature, the unit's place
+/// on the checklists (its checklist index). Units with one key get one answer.
+pub type SightKey {
+  /// No condition reads the unit: every unit behind the prerequisite is one.
+  EveryUnit(prerequisite_id: PrerequisiteId)
+  /// A condition reads the unit (type 94): one answer for each list place.
+  ListPlace(prerequisite_id: PrerequisiteId, checklist_index: Int)
+}
+
+/// A sight key with the loaded prerequisite that decides it.
+pub type Gate {
+  Gate(key: SightKey, prerequisite: Prerequisite)
+}
+
+/// The key of a unit of this checklist index behind the prerequisite.
+pub fn key(
+  prerequisite prerequisite: Prerequisite,
+  checklist_index _checklist_index: Int,
+) -> SightKey {
+  EveryUnit(prerequisite.id(prerequisite:))
+}
+
+/// The gate of a unit of this checklist index behind the prerequisite.
+pub fn gate(
+  prerequisite prerequisite: Prerequisite,
+  checklist_index checklist_index: Int,
+) -> Gate {
+  Gate(key: key(prerequisite:, checklist_index:), prerequisite:)
+}
+
+/// The gate of a check with no unit in it: a type 94 condition is then decided as
+/// the client decides it with no creature.
+pub fn of_no_unit(prerequisite prerequisite: Prerequisite) -> Gate {
+  Gate(key: EveryUnit(prerequisite.id(prerequisite:)), prerequisite:)
+}
+
+/// The keys of the gates that fail for the subject: every one whose verdict is
+/// `Fails`.
 pub fn hidden(
-  prerequisites prerequisites: List(Prerequisite),
+  gates gates: List(Gate),
   subject subject: Subject,
-) -> Set(PrerequisiteId) {
-  prerequisites
-  |> list.filter(fn(found) {
-    case prerequisite.check_for_visibility(prerequisite: found, subject:) {
+) -> Set(SightKey) {
+  gates
+  |> list.filter(fn(gate) {
+    case
+      prerequisite.check_for_visibility(
+        prerequisite: gate.prerequisite,
+        subject:,
+      )
+    {
       prerequisite.Fails -> True
       prerequisite.Passes | prerequisite.NotRead(..) -> False
     }
   })
-  |> list.map(fn(found) { prerequisite.id(prerequisite: found) })
+  |> list.map(fn(gate) { gate.key })
   |> set.from_list
 }
 
-/// The ids of the prerequisites that fail for a character entering a world at a
+/// The keys of the gates that fail for a character entering a world at a
 /// place with the quest log it holds, before its unit and casts exist. The
 /// character's faction is both its current and its base faction, the level is the
 /// character's (a level override stat exists only on the unit). `health` is the
 /// health the player enters at against its maximum.
 pub fn hidden_at_entry(
-  prerequisites prerequisites: List(Prerequisite),
+  gates gates: List(Gate),
   tables tables: table_store.Tables,
   character character: Character,
   place place: Place,
   quests quests: QuestView,
   health health: Option(prerequisite.Vital),
   open_sets open_sets: List(Int),
-) -> Set(PrerequisiteId) {
+) -> Set(SightKey) {
   let player =
     prerequisite.player_of(
       tables:,
@@ -92,5 +134,5 @@ pub fn hidden_at_entry(
       quests:,
       health:,
     )
-  hidden(prerequisites:, subject:)
+  hidden(gates:, subject:)
 }

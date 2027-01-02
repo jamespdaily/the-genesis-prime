@@ -19,6 +19,7 @@ import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/map/message as map_message
 import genesis_prime/shared/quest/prerequisite
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/unit/copy
 import genesis_prime/unit/input as unit_input
 import genesis_prime/unit/intent/unit as intent_unit
@@ -78,7 +79,9 @@ pub fn a_creature_is_shown_or_hidden_when_its_achievement_completes_test() -> Ni
   let unit_settings =
     UnitSettings(
       ..unit_take_support.the_unit_settings(),
-      visibility: dict.from_list([#(player.map.world_id, [gate])]),
+      visibility: dict.from_list([
+        #(player.map.world_id, [visibility.of_no_unit(gate)]),
+      ]),
     )
   // The input, then what the unit does after every input it takes (`unit_take.settled`), where
   // it rechecks what the player sees.
@@ -107,7 +110,7 @@ pub fn a_creature_is_shown_or_hidden_when_its_achievement_completes_test() -> Ni
       )),
     )
   }
-  let gated = set.from_list([PrerequisiteId(8943)])
+  let gated = set.from_list([visibility.EveryUnit(PrerequisiteId(8943))])
 
   let #(unit, outs) =
     take(player, copied(unit: player, revision: 1, entries: [entry(1386, 0)]))

@@ -8,7 +8,7 @@
 //// - The numbers of the rows below are the Design's: the sphere's centre C = (0, 0, 0), R = 200, the spawn point
 ////   S = (150, 0, 0) on the route, so a player 1,200 from C is 1,350 from S: a point spawn at S would not be seen.
 
-import genesis_prime/data/table/id.{type PrerequisiteId, PrerequisiteId}
+import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/map/map.{type State}
@@ -22,6 +22,7 @@ import genesis_prime/shared/creature/creature_route_book
 import genesis_prime/shared/creature/creature_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/spawn_cell
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/unit/unit_news
 import gleam/dict
 import gleam/int
@@ -266,7 +267,7 @@ type Gate {
     spawn: creature_spawn.Spawn,
     place: Place,
     alive: Bool,
-    hidden: Set(PrerequisiteId),
+    hidden: Set(visibility.SightKey),
     stealthed: Bool,
     ready: Bool,
     holds: Bool,
@@ -325,7 +326,7 @@ pub fn a_routed_spawn_gate_holds_a_player_within_the_bound_and_the_pad_test() ->
   let hidden_dagun =
     creature_spawn.Spawn(
       ..dagun(),
-      visibility: Some(PrerequisiteId(arrow_prerequisite)),
+      visibility: Some(visibility.EveryUnit(PrerequisiteId(arrow_prerequisite))),
     )
   list.each(
     [
@@ -376,7 +377,9 @@ pub fn a_routed_spawn_gate_holds_a_player_within_the_bound_and_the_pad_test() ->
           False,
         ),
         spawn: hidden_dagun,
-        hidden: set.from_list([PrerequisiteId(arrow_prerequisite)]),
+        hidden: set.from_list([
+          visibility.EveryUnit(PrerequisiteId(arrow_prerequisite)),
+        ]),
       ),
       Gate(
         ..gate(

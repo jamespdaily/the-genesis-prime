@@ -870,8 +870,8 @@
 
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Creature2Id, type Faction2Id, type PathSoldierEventId,
-  type PrerequisiteId, type PublicEventId, Faction2Id,
+  type Creature2Id, type Faction2Id, type PathSoldierEventId, type PublicEventId,
+  Faction2Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/dungeon
@@ -942,6 +942,7 @@ import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type HouseChange, type PlotChange}
 import genesis_prime/shared/player/zone_pvp
 import genesis_prime/shared/public_event/news as public_event_news
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/player_faction
@@ -1180,7 +1181,7 @@ type Player {
     inside: Set(SpawnId),
     stealth: Stealth,
     life: Life,
-    hidden: Set(PrerequisiteId),
+    hidden: Set(SightKey),
     group_id: Int,
     buildings: List(Int),
     owned: Set(Int),
@@ -5501,7 +5502,7 @@ fn issued(state state: State) -> #(State, Generation) {
 fn world_in_sight(
   state state: State,
   place place: Place,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(Set(SpawnId), Set(SpawnId)) {
   let #(creatures, objects) = stored_in_sight(state:, place:, hidden:)
   #(
@@ -5522,7 +5523,7 @@ fn world_in_sight(
 fn stored_in_sight(
   state state: State,
   place place: Place,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> #(Set(SpawnId), Set(SpawnId)) {
   let spawns = state.settings.spawns
   let #(creatures, objects) =
@@ -5572,7 +5573,7 @@ fn object_in_sight(
   id id: SpawnId,
   object object: StaticObject,
   place place: Place,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
 ) -> Bool {
   sight.sees(place, object.place)
   && shown(visibility: object.visibility, hidden:)
@@ -5923,11 +5924,14 @@ fn in_sight_of_spawn(
 /// Whether a unit with this visibility prerequisite is shown to a player whose
 /// failing prerequisites are `hidden`: it is unless its prerequisite is one of them.
 fn shown(
-  visibility visibility: Option(PrerequisiteId),
-  hidden hidden: Set(PrerequisiteId),
+  visibility visibility: Option(SightKey),
+  hidden hidden: Set(SightKey),
 ) -> Bool {
   case visibility {
-    Some(prerequisite_id) -> !set.contains(hidden, prerequisite_id)
+    Some(key) ->
+      !list.any(set.to_list(hidden), fn(other) {
+        other.prerequisite_id == key.prerequisite_id
+      })
     option.None -> True
   }
 }
@@ -6597,7 +6601,7 @@ fn told_about_player(
 fn visibility_changed(
   state state: State,
   unit unit: UnitAddress,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   now_ms now_ms: Int,
 ) -> #(State, QuietServiceStep(Outgoing)) {
   case dict.get(state.players, unit) {
@@ -6936,7 +6940,7 @@ fn joined(
   character character: Character,
   place place: Place,
   alive alive: Bool,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,
@@ -7106,7 +7110,7 @@ fn joined_new(
   character character: Character,
   place place: Place,
   life life: Life,
-  hidden hidden: Set(PrerequisiteId),
+  hidden hidden: Set(SightKey),
   start start: UnitStart,
   ordinal ordinal: Int,
   stamp stamp: Now,

@@ -176,6 +176,7 @@ import genesis_prime/shared/player/path_target
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/place_count
 import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility.{type Gate, type SightKey}
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_area
 import genesis_prime/shared/spell/spell_effect
@@ -189,6 +190,7 @@ import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/order
 import gleam/result
 import gleam/set.{type Set}
 import gleam/string
@@ -603,10 +605,10 @@ pub type Selection {
     refusals: List(Refusal),
     out_of_range_levels: List(SpawnId),
     coverage: List(WorldCoverage),
-    /// The loaded prerequisites of each world's started spawns and sent objects
-    /// that have a visibility prerequisite, each distinct one once, in id order, for
-    /// each world that has any (`visibility_index`).
-    visibility: Dict(Int, List(Prerequisite)),
+    /// The gates of each world's started spawns and sent objects that have a
+    /// visibility prerequisite, each distinct sight key once, in id order, for each
+    /// world that has any (`visibility_index`).
+    visibility: Dict(Int, List(Gate)),
   )
 }
 
@@ -1019,8 +1021,8 @@ pub type WorldJudged {
     out_of_range_levels: List(SpawnId),
     /// `None` for a world none of whose rows is counted.
     coverage: Option(WorldCoverage),
-    /// The loaded prerequisites the world's started spawns and sent objects hide behind, in id order.
-    visibility: List(Prerequisite),
+    /// The gates the world's started spawns and sent objects hide behind, in id order.
+    visibility: List(Gate),
   )
 }
 
@@ -1226,7 +1228,9 @@ fn light_row(
                   Held(
                     creature:,
                     faction_id: object.faction_id,
-                    visibility: object.visibility,
+                    visibility: option.map(object.visibility, fn(key) {
+                      key.prerequisite_id
+                    }),
                     by_combat: False,
                   )
                 Error(Nil) ->
@@ -3826,7 +3830,7 @@ fn object_checks(
     checklist_index: 0,
     world_object_id: row.world_object_id,
     world_socket_id: row.world_socket_id,
-    visibility: visibility_of(creature:),
+    visibility: option.map(visibility_of(creature:), visibility.EveryUnit),
   ))
 }
 
@@ -3957,7 +3961,7 @@ fn load_checks(
         vendor: set.contains(vendor_creatures, creature_id),
         unit_type:,
         world_object_id: row.world_object_id,
-        visibility: visibility_of(creature:),
+        visibility: option.map(visibility_of(creature:), visibility.EveryUnit),
         checklist_index: 0,
         // Set by `started_in`, once the load's sets and the checklist indexes are in hand.
         set_id: 0,
@@ -4004,10 +4008,14 @@ fn visibility_judged(
           Some(#(
             checked.row,
             checked.spawn.creature_id,
-            checked.spawn.visibility,
+            option.map(checked.spawn.visibility, fn(key) { key.prerequisite_id }),
           ))
         ObjectSent(row:, object:) ->
-          Some(#(row, object.creature_id, object.visibility))
+          Some(#(
+            row,
+            object.creature_id,
+            option.map(object.visibility, fn(key) { key.prerequisite_id }),
+          ))
         Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> None
       }
       case named {
@@ -4087,13 +4095,13 @@ fn loaded_prerequisite(
   }
 }
 
-/// The loaded visibility prerequisites of a load's started spawns and sent objects,
-/// by world: each distinct prerequisite of a world once, in id order.
+/// The gates of a load's started spawns and sent objects, by world: each distinct
+/// sight key of a world once, in the order of prerequisite id and list place.
 fn visibility_index(
   loaded loaded: Dict(Int, Prerequisite),
   started started: List(Spawn),
   objects objects: List(StaticObject),
-) -> Dict(Int, List(Prerequisite)) {
+) -> Dict(Int, List(Gate)) {
   let named =
     list.append(
       list.map(started, fn(spawn) {
@@ -4105,8 +4113,7 @@ fn visibility_index(
     )
   list.filter_map(named, fn(one) {
     case one {
-      #(world_id, Some(prerequisite_id)) ->
-        Ok(#(world_id, prerequisite_id.value))
+      #(world_id, Some(key)) -> Ok(#(world_id, key))
       #(_, None) -> Error(Nil)
     }
   })
@@ -4115,9 +4122,25 @@ fn visibility_index(
   |> dict.map_values(fn(_world_id, ones) {
     ones
     |> list.map(fn(one) { one.1 })
-    |> list.sort(int.compare)
-    |> list.filter_map(fn(number) { dict.get(loaded, number) })
+    |> list.sort(by_prerequisite_then_place)
+    |> list.filter_map(fn(key) {
+      dict.get(loaded, key.prerequisite_id.value)
+      |> result.map(visibility.Gate(key, _))
+    })
   })
+}
+
+/// The order of the sight keys in a world's index: by prerequisite id, then by
+/// list place.
+fn by_prerequisite_then_place(one: SightKey, other: SightKey) -> order.Order {
+  let place = fn(key: SightKey) {
+    case key {
+      visibility.EveryUnit(..) -> -1
+      visibility.ListPlace(checklist_index:, ..) -> checklist_index
+    }
+  }
+  int.compare(one.prerequisite_id.value, other.prerequisite_id.value)
+  |> order.break_tie(int.compare(place(one), place(other)))
 }
 
 /// The row's outfit is 0, or has a Creature2OutfitInfo row.

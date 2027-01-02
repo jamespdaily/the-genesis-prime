@@ -18,7 +18,7 @@ import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
 import genesis_prime/data/table/id.{
-  type Creature2Id, type PathSoldierEventId, type PrerequisiteId, type Spell4Id,
+  type Creature2Id, type PathSoldierEventId, type Spell4Id,
 }
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -46,6 +46,7 @@ import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/map_answer.{type Answer, type PlotChange}
 import genesis_prime/shared/public_event/news.{type News}
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/spell/unit_state
 import genesis_prime/shared/unit/unit_casts
 import genesis_prime/shared/unit/unit_news.{type PeerNews}
@@ -206,7 +207,7 @@ pub type Told {
   /// ring `Withdrew`, as when the player leaves its sight; a unit out of sight is
   /// sent nothing. Taken only from a connection that is in the map, and a set equal
   /// to the one held changes nothing.
-  VisibilityChanged(unit: UnitAddress, hidden: Set(PrerequisiteId))
+  VisibilityChanged(unit: UnitAddress, hidden: Set(SightKey))
   /// A creature's answer to the map's `Seen`: the picture the creature `unit_id` of
   /// life `life` builds for the player of the unit `by` from its state when it took
   /// the `Seen` of `generation`, `burst` in the order the player's connection writes it
@@ -465,7 +466,7 @@ pub type Message {
     character: Character,
     place: Place,
     alive: Bool,
-    hidden: Set(PrerequisiteId),
+    hidden: Set(SightKey),
     /// What the unit the map starts for the join is made from beside the map's own placement
     /// (genesis_prime/unit/start), and the accept ordinal of the joiner's connection, by which the
     /// unit finds its player's script. The unit's link is `joiner`.

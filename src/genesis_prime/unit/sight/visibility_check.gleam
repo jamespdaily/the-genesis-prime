@@ -37,13 +37,13 @@ pub fn checked(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
 ) -> #(unit_state.State, List(Out)) {
-  let prerequisites =
+  let gates =
     dict.get(unit_settings.visibility, entered.map.world_id)
     |> result.unwrap([])
-  use <- bool.guard(when: prerequisites == [], return: #(entered, []))
+  use <- bool.guard(when: gates == [], return: #(entered, []))
   let hidden =
     visibility.hidden(
-      prerequisites:,
+      gates:,
       subject: cast_tick.subject_of(
         cast: entered.cast,
         caster: connection_casting.caster_of(

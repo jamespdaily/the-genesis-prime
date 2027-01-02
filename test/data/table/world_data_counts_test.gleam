@@ -142,7 +142,6 @@ import genesis_prime/shared/creature/creature_unit_type
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
 import genesis_prime/shared/quest/place_count
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/faction_level
@@ -915,7 +914,7 @@ pub fn world_3460_visibility_index_is_19_41795_and_41803_test() -> Nil {
   assert selection.refusals == [] as "every started spawn's prerequisite loads"
   let assert Ok(index) = dict.get(selection.visibility, 3460)
     as "World 3460 has an index"
-  assert list.map(index, fn(one) { prerequisite.id(one).value })
+  assert list.map(index, fn(one) { one.key.prerequisite_id.value })
     == [19, 41_795, 41_803]
     as "the World 3460 index holds the prerequisites of its started spawns and sent objects"
 }
