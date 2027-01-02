@@ -8,9 +8,7 @@
 //// The scripted server counts 2 or 3 presses, so that the quest stays short.
 
 import bots/aside_kind
-import bots/tutorial_bot_test.{
-  type PeerRun, type Watching, Played, Watching, protectors_run, raw_socket,
-}
+import bots/tutorial_bot_test.{type PeerRun, type Watching, Played, Watching}
 import genesis_prime/data/message/cast_result
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
@@ -19,10 +17,7 @@ import gleam/float
 import gleam/list
 import gleam/string
 import shared/creature/spawn_support
-import support/tutorial_bot_support.{
-  count, counted_tool, health_told, line_y, line_z, moved_places, own_health,
-  protector, recorded, refused_with, strike_leaving, tool_messages,
-}
+import support/tutorial_bot_support
 import tools/owned_test
 
 /// The strikes the scripted server's pongs allow, past four fights given up.
@@ -84,37 +79,45 @@ fn run(
 ) -> PeerRun {
   let strikes = process.new_subject()
   let presses = process.new_subject()
-  protectors_run(presses: presses_ponged, units:, watching:, answer: fn(sent) {
-    let read = script.read()
-    let answered =
-      list.flat_map(sent, fn(frame) {
-        case frame.message_id {
-          0x009A -> {
-            let nth = count(of: strikes)
-            process.send(strikes, Nil)
-            process.send(saw, Struck)
-            script.strike(frame, nth)
+  tutorial_bot_test.protectors_run(
+    presses: presses_ponged,
+    units:,
+    watching:,
+    answer: fn(sent) {
+      let read = script.read()
+      let answered =
+        list.flat_map(sent, fn(frame) {
+          case frame.message_id {
+            0x009A -> {
+              let nth = tutorial_bot_support.count(of: strikes)
+              process.send(strikes, Nil)
+              process.send(saw, Struck)
+              script.strike(frame, nth)
+            }
+            0x009D ->
+              list.flat_map(
+                tutorial_bot_support.tool_messages(sent: [frame]),
+                fn(press) {
+                  let nth = tutorial_bot_support.count(of: presses)
+                  process.send(presses, Nil)
+                  process.send(saw, Pressed(unit_id: press.target_unit_id))
+                  script.press(nth, press.client_cast_id, press.target_unit_id)
+                },
+              )
+            0x00B1 -> {
+              process.send(saw, Saved)
+              []
+            }
+            _ ->
+              list.flat_map(tutorial_bot_support.moved_places(frame), fn(at) {
+                process.send(saw, Moved(x: at.0, z: at.1))
+                script.moved(at.0)
+              })
           }
-          0x009D ->
-            list.flat_map(tool_messages(sent: [frame]), fn(press) {
-              let nth = count(of: presses)
-              process.send(presses, Nil)
-              process.send(saw, Pressed(unit_id: press.target_unit_id))
-              script.press(nth, press.client_cast_id, press.target_unit_id)
-            })
-          0x00B1 -> {
-            process.send(saw, Saved)
-            []
-          }
-          _ ->
-            list.flat_map(moved_places(frame), fn(at) {
-              process.send(saw, Moved(x: at.0, z: at.1))
-              script.moved(at.0)
-            })
-        }
-      })
-    list.append(read, answered)
-  })
+        })
+      list.append(read, answered)
+    },
+  )
 }
 
 fn pressed(saw saw: List(Saw)) -> List(Int) {
@@ -133,7 +136,7 @@ fn strikes(saw saw: List(Saw)) -> Int {
 /// The refusal of a press whose target the tool does not take.
 fn refused(client_cast_id client_cast_id: Int) -> List(Frame) {
   [
-    refused_with(
+    tutorial_bot_support.refused_with(
       client_cast_id:,
       spell4_id: 43_164,
       result: cast_result.to_value(cast_result.PrereqTargetCast),
@@ -151,14 +154,21 @@ fn heals_after_its_count(healed healed: fn(Int) -> Int) -> Script {
         0 -> 500
         _ -> healed(nth)
       }
-      strike_leaving(frame:, unit_id: first, health:)
+      tutorial_bot_support.strike_leaving(frame:, unit_id: first, health:)
     },
     press: fn(nth, client_cast_id, unit_id) {
       case nth {
         0 ->
-          list.append(counted_tool(client_cast_id:, progress: 1, of: 2), [
-            health_told(unit_id:, health: 1000),
-          ])
+          list.append(
+            tutorial_bot_support.counted_tool(
+              client_cast_id:,
+              progress: 1,
+              of: 2,
+            ),
+            [
+              tutorial_bot_support.health_told(unit_id:, health: 1000),
+            ],
+          )
         _ -> refused(client_cast_id:)
       }
     },
@@ -172,8 +182,12 @@ pub fn a_healed_unit_that_holds_the_tool_is_killed_and_not_pressed_again_test() 
   let saw = process.new_subject()
   let ran =
     run(
-      units: protector(unit_id: first, health: 1000, x: first_stand),
-      watching: raw_socket(),
+      units: tutorial_bot_support.protector(
+        unit_id: first,
+        health: 1000,
+        x: first_stand,
+      ),
+      watching: tutorial_bot_test.raw_socket(),
       saw:,
       script: heals_after_its_count(healed: fn(nth) {
         case nth <= healed_strikes {
@@ -187,7 +201,7 @@ pub fn a_healed_unit_that_holds_the_tool_is_killed_and_not_pressed_again_test() 
       }),
     )
   let assert Played(played) = ran.ended as string.inspect(ran.ended)
-  let saw = recorded(in: saw)
+  let saw = tutorial_bot_support.recorded(in: saw)
   assert pressed(saw:) == [first] as "one press in all"
   assert strikes(saw:) == healed_strikes + 3 as "then the kill"
   assert list.map(played.aside, fn(aside) { aside.kind })
@@ -201,13 +215,17 @@ pub fn a_unit_that_holds_the_tool_and_will_not_die_costs_one_try_test() -> Nil {
   let saw = process.new_subject()
   let ran =
     run(
-      units: protector(unit_id: first, health: 1000, x: first_stand),
-      watching: raw_socket(),
+      units: tutorial_bot_support.protector(
+        unit_id: first,
+        health: 1000,
+        x: first_stand,
+      ),
+      watching: tutorial_bot_test.raw_socket(),
       saw:,
       script: heals_after_its_count(healed: fn(_) { 1000 }),
     )
   let assert Played(played) = ran.ended as string.inspect(ran.ended)
-  assert pressed(saw: recorded(in: saw)) == [first]
+  assert pressed(saw: tutorial_bot_support.recorded(in: saw)) == [first]
   let assert [aside] = played.aside as string.inspect(played.aside)
   assert aside.quest_id == 8604
   assert string.contains(aside.reason, "3 tries")
@@ -225,8 +243,12 @@ pub fn the_bot_rests_before_it_walks_to_the_next_wounded_unit_test() -> Nil {
   let made = process.new_subject()
   let watching =
     Watching(
-      ..raw_socket(),
-      places: dict.from_list([#(41_884, [#(far_stand, line_y, line_z)])]),
+      ..tutorial_bot_test.raw_socket(),
+      places: dict.from_list([
+        #(41_884, [
+          #(far_stand, tutorial_bot_support.line_y, tutorial_bot_support.line_z),
+        ]),
+      ]),
       passing: fn(ms) {
         case ms == 1000 {
           True -> process.send(rests, Nil)
@@ -236,7 +258,11 @@ pub fn the_bot_rests_before_it_walks_to_the_next_wounded_unit_test() -> Nil {
     )
   let ran =
     run(
-      units: protector(unit_id: first, health: 1000, x: first_stand),
+      units: tutorial_bot_support.protector(
+        unit_id: first,
+        health: 1000,
+        x: first_stand,
+      ),
       watching:,
       saw:,
       script: Script(
@@ -247,36 +273,48 @@ pub fn the_bot_rests_before_it_walks_to_the_next_wounded_unit_test() -> Nil {
             2 -> #(second, 500)
             _ -> #(second, 0)
           }
-          strike_leaving(frame:, unit_id:, health:)
+          tutorial_bot_support.strike_leaving(frame:, unit_id:, health:)
         },
         press: fn(nth, client_cast_id, _) {
-          let counted = counted_tool(client_cast_id:, progress: nth + 1, of: 2)
+          let counted =
+            tutorial_bot_support.counted_tool(
+              client_cast_id:,
+              progress: nth + 1,
+              of: 2,
+            )
           case nth {
-            0 -> list.append(counted, [own_health(health: 1)])
+            0 ->
+              list.append(counted, [tutorial_bot_support.own_health(health: 1)])
             _ -> counted
           }
         },
         moved: fn(x) {
-          case x <. far_stand +. 500.0 && count(of: made) == 0 {
+          case
+            x <. far_stand +. 500.0 && tutorial_bot_support.count(of: made) == 0
+          {
             True -> {
               process.send(made, Nil)
-              protector(unit_id: second, health: 1000, x: far_stand)
+              tutorial_bot_support.protector(
+                unit_id: second,
+                health: 1000,
+                x: far_stand,
+              )
             }
             False -> []
           }
         },
         read: fn() {
-          let waits = count(of: rests)
-          case count(of: told) < waits {
+          let waits = tutorial_bot_support.count(of: rests)
+          case tutorial_bot_support.count(of: told) < waits {
             False -> []
             True -> {
               process.send(told, Nil)
-              case count(of: told) {
+              case tutorial_bot_support.count(of: told) {
                 4 -> {
                   process.send(saw, Healed)
-                  [own_health(health: 1_000_000)]
+                  [tutorial_bot_support.own_health(health: 1_000_000)]
                 }
-                nth -> [own_health(health: 1 + nth)]
+                nth -> [tutorial_bot_support.own_health(health: 1 + nth)]
               }
             }
           }
@@ -286,7 +324,9 @@ pub fn the_bot_rests_before_it_walks_to_the_next_wounded_unit_test() -> Nil {
   let assert Played(played) = ran.ended as string.inspect(ran.ended)
   assert played.aside == [] as string.inspect(played.aside)
   let #(before, after) =
-    list.split_while(recorded(in: saw), fn(one) { one != Healed })
+    list.split_while(tutorial_bot_support.recorded(in: saw), fn(one) {
+      one != Healed
+    })
   assert after != [] as "the bot rests to full health"
   assert list.all(before, fn(one) {
     case one {
@@ -303,8 +343,12 @@ pub fn the_bar_is_saved_before_the_walk_to_the_first_wounded_unit_test() -> Nil 
   let made = process.new_subject()
   let watching =
     Watching(
-      ..raw_socket(),
-      places: dict.from_list([#(41_884, [#(far_stand, line_y, line_z)])]),
+      ..tutorial_bot_test.raw_socket(),
+      places: dict.from_list([
+        #(41_884, [
+          #(far_stand, tutorial_bot_support.line_y, tutorial_bot_support.line_z),
+        ]),
+      ]),
     )
   let ran =
     run(
@@ -318,16 +362,20 @@ pub fn the_bar_is_saved_before_the_walk_to_the_first_wounded_unit_test() -> Nil 
             0 -> 500
             _ -> 0
           }
-          strike_leaving(frame:, unit_id: first, health:)
+          tutorial_bot_support.strike_leaving(frame:, unit_id: first, health:)
         },
         press: fn(_, client_cast_id, _) {
-          counted_tool(client_cast_id:, progress: 1, of: 1)
+          tutorial_bot_support.counted_tool(client_cast_id:, progress: 1, of: 1)
         },
         moved: fn(_) {
-          case count(of: made) {
+          case tutorial_bot_support.count(of: made) {
             0 -> {
               process.send(made, Nil)
-              protector(unit_id: first, health: 1000, x: far_stand)
+              tutorial_bot_support.protector(
+                unit_id: first,
+                health: 1000,
+                x: far_stand,
+              )
             }
             _ -> []
           }
@@ -337,7 +385,7 @@ pub fn the_bar_is_saved_before_the_walk_to_the_first_wounded_unit_test() -> Nil 
   let assert Played(played) = ran.ended as string.inspect(ran.ended)
   assert played.aside == [] as string.inspect(played.aside)
   let first_of_both =
-    list.find(recorded(in: saw), fn(one) {
+    list.find(tutorial_bot_support.recorded(in: saw), fn(one) {
       case one {
         Saved | Moved(..) -> True
         _ -> False
@@ -348,7 +396,7 @@ pub fn the_bar_is_saved_before_the_walk_to_the_first_wounded_unit_test() -> Nil 
 
 /// The metres along the ground from the place on the player's line at `x`.
 fn metres_from(x x: Float, at at: #(Float, Float)) -> Float {
-  tutorial_bot_test.metres(#(x, line_z), at)
+  tutorial_bot_test.metres(#(x, tutorial_bot_support.line_z), at)
 }
 
 pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_test() -> Nil {
@@ -361,10 +409,10 @@ pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_te
   let stands = [#(first, first_stand), #(second, second_stand)]
   let told =
     list.flat_map(stands, fn(stand) {
-      protector(unit_id: stand.0, health: 1000, x: stand.1)
+      tutorial_bot_support.protector(unit_id: stand.0, health: 1000, x: stand.1)
     })
   let watching =
-    Watching(..raw_socket(), passing: fn(ms) {
+    Watching(..tutorial_bot_test.raw_socket(), passing: fn(ms) {
       case ms == 60_000 {
         True -> {
           process.send(waits, Nil)
@@ -382,7 +430,8 @@ pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_te
         strike: fn(frame, nth) {
           // The unit nearest the bot's last move takes the strike. The fourth press of
           // the ability wounds the third unit: the second has died with no kill.
-          let assert Ok(at) = list.last(recorded(in: moves))
+          let assert Ok(at) =
+            list.last(tutorial_bot_support.recorded(in: moves))
             as "the bot moves beside a unit before it strikes"
           let assert [#(unit_id, _), ..] =
             list.sort(stands, fn(left, right) {
@@ -396,16 +445,21 @@ pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_te
             0 | 2 | 3 -> 500
             _ -> 0
           }
-          strike_leaving(frame:, unit_id:, health:)
+          tutorial_bot_support.strike_leaving(frame:, unit_id:, health:)
         },
         press: fn(nth, client_cast_id, unit_id) {
-          let counted = counted_tool(client_cast_id:, progress: nth + 1, of: 3)
+          let counted =
+            tutorial_bot_support.counted_tool(
+              client_cast_id:,
+              progress: nth + 1,
+              of: 3,
+            )
           // The second unit dies as its tool counts: the bot stands at the tool's
           // distance from its stand with nothing left to fight.
           case nth {
             1 ->
               list.append(counted, [
-                health_told(unit_id:, health: 0),
+                tutorial_bot_support.health_told(unit_id:, health: 0),
                 tutorial_bot_support.death(unit_id:, dead: 1),
               ])
             _ -> counted
@@ -416,7 +470,10 @@ pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_te
           []
         },
         read: fn() {
-          case count(of: waits) > count(of: back) {
+          case
+            tutorial_bot_support.count(of: waits)
+            > tutorial_bot_support.count(of: back)
+          {
             False -> []
             True -> {
               process.send(back, Nil)
@@ -435,7 +492,9 @@ pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_te
   assert played.aside == [] as string.inspect(played.aside)
   // The moves of the read that follows the wait were all sent before it.
   let #(before, after) =
-    list.split_while(recorded(in: saw), fn(one) { one != Waited })
+    list.split_while(tutorial_bot_support.recorded(in: saw), fn(one) {
+      one != Waited
+    })
   let #(late, after) =
     list.split_while(list.drop(after, 1), fn(one) {
       case one {
@@ -474,8 +533,12 @@ pub fn a_refused_unit_without_the_tool_is_wounded_further_and_not_killed_test() 
   let saw = process.new_subject()
   let ran =
     run(
-      units: protector(unit_id: first, health: 1000, x: first_stand),
-      watching: raw_socket(),
+      units: tutorial_bot_support.protector(
+        unit_id: first,
+        health: 1000,
+        x: first_stand,
+      ),
+      watching: tutorial_bot_test.raw_socket(),
       saw:,
       script: Script(
         ..silent(),
@@ -485,23 +548,28 @@ pub fn a_refused_unit_without_the_tool_is_wounded_further_and_not_killed_test() 
             1 -> 400
             _ -> 0
           }
-          strike_leaving(frame:, unit_id: first, health:)
+          tutorial_bot_support.strike_leaving(frame:, unit_id: first, health:)
         },
         press: fn(nth, client_cast_id, unit_id) {
           case nth {
             0 ->
               list.append(refused(client_cast_id:), [
                 tutorial_bot_test.combat(unit_id:, in_combat: 1),
-                own_health(health: 1),
+                tutorial_bot_support.own_health(health: 1),
               ])
-            _ -> counted_tool(client_cast_id:, progress: 1, of: 1)
+            _ ->
+              tutorial_bot_support.counted_tool(
+                client_cast_id:,
+                progress: 1,
+                of: 1,
+              )
           }
         },
       ),
     )
   let assert Played(played) = ran.ended as string.inspect(ran.ended)
   assert played.aside == [] as string.inspect(played.aside)
-  assert list.filter(recorded(in: saw), fn(one) {
+  assert list.filter(tutorial_bot_support.recorded(in: saw), fn(one) {
       case one {
         Struck | Pressed(..) -> True
         _ -> False

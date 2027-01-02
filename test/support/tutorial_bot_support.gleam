@@ -594,7 +594,7 @@ pub fn created_pickup(unit_id unit_id: Int) -> Frame {
 }
 
 /// The unit id of the player of `entry_with`.
-pub const player = 0x1
+const player = 0x1
 
 /// The 0x88c that marks the unit dead (1) or alive (0).
 pub fn death(unit_id unit_id: Int, dead dead: Int) -> Frame {
@@ -701,15 +701,6 @@ pub fn own_health(health health: Int) -> Frame {
   message_support.encoded_frame(
     0x092F,
     player_health.encode(PlayerHealth(unit_id: player, health:, reason_mask: 0)),
-  )
-}
-
-/// Pongs for this many presses of a slay, as `slay_after` writes them.
-pub fn pongs(peer peer: Peer, presses presses: Int) -> Nil {
-  write_frames(
-    peer:,
-    frames: list.repeat(Frame(message_id: 0x0001, body: <<1>>), times: presses)
-      |> list.intersperse(Frame(message_id: 0x0001, body: <<3>>)),
   )
 }
 
