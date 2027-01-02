@@ -188,9 +188,9 @@ pub type Sources {
     story: Set(Int),
     /// The quests a run takes up, none for every quest.
     only: Option(Set(Int)),
-    /// What the check reads of the bot at a press (`pressing_subject`), by which a way of
-    /// the plan is judged. Before the plan reads a log it is a player under no effect
-    /// (`holding_no_effect`).
+    /// What the check reads of the bot at a press, by which a way of the plan is judged:
+    /// `next` sets it from the log (`pressing_subject`). A caller of the plan's parts holds
+    /// a player under no effect and with no log (`holding_no_effect`).
     presser: prerequisite.Subject,
   )
 }
@@ -1790,6 +1790,9 @@ pub fn next(sources sources: Sources, log log: Log) -> Action {
     when: log.departed && option.is_none(sources.zone_family),
     return: Finished,
   )
+  // What a way is judged by, read once for the plan: a terminal's column may ask for the
+  // count its quest holds, which only a check with the quest log can judge.
+  let sources = Sources(..sources, presser: pressing_subject(sources:, log:))
   // The doors the character may press, opened once for the plan. `taking` opens from
   // `sources` again, for the quest it would then hold.
   let reach = opened(sources:, log:)
@@ -3516,7 +3519,8 @@ pub fn checklist_action(
 }
 
 /// The press of the creatures a goal lists that the server counts a press of, each
-/// with its own cast time: those whose column is one a player under no cast is given
+/// with its own cast time: those whose column is one a player under no cast, holding the
+/// quests of `subject`, is given
 /// (`way_of`). With none, the stop that says why.
 fn press_or_stop(
   tables tables: table_store.Tables,
@@ -3561,10 +3565,10 @@ fn class_without_way(
   }
 }
 
-/// The press of one creature a checklist counts: the creature's column for a player under no
-/// effect (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
-/// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
-/// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
+/// The press of one creature a checklist counts: the first column of the creature that the
+/// server's check does not fail for `subject` (`column_of`), when its prerequisite is 0 or the
+/// check passes it and the column is a step (`is_a_step`), with the cast time of that press;
+/// none for a creature with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
 pub fn way_of(
   tables tables: table_store.Tables,

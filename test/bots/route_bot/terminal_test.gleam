@@ -215,12 +215,17 @@ pub fn the_bot_presses_four_terminals_and_answers_each_window_test() -> Nil {
       peer:,
       entry: tutorial_bot_test.ready_entry(list.append(
         quest_plan_support.holding(quest: 8585, credits: [#(0, 0)]),
-        list.flat_map(stands, fn(unit_id) {
-          tutorial_bot_support.standing_beside_the_player(
-            unit_id:,
-            creature_id: terminal,
-          )
-        }),
+        // Each stand 10 metres from the next, from the player's place: stands on one spot
+        // are one place to the bot, which counts a place once.
+        list.flatten(
+          list.index_map(stands, fn(unit_id, index) {
+            tutorial_bot_support.standing_at(
+              unit_id:,
+              creature_id: terminal,
+              x: 4600.65 +. 10.0 *. int.to_float(index),
+            )
+          }),
+        ),
       )),
       sources: quest_plan_support.zone_sources_over(
         tables: fixture_tables.shared(),
