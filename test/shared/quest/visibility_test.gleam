@@ -33,6 +33,8 @@ import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/set
+import gleam/string
+import qcheck
 import shared/quest/prerequisite_support
 import support/character_tables
 import support/fixture_tables
@@ -292,11 +294,15 @@ fn explosives_at(listed: List(Int)) -> set.Set(visibility.SightKey) {
 pub fn a_condition_on_the_units_own_list_place_is_judged_for_each_place_test() -> Nil {
   use <- owned_test.run(60_000)
   let loaded = prerequisite_support.from_client(number: 15_881)
-  let gates =
-    list.map(places, fn(place) {
-      let key = visibility.key(prerequisite: loaded, checklist_index: place)
-      visibility.Gate(key:, prerequisite: loaded)
-    })
+  let gates = [
+    visibility.Gate(
+      prerequisite: loaded,
+      keys: list.map(places, visibility.key(
+        prerequisite: loaded,
+        checklist_index: _,
+      )),
+    ),
+  ]
   let but_place_3 = list.filter(places, fn(place) { place != 3 })
   // #(what, the bits the marker goal counts, the bits the explosive goal counts, hidden)
   let rows = [
@@ -323,6 +329,98 @@ pub fn a_condition_on_the_units_own_list_place_is_judged_for_each_place_test() -
         as { "quest " <> int.to_string(quest_id) <> ": " <> what }
     })
   })
+}
+
+/// The keys of the gates that fail when the prerequisite is asked for each key by itself,
+/// with the key's place, if it has one, as the check's creature.
+fn asked_key_by_key(
+  gates: List(visibility.Gate),
+  subject: prerequisite.Subject,
+) -> set.Set(visibility.SightKey) {
+  list.flat_map(gates, fn(gate) {
+    list.filter(gate.keys, fn(key) {
+      let subject = case key {
+        visibility.EveryUnit(..) -> subject
+        visibility.ListPlace(checklist_index:, ..) ->
+          prerequisite.counting(subject:, checklist_index:)
+      }
+      prerequisite.check_for_visibility(
+        prerequisite: gate.prerequisite,
+        subject:,
+      )
+      == prerequisite.Fails
+    })
+  })
+  |> set.from_list
+}
+
+pub fn the_places_not_counted_judged_together_hide_what_each_key_alone_does_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 15875 and 15881 read quests 7898 and 8042, and 24746 reads quests 7664 and 8054, each
+  // through the rows it nests. The keys are every unit's and all 32 places.
+  let places =
+    int.range(from: 0, to: 32, with: [], run: fn(found, at) { [at, ..found] })
+  let gates =
+    list.map([15_875, 15_881, 24_746], fn(number) {
+      let id = PrerequisiteId(number)
+      visibility.Gate(
+        prerequisite: prerequisite_support.from_client(number:),
+        keys: [
+          visibility.EveryUnit(id),
+          ..list.map(places, visibility.ListPlace(id, _))
+        ],
+      )
+    })
+  // Both quests of a prerequisite are held, each with its own masks for goals 0 and 1.
+  // The first two quests have two objectives, the others three.
+  let pairs = [#(7898, 8042, []), #(7664, 8054, [0])]
+  let agrees = fn(masks: #(Int, Int, Int, Int), done_mask: Int) {
+    list.each(pairs, fn(quests) {
+      let #(first, second, third, fourth) = masks
+      let row = fn(quest_id, progress) {
+        quest_support.active(
+          quest_id:,
+          state: 1,
+          placeholder: 0,
+          tracked: False,
+          done_mask:,
+          progress:,
+        )
+      }
+      let subject =
+        player_with(
+          log: quest_support.view_of(rows: [
+            row(quests.0, [first, second, ..quests.2]),
+            row(quests.1, [third, fourth, ..quests.2]),
+          ]),
+        )
+      assert visibility.hidden(gates, subject)
+        == asked_key_by_key(gates, subject)
+        as {
+          "quests "
+          <> string.inspect(quests)
+          <> ", masks "
+          <> string.inspect(masks)
+          <> ", done "
+          <> int.to_string(done_mask)
+        }
+    })
+  }
+  let all = 0xFFFFFFFF
+  list.each([0, 1], fn(done_mask) {
+    agrees(#(0, 0, 0, 0), done_mask)
+    agrees(#(all, 0, all, 0), done_mask)
+    agrees(#(all, all, all, all), done_mask)
+  })
+  let mask = qcheck.bounded_int(from: 0, to: all)
+  use #(masks, done_mask) <- qcheck.run(
+    qcheck.default_config() |> qcheck.with_test_count(200),
+    qcheck.tuple2(
+      qcheck.tuple4(mask, mask, mask, mask),
+      qcheck.bounded_int(from: 0, to: 3),
+    ),
+  )
+  agrees(masks, done_mask)
 }
 
 pub fn a_condition_that_reads_no_unit_has_one_key_for_all_its_units_test() -> Nil {

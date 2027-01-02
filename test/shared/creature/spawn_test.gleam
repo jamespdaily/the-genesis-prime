@@ -61,6 +61,7 @@ import genesis_prime/shared/creature/spawn.{
   type Row, type Selection, Dead, FriendlyToBoth,
 }
 import genesis_prime/shared/creature/static_object.{StaticObject}
+import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/telegraph_entries
 import genesis_prime/shared/unit/faction_level
@@ -1621,7 +1622,7 @@ pub fn a_spawn_is_a_vendor_when_its_creature_has_stock_test() -> Nil {
 fn visibility_ids(selection selection: Selection) -> List(Int) {
   dict.get(selection.visibility, 3460)
   |> result.unwrap([])
-  |> list.map(fn(one) { one.key.prerequisite_id.value })
+  |> list.map(fn(one) { prerequisite.id(one.prerequisite).value })
 }
 
 pub fn a_started_spawn_whose_visibility_prerequisite_has_no_row_fails_the_spawn_load_test() -> Nil {
@@ -4872,7 +4873,7 @@ pub fn the_loads_visibility_keys_name_each_list_place_once_test() -> Nil {
   let keys = fn(selection: Selection) {
     dict.get(selection.visibility, 3460)
     |> result.unwrap([])
-    |> list.map(fn(one) { one.key })
+    |> list.flat_map(fn(one) { one.keys })
   }
   let at = visibility.ListPlace(PrerequisiteId(15_881), _)
   let on_no_list =

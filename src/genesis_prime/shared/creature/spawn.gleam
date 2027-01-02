@@ -4134,8 +4134,9 @@ fn loaded_prerequisite(
   }
 }
 
-/// The gates of a load's started spawns and sent objects, by world: each distinct
-/// sight key of a world once, in the order of prerequisite id and list place.
+/// The gates of a load's started spawns and sent objects, by world: a gate for each
+/// prerequisite, in id order, with each distinct sight key of the world once, in the
+/// order of list place.
 fn visibility_index(
   loaded loaded: Dict(Int, Prerequisite),
   started started: List(Spawn),
@@ -4162,9 +4163,11 @@ fn visibility_index(
     ones
     |> list.map(fn(one) { one.1 })
     |> list.sort(by_prerequisite_then_place)
-    |> list.filter_map(fn(key) {
-      dict.get(loaded, key.prerequisite_id.value)
-      |> result.map(visibility.Gate(key, _))
+    |> list.chunk(fn(key) { key.prerequisite_id })
+    |> list.filter_map(fn(keys) {
+      use first <- result.try(list.first(keys))
+      dict.get(loaded, first.prerequisite_id.value)
+      |> result.map(visibility.Gate(_, keys))
     })
   })
 }
