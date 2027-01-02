@@ -393,6 +393,7 @@ pub fn play_route(
           hunt_over: None,
           failed_hunts: 0,
           left_out_of_hunts: set.new(),
+          prey: set.new(),
           exit_tried: False,
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
@@ -799,6 +800,10 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
     when: list.is_empty(creatures),
     return: Ok(hunt_ended(bot, CouldNotFight(words: all_left_out))),
   )
+  let bot =
+    entering.going_on(bot, fn(going) {
+      Going(..going, prey: set.from_list(creatures))
+    })
   let before = bot.units.deaths
   let level = quest_plan.level(log: bot.log)
   let began = list.length(bot.chunks)
@@ -855,22 +860,13 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
 }
 
 /// The route with the creatures of the units this hunt gave up a fight on left out of the
-/// zone's hunts, each told once.
+/// zone's hunts.
 fn leaving_out(bot: Bot) -> Bot {
-  use going <- entering.going_on(bot)
   let gave_up_on =
     set.to_list(bot.foes.gave_up_on)
     |> list.filter_map(dict.get(bot.units.creatures, _))
     |> set.from_list
-  set.difference(from: gave_up_on, minus: going.left_out_of_hunts)
-  |> set.to_list
-  |> list.sort(int.compare)
-  |> list.each(fn(creature_id) {
-    let why = fight_plan.FightGivenUp
-    bot.env.told(bot_state.LeftAlone(creature_id:, why:))
-  })
-  let left_out_of_hunts = set.union(going.left_out_of_hunts, gave_up_on)
-  Going(..going, left_out_of_hunts:)
+  entering.leave_out(bot, creatures: gave_up_on, why: fight_plan.FightGivenUp)
 }
 
 /// The route's counts after a hunt that killed this many at the level.
@@ -908,7 +904,8 @@ fn hunt_failed(bot: Bot, words: String) -> Bot {
   }
 }
 
-/// The bot brought back from a death in a hunt: the third at one level ends that level's hunt.
+/// The bot brought back from a death in a hunt: the third counted at one level ends that
+/// level's hunt (`dying.answer_the_death` says which deaths count).
 fn died_hunting(bot: Bot, halt: Halt) -> Result(Bot, Halt) {
   dying.answered_up_to_the_limit(
     bot:,

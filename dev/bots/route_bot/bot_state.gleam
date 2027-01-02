@@ -285,7 +285,7 @@ pub type Bot {
     /// the bot has answered it.
     offer: Option(ResurrectionWindow),
     /// How many times the bot's unit died, counted by what it was doing: the answers it has
-    /// given plus the death in hand.
+    /// given plus the death in hand. A hunt's death that left a killer out is not counted.
     deaths: Dict(Died, Int),
     /// The route the bot goes by, none for a play of the tutorial or of one quest.
     going: Option(Going),
@@ -375,8 +375,11 @@ pub type Going {
     level_kills: #(Int, Int),
     hunt_over: Option(#(Int, HuntEnd)),
     failed_hunts: Int,
-    /// A hunt gave up a fight on a unit of each, so no later hunt of the zone picks one.
+    /// A hunt gave up a fight on a unit of each, or one killed the bot in a hunt of it, so no
+    /// later hunt of the zone picks one.
     left_out_of_hunts: Set(Int),
+    /// The creatures of the hunt under way, or of the last one.
+    prey: Set(Int),
     exit_tried: Bool,
     completed_before: Int,
     abandoned: Set(Int),

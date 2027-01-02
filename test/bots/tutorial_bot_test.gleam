@@ -3403,11 +3403,19 @@ fn the_killing_blow(own own: Int) -> List(Frame) {
       unit_id: killer_unit,
       creature_id: killer_creature,
     ),
+    ..blow_from(caster: killer_unit, own:)
+  ]
+}
+
+/// The cast (0x7ff) of a unit already told and its go (0x7f4) with a killing blow on the
+/// bot's own unit.
+fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
+  [
     cast_frame.started_frame(start: started(
       cast_id: 90,
       spell4_id: 1000,
       root: 1000,
-      caster: killer_unit,
+      caster:,
     )),
     cast_frame.went_frame(go: SpellGo(
       cast_id: 90,
@@ -8603,6 +8611,186 @@ pub fn a_creature_left_out_of_a_hunt_is_hunted_again_in_the_next_zone_test() -> 
       #(1, 0, None),
       #(1, 1, None),
     ]
+}
+
+/// How the scripted peer ends a press of a hunt: the bot's unit is killed by a unit, or a
+/// unit dies to the press, or one dies to it and another kills the bot after the loot vacuum.
+type PressEnd {
+  FellTo(unit_id: Int)
+  Slew(unit_id: Int)
+  SlewThenFell(slain: Int, to: Int)
+}
+
+/// A route that hunts this prey until it made `kills` kills or the hunt is over, over units
+/// (unit id, Creature2, x) whose presses end as `ends` say, in order. Gives the run, the x
+/// the bot stood at for each press, where it stood at each turn and what it told of
+/// creatures left out.
+fn deadly_hunt_run(
+  prey prey: List(Int),
+  units units: List(#(Int, Int, Float)),
+  ends ends: List(PressEnd),
+  kills kills: Int,
+) -> #(PeerRun, List(Float), List(bot_state.Standing), List(bot_state.Told)) {
+  let own = exile_unit()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: list.length(ends) * 2)
+  let told = process.new_subject()
+  let presses = process.new_subject()
+  let stands = process.new_subject()
+  let pressed_from = process.new_subject()
+  let killed_by = fn(unit_id) {
+    list.append(blow_from(caster: unit_id, own:), dying(own:, cooldown_ms: 0))
+  }
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flat_map(units, fn(unit) {
+          let #(unit_id, creature_id, x) = unit
+          tutorial_bot_support.standing_at(unit_id:, creature_id:, x:)
+        }),
+      ),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.kills_in_leg < kills, standing.hunt_over {
+          True, None -> bot_state.HuntOne(prey)
+          _, _ -> bot_state.EndRoute
+        }
+      },
+      watching: Watching(..raw_socket(), told: fn(one) {
+        case one {
+          bot_state.LeftAlone(..) -> process.send(told, one)
+          _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        use frame <- list.flat_map(sent)
+        list.each(moved_xs(frame), process.send(stands, _))
+        case frame.message_id {
+          id if id == choose_resurrection.message_id -> coming_back(own:)
+          id if id == loot_vacuum.message_id ->
+            case list.drop(ends, count(of: presses) - 1) {
+              [SlewThenFell(to:, ..), ..] -> killed_by(to)
+              _ -> []
+            }
+          0x009A -> {
+            let before = count(of: presses)
+            process.send(presses, Nil)
+            let assert Ok(x) = list.last(recorded(in: stands))
+              as "the bot moved before its press"
+            process.send(pressed_from, x)
+            case list.drop(ends, before) {
+              [FellTo(unit_id:), ..] ->
+                list.append(
+                  killed_by(unit_id),
+                  list.map(killer_cast_ids([frame]), refused_as_dead),
+                )
+              [Slew(unit_id:), ..] | [SlewThenFell(slain: unit_id, ..), ..] -> [
+                go_of(cast_id: 90, units: [unit_id]),
+                death(unit_id:, dead: 1),
+              ]
+              [] -> []
+            }
+          }
+          _ -> []
+        }
+      },
+    )
+  #(run, recorded(in: pressed_from), stood, recorded(in: told))
+}
+
+/// Creature2 33951 and 32689, which killed the bot of two hunts in a run of a new Mordesh
+/// Warrior.
+const first_killer = 33_951
+
+const second_killer = 32_689
+
+fn left_out_as_killer(creature_id: Int) -> bot_state.Told {
+  bot_state.LeftAlone(creature_id:, why: fight_plan.KilledTheBot)
+}
+
+pub fn a_hunt_leaves_out_the_creature_that_killed_the_bot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The near unit's creature kills the bot. The next hunt presses the far one.
+  let #(run, pressed_from, stood, told) =
+    deadly_hunt_run(
+      prey: [first_killer, 11_070],
+      units: [
+        #(near_unit, first_killer, 4600.65),
+        #(far_unit, 11_070, 4500.0),
+      ],
+      ends: [FellTo(near_unit), Slew(far_unit)],
+      kills: 1,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert list.map(pressed_from, fn(x) { x <. 4550.0 }) == [False, True]
+    as string.inspect(pressed_from)
+  assert told == [left_out_as_killer(first_killer)]
+  assert list.length(choices_sent(run:)) == 1 as "the bot comes back"
+  assert list.map(stood, fn(standing) {
+      #(standing.kills_in_leg, standing.hunt_over)
+    })
+    == [#(0, None), #(0, None), #(1, None)]
+}
+
+pub fn a_death_that_leaves_out_a_creature_does_not_count_toward_the_limit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Three deaths to three creatures, the second heard after the loot vacuum of a kill: the
+  // hunt goes on and kills the fourth creature's other unit.
+  let #(run, _, stood, told) =
+    deadly_hunt_run(
+      prey: [first_killer, second_killer, 11_070, battle_beast],
+      units: [
+        #(0x2400, first_killer, 4600.65),
+        #(0x2401, second_killer, 4590.0),
+        #(0x2402, 11_070, 4580.0),
+        #(0x2403, battle_beast, 4570.0),
+        #(0x2404, battle_beast, 4560.0),
+      ],
+      ends: [
+        FellTo(0x2400),
+        SlewThenFell(slain: 0x2403, to: 0x2401),
+        FellTo(0x2402),
+        Slew(0x2404),
+      ],
+      kills: 2,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert told
+    == list.map([first_killer, second_killer, 11_070], left_out_as_killer)
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  assert list.map(stood, fn(standing) {
+      #(standing.kills_in_leg, standing.hunt_over)
+    })
+    == [#(0, None), #(0, None), #(1, None), #(1, None), #(2, None)]
+}
+
+pub fn a_hunt_death_with_no_striker_among_the_prey_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A creature that is no prey of the hunt kills the bot three times: the hunt ends.
+  let #(run, _, stood, told) =
+    deadly_hunt_run(
+      prey: [11_070],
+      units: [
+        #(near_unit, 11_070, 4600.65),
+        #(far_unit, battle_beast, 4500.0),
+      ],
+      ends: [
+        FellTo(far_unit),
+        FellTo(far_unit),
+        FellTo(far_unit),
+        Slew(near_unit),
+      ],
+      kills: 1,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert told == []
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  assert list.map(stood, fn(standing) { standing.hunt_over })
+    == [None, None, None, Some(bot_state.DiedTooOften)]
 }
 
 pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {

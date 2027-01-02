@@ -1,6 +1,7 @@
 //// How the quest bot enters a world: the entry, the landing and a move the server makes.
 
 import bots/bot_frames
+import bots/fight_plan
 import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{
@@ -15,14 +16,33 @@ import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/bool
 import gleam/dict
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
-import gleam/set
+import gleam/set.{type Set}
 
 /// The bot with its route's state changed; a bot with no route has none to change.
 pub fn going_on(bot: Bot, change: fn(Going) -> Going) -> Bot {
   Bot(..bot, going: option.map(bot.going, change))
+}
+
+/// The route with these creatures left out of the zone's hunts, each one not left out
+/// before told with why.
+pub fn leave_out(
+  bot: Bot,
+  creatures creatures: Set(Int),
+  why why: fight_plan.LeftOut,
+) -> Bot {
+  use going <- going_on(bot)
+  set.difference(from: creatures, minus: going.left_out_of_hunts)
+  |> set.to_list
+  |> list.sort(int.compare)
+  |> list.each(fn(creature_id) {
+    bot.env.told(bot_state.LeftAlone(creature_id:, why:))
+  })
+  let left_out_of_hunts = set.union(going.left_out_of_hunts, creatures)
+  Going(..going, left_out_of_hunts:)
 }
 
 /// The quests never offered in the zone the bot is leaving.
