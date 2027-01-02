@@ -4956,17 +4956,6 @@ pub fn the_flame_watchers_call_gives_the_way_to_the_cube_test() -> Nil {
     as "no giver stands"
 }
 
-/// The log of a bot past the landing at this level, told these quests in these states.
-fn story_log(told told: List(#(Int, Int)), level level: Int) -> quest_plan.Log {
-  quest_plan_support.heard_one_by_one(
-    list.map(told, fn(quest) {
-      quest_plan_support.told(quest: quest.0, state: quest.1)
-    }),
-  )
-  |> quest_plan.in_the_zone
-  |> quest_plan.with_level(level:)
-}
-
 pub fn a_portal_is_open_only_while_its_quest_is_accepted_test() -> Nil {
   // deadline: 20 s measured: the stored exits and pads over the fixture tables
   use <- owned_test.run(60_000)
@@ -4979,7 +4968,7 @@ pub fn a_portal_is_open_only_while_its_quest_is_accepted_test() -> Nil {
   ])
   let sources = quest_plan_support.capital_sources(faction:, world_id:, zone:)
   let open = fn(told) {
-    let log = story_log(told:, level: 45)
+    let log = lab_log(told:)
     doors.next_door(
       doors: quest_plan.opened(sources:, log:).doors,
       from: doors.ground(world_id),
@@ -5012,7 +5001,7 @@ pub fn a_story_quest_is_offered_on_any_leg_and_no_other_quest_of_its_zone_test()
       story: set.from_list(route_bot.story_quests(side: route_bot.Exile)),
     )
   let offered = fn(quest_id) {
-    quest_plan.offered(sources:, log: story_log(told: [], level: 45), quest_id:)
+    quest_plan.offered(sources:, log: lab_log(told: []), quest_id:)
   }
   list.each(route_bot.story_quests(side: route_bot.Exile), fn(quest_id) {
     assert offered(quest_id) != Error(quest_plan.OutsideFamily(quest_id:))
@@ -5040,7 +5029,7 @@ pub fn a_goal_with_no_way_there_sets_the_quest_aside_by_its_place_test() -> Nil 
       story: set.from_list([9088]),
       only: Some(set.from_list([9088])),
     )
-  let held = story_log(told: [#(9088, 1)], level: 45)
+  let held = lab_log(told: [#(9088, 1)])
   assert quest_plan.next(sources:, log: held)
     == quest_plan.Pass(
       quest_id: 9088,
@@ -5051,9 +5040,7 @@ pub fn a_goal_with_no_way_there_sets_the_quest_aside_by_its_place_test() -> Nil 
     as "a held quest is set aside"
   // 9086 completed at level 45, the call of 9088 rings (CommunicatorMessages 5427), and the
   // quest is not taken.
-  let not_held =
-    quest_plan.ring(sources:, log: story_log(told: [#(9086, 3)], level: 45))
-    |> grant_waited_out
+  let not_held = quest_plan.ring(sources:, log: lab_log(told: [#(9086, 3)]))
   assert quest_plan.next(sources:, log: not_held) == Finished
     as "a quest not held is not taken"
 }

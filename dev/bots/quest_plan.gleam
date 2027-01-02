@@ -436,10 +436,7 @@ fn leads_nowhere(
   case quest_row.quest_of(tables: sources.tables, id: quest_id) {
     Error(..) -> False
     Ok(quest) ->
-      list.index_map(quest.objectives, fn(objective, slot) {
-        #(slot, objective)
-      })
-      |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
+      required_slots(quest:)
       |> list.any(fn(entry) {
         let action =
           slot_action(
@@ -458,7 +455,8 @@ fn leads_nowhere(
 }
 
 /// Whether the creature is a portal: its row names no activate spell, so the client uses it
-/// (0xB3) and casts nothing.
+/// (0xB3) and casts nothing. The server's own test (`zone_exit.offers_press`) reads the
+/// loaded exits too, which the bot's tables do not hold; a door is an exit already.
 pub fn portal(
   tables tables: table_store.Tables,
   creature creature: Int,
@@ -1959,12 +1957,7 @@ pub fn stood_in(sources sources: Sources, quest_id quest_id: Int) -> Bool {
   case quest_row.quest_of(tables: sources.tables, id: quest_id) {
     Error(..) -> False
     Ok(quest) ->
-      case
-        list.index_map(quest.objectives, fn(objective, slot) {
-          #(slot, objective)
-        })
-        |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
-      {
+      case required_slots(quest:) {
         [] -> False
         required ->
           list.all(required, fn(entry) {
@@ -2162,6 +2155,14 @@ fn standing_of(
       }
     }
   }
+}
+
+/// The quest's objectives that are not optional, each with its slot.
+fn required_slots(
+  quest quest: quest_row.Quest,
+) -> List(#(Int, quest_row.Objective)) {
+  list.index_map(quest.objectives, fn(objective, slot) { #(slot, objective) })
+  |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
 }
 
 fn is_optional(objective objective: quest_row.Objective) -> Bool {
@@ -2413,10 +2414,7 @@ fn unplayable(
   case quest_row.quest_of(tables: sources.tables, id: quest_id) {
     Error(..) -> Some(Stop(UnknownQuest(quest_id:)))
     Ok(quest) ->
-      list.index_map(quest.objectives, fn(objective, slot) {
-        #(slot, objective)
-      })
-      |> list.filter(fn(entry) { !is_optional(objective: entry.1) })
+      required_slots(quest:)
       |> list.find_map(fn(entry) {
         case
           slot_action(

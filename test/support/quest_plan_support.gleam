@@ -1,6 +1,7 @@
 //// What the tests of the tutorial bot's planner (`bots/quest_plan`) share: its sources over
 //// the client's fixture tables, the frames a server tells quests in, and logs made of them.
 
+import bots/game_client
 import bots/quest_plan.{
   type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
   Scripts, Sources, UseUnit,
@@ -561,8 +562,7 @@ fn at(x: Float, y: Float, z: Float) -> #(Float, Float, Float) {
 
 /// A WorldLocation2's position.
 pub fn position_of(location_id location_id: Int) -> #(Float, Float, Float) {
-  let place = place_of(location_id)
-  #(start_place.x(place), start_place.y(place), start_place.z(place))
+  game_client.point_of(place: place_of(location_id))
 }
 
 /// Where the creatures of the capitals' doors and receivers stand, by world and creature:

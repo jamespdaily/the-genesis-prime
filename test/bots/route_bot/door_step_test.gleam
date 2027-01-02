@@ -80,18 +80,12 @@ fn planted(
 fn same_leg(
   sources sources: quest_plan.Sources,
 ) -> fn(Int, #(Float, Float, Float)) -> option.Option(bot_state.Onward) {
-  fn(world_id, _) {
+  fn(world_id, at) {
     let zone = case world_id {
       1833 -> 4240
       _ -> 1928
     }
-    Some(bot_state.Onward(
-      leg: bot_state.SameLeg,
-      zone:,
-      sources:,
-      spawns: None,
-      places: dict.new(),
-    ))
+    tutorial_bot_test.stays_on_the_leg(sources:, zone:)(world_id, at)
   }
 }
 

@@ -16,6 +16,7 @@
 ////   leg, and a move from one leg's ground to another's is its own travel.
 //// - A chain of doors counts only where the bot can get back to a leg's ground from its end.
 
+import bots/game_client
 import genesis_prime/data/table/id.{Faction2Id, WorldLocation2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
@@ -161,11 +162,11 @@ pub fn area_of(rooms rooms: Rooms, world world: Int, at at: Point) -> Area {
 
 /// The area of a place.
 pub fn area_at(rooms rooms: Rooms, place place: Place) -> Area {
-  area_of(rooms:, world: start_place.world_id(place), at: #(
-    start_place.x(place),
-    start_place.y(place),
-    start_place.z(place),
-  ))
+  area_of(
+    rooms:,
+    world: start_place.world_id(place),
+    at: game_client.point_of(place:),
+  )
 }
 
 /// A world's spawn places by creature, split by the area each is in.
