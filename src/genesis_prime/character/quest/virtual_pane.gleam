@@ -1,13 +1,15 @@
-//// The type 32 objectives (a virtual item) no creature links, and which of them a kill of a
-//// creature of their reward pane counts.
+//// The type 32 objectives (a virtual item) no creature links, and which of them a kill or a
+//// press of a creature of their reward pane counts.
 ////
 //// ```
-//// each Quest2 slot of type 32 no creature row links ─▶ its own stop, or Counted
+//// each Quest2 slot of type 32 no creature row links ─▶ its own stop, Counted or CountedByPress
 //// a quest where one such slot is stopped             ─▶ its other such slots stop too
 //// the counted slots ─▶ objectives ─▶ ScriptRows.virtual_panes ─▶ objective.counts (a kill)
+////                  └─▶ presses    ─▶ ScriptRows.virtual_presses ─▶ objective.counts (a press)
 ////
 //// pane ─▶ listed creatures ─────────────┐
-////      └▶ set words ─▶ creatures of Sets ┴▶ one stands? ─▶ one is fought or a plant? ─▶ Counted
+////      └▶ set words ─▶ creatures of Sets ┴▶ one stands? ─▶ one stands fought or a plant? ─▶ Counted
+////                                          else none listed is, one that stands is pressed ─▶ CountedByPress
 //// ```
 ////
 //// - **The client counts no virtual item.** A type 32 objective is done only by the server's
@@ -17,7 +19,15 @@
 ////   a guess: a kill of a pane creature, as the type 4 objectives are fed
 ////   (genesis_prime/character/quest/collect_source), with a retail record (Jabbithole's text
 ////   of quest 3486) behind it. So one broken plant of the desert of Farside
-////   (`harvest_node.is_plant`) counts one fruit, and no source gives another number.
+////   (`harvest_node.is_plant`) counts one fruit; a primal crystal counts more
+////   (`objective.gleam`).
+//// - **Where nothing of the pane is fought or broken, a press counts** (a server choice,
+////   bezgelor counts the use too): the use of a creature that stands and that a player
+////   presses, which is one whose own activate spell the client offers (`0x140479560`), at once
+////   or once its link lifts its path lock (`Creature2.objective_link`). A pane that lists a
+////   creature the server fights is not counted by a press, even while none of them stands, so
+////   no goal its kills feed is finished by pressing (quests 8994 and 9002, whose pane also
+////   holds the Grimwort).
 //// - **A slot a player meets by moving through a creature is counted by that move**
 ////   (genesis_prime/data/world/touch_goal): no kill counts it and it stops no other slot.
 //// - **A hidden slot with no reward pane is done with the quest**
@@ -32,7 +42,8 @@
 ////   (`PaneListsNoCreature`: a test of a faction, a race or a creature set no creature
 ////   carries), none of them stands (`NoPaneCreatureStands`: a stored `spawn` row of any
 ////   world), no creature that stands is one the server fights (creation type 0) or a plant,
-////   which it strikes (`harvest_node.is_plant`) (`NotFought`), or a spell effect advances it (`NamedByCast`, so a kill would count it twice). An item
+////   which it strikes (`harvest_node.is_plant`), and none is pressed (`NotFought`), or a spell
+////   effect advances it (`NamedByCast`, so a kill would count it twice). An item
 ////   that names the slot does not stop it: using such an item does nothing in the client
 ////   (`Item2.questObjectiveActivationRequired.type_32`).
 
@@ -50,8 +61,10 @@ import genesis_prime/shared/creature/harvest_node
 import genesis_prime/shared/quest/objective_action
 import genesis_prime/shared/quest/objective_link
 import genesis_prime/shared/quest/quest_row
+import genesis_prime/shared/spell/activate
 import gleam/bool
-import gleam/dict
+import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/result
 import gleam/set.{type Set}
@@ -208,16 +221,31 @@ fn own_class(
     False, 0, _, _ -> Stopped(NoPane)
     False, _, [], _ -> Stopped(PaneListsNoCreature)
     False, _, _, [] -> Stopped(NoPaneCreatureStands)
-    False, _, _, _ ->
+    False, _, _, _ -> {
+      let struck = fn(creature_id) {
+        kill_objective.fights(tables:, creature_id:)
+        || is_plant(tables:, creature_id:)
+      }
+      use <- bool.guard(list.any(standing, struck), Counted)
       case
-        list.any(standing, fn(creature_id) {
-          kill_objective.fights(tables:, creature_id:)
-          || is_plant(tables:, creature_id:)
-        })
+        !list.any(listed, struck) && list.any(standing, is_pressed(tables, _))
       {
-        True -> Counted
+        True -> CountedByPress
         False -> Stopped(NotFought)
       }
+    }
+  }
+}
+
+/// Whether a player presses the creature of the id: its row names an activate spell the client
+/// offers (`activate.offers_its_spell`), and no path lock holds it for good, as a link of its
+/// own lifts the lock while the player's quest log opens it (`Creature2.objective_link`).
+fn is_pressed(tables: table_store.Tables, creature_id: Int) -> Bool {
+  case creature2.get(tables, Creature2Id(creature_id)) {
+    Ok(row) ->
+      activate.offers_its_spell(row:)
+      && { !activate.path_locked(row) || objective_link.has_link(row:) }
+    Error(Nil) -> False
   }
 }
 
@@ -249,31 +277,45 @@ fn creatures_of(
 
 /// The QuestObjective ids of the slots that are Counted.
 pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
-  set.from_list(
-    list.filter_map(slots, fn(slot) {
-      case slot.class {
-        Counted -> Ok(slot.objective_id)
-        CountedByPress | DoneWithTheQuest | ByTouch | Stopped(..) -> Error(Nil)
-      }
-    }),
-  )
+  ids_of(slots:, class: Counted)
 }
 
 /// The QuestObjective ids of the slots that are CountedByPress.
 pub fn presses(slots slots: List(Slot)) -> Set(Int) {
-  let _ = slots
-  set.new()
+  ids_of(slots:, class: CountedByPress)
 }
 
-/// The pressed goals whose pane's creatures have as many spawns as the goal's count.
+fn ids_of(slots slots: List(Slot), class class: Class) -> Set(Int) {
+  list.filter(slots, fn(slot) { slot.class == class })
+  |> list.map(fn(slot) { slot.objective_id })
+  |> set.from_list
+}
+
+/// The pressed goals whose pane's creatures have at least as many spawns in `spawn_counts` (the
+/// rows of each Creature2 id) as the goal's count, so that each unit counts once.
+/// `objective_units.reused` holds every unlinked type 32 goal of a count above 1, since no
+/// creature row links it one.
 pub fn supplied_presses(
   tables tables: table_store.Tables,
   slots slots: List(Slot),
-  spawn_counts spawn_counts: dict.Dict(Int, Int),
+  spawn_counts spawn_counts: Dict(Int, Int),
   sets sets: Sets,
 ) -> Set(Int) {
-  let _ = #(tables, slots, spawn_counts, sets)
-  set.new()
+  list.filter(slots, fn(slot) {
+    let assert Ok(quest) = quest_row.quest_of(tables:, id: slot.quest_id)
+      as "a slot's quest has its rows in the tables"
+    let assert [goal, ..] = list.drop(quest.objectives, slot.index)
+      as "a slot's index is one of its quest's objectives"
+    let spawns =
+      creatures_of(tables:, pane: goal.reward_pane, sets:)
+      |> list.map(fn(creature) {
+        result.unwrap(dict.get(spawn_counts, creature), 0)
+      })
+      |> int.sum
+    slot.class == CountedByPress && spawns >= goal.count
+  })
+  |> list.map(fn(slot) { slot.objective_id })
+  |> set.from_list
 }
 
 /// Why the slot is stopped from the tables alone, taking every creature to stand and none to
@@ -330,11 +372,11 @@ pub fn gaps() -> List(gap.Entry) {
   [
     gap.Entry(
       area: "Virtual-item objectives",
-      missing: "what feeds a virtual-item objective that no creature links: the client's tables and code name no event for it, so the server counts a kill of a creature of the objective's reward pane, its own guess",
+      missing: "what feeds a virtual-item objective that no creature links: the client's tables and code name no event for it, so the server counts a kill of a creature of the objective's reward pane, and where the pane lists nothing it fights or breaks a press of one, each a guess of its own",
     ),
     gap.Entry(
       area: "Virtual-item objectives",
-      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature and has no creature of a creature set, no pane creature with a stored spawn, none of those that stand fought by the server or a plant, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
+      missing: "a quest with a virtual-item objective that no creature links and that the server stops (no reward pane, a pane that lists no creature and has no creature of a creature set, no pane creature with a stored spawn, none of those that stand fought by the server, a plant or pressed, or a spell effect that advances it): its other such objectives stop with it, so the quest cannot be finished here (the coverage measure counts each stop)",
     ),
     gap.Entry(
       area: "Virtual-item objectives",

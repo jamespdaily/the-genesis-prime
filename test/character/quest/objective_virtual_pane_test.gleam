@@ -12,8 +12,8 @@
 ////   count, and the quest is Achieved once every objective without flag 0x20 is done.
 ////   `0x140553790`: flags 1 and 2 keep an objective closed behind the ones before it.
 //// - A press (the use of a creature that has an activate spell) counts a slot whose pane's
-////   standing creatures are pressed and neither fought nor plants
-////   (`virtual_pane.presses`), the server's choice (the client names no event for a type 32
+////   standing creatures are pressed and neither fought nor plants, and which lists none that
+////   is (`virtual_pane.presses`), the server's choice (the client names no event for a type 32
 ////   goal). Quest 6155 goal 9387 (count 12) has the pane 8171, Creature2 27398 "Expedition
 ////   Supplies" (creation type 8, activate spell 1817).
 //// - Quest 7728: goals 14080, 14088 and 14090 (count 10 each) have the panes 5987, 5988 and
@@ -25,7 +25,7 @@
 ////   11925). Creature2 9633 is a creature of no pane of the quest.
 
 import genesis_prime/character/quest/objective.{
-  Advanced, SendProgress, SendState,
+  Advanced, CompleteByServer, SendProgress, SendState,
 }
 import genesis_prime/character/quest/quest_log
 import genesis_prime/character/quest/virtual_pane
@@ -354,22 +354,24 @@ pub fn a_kill_counts_a_goal_whose_creatures_are_fought_as_before_test() -> Nil {
 
 pub fn a_pane_with_a_fought_and_a_pressed_creature_counts_the_kill_only_test() -> Nil {
   use <- owned_test.run(60_000)
-  // Pane 8171 holds the supplies and, edited, the Crystal Guardian, which the server fights.
-  use tables <- fixture_tables.changed("TargetGroup", 8171, [
-    #("data1", Integer(crystal_guardian)),
-  ])
   assert press_of(
-      tables:,
+      tables: character_tables.shared(),
       standing: [supplies],
       creature: supplies,
       by_item: False,
     )
     == one_counted
-    as "with no fought creature standing the press counts"
+    as "a pane of pressed creatures alone counts the press"
+  // Pane 8171 holds the supplies and, edited, the Crystal Guardian, which the server fights.
+  use tables <- fixture_tables.changed("TargetGroup", 8171, [
+    #("data1", Integer(crystal_guardian)),
+  ])
   let both = [supplies, crystal_guardian]
-  assert press_of(tables:, standing: both, creature: supplies, by_item: False)
-    == []
-    as "with one standing the press counts nothing"
+  list.each([both, [supplies]], fn(standing) {
+    assert press_of(tables:, standing:, creature: supplies, by_item: False)
+      == []
+      as "a pane that lists a fought creature counts no press, whether it stands or not"
+  })
   assert after(
       log: quest_support.logged(tables:, quest_id: supplies_quest, done: []),
       tables:,
@@ -516,6 +518,7 @@ pub fn one_crystal_gives_ten_fragments_of_its_own_goal_test() -> Nil {
       [
         SendProgress(quest_id: crystals_quest, objective_index: 2, progress: 10),
         SendState(quest_id: crystals_quest, state: 2),
+        CompleteByServer(quest_id: crystals_quest),
       ],
     ]
     as "one broken crystal gives the ten of its own goal"

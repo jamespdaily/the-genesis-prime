@@ -56,8 +56,10 @@
 //// - A type 22 objective with no marker counts the yes at the exit whose row names it
 ////   (`zone_exit.goal`), as no position decides it; one with a marker counts by position.
 //// - A type 32 objective (a virtual item) that no creature links is done by a kill of a
-////   creature of its reward pane where `ScriptRows.virtual_panes` holds it (`killed_in_pane`,
-////   a server choice: the client counts no virtual item).
+////   creature of its reward pane where `ScriptRows.virtual_panes` holds it (`killed_in_pane`),
+////   or by a press of one (a use that is not by an item) where `ScriptRows.virtual_presses`
+////   holds it: a server choice either way, since the client counts no virtual item. A broken
+////   primal crystal counts every fragment of its goal (`fragments`).
 //// - A type 11 objective (`QuestObjective.type.11`) is a cast of the spell in its data: the
 ////   client holds a button for it while it is open (a 0x176 shortcut of kind 2), and the
 ////   server counts one for each cast of the spell at its go (`buttons`, `button_changes`).
@@ -140,6 +142,14 @@ const hidden_flag = 8
 
 /// The state number of an Achieved quest in 0x035C.
 const achieved_state = 2
+
+/// The primal crystals of Farside (Creature2 38425, 38445 and 38446), each of which gives the
+/// ten fragments of its goal when it breaks (goals of count 10; one fragment a crystal would
+/// want five respawns of each). A value of bezgelor's, from a recording of the retail quest
+/// "Power Denied"; the client's rows of the crystal and its harvest info name no number.
+const primal_crystals = [38_425, 38_445, 38_446]
+
+const fragments_of_a_crystal = 10
 
 /// A spell button the client holds for an open cast objective.
 pub type Button {
@@ -391,6 +401,13 @@ pub fn advance(
             counts: fn(index, objective) {
               counts(tables:, event:, quest_id:, index:, objective:, scripts:)
             },
+            amount: fn(objective) {
+              case event {
+                Killed(target:, ..) ->
+                  fragments(objective:, creature_id: target.creature_id)
+                TalkedTo(..) | Used(..) | Cast(..) | Touched(..) -> 1
+              }
+            },
             group_member: fn(objective) {
               case event {
                 Killed(target:, ..) ->
@@ -619,6 +636,7 @@ pub fn counts(
         && {
           objective_kind.is_use_of_no_creature(objective.kind)
           || in_script_rows(objective:, rows: scripts.clicks)
+          || in_virtual_panes(objective:, rows: scripts.virtual_presses)
         }
         && in_listed_group(tables:, group: objective.reward_pane, unit: target)
       }
@@ -721,7 +739,9 @@ fn killed_in_pane(
   kills && in_listed_group(tables:, group: objective.reward_pane, unit: target)
 }
 
-/// Whether the objective is a type 32 one a kill of a creature of its pane counts.
+/// Whether the objective is a type 32 one of the set, which a kill
+/// (`ScriptRows.virtual_panes`) or a press (`ScriptRows.virtual_presses`) of a creature of its
+/// pane counts.
 fn in_virtual_panes(
   objective objective: quest_row.Objective,
   rows rows: Set(Int),
@@ -813,6 +833,21 @@ fn is_the_terminals_choice(
   }
 }
 
+/// How much a kill of the creature adds to the objective: the fragments of a primal crystal for
+/// a virtual item, else one.
+fn fragments(
+  objective objective: quest_row.Objective,
+  creature_id creature_id: Creature2Id,
+) -> Int {
+  case
+    objective_kind.is_virtual_item(objective.kind)
+    && list.contains(primal_crystals, creature_id.value)
+  {
+    True -> fragments_of_a_crystal
+    False -> 1
+  }
+}
+
 /// What the objectives of one quest have counted so far for one event: the log, the
 /// progress effects in reverse order, whether the quest became Achieved, and whether any
 /// objective counted a unit new to it.
@@ -842,6 +877,7 @@ fn advance_quest(
   now_ms now_ms: Int,
   reused reused: Set(Int),
   counts counts: fn(Int, quest_row.Objective) -> Bool,
+  amount amount: fn(quest_row.Objective) -> Int,
   group_member group_member: fn(quest_row.Objective) -> Result(#(Int, Int), Nil),
   checklist_index checklist_index: Int,
   used_unit used_unit: Result(SpawnId, Nil),
@@ -914,9 +950,16 @@ fn advance_quest(
                   Ok(_) | Error(Nil) -> pass
                 }
               // A kill, a talk, a cast aimed at the caster, and an objective whose unit
-              // counts again, count one at each event with no record of the unit.
+              // counts again, count at each event with no record of the unit: one, but for
+              // a broken crystal (`fragments`).
               Ok(_), True | Error(Nil), _ ->
-                progressed_by(pass:, quest:, index:, amount: 1, now_ms:)
+                progressed_by(
+                  pass:,
+                  quest:,
+                  index:,
+                  amount: amount(objective),
+                  now_ms:,
+                )
             }
         }
       },
