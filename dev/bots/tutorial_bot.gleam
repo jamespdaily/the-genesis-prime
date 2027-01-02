@@ -315,7 +315,14 @@ pub fn play_press(
   let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
   use bot <- step(bot, "the press", fn(bot) {
     use way <- result.try(
-      quest_plan.way_of(tables: bot.env.sources.tables, creature:)
+      quest_plan.way_of(
+        tables: bot.env.sources.tables,
+        creature:,
+        subject: quest_plan.pressing_subject(
+          sources: bot.env.sources,
+          log: bot.log,
+        ),
+      )
       |> result.replace_error(Blocked(
         bot:,
         reason: "no press of Creature2 " <> int.to_string(creature),

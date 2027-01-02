@@ -2329,6 +2329,7 @@ fn planned_as(
   let action =
     quest_plan.checklist_action(
       tables:,
+      subject: quest_plan.holding_no_effect(),
       quest_id: found.quest_id,
       slot: found.slot,
       objective: found.objective,
@@ -2447,6 +2448,7 @@ pub fn a_press_the_planner_plans_for_a_checklist_is_a_use_the_server_counts_test
         found,
         quest_plan.checklist_action(
           tables:,
+          subject: quest_plan.holding_no_effect(),
           quest_id: found.quest_id,
           slot: found.slot,
           objective: found.objective,
@@ -2545,7 +2547,11 @@ pub fn a_cannon_is_pressed_with_the_spell_of_a_player_under_no_effect_test() -> 
   use tables <- fixture_tables.changed(table: "Spell4", id: 30_697, with: [
     #("castTime", Integer(3000)),
   ])
-  assert quest_plan.way_of(tables:, creature: 24_298)
+  assert quest_plan.way_of(
+      tables:,
+      creature: 24_298,
+      subject: quest_plan.holding_no_effect(),
+    )
     == Ok(Way(creature: 24_298, cast_ms: 3000))
   assert quest_plan_support.plan_at(
       sources: quest_plan_support.sources_over(tables:),
