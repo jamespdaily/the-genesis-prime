@@ -15,9 +15,7 @@
 
 import character/world_entry_support
 import genesis_prime/character/world_entry
-import genesis_prime/data/table/id.{PrerequisiteId}
 import genesis_prime/map/message as map_message
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest/visibility
 import gleam/dict
 import gleam/list
@@ -27,25 +25,13 @@ import shared/quest/prerequisite_support
 import support/character_tables
 import tools/owned_test
 
-/// A prerequisite as the client's rows give it.
-fn loaded_prerequisite(number number: Int) -> Prerequisite {
-  let tables = character_tables.shared()
-  let assert Ok(loaded) =
-    prerequisite.load(
-      id: PrerequisiteId(number),
-      lookups: prerequisite.lookups_of(tables:),
-    )
-    as "the client's rows hold the prerequisite and the quests it reads"
-  loaded
-}
-
 /// World 3460's visibility prerequisites, each once, in id order.
 fn world_3460_index() -> dict.Dict(Int, List(visibility.Gate)) {
   dict.from_list([
     #(
       3460,
       list.map([19, 41_795, 41_803], fn(number) {
-        visibility.of_no_unit(loaded_prerequisite(number:))
+        visibility.of_no_unit(prerequisite_support.from_client(number:))
       }),
     ),
   ])

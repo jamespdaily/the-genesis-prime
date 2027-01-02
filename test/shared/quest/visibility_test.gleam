@@ -39,18 +39,6 @@ import support/fixture_tables
 import support/quest_support
 import tools/owned_test
 
-/// This prerequisite as the client's rows give it, with the quests and the rows it reads.
-fn client_prerequisite(number: Int) -> Prerequisite {
-  let tables = character_tables.shared()
-  let assert Ok(loaded) =
-    prerequisite.load(
-      id: PrerequisiteId(number),
-      lookups: prerequisite.lookups_of(tables:),
-    )
-    as "the client's rows hold the prerequisite and what it reads"
-  loaded
-}
-
 /// A player whose quest log is this.
 fn player_with(log log: QuestView) -> prerequisite.Subject {
   Subject(
@@ -112,7 +100,7 @@ pub fn a_type_47_visibility_condition_is_not_decided_test() -> Nil {
 
 pub fn visibility_hides_a_failing_prerequisite_and_shows_a_passing_or_unread_one_test() -> Nil {
   use <- owned_test.run(60_000)
-  let arrow = client_prerequisite(41_803)
+  let arrow = prerequisite_support.from_client(number: 41_803)
   let open_objective_3 =
     quest_support.view_of(rows: [
       quest_support.active(
@@ -303,7 +291,7 @@ fn explosives_at(listed: List(Int)) -> set.Set(visibility.SightKey) {
 
 pub fn a_condition_on_the_units_own_list_place_is_judged_for_each_place_test() -> Nil {
   use <- owned_test.run(60_000)
-  let loaded = client_prerequisite(15_881)
+  let loaded = prerequisite_support.from_client(number: 15_881)
   let gates =
     list.map(places, fn(place) {
       let key = visibility.key(prerequisite: loaded, checklist_index: place)
@@ -356,7 +344,7 @@ pub fn a_condition_that_reads_no_unit_has_one_key_for_all_its_units_test() -> Ni
   })
   // 15881 reads the unit only through the rows it nests, and has a key for each place.
   assert list.map([0, 5], visibility.key(
-      prerequisite: client_prerequisite(15_881),
+      prerequisite: prerequisite_support.from_client(number: 15_881),
       checklist_index: _,
     ))
     == [

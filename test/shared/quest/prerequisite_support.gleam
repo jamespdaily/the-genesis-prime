@@ -1128,3 +1128,16 @@ pub fn creature_shown(creature_id creature_id: Int, log log: QuestLog) -> Bool {
     )
   failing([gate], subject) == set.new()
 }
+
+/// A prerequisite as the client's rows give it, with the quests and the rows it
+/// reads.
+pub fn from_client(number number: Int) -> Prerequisite {
+  let tables = character_tables.shared()
+  let assert Ok(loaded) =
+    prerequisite.load(
+      id: PrerequisiteId(number),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "the client's rows hold the prerequisite and what it reads"
+  loaded
+}
