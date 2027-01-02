@@ -19,7 +19,6 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
-import genesis_prime/data/world/combatant
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/quest/quest_row
@@ -614,21 +613,17 @@ fn hostiles_of(bot: Bot) -> List(fight_plan.Hostile) {
 /// names. A quest giver or receiver with no attack row fights no one and is still counted: the
 /// bot is not told the attack rows.
 fn may_notice(bot: Bot, unit_id: Int) -> Bool {
-  case dict.get(bot.units.creatures, unit_id) {
-    Ok(creature_id) ->
-      case
-        creature2.get(
-          tables: bot.env.sources.tables,
-          id: Creature2Id(creature_id),
-        )
-      {
-        Ok(creature) ->
-          !combatant.refused_as_target(creature:)
-          && !combatant.drawn_dead(creature:)
-        Error(_) -> True
-      }
-    Error(Nil) -> True
-  }
+  dict.get(bot.units.creatures, unit_id)
+  |> result.try(fn(creature_id) {
+    creature2.get(tables: bot.env.sources.tables, id: Creature2Id(creature_id))
+    |> result.replace_error(Nil)
+  })
+  // With no health told, only the two checks of its rows are made.
+  |> result.map(fn(creature) {
+    fight_plan.may_be_fought(creature:, health: None, damage_a_second: 0)
+    |> result.is_ok
+  })
+  |> result.unwrap(True)
 }
 
 fn exchange(bot: Bot) -> fight_plan.Exchange {

@@ -513,10 +513,8 @@ pub fn safest(
 
 /// The price for each point of the prey's experience weight, none for prey that pays none.
 fn price_by_weight(price: Int, weight: Float) -> Option(Float) {
-  case weight >. 0.0 {
-    True -> Some(int.to_float(price) /. weight)
-    False -> None
-  }
+  use <- bool.guard(when: weight <=. 0.0, return: None)
+  Some(int.to_float(price) /. weight)
 }
 
 /// How many players a creature's difficulty row is made for.
