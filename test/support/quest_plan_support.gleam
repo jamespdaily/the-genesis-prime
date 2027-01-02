@@ -129,6 +129,7 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     here: None,
     story: set.new(),
     only: None,
+    presser: quest_plan.holding_no_effect(),
   )
 }
 

@@ -147,6 +147,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "in a Soldier holdout with defended units the bot strikes the attacker nearest to it, not the one that strikes a defended unit, so the event may be lost",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "an ability of the cast method ChargeRelease or PressHold is never pressed on a route, since each needs a second press the bot does not send",
     ),
     gap.Entry(
@@ -315,7 +319,14 @@ pub fn play_press(
   let bot = at_the_entry(game:, have:, entry:, env:, start_zone:)
   use bot <- step(bot, "the press", fn(bot) {
     use way <- result.try(
-      quest_plan.way_of(tables: bot.env.sources.tables, creature:)
+      quest_plan.way_of(
+        tables: bot.env.sources.tables,
+        creature:,
+        subject: quest_plan.pressing_subject(
+          sources: bot.env.sources,
+          log: bot.log,
+        ),
+      )
       |> result.replace_error(Blocked(
         bot:,
         reason: "no press of Creature2 " <> int.to_string(creature),
@@ -1371,8 +1382,8 @@ fn carry_out(
     quest_plan.TurnIn(quest_id:, receivers:) ->
       quests.turn_in(bot:, quest_id:, receivers:)
     quest_plan.AwaitUpdate(..) -> Ok(bot)
-    quest_plan.Hold(quest_id:, event:, cast_ms:, ..) ->
-      holdouts.hold(bot, quest_id:, event:, cast_ms:, lost: [])
+    quest_plan.Hold(quest_id:, event:, start:, ..) ->
+      holdouts.hold(bot, quest_id:, event:, start:, lost: [])
     quest_plan.Pass(..) | quest_plan.Finished | quest_plan.Stop(..) ->
       Error(Blocked(
         bot:,

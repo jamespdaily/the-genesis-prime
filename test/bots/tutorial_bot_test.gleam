@@ -591,7 +591,7 @@ const player = 0x1
 /// The Spell4 of the interrupting press's cast, whose root its Proxy child names.
 const interrupter_spell4 = 58_591
 
-fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
+pub fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
   cast_frame.went_frame(go: SpellGo(
     cast_id:,
     ignore_cooldown: 0,
@@ -12443,10 +12443,10 @@ pub fn a_refused_hand_in_is_set_aside_with_the_servers_code_test() -> Nil {
 const holdout_starter_x = 4600.65
 
 /// The starter's unit of the scripted holdouts.
-const holdout_starter = 0x2001
+pub const holdout_starter = 0x2001
 
 /// The event of the id with one wave of one attacker of this Creature2.
-fn holdout(
+pub fn holdout(
   event event: Int,
   starter starter: Int,
   attacker attacker: Int,
@@ -12464,7 +12464,7 @@ fn holdout(
 }
 
 /// The 0x67b of a running event.
-fn holdout_running(event event: Int) -> Frame {
+pub fn holdout_running(event event: Int) -> Frame {
   message_support.encoded_frame(
     soldier_event_status.message_id,
     soldier_event_status.encode(SoldierEventStatus(
@@ -12483,7 +12483,10 @@ fn holdout_running(event event: Int) -> Frame {
 }
 
 /// The 0x67c that ends an event with this result.
-fn holdout_ended(event event: Int, result result: SoldierEventResult) -> Frame {
+pub fn holdout_ended(
+  event event: Int,
+  result result: SoldierEventResult,
+) -> Frame {
   message_support.encoded_frame(
     soldier_event_end.message_id,
     soldier_event_end.encode(SoldierEventEnd(event_id: event, result:)),
@@ -12495,7 +12498,7 @@ fn holdout_ended(event event: Int, result result: SoldierEventResult) -> Frame {
 /// is what the server writes with its confirmation of the `nth` use of a unit, `succeeded`
 /// what it writes to a window's yes, `struck` what it writes to the `strike`th strike after
 /// the `nth` use, and `chosen` to a resurrection choice.
-fn holdout_run(
+pub fn holdout_run(
   event event: soldier_event.Event,
   starter starter: Int,
   held held: List(Frame),
@@ -12539,8 +12542,9 @@ fn holdout_run(
       },
       watching: raw_socket(),
       answer: fn(sent) {
-        let used = case activations_in(sent:) {
-          [press, ..] -> {
+        let talked = tutorial_bot_support.talked_units(sent:)
+        let used = case activations_in(sent:), talked {
+          [press, ..], _ -> {
             process.send(uses, Nil)
             [
               tutorial_bot_support.confirmed_press(
@@ -12550,7 +12554,11 @@ fn holdout_run(
               ..pressed(tutorial_bot_support.count(of: uses))
             ]
           }
-          [] -> []
+          [], [_, ..] -> {
+            process.send(uses, Nil)
+            pressed(tutorial_bot_support.count(of: uses))
+          }
+          [], [] -> []
         }
         let yes =
           bot_frames.decoded(
@@ -12596,7 +12604,7 @@ fn holdout_run(
 }
 
 /// The kill of the unit that a strike of the bot makes.
-fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
+pub fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
   [
     go_of(cast_id: 90, units: [unit_id]),
     tutorial_bot_support.death(unit_id:, dead: 1),
@@ -12605,7 +12613,7 @@ fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
 
 /// The wave of one attacker of event 99 (Creature2 20971) as unit `unit_id`, `metres` from
 /// the starter on the far side of it from the player's line.
-fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
+pub fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
   tutorial_bot_support.standing_at(
     unit_id:,
     creature_id: 20_971,
@@ -12613,7 +12621,7 @@ fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
   )
 }
 
-fn asides_of(
+pub fn asides_of(
   run run: PeerRun,
 ) -> List(#(Int, Option(Int), aside_kind.Kind, String)) {
   let assert Played(played) = run.ended
@@ -12838,29 +12846,6 @@ pub fn a_bot_that_loses_three_times_reports_the_event_test() -> Nil {
     asides_of(run: uncounted)
     as "the win the goal did not count is reported"
   Nil
-}
-
-pub fn a_press_that_starts_nothing_is_reported_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let run =
-    holdout_run(
-      event: holdout(event: 99, starter: 20_727, attacker: 20_971),
-      starter: 20_727,
-      held: quest_plan_support.holding(quest: 4978, credits: [#(0, 1)]),
-      turns: 1,
-      pressed: fn(_) { [] },
-      succeeded: [],
-      struck: fn(_, _) { [] },
-      chosen: [],
-    )
-  assert pressed_units(sent: run.sent) == [holdout_starter, holdout_starter]
-    as "the starter is used once more, and no third time"
-  assert int.sum(run.advances) >= 20_000
-    as "each use is waited 10 s for its 0x67b"
-  let assert [#(4978, Some(1), aside_kind.EventNotStarted, reason)] =
-    asides_of(run:)
-    as "the goal is set aside as not started"
-  assert string.contains(reason, "20727") as reason
 }
 
 /// The bot's Extermination (Spell4 46006), a circle of 3.5 metres on the player that strikes

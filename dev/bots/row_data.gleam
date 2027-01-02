@@ -90,6 +90,7 @@ pub fn sources(
     kinds: content_creature_kind.kinds(settings.world.spawns),
     veteran_landing:,
     zone_family: None,
+    presser: quest_plan.holding_no_effect(),
     scripts: quest_plan.Scripts(
       arrivals: settings.game.settings().arrival_objectives,
       held: settings.game.settings().held_objectives,

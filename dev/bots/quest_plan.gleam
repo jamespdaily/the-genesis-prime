@@ -188,6 +188,10 @@ pub type Sources {
     story: Set(Int),
     /// The quests a run takes up, none for every quest.
     only: Option(Set(Int)),
+    /// What the check reads of the bot at a press, by which a way of the plan is judged:
+    /// `next` sets it from the log (`pressing_subject`). A caller of the plan's parts holds
+    /// a player under no effect and with no log (`holding_no_effect`).
+    presser: prerequisite.Subject,
   )
 }
 
@@ -516,19 +520,23 @@ fn slot_without_way(
 }
 
 /// Whether the creature is a portal: its row names no activate spell, so the client uses it
-/// (0xB3) and casts nothing. The server's own test (`zone_exit.offers_press`) reads the
+/// (0xB3) and casts nothing; one that gives or receives a quest is talked to instead. The server's own test (`zone_exit.offers_press`) reads the
 /// loaded exits too, which the bot's tables do not hold; a door is an exit already.
 pub fn portal(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Bool {
   case creature2.get(tables:, id: Creature2Id(creature)) {
-    Ok(row) ->
-      list.all(activate.creature_of(row:).columns, fn(column) {
-        column.spell4_id == 0
-      })
+    Ok(row) -> names_no_activate_spell(row:)
     Error(Nil) -> False
   }
+}
+
+/// Whether no activate column of the creature's row holds a spell.
+fn names_no_activate_spell(row row: creature2.Creature2) -> Bool {
+  list.all(activate.creature_of(row:).columns, fn(column) {
+    column.spell4_id == 0
+  })
 }
 
 /// Whether the quest is taken by its call where the bot stands: past the landing, a quest
@@ -1376,11 +1384,19 @@ pub type Way {
   Way(creature: Int, cast_ms: Int)
 }
 
+/// How the starter of a holdout is asked to start it.
+pub type Start {
+  /// The use of its activate spell, whose cast takes `cast_ms`.
+  ByPress(cast_ms: Int)
+  /// A talk with it: its row names no activate spell.
+  ByTalk
+}
+
 /// One unit of work. Each names its quest and, where it works on a slot, the slot.
 pub type Action {
-  /// A Soldier holdout is held until it is won (`soldier_hold`): the use of its starter, whose
-  /// activate cast takes `cast_ms`, and the fight of its waves.
-  Hold(quest_id: Int, slot: Int, event: soldier_event.Event, cast_ms: Int)
+  /// A Soldier holdout is held until it is won (`soldier_hold`): its starter is asked to start
+  /// it (`start`), and its waves are fought.
+  Hold(quest_id: Int, slot: Int, event: soldier_event.Event, start: Start)
   /// Talk to a giver (mentioning first when the quest needs it) and accept.
   Accept(quest_id: Int, givers: List(Int), mention: Bool)
   /// Mention the quest and accept it where the bot stands, as a call gives it.
@@ -1799,6 +1815,9 @@ pub fn next(sources sources: Sources, log log: Log) -> Action {
     when: log.departed && option.is_none(sources.zone_family),
     return: Finished,
   )
+  // What a way is judged by, read once for the plan: a terminal's column may ask for the
+  // count its quest holds, which only a check with the quest log can judge.
+  let sources = Sources(..sources, presser: pressing_subject(sources:, log:))
   // The doors the character may press, opened once for the plan. `taking` opens from
   // `sources` again, for the quest it would then hold.
   let reach = opened(sources:, log:)
@@ -2671,7 +2690,14 @@ pub fn slot_action(
         True ->
           tool_press(tables:, quest_id:, slot:, row: objective, unhandled:)
         False ->
-          checklist_action(tables:, quest_id:, slot:, objective:, stored:)
+          checklist_action(
+            tables:,
+            subject: sources.presser,
+            quest_id:,
+            slot:,
+            objective:,
+            stored:,
+          )
       }
     objective_kind.UseCreature(creature2_id:) ->
       case
@@ -2779,6 +2805,7 @@ pub fn slot_action(
     objective_kind.ChecklistActivate(path_soldier_activate_id:) ->
       cage(
         tables:,
+        subject: sources.presser,
         quest_id:,
         slot:,
         objective:,
@@ -2788,7 +2815,14 @@ pub fn slot_action(
     objective_kind.FinishQuest(quest2_id:) ->
       Stop(WaitsOnQuest(quest_id:, slot:, on: quest2_id.value))
     objective_kind.ServerChecklist ->
-      checklist_action(tables:, quest_id:, slot:, objective:, stored:)
+      checklist_action(
+        tables:,
+        subject: sources.presser,
+        quest_id:,
+        slot:,
+        objective:,
+        stored:,
+      )
     objective_kind.Unconditional
     | objective_kind.KillByCluster(..)
     | objective_kind.Placeholder
@@ -2809,8 +2843,7 @@ pub fn slot_action(
 }
 
 /// The hold of a Soldier holdout the server runs; `unhandled` for an event its load holds no
-/// rows of, and for one whose starter has no activate spell, which the server starts for
-/// nobody.
+/// rows of, and for one whose starter the bot has no way to ask (`start_of`).
 fn holdout(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -2822,14 +2855,37 @@ fn holdout(
     use event <- result.try(
       list.find(sources.holdouts, fn(event) { event.id == event_id }),
     )
-    use cast_ms <- result.map(activation_cast_ms(
+    use start <- result.map(start_of(
       tables: sources.tables,
       creature: event.starter.value,
-      subject: prerequisite.bare_subject(),
     ))
-    Hold(quest_id:, slot:, event:, cast_ms:)
+    Hold(quest_id:, slot:, event:, start:)
   }
   |> result.unwrap(or: unhandled)
+}
+
+/// How the bot asks a starter to start its holdout: by its activate spell, else by a talk
+/// when its row names none and gives or receives a quest, the creature the client talks to.
+/// It sends any other with no spell 0xB3, which starts no holdout.
+fn start_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Start, Nil) {
+  case
+    activation_cast_ms(tables:, creature:, subject: prerequisite.bare_subject())
+  {
+    Ok(cast_ms) -> Ok(ByPress(cast_ms:))
+    Error(Nil) -> {
+      use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
+      case
+        names_no_activate_spell(row:)
+        && creature_quest.gives_or_receives_quest(row)
+      {
+        True -> Ok(ByTalk)
+        False -> Error(Nil)
+      }
+    }
+  }
 }
 
 /// The action of a type 32 slot: the move through its creature for a touch goal
@@ -2851,7 +2907,14 @@ fn virtual_item(
     )
   case touched, objective_link.is_linked(tables:, quest_id:, index: slot) {
     [creature, ..], _ -> PassThrough(quest_id:, slot:, creature: creature.value)
-    [], True -> linked_use(tables:, quest_id:, slot:, unhandled:)
+    [], True ->
+      linked_use(
+        tables:,
+        subject: sources.presser,
+        quest_id:,
+        slot:,
+        unhandled:,
+      )
     [], False -> {
       let no_way =
         Stop(NoVirtualWay(
@@ -2884,6 +2947,7 @@ fn virtual_item(
 /// when several do; else the use of the first it names, and the stop with none.
 fn linked_use(
   tables tables: table_store.Tables,
+  subject subject: prerequisite.Subject,
   quest_id quest_id: Int,
   slot slot: Int,
   unhandled unhandled: Action,
@@ -2893,7 +2957,7 @@ fn linked_use(
     |> list.map(fn(creature) { creature.value })
   case linked {
     [creature, ..] ->
-      case list.filter_map(linked, way_of(tables:, creature: _)) {
+      case list.filter_map(linked, way_of(tables:, creature: _, subject:)) {
         [_, _, ..] as ways -> PressOneOf(quest_id:, slot:, ways:)
         [] | [_] -> use_or_press(tables:, quest_id:, slot:, creature:)
       }
@@ -2968,7 +3032,13 @@ fn scripted_action(
   let pane = target_group.listed_creatures(tables:, group: row.reward_pane)
   case script_class(sources:, quest_id:, slot:, row:) {
     objective.UsedByCreature ->
-      linked_use(tables:, quest_id:, slot:, unhandled:)
+      linked_use(
+        tables:,
+        subject: sources.presser,
+        quest_id:,
+        slot:,
+        unhandled:,
+      )
     objective.PlaceScript ->
       first_place(
         tables:,
@@ -2987,7 +3057,14 @@ fn scripted_action(
     objective.ToolScript ->
       tool_press(tables:, quest_id:, slot:, row:, unhandled:)
     objective.NamedAction ->
-      effect_press(tables:, quest_id:, slot:, creatures: pane, unhandled:)
+      effect_press(
+        tables:,
+        subject: sources.presser,
+        quest_id:,
+        slot:,
+        creatures: pane,
+        unhandled:,
+      )
     objective.Optional
     | objective.NotScripted
     | objective.StandInOnAccept
@@ -3000,6 +3077,7 @@ fn scripted_action(
 /// another unit's spell names.
 fn effect_press(
   tables tables: table_store.Tables,
+  subject subject: prerequisite.Subject,
   quest_id quest_id: Int,
   slot slot: Int,
   creatures creatures: List(Int),
@@ -3008,7 +3086,7 @@ fn effect_press(
   let ways =
     creatures
     |> list.filter(advances(tables:, creature: _, quest_id:, slot:))
-    |> list.filter_map(way_of(tables:, creature: _))
+    |> list.filter_map(way_of(tables:, creature: _, subject:))
   case ways {
     [] -> unhandled
     [_, ..] -> PressOneOf(quest_id:, slot:, ways:)
@@ -3236,6 +3314,7 @@ fn needs_calm(
 /// PathSoldierActivate row names, when the objective counts a bit a unit.
 fn cage(
   tables tables: table_store.Tables,
+  subject subject: prerequisite.Subject,
   quest_id quest_id: Int,
   slot slot: Int,
   objective objective: quest_row.Objective,
@@ -3247,7 +3326,9 @@ fn cage(
     path_soldier_activate.get(tables:, id: path_soldier_activate_id)
   {
     True, Ok(row) ->
-      press_or_stop(tables:, quest_id:, slot:, listed: [row.creature2_id])
+      press_or_stop(tables:, subject:, quest_id:, slot:, listed: [
+        row.creature2_id,
+      ])
     _, _ -> unhandled
   }
 }
@@ -3276,7 +3357,14 @@ fn use_group(
     })
   case terminals {
     True -> departure(sources:, quest_id:, slot:, terminals: listed)
-    False -> press_or_stop(tables:, quest_id:, slot:, listed:)
+    False ->
+      press_or_stop(
+        tables:,
+        subject: sources.presser,
+        quest_id:,
+        slot:,
+        listed:,
+      )
   }
 }
 
@@ -3434,6 +3522,7 @@ fn lies_in_leg(sources sources: Sources, zone zone: Int) -> Bool {
 /// counts a press of, or the stop naming why the group has none (`press_or_stop`).
 pub fn checklist_action(
   tables tables: table_store.Tables,
+  subject subject: prerequisite.Subject,
   quest_id quest_id: Int,
   slot slot: Int,
   objective objective: quest_row.Objective,
@@ -3458,6 +3547,7 @@ pub fn checklist_action(
         ))
         press_or_stop(
           tables:,
+          subject:,
           quest_id:,
           slot:,
           listed: target_group.listed_creatures(tables:, group: group.value),
@@ -3476,15 +3566,17 @@ pub fn checklist_action(
 }
 
 /// The press of the creatures a goal lists that the server counts a press of, each
-/// with its own cast time: those whose column is one a player under no cast is given
+/// with its own cast time: those whose column is one a player under no cast, holding the
+/// quests of `subject`, is given
 /// (`way_of`). With none, the stop that says why.
 fn press_or_stop(
   tables tables: table_store.Tables,
+  subject subject: prerequisite.Subject,
   quest_id quest_id: Int,
   slot slot: Int,
   listed listed: List(Int),
 ) -> Action {
-  case list.filter_map(listed, way_of(tables:, creature: _)) {
+  case list.filter_map(listed, way_of(tables:, creature: _, subject:)) {
     [_, ..] as ways -> PressOneOf(quest_id:, slot:, ways:)
     [] ->
       Stop(NoChecklistWay(
@@ -3520,19 +3612,23 @@ fn class_without_way(
   }
 }
 
-/// The press of one creature a checklist counts: the creature's column for a player under no
-/// effect (`first_column_of`), when its prerequisite is 0 or the server's check passes it and
-/// the column is a step (`is_a_step`), with the cast time of that press; none for a creature
-/// with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
+/// The press of one creature a checklist counts: the first column of the creature that the
+/// server's check does not fail for `subject` (`column_of`), when its prerequisite is 0 or the
+/// check passes it and the column is a step (`is_a_step`), with the cast time of that press;
+/// none for a creature with no such column, a column whose prerequisite the check cannot judge (`NotRead`), a
 /// column that is no step or no Spell4 row to give its cast time.
 pub fn way_of(
   tables tables: table_store.Tables,
   creature creature: Int,
+  subject subject: prerequisite.Subject,
 ) -> Result(Way, Nil) {
-  use #(activation, column) <- result.try(first_column_of(tables:, creature:))
+  use #(activation, column) <- result.try(column_of(
+    tables:,
+    creature:,
+    subject:,
+  ))
   use <- bool.guard(
-    when: verdict_of(tables:, column:, subject: holding_no_effect())
-      != prerequisite.Passes,
+    when: verdict_of(tables:, column:, subject:) != prerequisite.Passes,
     return: Error(Nil),
   )
   use <- bool.guard(when: !is_a_step(tables:, column:), return: Error(Nil))
@@ -3724,7 +3820,7 @@ fn verdict_of(
 }
 
 /// What the check reads of a player the plan has no log of: it holds no effect (type 102).
-fn holding_no_effect() -> prerequisite.Subject {
+pub fn holding_no_effect() -> prerequisite.Subject {
   prerequisite.Subject(..prerequisite.bare_subject(), effects_held: Some([]))
 }
 
@@ -3958,6 +4054,7 @@ fn kill(
         True ->
           press_or_stop(
             tables: sources.tables,
+            subject: sources.presser,
             quest_id:,
             slot:,
             listed: creatures,

@@ -19,6 +19,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted.{ClientControlGranted}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
+import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/movement_command
 import genesis_prime/data/message/movement_float_vector.{MovementFloatVector}
 import genesis_prime/data/message/movement_path.{MovementPath}
@@ -912,4 +913,14 @@ pub fn beside(
     })
     as "a unit stands"
   unit_id
+}
+
+/// The units the client talked to (0x7EA), in order.
+pub fn talked_units(sent sent: List(Frame)) -> List(Int) {
+  bot_frames.decoded(
+    sent,
+    interaction_request.message_id,
+    interaction_request.decode,
+  )
+  |> list.map(fn(talk) { talk.unit_id })
 }

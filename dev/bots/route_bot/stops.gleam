@@ -75,7 +75,7 @@ pub type Stop {
   /// The bot lost this Soldier holdout `soldier_hold.most_losses` times: the 0x67c result of
   /// each loss, in order, a death as FailDeath.
   EventLost(event_id: Int, results: List(Int))
-  /// No use of this starter brought the 0x67b of its Soldier holdout.
+  /// No use of or talk with this starter brought the 0x67b of its Soldier holdout.
   EventNotStarted(event_id: Int, starter: Int)
   /// This Soldier holdout was won and its goal did not count: the win went to a closed goal.
   EventWonUncounted(event_id: Int)
@@ -204,7 +204,7 @@ pub fn describe(stop stop: Stop) -> String {
       <> " times, with the 0x67c results "
       <> string.join(list.map(results, int.to_string), " ")
     EventNotStarted(event_id:, starter:) ->
-      "no use of Creature2 "
+      "no use of or talk with Creature2 "
       <> int.to_string(starter)
       <> " started Soldier event "
       <> int.to_string(event_id)
