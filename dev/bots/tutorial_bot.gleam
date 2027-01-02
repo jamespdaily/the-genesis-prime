@@ -1241,7 +1241,7 @@ fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
         Some(at)
       })
   }
-  // With no such slot the record of none is read, which holds nothing.
+  // Nothing is ever used or counted under no slot, so `once` of none reads an empty record.
   let slot = bot_state.slot_of(bot:, at: once)
   let units = Units(..bot.units, spent: slot.used, done: slot.counted)
   Bot(..bot, working:, units:)

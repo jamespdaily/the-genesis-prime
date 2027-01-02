@@ -5527,13 +5527,17 @@ fn creature_press_run(
 
 /// The client cast ids of the tool presses (0x9D) among these messages, in order.
 fn tool_presses_in(sent sent: List(Frame)) -> List(Int) {
-  list.map(
-    bot_frames.decoded(
-      sent,
-      cast_objective_ability.message_id,
-      cast_objective_ability.decode,
-    ),
-    fn(press) { press.client_cast_id },
+  list.map(tool_messages(sent:), fn(press) { press.client_cast_id })
+}
+
+/// The tool presses (0x9d) among the messages.
+fn tool_messages(
+  sent sent: List(Frame),
+) -> List(cast_objective_ability.CastObjectiveAbility) {
+  bot_frames.decoded(
+    sent,
+    cast_objective_ability.message_id,
+    cast_objective_ability.decode,
   )
 }
 
@@ -12048,11 +12052,7 @@ pub fn the_bot_wounds_a_unit_before_its_tool_test() -> Nil {
             }
             0x009D ->
               list.flat_map(tool_presses_in([frame]), fn(client_cast_id) {
-                [
-                  confirmed_press(client_cast_id:, spell4_id: 43_164),
-                  quest_plan_support.credited(quest: 8604, slot: 0, progress: 1),
-                  quest_plan_support.told(quest: 8604, state: 3),
-                ]
+                counted_tool(client_cast_id:, progress: 1, of: 1)
               })
             _ -> []
           }
@@ -12192,18 +12192,11 @@ fn protectors_scripted(
               )
             }
             0x009D ->
-              list.flat_map(
-                bot_frames.decoded(
-                  [frame],
-                  cast_objective_ability.message_id,
-                  cast_objective_ability.decode,
-                ),
-                fn(press) {
-                  let nth = count(of: tools)
-                  process.send(tools, Nil)
-                  tool(nth, press.client_cast_id, press.target_unit_id)
-                },
-              )
+              list.flat_map(tool_messages(sent: [frame]), fn(press) {
+                let nth = count(of: tools)
+                process.send(tools, Nil)
+                tool(nth, press.client_cast_id, press.target_unit_id)
+              })
             _ -> {
               list.each(moved_xs(frame), process.send(moves, _))
               []
@@ -12235,12 +12228,7 @@ fn counted_tool(
 
 /// The units the tool presses (0x9d) were at, in order.
 fn tool_targets(sent sent: List(Frame)) -> List(Int) {
-  bot_frames.decoded(
-    sent,
-    cast_objective_ability.message_id,
-    cast_objective_ability.decode,
-  )
-  |> list.map(fn(press) { press.target_unit_id })
+  list.map(tool_messages(sent:), fn(press) { press.target_unit_id })
 }
 
 fn respawn_waits(run run: PeerRun) -> Int {
