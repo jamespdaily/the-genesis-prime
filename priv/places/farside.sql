@@ -33,6 +33,11 @@
 -- ground, or the lowest floor above the caves), the area that of the nearest stand of this file
 -- above the caves. Each of those places holds its plant at once, a guess: retail had only part
 -- of them standing at a time.
+-- The Focus, Power and Life Crystals 38425, 38445 and 38446, plants no tradeskill gathers (entity
+-- type 5), stand at the two places their retail pages give each, with the height of the client's
+-- floor there and the display of their Creature2 DisplayGroup. At (1095, -1585) and (1025, -1623)
+-- there is no ground and three floors each: the floor taken, the one beside the ground creatures
+-- near, is a guess. Their level's health comes from the client's formula, as the plants' does.
 --
 -- Gap: the use steps of Farside's quests 9144 and 9145, at a display in Illium and one in Thayd, cannot be done, as no unit stands for either display
 -- Gap: five steps of Farside's quests (objectives 9907, 9987, 14140, 14486 and 15690) are done on units the server stands at their circle, not on creatures where retail had them
@@ -6996,7 +7001,13 @@ values
   ('retail_record', 5, 38682, 1421, 2030, 4249.0, -918.28, -1418.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
   ('retail_record', 5, 38682, 1421, 2029, 4257.0, -889.03, -1511.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
   ('retail_record', 5, 38682, 1421, 2030, 4267.0, -928.78, -1290.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
-  ('retail_record', 5, 38682, 1421, 2029, 4290.0, -894.96, -1454.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true);
+  ('retail_record', 5, 38682, 1421, 2029, 4290.0, -894.96, -1454.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
+  ('retail_record', 5, 38425, 1421, 2037, 1194.0, -964.9, -1397.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/focus-crystal-74', '20170902075444', true),
+  ('retail_record', 5, 38425, 1421, 2037, 1202.0, -965.72, -1672.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/focus-crystal-74', '20170902075444', true),
+  ('retail_record', 5, 38445, 1421, 2037, 1095.0, -959.94, -1585.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/power-crystal-74', '20170902071233', true),
+  ('retail_record', 5, 38445, 1421, 2037, 1096.0, -960.9, -1505.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/power-crystal-74', '20170902071233', true),
+  ('retail_record', 5, 38446, 1421, 2037, 1013.0, -951.53, -1469.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/life-crystal-74', '20170902083253', true),
+  ('retail_record', 5, 38446, 1421, 2037, 1025.0, -952.27, -1623.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/life-crystal-74', '20170902083253', true);
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, its.level
