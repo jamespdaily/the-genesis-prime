@@ -60,6 +60,8 @@
 ////   or by a press of one (a use that is not by an item) where `ScriptRows.virtual_presses`
 ////   holds it: a server choice either way, since the client counts no virtual item. A broken
 ////   primal crystal counts every fragment of its goal (`fragments`).
+//// - A type 32 objective that creatures link counts the use of one, and a kill of one that
+////   no press counts (`linked_kill_counts`).
 //// - A type 11 objective (`QuestObjective.type.11`) is a cast of the spell in its data: the
 ////   client holds a button for it while it is open (a 0x176 shortcut of kind 2), and the
 ////   server counts one for each cast of the spell at its go (`buttons`, `button_changes`).
@@ -709,6 +711,13 @@ pub fn counts(
       || by_rank
       || by_checklist
       || killed_in_pane(tables:, objective:, target:, scripts:)
+      || linked_kill_counts(
+        tables:,
+        quest_id:,
+        index:,
+        objective:,
+        creature_id: target.creature_id,
+      )
     }
     Touched(target:, ..) ->
       list.contains(
@@ -2291,6 +2300,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Quest objectives",
       missing: "the place a spell-cast objective names: the cast counts wherever the player stands",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "how many items the death of a creature linked to a virtual-item objective gives: no client row or retail record gives a number, so each Fangstem of quest 7388 gives one Fire Flower, as a guess",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
+      missing: "whether Marcel Vinos (Creature2 41904) stays after quest 7176 is handed in: his row's own gate can never hold for the quest, so the server shows him while the quest is achieved or completed, the second as a guess",
     ),
     gap.Entry(
       area: "Quest objectives",

@@ -44,6 +44,9 @@ const secret_rock = 35_186
 
 const merciless_mek = 34_862
 
+/// The Quest2Reward row of 7176's medium armour, one of its seven choices.
+const vinos_reward = 3879
+
 /// Twenty-eight Scorchblooms within 3 m of the player, who stands in the middle of them.
 const bloom_places = [
   #(2903.0, -820.0, 3300.0),
@@ -157,7 +160,8 @@ pub fn marcel_vinos_stands_once_his_quest_is_achieved_test() -> Nil {
     as "the receiver is shown once the quest is achieved"
   assert gone(achieved, play.seen, giver) as "and the giver leaves"
 
-  let handed = played_wire_support.handed_in_at(play, vinos_quest)
+  let handed =
+    played_wire_support.handed_in_at(play, vinos_quest, reward_id: vinos_reward)
   let after = list.drop(handed.seen, list.length(play.seen))
   assert !gone(after, handed.seen, receiver)
     as "the receiver stays once the quest is completed"
@@ -172,7 +176,8 @@ pub fn quest_7176_is_handed_in_to_marcel_vinos_test() -> Nil {
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let #(play, started) = at_fort_dominus(tables:, name: "Quest Bringer")
   let #(play, _) = achieved_7176(play)
-  let handed = played_wire_support.handed_in_at(play, vinos_quest)
+  let handed =
+    played_wire_support.handed_in_at(play, vinos_quest, reward_id: vinos_reward)
   game_client.close(handed.game)
   login_support.stop(started)
 }

@@ -320,17 +320,23 @@ pub fn standing(
 
 /// The quest handed in over the communicator.
 pub fn handed_in(play: Play, quest_id: Int) -> Play {
-  turned_in(play, quest_id, by_communicator: True)
+  turned_in(play, quest_id, reward_id: 0, by_communicator: True)
 }
 
-/// The quest handed in to the creature that receives it, which stands by the player.
-pub fn handed_in_at(play: Play, quest_id: Int) -> Play {
-  turned_in(play, quest_id, by_communicator: False)
+/// The quest handed in to the creature that receives it, which stands by the player, with the
+/// choice of the Quest2Reward row of `reward_id`, 0 for a quest with no choice rows.
+pub fn handed_in_at(
+  play: Play,
+  quest_id: Int,
+  reward_id reward_id: Int,
+) -> Play {
+  turned_in(play, quest_id, reward_id:, by_communicator: False)
 }
 
 fn turned_in(
   play: Play,
   quest_id: Int,
+  reward_id reward_id: Int,
   by_communicator by_communicator: Bool,
 ) -> Play {
   let #(answer, have) =
@@ -339,7 +345,7 @@ fn turned_in(
       have: play.have,
       read: reading(play.time),
       quest_id:,
-      reward_id: 0,
+      reward_id:,
       by_communicator:,
     )
   assert told_state(answer.frames, quest_id, 3)
