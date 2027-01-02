@@ -41,6 +41,7 @@ import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/world_message
 import genesis_prime/platform/socket/cipher.{type Cipher}
@@ -53,6 +54,7 @@ import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/erlang/process.{type Subject}
 import gleam/float
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -277,25 +279,80 @@ pub fn created_with_health(
   health health: Int,
   base_health base_health: Float,
 ) -> Frame {
-  let bits = float32.to_bits(base_health)
   created_changing(fn(beast) {
-    let tail =
-      unit_fields.with_stat(
-        tail: beast.tail,
-        stat: unit_fields.integer_stat(
-          stat_id: unit_fields.health_stat,
-          value: health,
-        ),
-      )
-    UnitCreateCreature(
-      ..beast,
-      unit_id:,
-      creature_id:,
-      tail: UnitCreateTail(..tail, properties: [
-        UnitProperty(property_id: 7, base: bits, value: bits),
-      ]),
+    at_health(
+      UnitCreateCreature(..beast, unit_id:, creature_id:),
+      health:,
+      base_health:,
     )
   })
+}
+
+/// The unit's creation with this health of that Base Health.
+fn at_health(
+  unit: UnitCreateCreature,
+  health health: Int,
+  base_health base_health: Float,
+) -> UnitCreateCreature {
+  let bits = float32.to_bits(base_health)
+  let tail =
+    unit_fields.with_stat(
+      tail: unit.tail,
+      stat: unit_fields.integer_stat(
+        stat_id: unit_fields.health_stat,
+        value: health,
+      ),
+    )
+  UnitCreateCreature(
+    ..unit,
+    tail: UnitCreateTail(..tail, properties: [
+      UnitProperty(property_id: 7, base: bits, value: bits),
+    ]),
+  )
+}
+
+/// The 0x93a that gives the player this much health at most.
+pub fn max_health_told(health health: Int) -> Frame {
+  let bits = float32.to_bits(int.to_float(health))
+  message_support.encoded_frame(
+    unit_properties_changed.message_id,
+    unit_properties_changed.encode(
+      UnitPropertiesChanged(unit_id: player, properties: [
+        UnitProperty(property_id: 7, base: bits, value: bits),
+      ]),
+    ),
+  )
+}
+
+/// A unit of the creature and faction standing at (`x`, `z`) on the height of the player's
+/// vector, at full health `health`: its creation and its place.
+pub fn standing_of(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  faction_id faction_id: Int,
+  health health: Int,
+  x x: Float,
+  z z: Float,
+) -> List(Frame) {
+  [
+    created_changing(fn(beast) {
+      let made =
+        at_health(
+          UnitCreateCreature(..beast, unit_id:, creature_id:),
+          health:,
+          base_health: int.to_float(health),
+        )
+      UnitCreateCreature(..made, tail: UnitCreateTail(..made.tail, faction_id:))
+    }),
+    moving(unit_id:, commands: [
+      relayed_movement.Position(UnitPositionCommand(
+        x: float32.to_bits(x),
+        y: float32.to_bits(line_y),
+        z: float32.to_bits(z),
+        blends: 0,
+      )),
+    ]),
+  ]
 }
 
 /// The 0x262 that creates a static object of the type, at the beast's place, with the health.
@@ -596,7 +653,7 @@ pub fn created_pickup(unit_id unit_id: Int) -> Frame {
 }
 
 /// The unit id of the player of `entry_with`.
-const player = 0x1
+pub const player = 0x1
 
 /// The 0x88c that marks the unit dead (1) or alive (0).
 pub fn death(unit_id unit_id: Int, dead dead: Int) -> Frame {
@@ -804,6 +861,20 @@ pub fn wilds_sources(
       ..edits
     ]),
     spawned: set.from_list(spawned),
+  )
+}
+
+/// `wilds_sources` with no spawn and these creatures given one Creature2Difficulty row, 4,
+/// so that a hunt of units of equal health takes the nearest.
+pub fn one_weight(creatures: List(Int)) -> quest_plan.Sources {
+  wilds_sources(
+    name: "wilds_one_weight",
+    edits: list.map(creatures, fn(creature_id) {
+      #("Creature2", creature_id, [
+        #("creature2DifficultyId", planted_table.Integer(4)),
+      ])
+    }),
+    spawned: [],
   )
 }
 

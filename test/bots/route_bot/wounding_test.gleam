@@ -570,3 +570,47 @@ pub fn a_refused_unit_without_the_tool_is_wounded_further_and_not_killed_test() 
     })
     == [Struck, Pressed(first), Struck, Pressed(first), Struck]
 }
+
+pub fn a_wounding_round_stands_on_the_side_that_wakes_no_neighbour_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A beast of Farside (faction 1121) stands 14 metres past the unit along x, in the ring of
+  // the stand on that side.
+  let neighbour = first_stand +. 14.0
+  let saw = process.new_subject()
+  let ran =
+    run(
+      units: list.append(
+        tutorial_bot_support.protector(
+          unit_id: first,
+          health: 1000,
+          x: first_stand,
+        ),
+        tutorial_bot_support.standing_of(
+          unit_id: 0x2600,
+          creature_id: 27_376,
+          faction_id: 1121,
+          health: 100,
+          x: neighbour,
+          z: tutorial_bot_support.line_z,
+        ),
+      ),
+      watching: tutorial_bot_test.raw_socket(),
+      saw:,
+      script: heals_after_its_count(healed: fn(_) { 500 }),
+    )
+  let assert Played(_) = ran.ended as string.inspect(ran.ended)
+  let before_the_strike =
+    tutorial_bot_support.recorded(in: saw)
+    |> list.take_while(fn(one) { one != Struck })
+  let assert Ok(Moved(x:, z:)) =
+    list.filter(before_the_strike, fn(one) {
+      case one {
+        Moved(..) -> True
+        _ -> False
+      }
+    })
+    |> list.last
+    as "the bot moved before its strike"
+  assert metres_from(x: neighbour, at: #(x, z)) >. 10.0
+    as string.inspect(#(x, z))
+}

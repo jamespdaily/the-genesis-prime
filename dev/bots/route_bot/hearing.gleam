@@ -401,6 +401,13 @@ pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
     ..units,
     creatures: list.fold(frames, units.creatures, learn),
     factions: list.fold(frames, units.factions, learn_faction),
+    displays: list.fold(
+      game_client.creatures_created_in(frames:),
+      units.displays,
+      fn(displays, unit) {
+        dict.insert(displays, unit.unit_id, unit.tail.display_info_id)
+      },
+    ),
     others:,
     holding_tool:,
     dead:,
