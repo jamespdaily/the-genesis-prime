@@ -724,8 +724,8 @@ pub type StealthChange {
 
 /// A Stealth effect (`Spell4Effects.effectType.83`) of a spell, aimed at the caster:
 /// whether damage ends the stealth it gives (`breaks`), its `row` (which holds the
-/// caster's node of the cast until it is removed: durationTime 0 holds a stealth until it
-/// is removed, and a Stealth effect with a delayTime or durationTime is not built), the
+/// caster's node of the cast for its durationTime, or until it is removed where that is 0
+/// or its flags have bit 2; a Stealth effect with a delayTime is not built), the
 /// phases of `phase_flags` it applies in,
 /// when its `condition` holds (its caster apply prerequisite against the caster), and
 /// when its `tag` holds for the points the cast spent (genesis_prime/shared/spell/spend).
@@ -3173,10 +3173,8 @@ pub type PlanError {
   /// A Stealth or RemoveStealth effect of a tree is aimed other than at the caster
   /// alone, which is not read (`Spell4Effects.targetFlags`).
   StealthAimNotRead(spell4_id: Int, effect_id: Int, target_flags: Int)
-  /// A Stealth effect of a tree has a delayTime or durationTime: timed stealth is not
-  /// built (`Spell4Effects.effectType.83`).
-  StealthTimedNotRead(spell4_id: Int, effect_id: Int)
-  /// A Stealth effect of a tree has a delayTime: a delayed stealth is not built.
+  /// A Stealth effect of a tree has a delayTime: a delayed stealth is not built
+  /// (`Spell4Effects.effectType.83`).
   StealthDelayNotRead(spell4_id: Int, effect_id: Int)
   /// A Stealth effect of a tree has a dataBits02 that is not 0 or 1, the two values that
   /// say whether damage ends it (`Spell4Effects.effectType.83`).
@@ -3530,9 +3528,6 @@ pub fn describe(error error: PlanError) -> String {
       <> " aimed by flags "
       <> int.to_string(target_flags)
       <> ", and only the caster alone is read"
-    StealthTimedNotRead(spell4_id:, effect_id:) ->
-      effect_said(spell4_id:, kind: "Stealth", effect_id:)
-      <> " with a delayTime or durationTime, and timed stealth is not built"
     StealthDelayNotRead(spell4_id:, effect_id:) ->
       effect_said(spell4_id:, kind: "Stealth", effect_id:)
       <> " with a delayTime, and a delayed stealth is not built"
@@ -4204,7 +4199,6 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | PeriodicProxyAtAlliesNotRead(..)
     | AlliesModifierGateNotRead(..)
     | ControlPersistenceNotRead(..)
-    | StealthTimedNotRead(..)
     | StealthDelayNotRead(..)
     | StealthConditionNotRead(..)
     | ParameterNotRead(row: HealRow, ..)
@@ -6660,11 +6654,11 @@ fn cooldown_modifier_of(
 
 /// One Stealth effect (`Spell4Effects.effectType.83`) as a row, or the error that fails the
 /// load. It must aim at the caster alone (`Spell4Effects.targetFlags` 1) and have no
-/// delayTime or durationTime; its dataBits02 is whether damage ends it (`Breaks`), and its
-/// apply prerequisites are read as a Fluff effect's are (`condition_of`), the target one on
-/// the caster. With no durationTime the stealth lasts until it is removed whatever
-/// the row's flags say (`Spell4Effects.effectType.83`), so the row's node never ends by
-/// time.
+/// delayTime; its dataBits02 is whether damage ends it (`Breaks`), and its apply
+/// prerequisites are read as a Fluff effect's are (`condition_of`), the target one on the
+/// caster. With a durationTime the row's node ends at its time (`lasting_row_of`). With none
+/// the stealth lasts until it is removed whatever the row's flags say
+/// (`Spell4Effects.effectType.83`).
 fn stealth_row_of(
   tables tables: table_store.Tables,
   spell4_id spell4_id: Int,
@@ -6676,26 +6670,27 @@ fn stealth_row_of(
     effect_id: Spell4EffectsId(effect.id),
     phase_flags: effect.phase_flags,
     breaks:,
-    row: lasting.LastingRow(delay_ms: 0, lasts: lasts.UntilRemoved),
+    row: lasting.LastingRow(delay_ms: 0, lasts: case effect.duration_time {
+      0 -> lasts.UntilRemoved
+      _ -> lasting_row_of(effect:).lasts
+    }),
     condition:,
     tag: tag_of(effect:),
   ))
 }
 
 /// What a Stealth row says without a table: whether damage ends it, or the error that
-/// fails the load: it must aim at the caster alone, have no delayTime or durationTime, and
-/// hold a dataBits02 of 0 or 1.
+/// fails the load: it must aim at the caster alone, have no delayTime, and hold a
+/// dataBits02 of 0 or 1.
 pub fn stealth_read(
   spell4_id spell4_id: Int,
   effect effect: spell4_effects.Spell4Effects,
 ) -> Result(Breaks, PlanError) {
   use Nil <- result.try(stealth_on_the_caster(spell4_id:, effect:))
-  use Nil <- result.try(
-    case effect.delay_time != 0 || effect.duration_time != 0 {
-      True -> Error(StealthTimedNotRead(spell4_id:, effect_id: effect.id))
-      False -> Ok(Nil)
-    },
-  )
+  use Nil <- result.try(case effect.delay_time {
+    0 -> Ok(Nil)
+    _ -> Error(StealthDelayNotRead(spell4_id:, effect_id: effect.id))
+  })
   case effect.data_bits02 {
     0 -> Ok(BrokenByDamage)
     1 -> Ok(KeptOnDamage)

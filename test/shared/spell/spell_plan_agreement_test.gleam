@@ -129,7 +129,6 @@ fn effect_row_of(error: PlanError) -> Refusal {
     | spell_plan.ModifierNumberNotFinite(effect_id:, ..)
     | spell_plan.CooldownNumberNotFinite(effect_id:, ..)
     | spell_plan.StealthAimNotRead(effect_id:, ..)
-    | spell_plan.StealthTimedNotRead(effect_id:, ..)
     | spell_plan.StealthDelayNotRead(effect_id:, ..)
     | spell_plan.StealthBreaksNotRead(effect_id:, ..)
     | spell_plan.ParameterNotRead(effect_id:, ..)
