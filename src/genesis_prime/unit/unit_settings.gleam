@@ -15,8 +15,8 @@ import genesis_prime/data/world/target_group
 import genesis_prime/data/world/touch_goal.{type TouchGoal}
 import genesis_prime/shared/player/zone_welcome.{type ZoneWelcomes}
 import genesis_prime/shared/quest/objective_event
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
 import genesis_prime/shared/quest/quest_view.{type QuestView}
+import genesis_prime/shared/quest/visibility.{type Gate}
 import genesis_prime/shared/spell/activate
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/held_tier
@@ -51,9 +51,9 @@ pub type UnitSettings {
     /// The Proxies the server plants into the client's ability trees
     /// (genesis_prime/shared/spell/server_proxy).
     server_proxies: ServerProxies,
-    /// The visibility prerequisites of each world, which the unit's end-of-step check reads
+    /// The visibility gates of each world, which the unit's end-of-step check reads
     /// (genesis_prime/unit/sight/visibility_check).
-    visibility: Dict(Int, List(Prerequisite)),
+    visibility: Dict(Int, List(Gate)),
     /// How long the unit holds a cast its caster finished, as the longest an ask of the
     /// connection is held (genesis_prime/unit/spell/client_casts).
     ask_deadline_ms: Int,

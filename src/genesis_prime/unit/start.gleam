@@ -6,9 +6,7 @@
 import genesis_prime/data/message/achievement_entry.{type AchievementEntry}
 import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/message/unit_create_plug.{type UnitCreatePlug}
-import genesis_prime/data/table/id.{
-  type ClassId, type PrerequisiteId, type RaceId,
-}
+import genesis_prime/data/table/id.{type ClassId, type RaceId}
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/address/map_id.{type MapId}
 import genesis_prime/platform/address/unit_address.{type UnitAddress}
@@ -19,6 +17,7 @@ import genesis_prime/shared/combat/ability_charges.{type Book}
 import genesis_prime/shared/item/gear.{type Gear}
 import genesis_prime/shared/item/loadout.{type Loadout}
 import genesis_prime/shared/player/character_address.{type CharacterAddress}
+import genesis_prime/shared/quest/visibility.{type SightKey}
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/unit/copy.{type Bars, type Quests, type Revisions}
 import gleam/dict.{type Dict}
@@ -84,8 +83,8 @@ pub type UnitStart {
     /// a join from inside the world keeps so that a held "started moving" proc does not fire on
     /// the first move of the new stay (`movement.started_moving`); false at a play.
     moving: Bool,
-    /// The visibility prerequisites of the world that fail for the character as it enters.
-    hidden: Set(PrerequisiteId),
+    /// The sight keys of the world that fail for the character as it enters.
+    hidden: Set(SightKey),
     /// Whether the character holds a bind point, which the unit's casts read for the Recall
     /// frame's button (`lua.RecallFrame.RefreshDefaultCommand`); a bind in the stay reaches the
     /// unit as `BindHeld`.

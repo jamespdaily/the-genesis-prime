@@ -98,6 +98,8 @@ import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/static_unit_type
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
+import genesis_prime/data/message/unit_cc_state_applied.{UnitCcStateApplied}
+import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_plug
@@ -3403,11 +3405,19 @@ fn the_killing_blow(own own: Int) -> List(Frame) {
       unit_id: killer_unit,
       creature_id: killer_creature,
     ),
+    ..blow_from(caster: killer_unit, own:)
+  ]
+}
+
+/// The cast (0x7ff) of a unit already told and its go (0x7f4) with a killing blow on the
+/// bot's own unit.
+fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
+  [
     cast_frame.started_frame(start: started(
       cast_id: 90,
       spell4_id: 1000,
       root: 1000,
-      caster: killer_unit,
+      caster:,
     )),
     cast_frame.went_frame(go: SpellGo(
       cast_id: 90,
@@ -8605,6 +8615,186 @@ pub fn a_creature_left_out_of_a_hunt_is_hunted_again_in_the_next_zone_test() -> 
     ]
 }
 
+/// How the scripted peer ends a press of a hunt: the bot's unit is killed by a unit, or a
+/// unit dies to the press, or one dies to it and another kills the bot after the loot vacuum.
+type PressEnd {
+  FellTo(unit_id: Int)
+  Slew(unit_id: Int)
+  SlewThenFell(slain: Int, to: Int)
+}
+
+/// A route that hunts this prey until it made `kills` kills or the hunt is over, over units
+/// (unit id, Creature2, x) whose presses end as `ends` say, in order. Gives the run, the x
+/// the bot stood at for each press, where it stood at each turn and what it told of
+/// creatures left out.
+fn deadly_hunt_run(
+  prey prey: List(Int),
+  units units: List(#(Int, Int, Float)),
+  ends ends: List(PressEnd),
+  kills kills: Int,
+) -> #(PeerRun, List(Float), List(bot_state.Standing), List(bot_state.Told)) {
+  let own = exile_unit()
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: list.length(ends) * 2)
+  let told = process.new_subject()
+  let presses = process.new_subject()
+  let stands = process.new_subject()
+  let pressed_from = process.new_subject()
+  let killed_by = fn(unit_id) {
+    list.append(blow_from(caster: unit_id, own:), dying(own:, cooldown_ms: 0))
+  }
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(
+        list.flat_map(units, fn(unit) {
+          let #(unit_id, creature_id, x) = unit
+          tutorial_bot_support.standing_at(unit_id:, creature_id:, x:)
+        }),
+      ),
+      sources: wilds_sources([]),
+      turn: fn(standing) {
+        case standing.kills_in_leg < kills, standing.hunt_over {
+          True, None -> bot_state.HuntOne(prey)
+          _, _ -> bot_state.EndRoute
+        }
+      },
+      watching: Watching(..raw_socket(), told: fn(one) {
+        case one {
+          bot_state.LeftAlone(..) -> process.send(told, one)
+          _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        use frame <- list.flat_map(sent)
+        list.each(moved_xs(frame), process.send(stands, _))
+        case frame.message_id {
+          id if id == choose_resurrection.message_id -> coming_back(own:)
+          id if id == loot_vacuum.message_id ->
+            case list.drop(ends, count(of: presses) - 1) {
+              [SlewThenFell(to:, ..), ..] -> killed_by(to)
+              _ -> []
+            }
+          0x009A -> {
+            let before = count(of: presses)
+            process.send(presses, Nil)
+            let assert Ok(x) = list.last(recorded(in: stands))
+              as "the bot moved before its press"
+            process.send(pressed_from, x)
+            case list.drop(ends, before) {
+              [FellTo(unit_id:), ..] ->
+                list.append(
+                  killed_by(unit_id),
+                  list.map(killer_cast_ids([frame]), refused_as_dead),
+                )
+              [Slew(unit_id:), ..] | [SlewThenFell(slain: unit_id, ..), ..] -> [
+                go_of(cast_id: 90, units: [unit_id]),
+                death(unit_id:, dead: 1),
+              ]
+              [] -> []
+            }
+          }
+          _ -> []
+        }
+      },
+    )
+  #(run, recorded(in: pressed_from), stood, recorded(in: told))
+}
+
+/// Creature2 33951 and 32689, which killed the bot of two hunts in a run of a new Mordesh
+/// Warrior.
+const first_killer = 33_951
+
+const second_killer = 32_689
+
+fn left_out_as_killer(creature_id: Int) -> bot_state.Told {
+  bot_state.LeftAlone(creature_id:, why: fight_plan.KilledTheBot)
+}
+
+pub fn a_hunt_leaves_out_the_creature_that_killed_the_bot_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The near unit's creature kills the bot. The next hunt presses the far one.
+  let #(run, pressed_from, stood, told) =
+    deadly_hunt_run(
+      prey: [first_killer, 11_070],
+      units: [
+        #(near_unit, first_killer, 4600.65),
+        #(far_unit, 11_070, 4500.0),
+      ],
+      ends: [FellTo(near_unit), Slew(far_unit)],
+      kills: 1,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert list.map(pressed_from, fn(x) { x <. 4550.0 }) == [False, True]
+    as string.inspect(pressed_from)
+  assert told == [left_out_as_killer(first_killer)]
+  assert list.length(choices_sent(run:)) == 1 as "the bot comes back"
+  assert list.map(stood, fn(standing) {
+      #(standing.kills_in_leg, standing.hunt_over)
+    })
+    == [#(0, None), #(0, None), #(1, None)]
+}
+
+pub fn a_death_that_leaves_out_a_creature_does_not_count_toward_the_limit_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Three deaths to three creatures, the second heard after the loot vacuum of a kill: the
+  // hunt goes on and kills the fourth creature's other unit.
+  let #(run, _, stood, told) =
+    deadly_hunt_run(
+      prey: [first_killer, second_killer, 11_070, battle_beast],
+      units: [
+        #(0x2400, first_killer, 4600.65),
+        #(0x2401, second_killer, 4590.0),
+        #(0x2402, 11_070, 4580.0),
+        #(0x2403, battle_beast, 4570.0),
+        #(0x2404, battle_beast, 4560.0),
+      ],
+      ends: [
+        FellTo(0x2400),
+        SlewThenFell(slain: 0x2403, to: 0x2401),
+        FellTo(0x2402),
+        Slew(0x2404),
+      ],
+      kills: 2,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert told
+    == list.map([first_killer, second_killer, 11_070], left_out_as_killer)
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  assert list.map(stood, fn(standing) {
+      #(standing.kills_in_leg, standing.hunt_over)
+    })
+    == [#(0, None), #(0, None), #(1, None), #(1, None), #(2, None)]
+}
+
+pub fn a_hunt_death_with_no_striker_among_the_prey_counts_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // A creature that is no prey of the hunt kills the bot three times: the hunt ends.
+  let #(run, _, stood, told) =
+    deadly_hunt_run(
+      prey: [11_070],
+      units: [
+        #(near_unit, 11_070, 4600.65),
+        #(far_unit, battle_beast, 4500.0),
+      ],
+      ends: [
+        FellTo(far_unit),
+        FellTo(far_unit),
+        FellTo(far_unit),
+        Slew(near_unit),
+      ],
+      kills: 1,
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert told == []
+  assert list.length(choices_sent(run:)) == 3 as "each death is answered"
+  assert list.map(stood, fn(standing) { standing.hunt_over })
+    == [None, None, None, Some(bot_state.DiedTooOften)]
+}
+
 pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
   use <- owned_test.run(60_000)
   // Each press kills; the client takes the dropped money with 0x1ad, which has no body.
@@ -13564,4 +13754,261 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
     let assert Ok(last) = list.last(stood)
     assert last.world == 1833 as "the place is kept"
   })
+}
+
+pub fn a_quest_kill_is_followed_by_the_loot_request_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // A kill may drop the quest's item, which stays on the ground until the client's loot
+  // request (0x1ad) picks it up (`opcode.0x1ad`): the walker asks after its quest kill.
+  let run = walked_kill(bag: tutorial_bot_support.medic_bag)
+  let after_the_press =
+    list.drop_while(run.sent, fn(frame) {
+      frame.message_id != cast_ability.message_id
+    })
+  assert list.any(after_the_press, fn(frame) {
+    frame.message_id == loot_vacuum.message_id
+  })
+    as "the loot is asked for after the kill's press"
+}
+
+/// How long the knockdown of Spell4 32620 lasts (Spell4Effects 65587).
+const knockdown_ms = 2000
+
+/// The 0x87f that puts the state on the player's unit, which is unit 1 (`opcode.0x87f`).
+fn put_on_the_player(
+  state state: crowd_control_state.CrowdControlState,
+) -> Frame {
+  message_support.encoded_frame(
+    unit_cc_state_applied.message_id,
+    unit_cc_state_applied.encode(UnitCcStateApplied(
+      unit_id: 1,
+      state:,
+      instance_id: 1,
+    )),
+  )
+}
+
+/// The 0x880 that ends it (`opcode.0x880`).
+fn ended_on_the_player(
+  state state: crowd_control_state.CrowdControlState,
+) -> Frame {
+  message_support.encoded_frame(
+    unit_cc_state_ended.message_id,
+    unit_cc_state_ended.encode(UnitCcStateEnded(
+      unit_id: 1,
+      state:,
+      cast_id: 1,
+      instance_id: 1,
+      keeps_flag_4_entries: 0,
+    )),
+  )
+}
+
+/// A play that makes one move, and the milliseconds of the run's clock that had passed at
+/// each 0x637 it sent, in order.
+type Moved {
+  Moved(run: PeerRun, at_ms: List(Int))
+}
+
+/// What the server does to the player of a run that makes one move: the frames the entry
+/// holds after its own, and the state it ends once the clock has moved `ends_after_ms`, if
+/// it ends it.
+type Holding {
+  Holding(
+    entry: List(Frame),
+    ends: Option(crowd_control_state.CrowdControlState),
+    ends_after_ms: Int,
+    /// What the server writes in the answer to the entry's control grant.
+    after_entry: List(Frame),
+  )
+}
+
+/// A player the entry holds in `state` until the clock has moved `knockdown_ms`.
+fn held_for_the_knockdown(
+  state state: crowd_control_state.CrowdControlState,
+) -> Holding {
+  Holding(
+    entry: [put_on_the_player(state:)],
+    ends: Some(state),
+    ends_after_ms: knockdown_ms,
+    after_entry: [],
+  )
+}
+
+/// Which move a run makes: the visit of the first marker of quest 10513, or the walk up to a
+/// unit of Creature2 26016 for a press.
+type Moving {
+  Visiting
+  Approaching
+}
+
+fn moved_once(moving moving: Moving, holding holding: Holding) -> Moved {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let passed = process.new_subject()
+  let moved = process.new_subject()
+  let waited = fn() { int.sum(recorded(in: passed)) }
+  let answer = fn(sent) {
+    list.each(sent, fn(frame: Frame) {
+      case frame.message_id {
+        0x0637 -> process.send(moved, waited())
+        _ -> Nil
+      }
+    })
+    let granted =
+      list.any(sent, fn(frame: Frame) { frame.message_id == 0x0635 })
+    let after_entry = case granted {
+      True -> holding.after_entry
+      False -> []
+    }
+    case holding.ends {
+      Some(state) ->
+        case waited() >= holding.ends_after_ms {
+          True -> [ended_on_the_player(state:), ..after_entry]
+          False -> after_entry
+        }
+      None -> after_entry
+    }
+  }
+  let watching =
+    Watching(..unwatched(), socket_in_settled: False, passing: fn(ms) {
+      process.send(passed, ms)
+    })
+  let entry =
+    list.append(
+      tutorial_bot_support.entry_with(
+        quest_id: 10_513,
+        bag: tutorial_bot_support.medic_bag,
+      ),
+      holding.entry,
+    )
+  let sources = quest_plan_support.sources()
+  let run = case moving {
+    Visiting ->
+      run_over_peer_until(
+        spawns: None,
+        peer:,
+        entry:,
+        sources:,
+        route_start: 10_513,
+        watching:,
+        answer:,
+      )
+    Approaching ->
+      run_playing_over_peer(
+        spawns: None,
+        peer:,
+        sources:,
+        watching:,
+        answer:,
+        playing: fn(env) {
+          tutorial_bot.play_press(
+            game: peer.game,
+            have: <<>>,
+            entry: list.append(
+              entry,
+              tutorial_bot_support.standing_beside_the_player(
+                unit_id: 0x2001,
+                creature_id: 26_016,
+              ),
+            ),
+            env:,
+            start_zone: tutorial_bot_support.start_zone(),
+            creature: 26_016,
+          )
+        },
+      )
+  }
+  Moved(run:, at_ms: recorded(in: moved))
+}
+
+pub fn a_move_waits_until_the_server_ends_the_knockdown_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let moved =
+    moved_once(
+      moving: Approaching,
+      holding: held_for_the_knockdown(state: crowd_control_state.Knockdown),
+    )
+  assert list.first(moved.at_ms) == Ok(knockdown_ms)
+    as "the walk to the unit is sent once the server ended the knockdown"
+}
+
+pub fn a_visit_waits_until_the_server_ends_the_hold_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The states under which the client drops its own movement input
+  // (`UnitHasCCStateFlag02`, `0x14045e630`).
+  list.each(
+    [
+      crowd_control_state.Stun,
+      crowd_control_state.Sleep,
+      crowd_control_state.Root,
+      crowd_control_state.Hold,
+      crowd_control_state.Knockdown,
+    ],
+    fn(state) {
+      let moved =
+        moved_once(moving: Visiting, holding: held_for_the_knockdown(state:))
+      assert list.first(moved.at_ms) == Ok(knockdown_ms)
+        as string.inspect(state)
+    },
+  )
+}
+
+pub fn a_move_with_no_hold_lets_no_time_pass_test() -> Nil {
+  use <- owned_test.run(20_000)
+  let moved =
+    moved_once(
+      moving: Visiting,
+      holding: Holding(entry: [], ends: None, ends_after_ms: 0, after_entry: []),
+    )
+  assert moved.at_ms == [0]
+}
+
+pub fn a_blinded_bot_moves_at_once_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Blind is not among the states the client's `0x14045e630` stops.
+  let moved =
+    moved_once(
+      moving: Visiting,
+      holding: held_for_the_knockdown(state: crowd_control_state.Blind),
+    )
+  assert moved.at_ms == [0]
+}
+
+pub fn a_dead_bot_does_not_wait_for_a_hold_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The bot dies at its entry, which ends its states, and is then told of a hold.
+  let moved =
+    moved_once(
+      moving: Visiting,
+      holding: Holding(
+        entry: [death(unit_id: 1, dead: 1)],
+        ends: None,
+        ends_after_ms: 0,
+        after_entry: [put_on_the_player(state: crowd_control_state.Root)],
+      ),
+    )
+  assert moved.at_ms == [0]
+}
+
+pub fn a_hold_that_never_ends_stops_the_bot_and_names_the_state_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The 30 s the bot waits are its own limit, a guess.
+  let moved =
+    moved_once(
+      moving: Visiting,
+      holding: Holding(
+        entry: [put_on_the_player(state: crowd_control_state.Root)],
+        ends: None,
+        ends_after_ms: 0,
+        after_entry: [],
+      ),
+    )
+  let stop =
+    stops.HeldTooLong(state: crowd_control_state.Root, waited_ms: 30_000)
+  let assert Played(played) = moved.run.ended as "a hold that stays is a stop"
+  assert played.stopped == Some(stop)
+  assert string.contains(stops.describe(stop:), "Root")
+    as "the stop names the state"
+  assert moved.at_ms == [] as "no move is sent while the hold stays"
+  assert int.sum(moved.run.advances) == 30_000
 }

@@ -370,14 +370,24 @@ fn held_by(
   })
 }
 
-/// The index of each candidate: its checklist index when it is a target, else 0. `counted` is
-/// `checklists`'.
+/// The index of each candidate a checklist counts; a candidate on no list is not in the
+/// result. `counted` is `checklists`'.
+pub fn listed(
+  tables tables: table_store.Tables,
+  candidates candidates: List(Candidate),
+  counted counted: Dict(Int, TargetGroupId),
+) -> Dict(SpawnId, Int) {
+  indexes(checklists: checklists(tables:, candidates:, counted:))
+}
+
+/// The index of each candidate, as its 0x262 sends it: its checklist index when a
+/// checklist counts it, else 0. `counted` is `checklists`'.
 pub fn assign(
   tables tables: table_store.Tables,
   candidates candidates: List(Candidate),
   counted counted: Dict(Int, TargetGroupId),
 ) -> Dict(SpawnId, Int) {
-  let targets = indexes(checklists: checklists(tables:, candidates:, counted:))
+  let targets = listed(tables:, candidates:, counted:)
   list.fold(candidates, targets, fn(found, candidate) {
     case dict.has_key(found, candidate.spawn) {
       True -> found

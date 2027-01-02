@@ -1102,6 +1102,15 @@ pub fn told_of(
   Subject(..subject, goals: goals_held(event_id: infestation, objectives:))
 }
 
+/// The ids of the prerequisites that fail for the subject in a check with no unit in it.
+pub fn failing(
+  prerequisites: List(Prerequisite),
+  subject: prerequisite.Subject,
+) -> set.Set(PrerequisiteId) {
+  visibility.hidden(list.map(prerequisites, visibility.of_no_unit), subject)
+  |> set.map(fn(key) { key.prerequisite_id })
+}
+
 /// Whether the player who holds this log is shown the fixture's creature, by its visibility
 /// prerequisite alone.
 pub fn creature_shown(creature_id creature_id: Int, log log: QuestLog) -> Bool {
@@ -1119,5 +1128,18 @@ pub fn creature_shown(creature_id creature_id: Int, log log: QuestLog) -> Bool {
       ..holding(held: [], second_unit: None),
       quests: Some(quest_log.view(log:)),
     )
-  visibility.hidden([gate], subject) == set.new()
+  failing([gate], subject) == set.new()
+}
+
+/// A prerequisite as the client's rows give it, with the quests and the rows it
+/// reads.
+pub fn from_client(number number: Int) -> Prerequisite {
+  let tables = character_tables.shared()
+  let assert Ok(loaded) =
+    prerequisite.load(
+      id: PrerequisiteId(number),
+      lookups: prerequisite.lookups_of(tables:),
+    )
+    as "the client's rows hold the prerequisite and what it reads"
+  loaded
 }

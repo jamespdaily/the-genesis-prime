@@ -568,14 +568,14 @@ fn open_and_press(
     place.1,
     place.2,
   )
-  let bot = case killer_at == bot.at {
-    True -> bot
+  use bot <- result.try(case killer_at == bot.at {
+    True -> Ok(bot)
     False -> {
-      let bot = moving.move(bot, to: killer_at)
+      use bot <- result.map(moving.move(bot, to: killer_at))
       moving.face(bot:, from: killer_at, target: place)
       Bot(..bot, clock: bot.clock + 100)
     }
-  }
+  })
   // The presses that fit in the opening: the first goes at the interrupter's linger, each
   // next one a wait later, the last one's go within the opening.
   let #(presses_in_the_opening, opening_used_ms) =

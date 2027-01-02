@@ -314,8 +314,10 @@ fn use_tool_wounded(
   use <- bool.lazy_guard(when: !standing, return: fn() { next(bot) })
   let at = moving.place_now(bot:, unit_id:, seen_at: at)
   let metres = moving.tool_distance(limits: tool.limits)
-  let bot =
-    moving.move(bot, to: fight_plan.stand_place(unit: at, stand_metres: metres))
+  use bot <- result.try(moving.move(
+    bot,
+    to: fight_plan.stand_place(unit: at, stand_metres: metres),
+  ))
   let client_cast_id = bot.cast_id
   let began = list.length(bot.chunks)
   let bot = press_button(bot:, spell4_id: tool.spell4_id, unit_id:, at:)
@@ -464,7 +466,7 @@ fn use_tool_as_it_is(
     True -> finding.quiet_place(bot:, unit: at, metres:)
     False -> fight_plan.stand_place(unit: at, stand_metres: metres)
   }
-  let bot = moving.move(bot, to: stand)
+  use bot <- result.try(moving.move(bot, to: stand))
   let client_cast_id = bot.cast_id
   let bot =
     press_button(bot:, spell4_id:, unit_id:, at:) |> hearing.spend(unit_id)
@@ -795,7 +797,10 @@ pub fn project(
     Ok(granted) -> {
       let zone = start_place.world_zone_id(landing)
       game_client.echo_control(game: bot.game, echo_value: granted.echo_value)
-      let bot = moving.move(bot, to: game_client.point_of(place: landing))
+      use bot <- result.try(moving.move(
+        bot,
+        to: game_client.point_of(place: landing),
+      ))
       game_client.report_zone(game: bot.game, old: bot.zone, new: zone)
       moving.load_terrain(bot, zone:)
       Ok(hearing.settle(Bot(..bot, zone:)))

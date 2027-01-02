@@ -34,6 +34,7 @@ import genesis_prime/shared/player/character_address.{CharacterAddress}
 import genesis_prime/shared/player/departures
 import genesis_prime/shared/quest/objective_advance
 import genesis_prime/shared/quest/objective_event
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/unit/copy.{type Revisions, Revisions}
@@ -123,7 +124,7 @@ fn start(
     return_place: None,
     saved_health: None,
     moving: False,
-    hidden: set.from_list([id.PrerequisiteId(7)]),
+    hidden: set.from_list([visibility.EveryUnit(id.PrerequisiteId(7))]),
     bind_held: False,
     bars: entered.copies.bars,
     quests: entered.copies.quests,

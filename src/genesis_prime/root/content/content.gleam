@@ -241,8 +241,8 @@ import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/player/zone_welcome
 import genesis_prime/shared/public_event/records as event_records
-import genesis_prime/shared/quest/prerequisite
 import genesis_prime/shared/quest/unit_standing
+import genesis_prime/shared/quest/visibility
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/server_proxy
 import genesis_prime/shared/spell/spell_plan
@@ -1189,7 +1189,7 @@ type Judged {
     refusals: List(Refusal),
     out_of_range_levels: List(spawn_id.SpawnId),
     coverage: List(spawn.WorldCoverage),
-    visibility: dict.Dict(Int, List(prerequisite.Prerequisite)),
+    visibility: dict.Dict(Int, List(visibility.Gate)),
     /// Every unit the put worlds stand, for `place_objective.places_without_unit`.
     standings: List(unit_standing.Standing),
   )

@@ -192,7 +192,7 @@ fn once(bot: Bot, way: fn(Bot) -> Result(Bot, Halt)) -> Result(Bot, Halt) {
 fn by(bot: Bot, door door: Door) -> Result(Bot, Halt) {
   case door {
     Pressed(creature:, ..) -> press_through(bot, creature:)
-    Stepped(pad:, ..) -> Ok(step_onto(bot, pad:))
+    Stepped(pad:, ..) -> step_onto(bot, pad:)
   }
 }
 
@@ -231,17 +231,20 @@ fn press_through(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 }
 
 /// Steps onto the pad: the server moves a player who steps onto one, not one who stands on it.
-fn step_onto(bot: Bot, pad pad: Place) -> Bot {
+fn step_onto(bot: Bot, pad pad: Place) -> Result(Bot, Halt) {
   let onto = #(start_place.x(pad), start_place.y(pad), start_place.z(pad))
-  let bot = case
-    moving.squared_distance(bot.at, onto) <=. on_pad_metres *. on_pad_metres
-  {
-    True -> moving.move(bot, to: #(onto.0 +. off_pad_metres, onto.1, onto.2))
-    False -> bot
-  }
+  use bot <- result.try(
+    case
+      moving.squared_distance(bot.at, onto) <=. on_pad_metres *. on_pad_metres
+    {
+      True -> moving.move(bot, to: #(onto.0 +. off_pad_metres, onto.1, onto.2))
+      False -> Ok(bot)
+    },
+  )
   // A move read in the step off: the pad is in the world left.
-  use <- bool.guard(when: entering.moved_on(bot:), return: bot)
-  moved_after_the_timers(moving.move(bot, to: onto))
+  use <- bool.guard(when: entering.moved_on(bot:), return: Ok(bot))
+  use bot <- result.map(moving.move(bot, to: onto))
+  moved_after_the_timers(bot)
 }
 
 fn moved_after_the_timers(bot: Bot) -> Bot {

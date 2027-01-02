@@ -56,7 +56,7 @@ import genesis_prime/shared/creature/creature_set
 import genesis_prime/shared/creature/static_object
 import genesis_prime/shared/item/loot_bag_content
 import genesis_prime/shared/player/account_entitlement
-import genesis_prime/shared/quest/prerequisite.{type Prerequisite}
+import genesis_prime/shared/quest/visibility.{type Gate}
 import genesis_prime/shared/spell/sprint as sprint_rule
 import genesis_prime/shared/tradeskill/harvest_yield
 import genesis_prime/shared/unit/player_unit
@@ -288,7 +288,7 @@ pub fn loaded_seeing(
   saved_health saved_health: Option(Int),
   saved_experience saved_experience: Option(Int),
   quests quests: List(QuestRow),
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
 ) -> #(world_entry.State, world_entry.Loaded) {
   loaded_answer(
     tables:,
@@ -678,7 +678,7 @@ fn loaded_answer(
   quests quests: List(QuestRow),
   action_sets action_sets: store.ActionSets,
   schematics schematics: List(Int),
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
   spawns spawns: LoadedSpawns,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   bind_point_id bind_point_id: Int,
@@ -750,7 +750,7 @@ fn loaded_after_rest(
   quests quests: List(QuestRow),
   action_sets action_sets: store.ActionSets,
   schematics schematics: List(Int),
-  visibility visibility: Dict(Int, List(Prerequisite)),
+  visibility visibility: Dict(Int, List(Gate)),
   spawns spawns: LoadedSpawns,
   reward_tracks reward_tracks: List(store.HeldRewardTrack),
   bind_point_id bind_point_id: Int,

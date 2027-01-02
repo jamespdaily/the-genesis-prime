@@ -1099,6 +1099,8 @@ pub type LeftOut {
   /// A fight on one of its units was given up (`Unended`, or a unit the walker could not
   /// reach).
   FightGivenUp
+  /// It struck the bot before a death in a hunt of it.
+  KilledTheBot
 }
 
 /// What is said of a creature left out, before "it" or after the creature's name.
@@ -1108,6 +1110,7 @@ pub fn left_words(why why: LeftOut) -> String {
     LyingBody -> "no player can strike"
     OutOfReach -> "the bot cannot kill"
     FightGivenUp -> "the bot gave up a fight on"
+    KilledTheBot -> "the bot was killed by"
   }
 }
 

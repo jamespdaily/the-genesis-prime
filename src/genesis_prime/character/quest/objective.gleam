@@ -2199,10 +2199,6 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
-      missing: "a counted Flank Point stays in sight: the six of a side vanish together when the goal is done, since the server hides a unit by its prerequisite and not by its own bit",
-    ),
-    gap.Entry(
-      area: "Quest objectives",
       missing: "a kill that counts for a type 46 objective by a unit that holds the player on its threat list: the server reads hostility from the faction level and the character's reputation standings only, so a Neutral unit of the rank that the player kills counts nothing",
     ),
     gap.Entry(

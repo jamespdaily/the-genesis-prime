@@ -1,4 +1,4 @@
-//// The end-of-step check of the visibility prerequisites that fail for the
+//// The end-of-step check of the sight keys that fail for the
 //// connection's player (genesis_prime/shared/quest/visibility): after a step that may have
 //// changed the quest log, a cast on the player or its faction, or the items the player
 //// holds (a type 13, 14 or 246 condition reads them), the hidden set is
@@ -12,7 +12,7 @@
 //// tell.
 ////
 //// ```
-//// the unit after a step ─▶ checked ─▶ hidden(world's prerequisites, subject)
+//// the unit after a step ─▶ checked ─▶ hidden(world's gates, subject)
 ////                                     same as State.hidden: the unit as it was
 ////                                     different: State.hidden kept,
 ////                                                Tell(map, VisibilityChanged(c, hidden))
@@ -37,13 +37,13 @@ pub fn checked(
   entered entered: unit_state.State,
   unit_settings unit_settings: UnitSettings,
 ) -> #(unit_state.State, List(Out)) {
-  let prerequisites =
+  let gates =
     dict.get(unit_settings.visibility, entered.map.world_id)
     |> result.unwrap([])
-  use <- bool.guard(when: prerequisites == [], return: #(entered, []))
+  use <- bool.guard(when: gates == [], return: #(entered, []))
   let hidden =
     visibility.hidden(
-      prerequisites:,
+      gates:,
       subject: cast_tick.subject_of(
         cast: entered.cast,
         caster: connection_casting.caster_of(

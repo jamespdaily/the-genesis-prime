@@ -20,7 +20,6 @@ import bots/soldier_hold
 import bots/telegraph_step
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/message/cast_result
-import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/class
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_route
@@ -204,7 +203,8 @@ fn cleared(
         True if !walked -> {
           let to =
             finding.quiet_place(bot:, unit: bot.at, metres: walk_off_metres)
-          cleared(bot: moving.move(bot, to:), waits: 0, walked: True)
+          use bot <- result.try(moving.move(bot, to:))
+          cleared(bot:, waits: 0, walked: True)
         }
         True ->
           Error(Blocked(
@@ -338,12 +338,8 @@ fn slay_since(
   use <- unless_one_is_drawn(drawn, fn(drawn_id, at) {
     let from =
       fight_plan.away_from(unit: at, from: unit, metres: killer.reach_metres.1)
-    use bot <- result.try(fought_out(
-      moving.stand(bot:, from:, facing: at),
-      unit_id: drawn_id,
-      from:,
-      killer:,
-    ))
+    use stood <- result.try(moving.stand(bot:, from:, facing: at))
+    use bot <- result.try(fought_out(stood, unit_id: drawn_id, from:, killer:))
     again(bot, draws + 1)
   })
   case bot.going {
@@ -416,7 +412,8 @@ pub fn ready_at(
   from from: Point,
   killer killer: fight_plan.Press,
 ) -> Result(Ready, Halt) {
-  let bot = aimed(moving.stand(bot:, from:, facing: unit), at: unit, killer:)
+  use stood <- result.try(moving.stand(bot:, from:, facing: unit))
+  let bot = aimed(stood, at: unit, killer:)
   let wait_ms = int.max(killer.wait_ms, bot.held_ms)
   ready_to_strike(
     bot: waited(Bot(..bot, held_ms: 0), ms: wait_ms),
@@ -1013,7 +1010,7 @@ fn looked(bot: Bot) -> Bot {
         |> telegraph_step.judged(
           at: bot.at,
           now_ms: bot.env.now(),
-          held: immobile(bot),
+          held: option.is_some(moving.immobile(bot)),
         )
       let now_ms = bot.env.now()
       let bot = Bot(..bot, going: Some(Going(..going, telegraphs:)))
@@ -1022,7 +1019,7 @@ fn looked(bot: Bot) -> Bot {
           telegraphs:,
           at: bot.at,
           now_ms:,
-          held: immobile(bot),
+          held: option.is_some(moving.immobile(bot)),
         )
         |> option.then(telegraph_step.paced(
           from: bot.at,
@@ -1030,7 +1027,8 @@ fn looked(bot: Bot) -> Bot {
           since_ms: now_ms - going.stepped_ms,
         ))
       case next {
-        Some(place) -> stepped(moving.move(bot, to: place), now_ms:)
+        // `telegraph_step.step` gives no place to a held bot.
+        Some(place) -> stepped(moving.stride(bot, to: place), now_ms:)
         None -> bot
       }
     }
@@ -1083,7 +1081,7 @@ fn may_press(bot: Bot, lands_ms lands_ms: Int) -> Bool {
         at: bot.at,
         now_ms: bot.env.now(),
         lands_ms:,
-        held: immobile(bot),
+        held: option.is_some(moving.immobile(bot)),
       )
   }
 }
@@ -1099,20 +1097,6 @@ fn in_a_shape(bot: Bot, place place: Point) -> Bool {
         now_ms: bot.env.now(),
       )
   }
-}
-
-/// Whether a state the server put on the bot's unit keeps it where it stands.
-fn immobile(bot: Bot) -> Bool {
-  list.any(dict.values(bot.foes.held), fn(state) {
-    case state {
-      crowd_control_state.Stun
-      | crowd_control_state.Sleep
-      | crowd_control_state.Root
-      | crowd_control_state.Hold
-      | crowd_control_state.Knockdown -> True
-      _ -> False
-    }
-  })
 }
 
 /// How many rest steps a save waits for a fight to end, a guess.
@@ -1344,10 +1328,12 @@ fn ready_to_strike(
         ))
         |> option.unwrap(place)
       // The bot does not move back into a shape it is about to be struck in.
-      let #(bot, from) = case in_a_shape(bot, place:) {
-        True -> #(waited(bot, ms: approach_wait_ms), bot.at)
-        False -> #(moving.stand(bot:, from: place, facing: unit), place)
-      }
+      use #(bot, from) <- result.try(case in_a_shape(bot, place:) {
+        True -> Ok(#(waited(bot, ms: approach_wait_ms), bot.at))
+        False ->
+          moving.stand(bot:, from: place, facing: unit)
+          |> result.map(pair.new(_, place))
+      })
       ready_to_strike(bot:, unit_id:, press:, from:, unit:, tries: tries - 1)
     }
   }

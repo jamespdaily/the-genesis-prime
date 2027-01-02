@@ -340,6 +340,19 @@ fn handed_in(
   #(bot, turned.frames)
 }
 
+/// The bot after it asks for the loot of what it killed (0x1ad, `opcode.0x1ad`) and reads the
+/// answer: a quest item a kill drops lies on the ground until it is asked for. On a route the
+/// items added since `since` chunks ago are kept or deleted (`sort_added`), judged with what
+/// the kill told, as a level gained.
+pub fn looted(bot: Bot, since since: Int) -> Bot {
+  game_client.loot_vacuum(game: bot.game)
+  let bot = hearing.settle(bot)
+  case bot.going {
+    Some(_) -> sort_added(bot, frames: hearing.read_since(bot:, began: since))
+    None -> bot
+  }
+}
+
 /// The bot with each item the frames added to its bags left to be put on or deleted, apart
 /// from those its quests keep (`wearing.sorted`).
 pub fn sort_added(bot: Bot, frames frames: List(Frame)) -> Bot {
@@ -417,13 +430,13 @@ pub fn use_creature(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
 
 /// Walks through the nearest unit of the creature the bot has not passed.
 pub fn pass_through(bot bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  use #(bot, unit_id, at) <- result.map(finding.find(
+  use #(bot, unit_id, at) <- result.try(finding.find(
     bot,
     [creature],
     finding.StoredSpawn,
   ))
   let #(above, into) = moving.through(at:)
-  moving.move(bot, to: above)
-  |> moving.move(to: into)
-  |> hearing.spend(unit_id)
+  use bot <- result.try(moving.move(bot, to: above))
+  use bot <- result.map(moving.move(bot, to: into))
+  hearing.spend(bot, unit_id)
 }
