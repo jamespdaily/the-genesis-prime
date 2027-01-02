@@ -28,6 +28,7 @@ import bots/route_bot/finding
 import bots/route_bot/hearing
 import bots/route_bot/moving
 import bots/route_bot/presses
+import bots/route_bot/report
 import bots/route_bot/stops
 import bots/route_bot/turrets
 import bots/silence
@@ -100,6 +101,7 @@ import genesis_prime/data/message/unit_create_plug
 import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
+import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
 import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{UnitProperty}
@@ -830,6 +832,8 @@ pub type Watching {
     passing: fn(Int) -> Nil,
     /// The time the run reads, 0 for a run that moves none.
     now: fn() -> Int,
+    /// What the bot tells of its fights.
+    told: fn(bot_state.Told) -> Nil,
   )
 }
 
@@ -845,6 +849,7 @@ pub fn unwatched() -> Watching {
     heard: fn(_, _) { Nil },
     passing: fn(_) { Nil },
     now: fn() { 0 },
+    told: fn(_) { Nil },
   )
 }
 
@@ -988,6 +993,7 @@ fn run_playing_over_peer(
       places: watching.places,
       heard: watching.heard,
       now: watching.now,
+      told: watching.told,
     )
   let ended = case socket_failure.rescued(fn() { playing(env) }) {
     Ok(Ok(played)) -> Played(played)
@@ -8405,6 +8411,186 @@ pub fn a_press_the_server_never_answers_still_stops_the_fight_test() -> Nil {
   assert presses == 3 as "one press in each hunt"
   assert list.count(run.advances, fn(ms) { ms == 500 }) == presses
     as { "each press waited out the window: " <> string.inspect(run.advances) }
+}
+
+/// The words a hunt ends with when it has no creature left to pick.
+const all_left_out = "the bot gave up a fight on every creature of the hunt"
+
+/// The unit a hunt of these tests stands beside, and the one 100 m off.
+const near_unit = 0x2400
+
+const far_unit = 0x2401
+
+/// A route over the near and the far unit of these creatures. The near one loses one point of
+/// health and no more, so that by the rate its death takes too long (`fight_plan.progressed`):
+/// each press on it is answered by a go and its health. A press on the far one kills it, and
+/// so does a press on the near one once `dies` says so. A press names no unit, so the bot
+/// aims at the one it stands by. Gives the run, the units pressed, where the bot stood and
+/// what it told of creatures left out.
+fn slow_hunt_run(
+  near near: Int,
+  far far: Option(Int),
+  turn turn: fn(bot_state.Standing) -> bot_state.Turn,
+  dies dies: fn() -> Bool,
+) -> #(PeerRun, List(Int), List(bot_state.Standing), List(bot_state.Told)) {
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  pongs(peer:, presses: 300)
+  let told = process.new_subject()
+  let pressed = process.new_subject()
+  let stands = process.new_subject()
+  let health = fn(unit_id, health) {
+    let assert Ok(body) =
+      unit_health.encode(UnitHealth(unit_id:, health:, dead: 0))
+      as "0x937 encodes"
+    Frame(message_id: 0x0937, body:)
+  }
+  // 60 000 health is under what the bot takes to be out of its reach.
+  let standing = fn(unit_id, creature_id, x) {
+    list.append(tutorial_bot_support.standing_at(unit_id:, creature_id:, x:), [
+      health(unit_id, 60_000),
+    ])
+  }
+  let far_one = case far {
+    Some(creature_id) -> standing(far_unit, creature_id, 4500.0)
+    None -> []
+  }
+  let #(run, stood) =
+    route_run(
+      peer:,
+      entry: ready_entry(list.append(
+        standing(near_unit, near, 4600.65),
+        far_one,
+      )),
+      sources: wilds_sources([]),
+      turn:,
+      watching: Watching(..raw_socket(), told: fn(one) {
+        case one {
+          bot_state.LeftAlone(..) -> process.send(told, one)
+          _ -> Nil
+        }
+      }),
+      answer: fn(sent) {
+        use frame <- list.flat_map(sent)
+        list.each(moved_xs(frame), process.send(stands, _))
+        use <- bool.guard(when: frame.message_id != 0x009A, return: [])
+        let unit = case list.last(recorded(in: stands)) {
+          Ok(x) if x <. 4550.0 -> far_unit
+          _ -> near_unit
+        }
+        process.send(pressed, unit)
+        case unit == near_unit && !dies() {
+          True -> [
+            go_of(cast_id: 90, units: [unit]),
+            health(unit, 60_000 - list.length(recorded(in: pressed))),
+          ]
+          False -> [
+            go_of(cast_id: 90, units: [unit]),
+            death(unit_id: unit, dead: 1),
+          ]
+        }
+      },
+    )
+  #(run, recorded(in: pressed), stood, recorded(in: told))
+}
+
+pub fn a_hunt_leaves_a_creature_that_would_not_die_for_the_next_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The near unit's creature would not die. The next hunt leaves it and kills the other one.
+  let #(run, pressed, stood, told) =
+    slow_hunt_run(
+      near: 11_070,
+      far: Some(battle_beast),
+      turn: fn(standing) {
+        case standing.kills_in_leg, standing.hunt_over {
+          0, None -> bot_state.HuntOne([11_070, battle_beast])
+          _, _ -> bot_state.EndRoute
+        }
+      },
+      dies: fn() { False },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert list.unique(pressed) == [near_unit, far_unit]
+    as string.inspect(pressed)
+  assert list.map(stood, fn(standing) { standing.kills_in_leg }) == [0, 0, 1]
+    as "one hunt fails and the next one kills"
+  assert told
+    == [bot_state.LeftAlone(creature_id: 11_070, why: fight_plan.FightGivenUp)]
+  let words =
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: report.noted(
+        report.new(),
+        report.LeftAlone(creature_id: 11_070, why: fight_plan.FightGivenUp),
+      ),
+      ending: report.Overdue(1000),
+    )
+  assert string.contains(
+    words,
+    "Creatures left out:\n  Creature2 11070: the bot gave up a fight on it",
+  )
+    as words
+}
+
+pub fn a_hunt_with_every_creature_left_out_ends_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Two units of one creature, which has the same health on each: the other is not tried.
+  let #(run, pressed, stood, told) =
+    slow_hunt_run(
+      near: 11_070,
+      far: Some(11_070),
+      turn: hunting(11_070),
+      dies: fn() { False },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert list.unique(pressed) == [near_unit] as string.inspect(pressed)
+  assert list.map(stood, fn(standing) { standing.hunt_over })
+    == [None, None, Some(bot_state.CouldNotFight(words: all_left_out))]
+  assert told
+    == [bot_state.LeftAlone(creature_id: 11_070, why: fight_plan.FightGivenUp)]
+}
+
+pub fn a_creature_left_out_of_a_hunt_is_hunted_again_in_the_next_zone_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The creature is left out in the first zone. The bot moves on, hunts it again and kills it.
+  let moved = process.new_subject()
+  let left = #(4600.0, tutorial_bot_support.line_y, tutorial_bot_support.line_z)
+  let onward =
+    bot_state.Onward(
+      zone: 35,
+      sources: wilds_sources([]),
+      spawns: None,
+      places: dict.new(),
+    )
+  let #(run, _, stood, _) =
+    slow_hunt_run(
+      near: 11_070,
+      far: None,
+      turn: fn(standing) {
+        case standing.leg, standing.kills_in_leg, standing.hunt_over {
+          0, _, None | 1, 0, None -> bot_state.HuntOne([11_070])
+          0, _, Some(_) -> {
+            process.send(moved, Nil)
+            bot_state.WalkTo(place: left, onward:)
+          }
+          _, _, _ -> bot_state.EndRoute
+        }
+      },
+      dies: fn() { count(of: moved) > 0 },
+    )
+  let assert Played(played) = run.ended as string.inspect(run.ended)
+  assert played.stopped == None
+  assert list.map(stood, fn(standing) {
+      #(standing.leg, standing.kills_in_leg, standing.hunt_over)
+    })
+    == [
+      #(0, 0, None),
+      #(0, 0, None),
+      #(0, 0, Some(bot_state.CouldNotFight(words: all_left_out))),
+      #(1, 0, None),
+      #(1, 1, None),
+    ]
 }
 
 pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
