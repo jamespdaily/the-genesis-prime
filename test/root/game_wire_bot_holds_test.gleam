@@ -16,7 +16,7 @@ const stands = "test/fixture/world_data_bot_holds"
 
 // Whole server: the knockdown, the moves it drops and the turn-in meet only on a started server
 pub fn a_quest_is_handed_in_after_its_cast_knocks_the_player_down_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let world = quest_walk_support.start(folder: stands)
   assert walked(world:, quest_id: 6207) == #("completed", "-")
@@ -24,7 +24,7 @@ pub fn a_quest_is_handed_in_after_its_cast_knocks_the_player_down_test() -> Nil 
 
 // Whole server: the drop, its loot and the item's count meet only on a started server
 pub fn a_goal_for_a_dropped_item_is_achieved_after_the_kill_test() -> Nil {
-  use <- owned_test.run(120_000)
+  use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let world = quest_walk_support.start_adding(folder: stands, add: stand_giver)
   assert walked(world:, quest_id: 6571) == #("completed", "-")

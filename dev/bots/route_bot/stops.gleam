@@ -214,10 +214,22 @@ pub fn describe(stop stop: Stop) -> String {
       <> " was won and its goal did not count"
     HeldTooLong(state:, waited_ms:) ->
       "the bot's unit stayed in the state "
-      <> string.inspect(state)
+      <> state_name(state)
       <> ", which holds it where it stands, after "
       <> int.to_string(waited_ms)
       <> " ms"
+  }
+}
+
+/// The state's name, for the states that hold a unit where it stands, else its number.
+fn state_name(state: CrowdControlState) -> String {
+  case state {
+    crowd_control_state.Stun -> "Stun"
+    crowd_control_state.Sleep -> "Sleep"
+    crowd_control_state.Root -> "Root"
+    crowd_control_state.Hold -> "Hold"
+    crowd_control_state.Knockdown -> "Knockdown"
+    _ -> int.to_string(crowd_control_state.to_value(state))
   }
 }
 
