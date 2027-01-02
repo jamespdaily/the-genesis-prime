@@ -658,39 +658,79 @@ pub fn the_gap_lines_of_a_place_reach_the_coverage_measure_test() -> Nil {
     as "the gap of every place that no one file states"
 }
 
-/// The Focus, Power and Life Crystals of Farside (Creature2 38425, 38445 and 38446), two of
-/// each at the retail record's places, with the height of the client's floor there. Two places
-/// have no ground and three floors each; the floor taken there is a guess, the one beside the
-/// ground creatures nearby.
-const crystal_stands = [
-  #(38_425, 1194.0, -964.9, -1397.0),
-  #(38_425, 1202.0, -965.72, -1672.0),
-  #(38_445, 1095.0, -959.94, -1585.0),
-  #(38_445, 1096.0, -960.9, -1505.0),
-  #(38_446, 1013.0, -951.53, -1469.0),
-  #(38_446, 1025.0, -952.27, -1623.0),
+/// The six crystal goals of quests 7728 and 7729, each with the harvest creature of its reward
+/// pane. A goal's marker (QuestObjective.worldLocationsIdIndicator00) is the crystal's place.
+const crystal_goals = [
+  #(14_080, 38_425),
+  #(14_081, 38_425),
+  #(14_088, 38_445),
+  #(14_091, 38_445),
+  #(14_090, 38_446),
+  #(14_092, 38_446),
 ]
 
 pub fn the_six_crystals_stand_on_the_clients_floor_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
+  let tables = fixture_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
   let stands =
-    list.filter(placed_stands(), fn(row) {
+    list.filter(content_support.stored_spawns(database:), fn(row) {
       row.world_id == 1421
       && list.contains([38_425, 38_445, 38_446], row.creature_id)
     })
   assert list.length(stands) == 6 as "two stands of each crystal"
-  list.each(crystal_stands, fn(expected) {
-    let #(creature_id, x, floor, z) = expected
-    let assert [stand] =
-      list.filter(stands, fn(row) {
-        row.creature_id == creature_id && row.x == x && row.z == z
-      })
-      as { "one stand of Creature2 " <> int.to_string(creature_id) }
-    assert float.absolute_value(stand.y -. floor) <=. 0.01
-      as { "on its floor: Creature2 " <> int.to_string(creature_id) }
+  list.each(crystal_goals, fn(expected) {
+    let #(goal_id, creature_id) = expected
+    let stand = stand_at_the_marker(tables:, stands:, goal_id:, creature_id:)
     assert stand.entity_type == 5 as "a harvest node"
   })
+  assert database_support.printed(
+      shared: database_support.shared(),
+      database:,
+      query: "select distinct source from content.spawn where creature_id in (38425, 38445, 38446)",
+    )
+    == "client"
+    as "the client names each place"
+}
+
+/// The one stand of the creature at the marker of the goal, position and facing as the
+/// marker's row holds them.
+fn stand_at_the_marker(
+  tables tables: table_store.Tables,
+  stands stands: List(Row),
+  goal_id goal_id: Int,
+  creature_id creature_id: Int,
+) -> Row {
+  let assert Ok(goal) =
+    quest_objective.get(tables:, id: QuestObjectiveId(goal_id))
+  let assert Ok(marker) =
+    world_location2.get(
+      tables:,
+      id: WorldLocation2Id(goal.world_locations_id_indicator00),
+    )
+  let assert Ok(place) = start_place.of_row(row: marker)
+  let facing = start_place.facing(place)
+  let near = fn(a: Float, b: Float) { float.absolute_value(a -. b) <. 0.001 }
+  let assert [stand] =
+    list.filter(stands, fn(row) {
+      row.creature_id == creature_id
+      && row.area_id == marker.world_zone_id
+      && near(row.x, start_place.x(place))
+      && near(row.y, start_place.y(place))
+      && near(row.z, start_place.z(place))
+      && near(row.rotation_x, facing.yaw)
+      && near(row.rotation_y, facing.pitch)
+      && near(row.rotation_z, facing.roll)
+    })
+    as {
+      "one stand of Creature2 "
+      <> int.to_string(creature_id)
+      <> " at the marker of goal "
+      <> int.to_string(goal_id)
+    }
+  stand
 }
 
 // ---- Exo-Lab XC42 (World 1833) ----
