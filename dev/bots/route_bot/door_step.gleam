@@ -13,8 +13,10 @@
 //// | What goes wrong | What happens |
 //// |---|---|
 //// | A fight does not end, no unit stands, a refused press, a broken cast, nobody is moved | A door is tried twice, then its quest is set aside by the door's name. A start exit is tried once and marked tried. |
-//// | The way back fails before a hunt or a ride | The run stops and says so. |
+//// | The way back fails | The run stops and says so. |
 //// | The bot dies at the door | The death is answered, and the three-deaths rule stays. |
+//// | The bot dies on the way back | The death is answered, and the third stops the run. |
+//// | A move is read in the rest steps or in the step off a pad | Nothing more is pressed or stepped on. |
 //// | The move comes after the bot gave up | `entering.followed` enters that world. |
 
 import bots/aside_kind
@@ -66,7 +68,7 @@ pub fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
         bot:,
         died: AtExit,
         halt:,
-        at_the_limit: exit_tried,
+        at_the_limit: fn(bot) { Ok(exit_tried(bot)) },
       )
     }
   }
@@ -104,22 +106,30 @@ pub fn through(
   }
 }
 
-/// Takes the way back to a leg's world, which a hunt or a ride needs: a run that cannot
-/// stops.
+/// Takes the way back to a leg's world, which everything done there needs: a run that cannot
+/// stops, and so does one whose bot dies on the way as often as `dying` allows.
 pub fn back(bot: Bot, door door: Door) -> Result(Bot, Halt) {
   let #(bot, moved) = taken(bot, by(_, door:), left: door_tries)
   case moved {
     Ok(Nil) -> Ok(bot)
     Error(halt) -> {
-      use <- bool.lazy_guard(when: bot_state.is_dead(bot:), return: fn() {
-        dying.answer_the_death(bot:, died: OnStep(quest_id: None), halt:)
+      use <- bool.lazy_guard(when: !bot_state.is_dead(bot:), return: fn() {
+        Error(no_way_back(bot, reason: why(halt)))
       })
-      Error(Stopped(
+      dying.answered_up_to_the_limit(
         bot:,
-        stop: StuckAfterTheLanding(step: "the way back", reason: why(halt)),
-      ))
+        died: OnStep(quest_id: None),
+        halt:,
+        at_the_limit: fn(bot) {
+          Error(no_way_back(bot, reason: "the bot's unit died on it too often"))
+        },
+      )
     }
   }
+}
+
+fn no_way_back(bot: Bot, reason reason: String) -> Halt {
+  Stopped(bot:, stop: StuckAfterTheLanding(step: "the way back", reason:))
 }
 
 fn why(halt: Halt) -> String {
@@ -171,6 +181,8 @@ fn tried(
 fn once(bot: Bot, way: fn(Bot) -> Result(Bot, Halt)) -> Result(Bot, Halt) {
   let #(bot, peaceful) =
     fights.out_of_combat(freed(bot), tries: fights.approach_tries)
+  // A move read in the rest steps: the way's units are of the world left.
+  use <- bool.guard(when: entering.moved_on(bot:), return: Ok(bot))
   case peaceful {
     False -> Error(Blocked(bot:, reason: "the fight does not end"))
     True -> way(bot)
@@ -227,6 +239,8 @@ fn step_onto(bot: Bot, pad pad: Place) -> Bot {
     True -> moving.move(bot, to: #(onto.0 +. off_pad_metres, onto.1, onto.2))
     False -> bot
   }
+  // A move read in the step off: the pad is in the world left.
+  use <- bool.guard(when: entering.moved_on(bot:), return: bot)
   moved_after_the_timers(moving.move(bot, to: onto))
 }
 

@@ -43,6 +43,7 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Subject}
 import gleam/float
@@ -99,8 +100,9 @@ type Entered {
 }
 
 /// What one callback of the route leaves for the next: the world the bot is in, its leg,
-/// the world behind a door it went into, the leg it was sent on to (with what the report says of the leaving, for a leg with an
-/// exit), what the leg's exit was at the last turn, and why the rule stopped.
+/// the world behind a door it went into, the leg it was sent on to (with what the report
+/// says of the leaving, for a leg with an exit), what the leg's exit was at the last turn,
+/// and why the rule stopped.
 type Now {
   Now(
     world_id: Int,
@@ -1085,14 +1087,17 @@ fn travel(
   }
 }
 
-/// The note of a walk to the next leg.
+/// The note of a walk to the next leg, none for one ordered behind a door (`away` is the
+/// world there): the bot takes the way back first, the order comes again on the ground, and
+/// no distance lies between places of two worlds.
 pub fn walk_note(
-  away _away: Option(Int),
+  away away: Option(Int),
   from_zone from_zone: Int,
   to_zone to_zone: Int,
   from from: #(Float, Float, Float),
   to to: #(Float, Float, Float),
 ) -> Option(report.Note) {
+  use <- bool.guard(when: option.is_some(away), return: None)
   let assert Ok(metres) =
     float.square_root(
       square(to.0 -. from.0) +. square(to.1 -. from.1) +. square(to.2 -. from.2),

@@ -433,7 +433,8 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         _ -> True
       }
       let turn = going.route.turn(standing(bot:, going:, has_quest:))
-      // A hunt, a ride, a walk and an exit are in the leg's world.
+      // A hunt, a ride, a walk and an exit are in the leg's world, and so is the way to any
+      // door: away from it, what needs another world takes the way back.
       let way_back =
         doors.back(doors: sources.doors, from: option.unwrap(bot.now_world, -1))
       case turn, way_back {
@@ -443,10 +444,12 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         | LeaveBy(..), Some(door)
         -> step(bot, "the way back", door_step.back(_, door:), roam)
         PlayQuest, _ if has_quest ->
-          case quest_plan.door_for(sources:, log: bot.log, action:) {
-            Some(door) ->
+          case quest_plan.door_for(sources:, log: bot.log, action:), way_back {
+            Some(_), Some(door) ->
+              step(bot, "the way back", door_step.back(_, door:), roam)
+            Some(door), None ->
               step(bot, "the door", door_step.through(_, door:, action:), roam)
-            None ->
+            None, _ ->
               step(
                 bot,
                 stops.name_of(action:),
@@ -771,7 +774,7 @@ fn died_hunting(bot: Bot, halt: Halt) -> Result(Bot, Halt) {
     bot:,
     died: Hunting(level: quest_plan.level(log: bot.log)),
     halt:,
-    at_the_limit: hunt_ended(_, DiedTooOften),
+    at_the_limit: fn(bot) { Ok(hunt_ended(bot, DiedTooOften)) },
   )
 }
 
