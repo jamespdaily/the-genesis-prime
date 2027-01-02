@@ -8351,10 +8351,11 @@ fn slow_hunt_run(
   let #(run, stood) =
     route_run(
       peer:,
-      entry: ready_entry(list.append(
-        standing(near_unit, near, 4600.65),
-        far_one,
-      )),
+      entry: ready_entry([
+        // The price of a fight with this much health is paid.
+        tutorial_bot_support.max_health_told(health: 200_000),
+        ..list.append(standing(near_unit, near, 4600.65), far_one)
+      ]),
       sources: wilds_sources([]),
       turn:,
       watching: Watching(..raw_socket(), told: fn(one) {
@@ -8612,16 +8613,17 @@ pub fn a_hunt_leaves_out_the_creature_that_killed_the_bot_test() -> Nil {
 pub fn a_death_that_leaves_out_a_creature_does_not_count_toward_the_limit_test() -> Nil {
   use <- owned_test.run(60_000)
   // Three deaths to three creatures, the second heard after the loot vacuum of a kill: the
-  // hunt goes on and kills the fourth creature's other unit.
+  // hunt goes on and kills the fourth creature's other unit. The units stand 200 metres
+  // apart, so the nearest the bot wakes beside is the one it fights next.
   let #(run, _, stood, told) =
     deadly_hunt_run(
       prey: [first_killer, second_killer, 11_070, battle_beast],
       units: [
         #(0x2400, first_killer, 4600.65),
-        #(0x2401, second_killer, 4590.0),
-        #(0x2402, 11_070, 4580.0),
-        #(0x2403, battle_beast, 4570.0),
-        #(0x2404, battle_beast, 4560.0),
+        #(0x2401, second_killer, 3800.0),
+        #(0x2402, 11_070, 4200.0),
+        #(0x2403, battle_beast, 4400.0),
+        #(0x2404, battle_beast, 4000.0),
       ],
       ends: [
         FellTo(0x2400),

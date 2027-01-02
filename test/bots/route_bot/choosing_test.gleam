@@ -18,9 +18,6 @@ import bots/socket_read
 import bots/tutorial_bot
 import bots/tutorial_bot_test.{type PeerRun, Watching}
 import genesis_prime/data/message/choose_resurrection
-import genesis_prime/data/message/float32
-import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
-import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/erlang/process.{type Subject}
@@ -30,7 +27,7 @@ import gleam/option.{None, Some}
 import gleam/set
 import gleam/string
 import support/fixture_tables
-import support/message_support
+import support/game_wire_support
 import support/quest_plan_support
 import support/tutorial_bot_support.{
   count, line_y, line_z, player, recorded, standing_of, strike_leaving,
@@ -134,7 +131,7 @@ fn silent(_sent: List(Frame)) -> List(Frame) {
 }
 
 fn strikes(sent: List(Frame)) -> List(Frame) {
-  list.filter(sent, fn(frame) { frame.message_id == 0x009A })
+  game_wire_support.of_id(frames: sent, id: 0x009A)
 }
 
 /// Answers each strike with the death of the next of `units`.
@@ -266,22 +263,6 @@ pub fn a_quest_whose_prey_is_all_too_dear_is_set_aside_without_a_death_test() ->
   assert strikes(ran.run.sent) == [] as "no press, so no death"
 }
 
-/// The 0x938 and 0x93a that raise the bot to the level with this much health at most.
-fn levelled(level: Int, health: Float) -> List(Frame) {
-  let bits = float32.to_bits(health)
-  [
-    quest_plan_support.level_told(unit: player, level:),
-    message_support.encoded_frame(
-      unit_properties_changed.message_id,
-      unit_properties_changed.encode(
-        UnitPropertiesChanged(unit_id: player, properties: [
-          UnitProperty(property_id: 7, base: bits, value: bits),
-        ]),
-      ),
-    ),
-  ]
-}
-
 pub fn prey_passed_over_is_judged_again_at_the_next_level_test() -> Nil {
   use <- owned_test.run(60_000)
   // The strong unit costs 40,000: too dear at level 3, and paid at level 4 out of 200,000.
@@ -295,11 +276,10 @@ pub fn prey_passed_over_is_judged_again_at_the_next_level_test() -> Nil {
       spawned: [],
       places: [],
       turn: hunting(2),
-      answer: killing(
-        units: [0x2401, 0x2400],
-        struck:,
-        with: levelled(4, 200_000.0),
-      ),
+      answer: killing(units: [0x2401, 0x2400], struck:, with: [
+        quest_plan_support.level_told(unit: player, level: 4),
+        tutorial_bot_support.max_health_told(health: 200_000),
+      ]),
     )
   let _ = played(ran)
   assert metres(stand_at_strike(ran, 0), on_the_line(4500.0)) <. 11.0

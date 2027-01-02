@@ -41,6 +41,7 @@ import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_health.{UnitHealth}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_properties_changed.{UnitPropertiesChanged}
 import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/world_message
 import genesis_prime/platform/socket/cipher.{type Cipher}
@@ -276,25 +277,49 @@ pub fn created_with_health(
   health health: Int,
   base_health base_health: Float,
 ) -> Frame {
-  let bits = float32.to_bits(base_health)
   created_changing(fn(beast) {
-    let tail =
-      unit_fields.with_stat(
-        tail: beast.tail,
-        stat: unit_fields.integer_stat(
-          stat_id: unit_fields.health_stat,
-          value: health,
-        ),
-      )
-    UnitCreateCreature(
-      ..beast,
-      unit_id:,
-      creature_id:,
-      tail: UnitCreateTail(..tail, properties: [
-        UnitProperty(property_id: 7, base: bits, value: bits),
-      ]),
+    at_health(
+      UnitCreateCreature(..beast, unit_id:, creature_id:),
+      health:,
+      base_health:,
     )
   })
+}
+
+/// The unit's creation with this health of that Base Health.
+fn at_health(
+  unit: UnitCreateCreature,
+  health health: Int,
+  base_health base_health: Float,
+) -> UnitCreateCreature {
+  let bits = float32.to_bits(base_health)
+  let tail =
+    unit_fields.with_stat(
+      tail: unit.tail,
+      stat: unit_fields.integer_stat(
+        stat_id: unit_fields.health_stat,
+        value: health,
+      ),
+    )
+  UnitCreateCreature(
+    ..unit,
+    tail: UnitCreateTail(..tail, properties: [
+      UnitProperty(property_id: 7, base: bits, value: bits),
+    ]),
+  )
+}
+
+/// The 0x93a that gives the player this much health at most.
+pub fn max_health_told(health health: Int) -> Frame {
+  let bits = float32.to_bits(int.to_float(health))
+  message_support.encoded_frame(
+    unit_properties_changed.message_id,
+    unit_properties_changed.encode(
+      UnitPropertiesChanged(unit_id: player, properties: [
+        UnitProperty(property_id: 7, base: bits, value: bits),
+      ]),
+    ),
+  )
 }
 
 /// A unit of the creature and faction standing at (`x`, `z`) on the height of the player's
@@ -307,25 +332,15 @@ pub fn standing_of(
   x x: Float,
   z z: Float,
 ) -> List(Frame) {
-  let bits = float32.to_bits(int.to_float(health))
   [
     created_changing(fn(beast) {
-      let tail =
-        unit_fields.with_stat(
-          tail: beast.tail,
-          stat: unit_fields.integer_stat(
-            stat_id: unit_fields.health_stat,
-            value: health,
-          ),
+      let made =
+        at_health(
+          UnitCreateCreature(..beast, unit_id:, creature_id:),
+          health:,
+          base_health: int.to_float(health),
         )
-      UnitCreateCreature(
-        ..beast,
-        unit_id:,
-        creature_id:,
-        tail: UnitCreateTail(..tail, faction_id:, properties: [
-          UnitProperty(property_id: 7, base: bits, value: bits),
-        ]),
-      )
+      UnitCreateCreature(..made, tail: UnitCreateTail(..made.tail, faction_id:))
     }),
     moving(unit_id:, commands: [
       relayed_movement.Position(UnitPositionCommand(
