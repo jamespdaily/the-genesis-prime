@@ -11,7 +11,6 @@ import bots/route_bot/bot_state
 import bots/socket_read
 import bots/tutorial_bot_test.{Played, Watching}
 import genesis_prime/character/ability/ability_book_frame
-import genesis_prime/data/message/action_set
 import genesis_prime/data/message/action_set_amps.{ActionSetAmps}
 import genesis_prime/data/message/action_set_save.{type ActionSetSave}
 import genesis_prime/data/table/eldan_augmentation
@@ -88,17 +87,7 @@ fn answered(
   amps amps: List(Int),
 ) -> List(Frame) {
   [
-    message_support.encoded_frame(
-      action_set.message_id,
-      action_set.encode(
-        action_set.ActionSet(
-          action_set_index: 0,
-          unlocked: 1,
-          result:,
-          shortcuts: [],
-        ),
-      ),
-    ),
+    tutorial_bot_test.saved_with(result:),
     held_tiers(tiers),
     held_amps(amps),
   ]

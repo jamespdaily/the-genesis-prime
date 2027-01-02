@@ -54,13 +54,14 @@
 //// caller plans from `planned`, the bases they hold.
 
 import bots/game_client
+import bots/spell_sweep/tier_pass
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
 import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/id.{
-  type ClassId, type EldanAugmentationId, type Spell4BaseId, Creature2Id,
-  EldanAugmentationId, Spell4BaseId,
+  type ClassId, type EldanAugmentationId, Creature2Id, EldanAugmentationId,
+  Spell4BaseId,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
@@ -1332,9 +1333,13 @@ pub fn tiers_of_bar(
   |> list.fold(#(points, []), fn(spent, held) {
     let #(left, raised) = spent
     let base = Spell4BaseId(held.spell4_base_id)
-    case highest_bought(tiers:, base:, points: left, level:) {
-      Ok(#(tier, cost)) -> #(left - cost, [
-        #(held.spell4_base_id, tier),
+    let highest =
+      tier_pass.items_of(tiers:, bases: [base], level:)
+      |> list.filter(fn(item) { item.cost <= left })
+      |> list.last
+    case highest {
+      Ok(item) -> #(left - item.cost, [
+        #(held.spell4_base_id, item.tier),
         ..raised
       ])
       Error(Nil) -> spent
@@ -1342,32 +1347,6 @@ pub fn tiers_of_bar(
   })
   |> pair.second
   |> list.reverse
-}
-
-/// The highest tier above 1 of the base that the level opens and the points pay for, with its
-/// cost from tier 1.
-fn highest_bought(
-  tiers tiers: spell_tier.SpellTiers,
-  base base: Spell4BaseId,
-  points points: Int,
-  level level: Int,
-) -> Result(#(Int, Int), Nil) {
-  spell_tier.tiers_above_1(tiers:, base:)
-  |> list.filter_map(fn(row) {
-    let tier = row.0
-    use needed <- result.try(spell_tier.level_needed(tiers:, tier:))
-    use cost <- result.try(spell_tier.change_cost(
-      tiers:,
-      base:,
-      from: 1,
-      to: tier,
-    ))
-    case needed <= level && cost <= points {
-      True -> Ok(#(tier, cost))
-      False -> Error(Nil)
-    }
-  })
-  |> list.last
 }
 
 /// The tier edits that turn the held tiers into the wanted ones, as the builder sends only
@@ -1379,19 +1358,16 @@ pub fn tier_changes(
   held held: List(#(Int, Int)),
   tiers tiers: spell_tier.SpellTiers,
 ) -> List(#(Int, Int)) {
-  let alternates =
-    list.filter_map(held, fn(pick) {
-      spell_tier.alternate_of(tiers:, base: Spell4BaseId(pick.0))
-    })
+  let settable =
+    tier_pass.bought_bases(
+      tiers:,
+      bases: list.map(held, fn(pick) { Spell4BaseId(pick.0) }),
+    )
   let given_back =
-    list.filter_map(held, fn(pick) {
-      let base = pick.0
-      case
-        list.contains(alternates, Spell4BaseId(base))
-        || result.is_ok(list.key_find(wanted, base))
-      {
-        True -> Error(Nil)
-        False -> Ok(#(base, 1))
+    list.filter_map(settable, fn(base) {
+      case list.key_find(wanted, base.value) {
+        Ok(_) -> Error(Nil)
+        Error(Nil) -> Ok(#(base.value, 1))
       }
     })
   list.filter(wanted, fn(pick) { !list.contains(held, pick) })
@@ -1446,9 +1422,9 @@ fn widened(
         return: picks,
       )
       let more = list.append(picks, [id])
-      case fits(more) {
-        Ok(Nil) -> more
-        Error(_) -> picks
+      case result.is_ok(fits(more)) {
+        True -> more
+        False -> picks
       }
     })
   case wider == picks {

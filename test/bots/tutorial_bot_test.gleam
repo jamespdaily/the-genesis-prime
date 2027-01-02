@@ -10881,7 +10881,7 @@ fn saves_refused(sent: List(Frame), answered: List(Frame)) -> List(Frame) {
 }
 
 /// The 0x019D that answers a Save with this result.
-fn saved_with(result result: Int) -> Frame {
+pub fn saved_with(result result: Int) -> Frame {
   message_support.encoded_frame(
     action_set.message_id,
     action_set.encode(
