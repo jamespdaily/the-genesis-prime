@@ -72,6 +72,7 @@ import genesis_prime/data/table/target_group as target_group_table
 import genesis_prime/data/table/tradeskill_tier
 import genesis_prime/data/table/world_location2.{type WorldLocation2}
 import genesis_prime/data/table/world_zone
+import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/random
 import genesis_prime/platform/store/store.{type HeldItem, type HeldMaterial}
@@ -768,7 +769,29 @@ pub type Subject {
     /// client's answer, which type 170 reads (`0x14049c880`): `None` for every check but a
     /// press of a unit, so type 170 is not read for it.
     open_interactions: Option(List(Int)),
+    /// Where the checking player stands and the units its client holds, which type 31 reads
+    /// (`0x14049ed50`): `None` for a check with no picture of them, whose conditions of
+    /// type 31 are not read.
+    surroundings: Option(Surroundings),
   )
+}
+
+/// Where the checking player stands and the units its client holds: every unit the server has
+/// sent this player and not removed, corpses too (`game.unit_list`).
+pub type Surroundings {
+  Surroundings(
+    player: Place,
+    /// The places of the held units made from this Creature2 row.
+    held: fn(Int) -> List(Place),
+  )
+}
+
+/// The subject with the checking player's place and the units its client holds.
+pub fn with_surroundings(
+  subject subject: Subject,
+  surroundings surroundings: Surroundings,
+) -> Subject {
+  Subject(..subject, surroundings: Some(surroundings))
 }
 
 /// The subject with the interactions the player's casts hold open, which type 170 reads.
@@ -902,6 +925,7 @@ pub fn of_struck(
     first_unit: unit,
     goals:,
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -957,6 +981,7 @@ pub fn of_target(
     first_unit: NonPlayer(creature2_id: creature_id),
     goals:,
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1064,6 +1089,7 @@ pub fn of_creature(facts facts: CreatureFacts) -> Subject {
     first_unit: NonPlayer(creature2_id: facts.creature_id),
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1097,6 +1123,7 @@ pub fn bare_subject() -> Subject {
     first_unit: UnknownUnit,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -1209,6 +1236,7 @@ pub fn of_wearer(
     first_unit: TheChecker,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 
@@ -4535,5 +4563,6 @@ pub fn entering_subject(
     first_unit: TheChecker,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }

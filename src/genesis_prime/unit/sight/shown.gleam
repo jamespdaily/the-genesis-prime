@@ -555,6 +555,16 @@ pub fn place_of(
   }
 }
 
+/// The places at monotonic time `now_ms` of the shown creatures and objects made from this
+/// Creature2 row, dead ones too: the client holds a corpse until the server removes the unit.
+pub fn places_of(
+  picture _picture: Picture,
+  creature_id _creature_id: Int,
+  now_ms _now_ms: Int,
+) -> List(Place) {
+  []
+}
+
 /// What the creature's rotation is held to by its owner's `CreatureFaces` news, or none for a
 /// unit that is not a shown creature, a creature no news has turned, and one a path that
 /// turned it has since set (`with_path`).

@@ -3176,6 +3176,8 @@ pub type PlanError {
   /// A Stealth effect of a tree has a delayTime or durationTime: timed stealth is not
   /// built (`Spell4Effects.effectType.83`).
   StealthTimedNotRead(spell4_id: Int, effect_id: Int)
+  /// A Stealth effect of a tree has a delayTime: a delayed stealth is not built.
+  StealthDelayNotRead(spell4_id: Int, effect_id: Int)
   /// A Stealth effect of a tree has a dataBits02 that is not 0 or 1, the two values that
   /// say whether damage ends it (`Spell4Effects.effectType.83`).
   StealthBreaksNotRead(spell4_id: Int, effect_id: Int, value: Int)
@@ -3531,6 +3533,9 @@ pub fn describe(error error: PlanError) -> String {
     StealthTimedNotRead(spell4_id:, effect_id:) ->
       effect_said(spell4_id:, kind: "Stealth", effect_id:)
       <> " with a delayTime or durationTime, and timed stealth is not built"
+    StealthDelayNotRead(spell4_id:, effect_id:) ->
+      effect_said(spell4_id:, kind: "Stealth", effect_id:)
+      <> " with a delayTime, and a delayed stealth is not built"
     StealthBreaksNotRead(spell4_id:, effect_id:, value:) ->
       effect_said(spell4_id:, kind: "Stealth", effect_id:)
       <> " whose dataBits02 is "
@@ -4200,6 +4205,7 @@ pub fn refusal_of(error error: PlanError) -> PlanRefusal {
     | AlliesModifierGateNotRead(..)
     | ControlPersistenceNotRead(..)
     | StealthTimedNotRead(..)
+    | StealthDelayNotRead(..)
     | StealthConditionNotRead(..)
     | ParameterNotRead(row: HealRow, ..)
     | ParameterNotRead(row: AbsorptionRow, ..)

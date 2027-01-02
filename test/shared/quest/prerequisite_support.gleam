@@ -605,6 +605,7 @@ pub fn holding(
     first_unit: prerequisite.TheChecker,
     goals: goals.none(),
     open_interactions: None,
+    surroundings: None,
   )
 }
 

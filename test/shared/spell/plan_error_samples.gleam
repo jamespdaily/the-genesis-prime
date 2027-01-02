@@ -142,6 +142,7 @@ pub fn samples() -> List(Sample) {
     Sample(spell_plan.StealthAimNotRead(1, 2, 0), True, aim_open),
     Sample(spell_plan.StealthAimNotRead(1, 2, 4), True, Unbuilt),
     Sample(spell_plan.StealthTimedNotRead(1, 2), True, Unbuilt),
+    Sample(spell_plan.StealthDelayNotRead(1, 2), True, Unbuilt),
     Sample(
       spell_plan.StealthBreaksNotRead(1, 2, 3),
       True,
