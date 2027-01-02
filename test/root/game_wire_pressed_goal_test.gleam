@@ -10,7 +10,11 @@
 //// - One broken crystal gives the ten of its goal: bezgelor, from a recording of the retail
 ////   quest.
 //// - Creature2 38448, 38449 and 38450 are the crystals' visual creatures, CreationTypeEnum 10
-////   with display 26848 and no activate spell: what a player sees where a crystal stands.
+////   with display 26848 and no activate spell: what a player sees, bound to the crystal the
+////   client's map holds (a 'PROp' record of World 1421's area files).
+//// - The crystals a player breaks stand where bezgelor 3211739ae stands them, up to 4.4 above
+////   the floor; the player stands on the client's floor under each
+////   (`scripts/data/dungeon_scan.py floors 1421`, the lowest where there is more than one).
 //// - Quest state 2 is Achieved.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
@@ -18,6 +22,7 @@ import bots/fight_bot
 import bots/game_client
 import bots/quest_bot
 import genesis_prime/data/message/unit_create_harvest
+import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
 import gleam/int
@@ -59,11 +64,34 @@ const supply_places = [
   #(4701.73, -600.0, -6901.0),
 ]
 
-/// The Focus, Power and Life Crystal, each with its place, 40 m apart.
+/// The six crystals: the creature a player breaks and its place, the floor under it, and the
+/// visual creature, its faction, its map prop and the prop's place. The first three are one of
+/// each kind.
 const crystals = [
-  #(38_425, #(1100.0, -960.0, -1500.0)),
-  #(38_445, #(1100.0, -960.0, -1540.0)),
-  #(38_446, #(1100.0, -960.0, -1580.0)),
+  #(
+    #(38_425, #(1194.0, -960.5, -1397.0), -964.9),
+    #(38_448, 988, 2_326_637, #(1194.412, -964.472, -1397.695)),
+  ),
+  #(
+    #(38_445, #(1096.0, -957.5, -1505.0), -960.9),
+    #(38_449, 988, 2_326_638, #(1096.705, -960.624, -1506.068)),
+  ),
+  #(
+    #(38_446, #(1013.0, -947.5, -1469.0), -951.53),
+    #(38_450, 219, 2_326_639, #(1014.161, -951.382, -1470.019)),
+  ),
+  #(
+    #(38_425, #(1202.0, -964.5, -1672.0), -965.72),
+    #(38_448, 988, 2_326_636, #(1201.898, -966.025, -1672.776)),
+  ),
+  #(
+    #(38_445, #(1095.0, -958.5, -1585.0), -963.34),
+    #(38_449, 988, 2_326_633, #(1095.455, -959.52, -1585.313)),
+  ),
+  #(
+    #(38_446, #(1025.0, -948.5, -1623.0), -952.27),
+    #(38_450, 219, 2_326_634, #(1025.495, -949.397, -1623.166)),
+  ),
 ]
 
 // Whole server: the press crosses the unit's offer, the activate cast, the character's count, the store and the wire
@@ -83,7 +111,15 @@ pub fn quest_6155_is_finished_by_pressing_twelve_supplies_test() -> Nil {
         world_zone_id: 1424,
         position: #(4700.0, -600.0, -6900.0),
         places: [],
-        stands: list.map(supply_places, stand(8, supplies, 1424, _, 23_434, 219)),
+        stands: list.map(supply_places, stand(
+          8,
+          supplies,
+          1424,
+          _,
+          23_434,
+          219,
+          0,
+        )),
       ),
     )
   let units =
@@ -108,72 +144,115 @@ pub fn quest_6155_is_finished_by_pressing_twelve_supplies_test() -> Nil {
   login_support.stop(started)
 }
 
-/// Each crystal's visual creature, at its crystal's place, with its Creature2 faction.
-const visuals = [
-  #(38_448, #(1100.0, -960.0, -1500.0), 988),
-  #(38_449, #(1100.0, -960.0, -1540.0), 988),
-  #(38_450, #(1100.0, -960.0, -1580.0), 219),
-]
-
 // Whole server: the kill of a plant crosses the unit, the map, the character and the store
 pub fn quest_7728_is_finished_by_breaking_three_crystals_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
   let #(play, started) =
-    played_wire_support.entered(
-      tables:,
-      setup: played_wire_support.Setup(
-        name: "Crystal Breaker",
-        faction: exile,
-        level: 29,
-        held: [crystals_quest],
-        completed: [],
-        world_id: farside,
-        world_zone_id: 2037,
-        position: #(1100.0, -960.0, -1488.0),
-        places: [],
-        stands: list.append(
-          list.map(crystals, fn(crystal) {
-            stand(5, crystal.0, 2037, crystal.1, 21_526, 988)
-          }),
-          list.map(visuals, fn(visual) {
-            stand(10, visual.0, 2037, visual.1, 26_848, visual.2)
-          }),
-        ),
-      ),
-    )
+    among_the_crystals(tables:, name: "Crystal Breaker", held: [crystals_quest])
+
   let #(play, frames) =
-    list.index_fold(crystals, #(play, []), fn(done, crystal, index) {
-      let #(play, frames) = done
-      let #(creature, at) = crystal
-      let clock = 10_000 * { index + 1 }
-      let #(play, _) = moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
-      let assert Ok(unit_id) = crystal_of(play.seen, creature)
-        as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
-      let #(play, fought) = struck_dead(play, unit_id, at, clock + 500)
-      #(play, list.append(frames, fought))
-    })
+    list.index_fold(
+      list.take(crystals, 3),
+      #(play, []),
+      fn(done, crystal, index) {
+        let #(play, frames) = done
+        let #(play, fought) = broken_from_the_floor(play, crystal.0, index)
+        let #(creature, _, prop_id, at) = crystal.1
+        let play =
+          assert_only_seen(play, creature, prop_id, at, 10_000 * index + 5000)
+        #(play, list.append(frames, fought))
+      },
+    )
   assert played_wire_support.progress_in(frames, crystals_quest)
     == [#(0, 10), #(1, 10), #(2, 10)]
     as "each crystal gives the ten fragments of its own goal"
   assert told_state(frames, crystals_quest, 2)
     as "the third crystal makes the quest Achieved"
+  game_client.close(play.game)
+  login_support.stop(started)
+}
+
+// Whole server: a strike from the client's floor reaches a crystal that stands above it. A
+// player who holds neither quest sees all six, as a done goal hides its crystals.
+pub fn a_player_on_the_floor_breaks_each_of_the_six_crystals_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  use tables <- game_wire_support.on_rows_with_a_paralytic_surge_that_kills
+  let #(play, started) =
+    among_the_crystals(tables:, name: "Floor Striker", held: [])
   let play =
-    list.index_fold(visuals, play, fn(play, visual, index) {
-      let #(creature, at, _) = visual
-      let clock = 40_000 + 10_000 * index
-      let #(play, _) = moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
-      assert_only_seen(play, creature, at, clock + 500)
+    list.index_fold(crystals, play, fn(play, crystal, index) {
+      broken_from_the_floor(play, crystal.0, index).0
     })
   game_client.close(play.game)
   login_support.stop(started)
 }
 
-/// The unit of the crystal of the creature.
-fn crystal_of(frames: List(Frame), creature: Int) -> Result(Int, Nil) {
+/// An Exile of level 29 in Bio-Dome 3 with the six crystals and their visual creatures.
+fn among_the_crystals(
+  tables tables: table_store.Tables,
+  name name: String,
+  held held: List(Int),
+) -> #(Play, login_support.Started) {
+  played_wire_support.entered(
+    tables:,
+    setup: played_wire_support.Setup(
+      name:,
+      faction: exile,
+      level: 29,
+      held:,
+      completed: [],
+      world_id: farside,
+      world_zone_id: 2037,
+      position: #(1100.0, -960.0, -1510.0),
+      places: [],
+      stands: list.flat_map(crystals, fn(crystal) {
+        let #(creature, at, _) = crystal.0
+        let #(visual, faction, prop_id, prop_at) = crystal.1
+        [
+          stand(5, creature, 2037, at, 21_526, 988, 0),
+          stand(10, visual, 2037, prop_at, 26_848, faction, prop_id),
+        ]
+      }),
+    ),
+  )
+}
+
+/// The player, on the floor under the crystal and 12 m from it, strikes it until it breaks:
+/// what the server wrote for the fight.
+fn broken_from_the_floor(
+  play: Play,
+  crystal: #(Int, #(Float, Float, Float), Float),
+  index: Int,
+) -> #(Play, List(Frame)) {
+  let #(creature, at, floor) = crystal
+  let clock = 10_000 * { index + 1 }
+  let #(play, _) = moved(play, #(at.0, floor, at.2 +. 12.0), clock)
+  let assert Ok(unit_id) = crystal_of(play.seen, creature, at)
+    as {
+      "Creature2 "
+      <> int.to_string(creature)
+      <> " is in sight at x "
+      <> float.to_string(at.0)
+    }
+  struck_dead(play, unit_id, at, clock + 500)
+}
+
+/// The unit of the crystal of the creature that was created within 1 m of the place.
+fn crystal_of(
+  frames: List(Frame),
+  creature: Int,
+  at: #(Float, Float, Float),
+) -> Result(Int, Nil) {
   game_wire_support.creates(frames:, decode: unit_create_harvest.decode)
-  |> list.find(fn(unit) { unit.creature_id == creature })
+  |> list.find(fn(unit) {
+    let place = game_client.placed_by_tail(tail: unit.tail)
+    unit.creature_id == creature
+    && float.absolute_value(place.0 -. at.0) <. 1.0
+    && float.absolute_value(place.2 -. at.2) <. 1.0
+  })
   |> result.map(fn(unit) { unit.unit_id })
 }
 
@@ -182,12 +261,16 @@ fn crystal_of(frames: List(Frame), creature: Int) -> Result(Int, Nil) {
 fn assert_only_seen(
   play: Play,
   creature: Int,
+  prop_id: Int,
   at: #(Float, Float, Float),
   clock: Int,
 ) -> Play {
-  let assert [unit] = played_wire_support.statics(play.seen, creature)
+  let assert Ok(unit) =
+    played_wire_support.statics(play.seen, creature)
+    |> played_wire_support.static_at(at)
     as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
   assert unit.tail.display_info_id == 26_848 as "with the crystal's model"
+  assert unit.tail.world_object_id == prop_id as "bound to the map's prop"
   let #(pressed, have) =
     quest_bot.activate(
       game: play.game,
@@ -238,6 +321,7 @@ fn stand(
   at: #(Float, Float, Float),
   display: Int,
   faction: Int,
+  prop_id: Int,
 ) -> String {
   "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, facing_guess) values ('server_choice', "
   <> int.to_string(entity_type)
@@ -259,5 +343,7 @@ fn stand(
   <> int.to_string(faction)
   <> ", "
   <> int.to_string(faction)
-  <> ", 0, 0, false)"
+  <> ", "
+  <> int.to_string(prop_id)
+  <> ", 0, false)"
 }

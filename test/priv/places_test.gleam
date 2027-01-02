@@ -658,16 +658,98 @@ pub fn the_gap_lines_of_a_place_reach_the_coverage_measure_test() -> Nil {
     as "the gap of every place that no one file states"
 }
 
-/// The six crystal goals of quests 7728 and 7729, each with the harvest creature of its reward
-/// pane. A goal's marker (QuestObjective.worldLocationsIdIndicator00) is the crystal's place.
-const crystal_goals = [
-  #(14_080, 38_425),
-  #(14_081, 38_425),
-  #(14_088, 38_445),
-  #(14_091, 38_445),
-  #(14_090, 38_446),
-  #(14_092, 38_446),
+/// One of the six primal crystals of Farside: the goal of quest 7728 or 7729 it serves; the
+/// creature a player breaks and where bezgelor 3211739ae stands it (its
+/// creature_spawns_jabbithole.json, heights of retail sightings); the creature a player sees
+/// with its Creature2 faction; and the crystal the client's map holds, a prop of the 'PROp'
+/// records of World 1421's area files (id, position, rotation quaternion y and z, x being 0),
+/// typed in here: the test does not read the client's map again.
+type Crystal {
+  Crystal(
+    goal_id: Int,
+    broken: Int,
+    broken_at: #(Float, Float, Float),
+    seen: Int,
+    faction: Int,
+    prop_id: Int,
+    prop_at: #(Float, Float, Float),
+    turn_y: Float,
+    turn_z: Float,
+  )
+}
+
+const crystals = [
+  Crystal(
+    14_080,
+    38_425,
+    #(1194.0, -960.5, -1397.0),
+    38_448,
+    988,
+    2_326_637,
+    #(1194.412, -964.472, -1397.695),
+    0.0,
+    -0.050424,
+  ),
+  Crystal(
+    14_081,
+    38_425,
+    #(1202.0, -964.5, -1672.0),
+    38_448,
+    988,
+    2_326_636,
+    #(1201.898, -966.025, -1672.776),
+    0.0,
+    0.0,
+  ),
+  Crystal(
+    14_088,
+    38_445,
+    #(1096.0, -957.5, -1505.0),
+    38_449,
+    988,
+    2_326_638,
+    #(1096.705, -960.624, -1506.068),
+    0.0,
+    0.0,
+  ),
+  Crystal(
+    14_091,
+    38_445,
+    #(1095.0, -958.5, -1585.0),
+    38_449,
+    988,
+    2_326_633,
+    #(1095.455, -959.52, -1585.313),
+    0.078942,
+    0.0,
+  ),
+  Crystal(
+    14_090,
+    38_446,
+    #(1013.0, -947.5, -1469.0),
+    38_450,
+    219,
+    2_326_639,
+    #(1014.161, -951.382, -1470.019),
+    -0.03177,
+    0.0,
+  ),
+  Crystal(
+    14_092,
+    38_446,
+    #(1025.0, -948.5, -1623.0),
+    38_450,
+    219,
+    2_326_634,
+    #(1025.495, -949.397, -1623.166),
+    0.0,
+    -0.01349,
+  ),
 ]
+
+/// The display of DisplayGroup 29030, the visual creatures' (38448 to 38450): the model of the
+/// map's crystal prop. The broken creatures' display 21526 is an invisible model.
+const visual_display = 26_848
 
 pub fn the_six_crystals_stand_on_the_clients_floor_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -676,38 +758,16 @@ pub fn the_six_crystals_stand_on_the_clients_floor_test() -> Nil {
   let database =
     database_support.new_database_with_places(on: database_support.shared())
   let stands =
-    list.filter(content_support.stored_spawns(database:), fn(row) {
-      row.world_id == 1421
-      && list.contains([38_425, 38_445, 38_446], row.creature_id)
-    })
+    stands_of(database:, creatures: list.map(crystals, fn(one) { one.broken }))
   assert list.length(stands) == 6 as "two stands of each crystal"
-  list.each(crystal_goals, fn(expected) {
-    let #(goal_id, creature_id) = expected
-    let stand = stand_at_the_marker(tables:, stands:, goal_id:, creature_id:)
+  list.each(crystals, fn(crystal) {
+    let stand =
+      stand_at(stands:, creature_id: crystal.broken, place: crystal.broken_at)
     assert stand.entity_type == 5 as "a harvest node"
+    assert_by_the_marker(tables:, goal_id: crystal.goal_id, stand:)
   })
-  assert database_support.printed(
-      shared: database_support.shared(),
-      database:,
-      query: "select distinct source from content.spawn where creature_id in (38425, 38445, 38446)",
-    )
-    == "client"
-    as "the client names each place"
+  assert sources_of(database:, creatures: "38425, 38445, 38446") == "bezgelor"
 }
-
-/// The visual creature of each crystal goal (Creature2 38448 to 38450, CreationTypeEnum 10),
-/// with the display of its DisplayGroup 29030 and its Creature2 faction. It is what a player
-/// sees of a crystal: the harvest creature's display 21526 is an invisible model.
-const crystal_visuals = [
-  #(14_080, 38_448, 988),
-  #(14_081, 38_448, 988),
-  #(14_088, 38_449, 988),
-  #(14_091, 38_449, 988),
-  #(14_090, 38_450, 219),
-  #(14_092, 38_450, 219),
-]
-
-const visual_display = 26_848
 
 pub fn the_crystals_visual_creatures_stand_with_them_test() -> Nil {
   use <- owned_test.run(60_000)
@@ -716,28 +776,83 @@ pub fn the_crystals_visual_creatures_stand_with_them_test() -> Nil {
   let database =
     database_support.new_database_with_places(on: database_support.shared())
   let stands =
-    list.filter(content_support.stored_spawns(database:), fn(row) {
-      row.world_id == 1421
-      && list.contains([38_448, 38_449, 38_450], row.creature_id)
-    })
+    stands_of(database:, creatures: list.map(crystals, fn(one) { one.seen }))
   assert list.length(stands) == 6 as "one at each crystal"
-  list.each(crystal_visuals, fn(expected) {
-    let #(goal_id, creature_id, faction) = expected
-    let stand = stand_at_the_marker(tables:, stands:, goal_id:, creature_id:)
+  list.each(crystals, fn(crystal) {
+    let stand =
+      stand_at(stands:, creature_id: crystal.seen, place: crystal.prop_at)
     assert stand.entity_type == 10 as "a static object"
+    assert stand.world_object_id == crystal.prop_id as "bound to the map's prop"
     assert stand.display_info_id == visual_display as "the crystal's model"
-    assert stand.faction_id == faction && stand.base_faction_id == faction
+    assert stand.faction_id == crystal.faction
+      && stand.base_faction_id == crystal.faction
+    let turned =
+      start_place.facing_of_quaternion(
+        x: 0.0,
+        y: crystal.turn_y,
+        z: crystal.turn_z,
+        w: w_of(crystal),
+      )
+    assert near(stand.rotation_x, turned.yaw, within: 0.001)
+      && near(stand.rotation_y, turned.pitch, within: 0.001)
+      && near(stand.rotation_z, turned.roll, within: 0.001)
+      as "turned as the prop is"
+    assert_by_the_marker(tables:, goal_id: crystal.goal_id, stand:)
+  })
+  assert sources_of(database:, creatures: "38448, 38449, 38450") == "client"
+}
+
+/// The w of the prop's quaternion, whose x is 0 and whose length is 1.
+fn w_of(crystal: Crystal) -> Float {
+  let assert Ok(w) =
+    float.square_root(
+      1.0
+      -. crystal.turn_y
+      *. crystal.turn_y
+      -. crystal.turn_z
+      *. crystal.turn_z,
+    )
+  w
+}
+
+fn stands_of(
+  database database: String,
+  creatures creatures: List(Int),
+) -> List(Row) {
+  list.filter(content_support.stored_spawns(database:), fn(row) {
+    row.world_id == 1421 && list.contains(creatures, row.creature_id)
   })
 }
 
-/// The one stand of the creature at the marker of the goal, position and facing as the
-/// marker's row holds them.
-fn stand_at_the_marker(
-  tables tables: table_store.Tables,
+/// The one stand of the creature within a centimetre of the place.
+fn stand_at(
   stands stands: List(Row),
-  goal_id goal_id: Int,
   creature_id creature_id: Int,
+  place place: #(Float, Float, Float),
 ) -> Row {
+  let assert [stand] =
+    list.filter(stands, fn(row) {
+      row.creature_id == creature_id
+      && near(row.x, place.0, within: 0.01)
+      && near(row.y, place.1, within: 0.01)
+      && near(row.z, place.2, within: 0.01)
+    })
+    as {
+      "one stand of Creature2 "
+      <> int.to_string(creature_id)
+      <> " at x "
+      <> float.to_string(place.0)
+    }
+  stand
+}
+
+/// The stand lies within 1 of the goal's marker (QuestObjective.worldLocationsIdIndicator00)
+/// along x and along z, in its zone: the marker names which crystal is which goal's.
+fn assert_by_the_marker(
+  tables tables: table_store.Tables,
+  goal_id goal_id: Int,
+  stand stand: Row,
+) -> Nil {
   let assert Ok(goal) =
     quest_objective.get(tables:, id: QuestObjectiveId(goal_id))
   let assert Ok(marker) =
@@ -745,27 +860,27 @@ fn stand_at_the_marker(
       tables:,
       id: WorldLocation2Id(goal.world_locations_id_indicator00),
     )
-  let assert Ok(place) = start_place.of_row(row: marker)
-  let facing = start_place.facing(place)
-  let near = fn(a: Float, b: Float) { float.absolute_value(a -. b) <. 0.001 }
-  let assert [stand] =
-    list.filter(stands, fn(row) {
-      row.creature_id == creature_id
-      && row.area_id == marker.world_zone_id
-      && near(row.x, start_place.x(place))
-      && near(row.y, start_place.y(place))
-      && near(row.z, start_place.z(place))
-      && near(row.rotation_x, facing.yaw)
-      && near(row.rotation_y, facing.pitch)
-      && near(row.rotation_z, facing.roll)
-    })
-    as {
-      "one stand of Creature2 "
-      <> int.to_string(creature_id)
-      <> " at the marker of goal "
-      <> int.to_string(goal_id)
-    }
-  stand
+  assert stand.area_id == marker.world_zone_id
+    && near(stand.x, marker.position0, within: 1.0)
+    && near(stand.z, marker.position2, within: 1.0)
+    as { "by the marker of goal " <> int.to_string(goal_id) }
+}
+
+fn near(one: Float, other: Float, within within: Float) -> Bool {
+  float.absolute_value(one -. other) <. within
+}
+
+fn sources_of(
+  database database: String,
+  creatures creatures: String,
+) -> String {
+  database_support.printed(
+    shared: database_support.shared(),
+    database:,
+    query: "select distinct source from content.spawn where creature_id in ("
+      <> creatures
+      <> ")",
+  )
 }
 
 // ---- Exo-Lab XC42 (World 1833) ----
