@@ -81,7 +81,7 @@ fn started(
     Ok(soldier_hold.Running) -> Ok(#(bot, at))
     _ -> {
       let bot = Bot(..bot, holdouts: dict.delete(bot.holdouts, event.id))
-      use bot <- result.try(used_starter(bot, starter:, start:))
+      use bot <- result.try(asked_starter(bot, starter:, start:))
       let bot = waiting.answered(bot, event_id: event.id)
       case dict.has_key(bot.holdouts, event.id) {
         True -> Ok(#(bot, at))
@@ -98,7 +98,7 @@ fn started(
 }
 
 /// Asks the starter to start the event, through to the go of its cast for a use.
-fn used_starter(
+fn asked_starter(
   bot: Bot,
   starter starter: Int,
   start start: quest_plan.Start,
@@ -107,12 +107,12 @@ fn used_starter(
     quest_plan.ByTalk ->
       quests.talked_to(bot:, creatures: [starter])
       |> result.map(fn(talked) { talked.0 })
-    quest_plan.ByPress(cast_ms:) -> pressed_starter(bot, starter:, cast_ms:)
+    quest_plan.ByPress(cast_ms:) -> used_starter(bot, starter:, cast_ms:)
   }
 }
 
 /// Uses the starter, through to the go of its cast.
-fn pressed_starter(
+fn used_starter(
   bot: Bot,
   starter starter: Int,
   cast_ms cast_ms: Int,

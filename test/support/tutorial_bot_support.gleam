@@ -27,10 +27,6 @@ import genesis_prime/data/message/movement_time.{MovementTime}
 import genesis_prime/data/message/player_health.{PlayerHealth}
 import genesis_prime/data/message/player_movement
 import genesis_prime/data/message/relayed_movement
-import genesis_prime/data/message/soldier_event_end.{SoldierEventEnd}
-import genesis_prime/data/message/soldier_event_mode
-import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
-import genesis_prime/data/message/soldier_event_status.{SoldierEventStatus}
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_position.{SpellPosition}
 import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
@@ -824,39 +820,6 @@ pub fn beside(
     })
     as "a unit stands"
   unit_id
-}
-
-/// The starter's unit of the scripted holdouts.
-pub const holdout_starter = 0x2001
-
-/// The 0x67b of a running event.
-pub fn holdout_running(event event: Int) -> Frame {
-  message_support.encoded_frame(
-    soldier_event_status.message_id,
-    soldier_event_status.encode(SoldierEventStatus(
-      event_id: event,
-      units: [],
-      event_unit_id: holdout_starter,
-      boss: 0,
-      mode: soldier_event_mode.Active,
-      stage_ms: 0,
-      wave_index: 0,
-      defend_health_max: 0,
-      auxiliary_health_max: 0,
-      since_start_ms: 0,
-    )),
-  )
-}
-
-/// The 0x67c that ends an event with this result.
-pub fn holdout_ended(
-  event event: Int,
-  result result: SoldierEventResult,
-) -> Frame {
-  message_support.encoded_frame(
-    soldier_event_end.message_id,
-    soldier_event_end.encode(SoldierEventEnd(event_id: event, result:)),
-  )
 }
 
 /// The units the client talked to (0x7EA), in order.

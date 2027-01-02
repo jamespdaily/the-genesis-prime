@@ -173,7 +173,10 @@ fn quests_rows() -> List(Row) {
     Row("mentioned", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("accept_from", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("accepted", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),
-    Row("talk_for_objective", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),
+    // The talk's read is `talked_to`'s, which decides nothing; each caller waits for what
+    // it needs from it.
+    Row("talked_to", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("talk_for_objective", ClassB(["waiting.waited_for"]), [0, 0, 0, 0, 0, 0]),
     Row("turn_in", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("handed_in", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("use_creature", ClassA, [0, 0, 0, 1, 0, 0]),

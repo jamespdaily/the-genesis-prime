@@ -79,7 +79,10 @@ import genesis_prime/data/message/quest_mention
 import genesis_prime/data/message/quest_turn_in
 import genesis_prime/data/message/rapid_transport_request
 import genesis_prime/data/message/resurrection_window.{ResurrectionWindow}
-import genesis_prime/data/message/soldier_event_result
+import genesis_prime/data/message/soldier_event_end.{SoldierEventEnd}
+import genesis_prime/data/message/soldier_event_mode
+import genesis_prime/data/message/soldier_event_result.{type SoldierEventResult}
+import genesis_prime/data/message/soldier_event_status.{SoldierEventStatus}
 import genesis_prime/data/message/spell_cast_refused.{SpellCastRefused}
 import genesis_prime/data/message/spell_damage_description.{
   SpellDamageDescription,
@@ -139,9 +142,7 @@ import support/message_support
 import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/soldier_event_support
-import support/tutorial_bot_support.{
-  holdout_ended, holdout_running, holdout_starter,
-}
+import support/tutorial_bot_support
 import tools/owned_test
 
 const battle_beast = 73_464
@@ -12453,6 +12454,9 @@ pub fn a_refused_hand_in_is_set_aside_with_the_servers_code_test() -> Nil {
 /// Where the units beside the player of `ready_entry` stand (`moved_to`).
 const holdout_starter_x = 4600.65
 
+/// The starter's unit of the scripted holdouts.
+pub const holdout_starter = 0x2001
+
 /// The event of the id with one wave of one attacker of this Creature2.
 pub fn holdout(
   event event: Int,
@@ -12468,6 +12472,36 @@ pub fn holdout(
         soldier_event_support.attacker(creature_id: attacker, x: 0.0),
       ]),
     ],
+  )
+}
+
+/// The 0x67b of a running event.
+pub fn holdout_running(event event: Int) -> Frame {
+  message_support.encoded_frame(
+    soldier_event_status.message_id,
+    soldier_event_status.encode(SoldierEventStatus(
+      event_id: event,
+      units: [],
+      event_unit_id: holdout_starter,
+      boss: 0,
+      mode: soldier_event_mode.Active,
+      stage_ms: 0,
+      wave_index: 0,
+      defend_health_max: 0,
+      auxiliary_health_max: 0,
+      since_start_ms: 0,
+    )),
+  )
+}
+
+/// The 0x67c that ends an event with this result.
+pub fn holdout_ended(
+  event event: Int,
+  result result: SoldierEventResult,
+) -> Frame {
+  message_support.encoded_frame(
+    soldier_event_end.message_id,
+    soldier_event_end.encode(SoldierEventEnd(event_id: event, result:)),
   )
 }
 
@@ -12824,29 +12858,6 @@ pub fn a_bot_that_loses_three_times_reports_the_event_test() -> Nil {
     asides_of(run: uncounted)
     as "the win the goal did not count is reported"
   Nil
-}
-
-pub fn a_press_that_starts_nothing_is_reported_test() -> Nil {
-  use <- owned_test.run(60_000)
-  let run =
-    holdout_run(
-      event: holdout(event: 99, starter: 20_727, attacker: 20_971),
-      starter: 20_727,
-      held: quest_plan_support.holding(quest: 4978, credits: [#(0, 1)]),
-      turns: 1,
-      pressed: fn(_) { [] },
-      succeeded: [],
-      struck: fn(_, _) { [] },
-      chosen: [],
-    )
-  assert pressed_units(sent: run.sent) == [holdout_starter, holdout_starter]
-    as "the starter is used once more, and no third time"
-  assert int.sum(run.advances) >= 20_000
-    as "each use is waited 10 s for its 0x67b"
-  let assert [#(4978, Some(1), aside_kind.EventNotStarted, reason)] =
-    asides_of(run:)
-    as "the goal is set aside as not started"
-  assert string.contains(reason, "20727") as reason
 }
 
 /// The bot's Extermination (Spell4 46006), a circle of 3.5 metres on the player that strikes

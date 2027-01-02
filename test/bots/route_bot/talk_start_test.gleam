@@ -1,5 +1,5 @@
-//// A Soldier holdout whose starter has no activate spell: the bot starts it by a talk.
-//// Expected values come from these rows.
+//// How the bot starts a Soldier holdout: by a talk where the starter has no activate spell,
+//// and what it does when a start brings nothing. Expected values come from these rows.
 //// - Quest2 5029, 6441 and 8029 each hold one type 25 goal: QuestObjective 7354 (event
 ////   226), 9921 (449) and 14521 (448). Their starters are the server's rows (a guess):
 ////   Creature2 20078, 27364 and 40734, which have no activate spell and give their own
@@ -11,13 +11,11 @@
 
 import bots/aside_kind
 import bots/quest_plan.{ByTalk, Hold, Stop, UnhandledObjective}
-import bots/tutorial_bot_test.{
-  asides_of, go_of, holdout, holdout_kill, holdout_run, holdout_wave,
-  pressed_units,
-}
+import bots/tutorial_bot_test
 import genesis_prime/data/message/soldier_event_result
 import genesis_prime/data/world/soldier_event
 import genesis_prime/platform/socket/frame.{type Frame}
+import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
@@ -25,9 +23,7 @@ import support/fixture_tables
 import support/planted_table.{Integer}
 import support/quest_plan_support
 import support/soldier_event_support
-import support/tutorial_bot_support.{
-  holdout_ended, holdout_running, holdout_starter,
-}
+import support/tutorial_bot_support
 import tools/owned_test
 
 /// Commander Raxen, a starter with no activate spell.
@@ -96,8 +92,12 @@ fn talk_run(
   talked talked: fn(Int) -> List(Frame),
   struck struck: fn(Int, Int) -> List(Frame),
 ) -> tutorial_bot_test.PeerRun {
-  holdout_run(
-    event: holdout(event: 99, starter: raxen, attacker: 20_971),
+  tutorial_bot_test.holdout_run(
+    event: tutorial_bot_test.holdout(
+      event: 99,
+      starter: raxen,
+      attacker: 20_971,
+    ),
     starter: raxen,
     held: quest_plan_support.holding(quest: 4978, credits: [#(0, 1)]),
     turns: 1,
@@ -110,38 +110,77 @@ fn talk_run(
 
 /// The kill of the wave of the nth talk, the event won and the goal counted.
 fn won(talk: Int) -> List(Frame) {
-  list.append(holdout_kill(0x2400 + talk), [
-    holdout_ended(event: 99, result: soldier_event_result.Success),
+  list.append(tutorial_bot_test.holdout_kill(0x2400 + talk), [
+    tutorial_bot_test.holdout_ended(
+      event: 99,
+      result: soldier_event_result.Success,
+    ),
     quest_plan_support.credited(quest: 4978, slot: 1, progress: 1),
   ])
 }
 
 /// The event running with one attacker beside its starter.
 fn running(talk: Int) -> List(Frame) {
-  [holdout_running(event: 99), ..holdout_wave(0x2400 + talk, 5.0)]
+  [
+    tutorial_bot_test.holdout_running(event: 99),
+    ..tutorial_bot_test.holdout_wave(0x2400 + talk, 5.0)
+  ]
 }
 
 pub fn a_soldier_goal_talks_to_its_starter_and_fights_test() -> Nil {
   use <- owned_test.run(60_000)
   let run = talk_run(talked: running, struck: fn(talk, _) { won(talk) })
-  assert asides_of(run:) == [] as "the goal counts"
-  assert tutorial_bot_support.talked_units(sent: run.sent) == [holdout_starter]
+  assert tutorial_bot_test.asides_of(run:) == [] as "the goal counts"
+  assert tutorial_bot_support.talked_units(sent: run.sent)
+    == [tutorial_bot_test.holdout_starter]
     as "one talk"
-  assert pressed_units(sent: run.sent) == [] as "no use of the starter"
+  assert tutorial_bot_test.pressed_units(sent: run.sent) == []
+    as "no use of the starter"
   assert list.any(run.sent, fn(frame) { frame.message_id == 0x009A })
     as "the attacker is struck"
+}
+
+pub fn a_press_that_starts_nothing_is_reported_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let run =
+    tutorial_bot_test.holdout_run(
+      event: tutorial_bot_test.holdout(
+        event: 99,
+        starter: 20_727,
+        attacker: 20_971,
+      ),
+      starter: 20_727,
+      held: quest_plan_support.holding(quest: 4978, credits: [#(0, 1)]),
+      turns: 1,
+      pressed: fn(_) { [] },
+      succeeded: [],
+      struck: fn(_, _) { [] },
+      chosen: [],
+    )
+  assert tutorial_bot_test.pressed_units(sent: run.sent)
+    == [tutorial_bot_test.holdout_starter, tutorial_bot_test.holdout_starter]
+    as "the starter is used once more, and no third time"
+  assert int.sum(run.advances) >= 20_000
+    as "each use is waited 10 s for its 0x67b"
+  let assert [#(4978, Some(1), aside_kind.EventNotStarted, reason)] =
+    tutorial_bot_test.asides_of(run:)
+    as "the goal is set aside as not started"
+  assert string.contains(reason, "20727") as reason
 }
 
 pub fn a_talk_that_starts_nothing_is_reported_test() -> Nil {
   use <- owned_test.run(60_000)
   let run = talk_run(talked: fn(_) { [] }, struck: fn(_, _) { [] })
   assert tutorial_bot_support.talked_units(sent: run.sent)
-    == [holdout_starter, holdout_starter]
+    == [
+      tutorial_bot_test.holdout_starter,
+      tutorial_bot_test.holdout_starter,
+    ]
     as "a second talk, and no third"
   assert list.count(run.advances, fn(ms) { ms == 10_000 }) == 2
     as "each talk is waited 10 s for its 0x67b"
   let assert [#(4978, Some(1), aside_kind.EventNotStarted, reason)] =
-    asides_of(run:)
+    tutorial_bot_test.asides_of(run:)
     as "the goal is set aside as not started"
   assert string.contains(reason, "talk with Creature2 20078") as reason
 }
@@ -149,8 +188,11 @@ pub fn a_talk_that_starts_nothing_is_reported_test() -> Nil {
 pub fn a_lost_event_is_talked_to_again_test() -> Nil {
   use <- owned_test.run(60_000)
   let lost = [
-    go_of(cast_id: 90, units: [0x2401]),
-    holdout_ended(event: 99, result: soldier_event_result.FailTimeOut),
+    tutorial_bot_test.go_of(cast_id: 90, units: [0x2401]),
+    tutorial_bot_test.holdout_ended(
+      event: 99,
+      result: soldier_event_result.FailTimeOut,
+    ),
     tutorial_bot_support.destroyed(unit_id: 0x2401),
   ]
   let run =
@@ -160,9 +202,12 @@ pub fn a_lost_event_is_talked_to_again_test() -> Nil {
         _ -> won(talk)
       }
     })
-  assert asides_of(run:) == [] as "the goal counts"
+  assert tutorial_bot_test.asides_of(run:) == [] as "the goal counts"
   assert tutorial_bot_support.talked_units(sent: run.sent)
-    == [holdout_starter, holdout_starter]
+    == [
+      tutorial_bot_test.holdout_starter,
+      tutorial_bot_test.holdout_starter,
+    ]
     as "the starter is talked to again after the loss"
-  assert pressed_units(sent: run.sent) == []
+  assert tutorial_bot_test.pressed_units(sent: run.sent) == []
 }
