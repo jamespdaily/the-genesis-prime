@@ -446,6 +446,7 @@ fn bought(
     game: bot.seat.game,
     bar: game_client.bar_in(frames: bot.seat.entry),
     changes:,
+    amp_ids: [],
   )
   let #(bot, frames, _) = read_frames(bot: ticked(bot:, ms: step_ms))
   case game_client.action_set_results_in(frames:) {

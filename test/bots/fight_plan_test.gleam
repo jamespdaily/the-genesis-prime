@@ -16,19 +16,23 @@ import bots/aside_kind
 import bots/fight_plan.{Plan, Press}
 import bots/route_bot/stops
 import bots/row_data
+import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/message/crowd_control_state
 import genesis_prime/data/table/class
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
+import genesis_prime/data/table/eldan_augmentation
 import genesis_prime/data/table/id.{
-  ClassId, Creature2DifficultyId, Creature2Id, Spell4BaseId,
+  ClassId, Creature2DifficultyId, Creature2Id, EldanAugmentationId, Spell4BaseId,
 }
 import genesis_prime/shared/item/loadout
 import genesis_prime/shared/spell/ability_book
+import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/recall_spells
 import genesis_prime/shared/spell/spell_plan
+import genesis_prime/shared/spell/spell_tier
 import gleam/dict
 import gleam/int
 import gleam/list
@@ -1364,4 +1368,205 @@ pub fn a_hunt_takes_the_best_paying_prey_and_a_quest_the_cheapest_test() -> Nil 
     assert taken(fight_plan.ForHunt) == Some(in_a_hunt) as why
     assert taken(fight_plan.ForQuest) == Some(for_a_quest) as why
   })
+}
+
+/// The Medic's bar of level 45 (`bar_at`), cut to its four strikes with tier rows in the
+/// fixture: Discharge 38201, Gamma Rays 16322, Paralytic Surge 26543 and Fissure 26038.
+fn medic_strikes() -> List(fight_plan.Slotted) {
+  let #(bar, _) = bar_at(class_id: 4, level: 45)
+  list.filter(bar, fn(held) {
+    list.contains([38_201, 16_322, 26_543, 26_038], held.spell4_base_id)
+  })
+}
+
+/// The tiers a bar is raised to at a level with this many points.
+fn raised(
+  bar bar: List(fight_plan.Slotted),
+  points points: Int,
+  level level: Int,
+) -> List(#(Int, Int)) {
+  fight_plan.tiers_of_bar(
+    bar:,
+    tiers: spell_tier.tiers(tables: fixture_tables.shared()),
+    points:,
+    level:,
+  )
+}
+
+pub fn a_bars_points_go_to_its_strikes_first_and_never_past_the_levels_total_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Spell4.abilityPointCost: tiers 2 to 4 and 6 to 8 cost 1, tiers 5 and 9 cost 5.
+  // Spell4TierRequirements: tier n opens at level 5n. XpPerLevel: 33 points at level 42, 36 at
+  // level 45. The picks are the ones of the trial that won quest 7404.
+  let tables = fixture_tables.shared()
+  let tiers = spell_tier.tiers(tables:)
+  let rows = [
+    #("level 45", 45, [
+      #(38_201, 9),
+      #(16_322, 9),
+      #(26_543, 4),
+      #(26_038, 2),
+    ]),
+    #("level 42", 42, [#(38_201, 8), #(16_322, 8), #(26_543, 8)]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, level, expected) = row
+    let #(bar, _) = bar_at(class_id: 4, level:)
+    let points = ability_points.total(tables:, level:)
+    assert raised(bar:, points:, level:) == expected as name
+  })
+  // A heal waits for the strikes: Mending Probes 25530 stands before Fissure in the bar and
+  // gets nothing at level 45.
+  int.range(from: 1, to: 51, with: Nil, run: fn(_, level) {
+    let #(bar, _) = bar_at(class_id: 4, level:)
+    let points = ability_points.total(tables:, level:)
+    let held =
+      list.map(raised(bar:, points:, level:), fn(pick) {
+        #(Spell4BaseId(pick.0), pick.1)
+      })
+    assert spell_tier.spent(tiers:, held:) <= points
+      as { "level " <> int.to_string(level) }
+  })
+}
+
+pub fn a_tier_above_the_level_or_the_points_left_is_not_bought_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // Spell4TierRequirements: tier 2 needs level 10, 3 level 15, 4 level 20. XpPerLevel gives no
+  // point up to level 9 and one at level 10.
+  let bar = medic_strikes()
+  let total = fn(level) {
+    ability_points.total(tables: fixture_tables.shared(), level:)
+  }
+  let rows = [
+    #("level 9 has no points", total(9), 9, []),
+    #("no points at a high level", 0, 45, []),
+    #("level 10 has one point", total(10), 10, [#(38_201, 2)]),
+    #("level 19 opens tier 3", 100, 19, [
+      #(38_201, 3),
+      #(16_322, 3),
+      #(26_543, 3),
+      #(26_038, 3),
+    ]),
+    // Tier 5 of the first would cost 8 in all, so it stops at tier 4 and the 2 points left
+    // raise the next to tier 3.
+    #("the points left bound a tier", 5, 45, [#(38_201, 4), #(16_322, 3)]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, points, level, expected) = row
+    assert raised(bar:, points:, level:) == expected as name
+  })
+}
+
+pub fn a_held_tier_the_bar_no_longer_buys_is_given_back_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The server keeps the tier of an ability a save does not name, and counts its points
+  // (`limited_action_set`, result 42). Quick Draw 20684 names the alternate 46615, which a
+  // save may not name (result 18): its tier is its ability's.
+  let tables = fixture_tables.shared()
+  let tiers = spell_tier.tiers(tables:)
+  let assert Ok(Spell4BaseId(alternate)) =
+    spell_tier.alternate_of(tiers:, base: Spell4BaseId(20_684))
+    as "Quick Draw names an alternate"
+  let rows = [
+    #("a held tier is not sent again", [#(38_201, 8)], [#(38_201, 8)], []),
+    #("a raise", [#(38_201, 9)], [#(38_201, 8)], [#(38_201, 9)]),
+    #("an ability that gets no point falls to tier 1", [], [#(26_038, 2)], [
+      #(26_038, 1),
+    ]),
+    #("an alternate is left alone", [], [#(20_684, 3), #(alternate, 3)], [
+      #(20_684, 1),
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let #(name, wanted, held, expected) = row
+    assert fight_plan.tier_changes(wanted:, held:, tiers:) == expected as name
+  })
+}
+
+/// The AMPs the fill gives the class at a level over the held ones.
+fn filled(class_id class_id: Int, level level: Int, held held: List(Int)) {
+  fight_plan.amps_of_level(
+    tables: fixture_tables.shared(),
+    class_id: ClassId(class_id),
+    level:,
+    held:,
+  )
+}
+
+/// The client's check of a list that adds `picks` to `held` (`amp_spec.check`, `0x1403d02a0`).
+fn checked(
+  class_id class_id: Int,
+  level level: Int,
+  held held: List(Int),
+  picks picks: List(Int),
+) -> Result(Nil, amp_spec.Refusal) {
+  amp_spec.check(
+    specs: amp_spec.specs(tables: fixture_tables.shared()),
+    class_id: ClassId(class_id),
+    level:,
+    held: list.map(held, EldanAugmentationId),
+    picks: list.map(picks, EldanAugmentationId),
+  )
+}
+
+/// The ids of the classes a player can be (the Class table).
+fn classes() -> List(Int) {
+  let ids = list.map(class.all(fixture_tables.shared()), fn(row) { row.id })
+  assert list.length(ids) == 6 as "the client's six classes"
+  ids
+}
+
+pub fn a_levels_amps_pass_the_clients_check_for_every_class_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // GameFormula 942: no AMP power below level 10.
+  use class_id <- list.each(classes())
+  let of_class =
+    eldan_augmentation.all(fixture_tables.shared())
+    |> list.filter_map(fn(row) {
+      case row.class_id == class_id {
+        True -> Ok(row.id)
+        False -> Error(Nil)
+      }
+    })
+  use level <- list.each([9, 10, 25, 45, 50])
+  let name =
+    "class " <> int.to_string(class_id) <> " level " <> int.to_string(level)
+  let amps = filled(class_id:, level:, held: [])
+  assert checked(class_id:, level:, held: [], picks: amps) == Ok(Nil) as name
+  assert list.unique(amps) == amps as name
+  assert list.is_empty(amps) == level < 10 as name
+  list.each(of_class, fn(id) {
+    case list.contains(amps, id) {
+      True -> Nil
+      False -> {
+        assert checked(
+            class_id:,
+            level:,
+            held: [],
+            picks: list.append(amps, [id]),
+          )
+          != Ok(Nil)
+          as { name <> ": AMP " <> int.to_string(id) <> " still fits" }
+      }
+    }
+  })
+}
+
+pub fn a_higher_levels_amps_keep_every_held_one_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The server refuses a save that leaves a held AMP out (result 43).
+  use class_id <- list.each(classes())
+  let at_50 =
+    int.range(from: 10, to: 51, with: [], run: fn(held, level) {
+      let amps = filled(class_id:, level:, held:)
+      let name =
+        "class " <> int.to_string(class_id) <> " level " <> int.to_string(level)
+      assert list.all(held, list.contains(amps, _)) as name
+      let picks = list.filter(amps, fn(id) { !list.contains(held, id) })
+      assert checked(class_id:, level:, held:, picks:) == Ok(Nil) as name
+      amps
+    })
+  assert list.length(at_50)
+    > list.length(filled(class_id:, level: 10, held: []))
+    as { "class " <> int.to_string(class_id) <> " takes more AMPs by level 50" }
 }

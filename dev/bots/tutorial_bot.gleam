@@ -147,6 +147,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "its ability tiers and AMPs are picked by a guess of its own: the strikes are raised first and the AMPs taken in table order, with no AMP's effect weighed, and a fight's times and costs are those of tier 1",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "an ability of the cast method ChargeRelease or PressHold is never pressed on a route, since each needs a second press the bot does not send",
     ),
     gap.Entry(
@@ -1514,6 +1518,7 @@ fn at_the_entry(
       kept: Kept(loadout: [], moves: dict.new(), killer: None),
       pools: dict.new(),
       bar: None,
+      held_kit: fight_plan.Kit(tiers: [], amps: []),
       ready_ms: dict.new(),
       strikes_refused: 0,
       empty: dict.new(),

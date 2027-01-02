@@ -591,7 +591,7 @@ const player = 0x1
 /// The Spell4 of the interrupting press's cast, whose root its Proxy child names.
 const interrupter_spell4 = 58_591
 
-fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
+pub fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
   cast_frame.went_frame(go: SpellGo(
     cast_id:,
     ignore_cooldown: 0,
@@ -10881,7 +10881,7 @@ fn saves_refused(sent: List(Frame), answered: List(Frame)) -> List(Frame) {
 }
 
 /// The 0x019D that answers a Save with this result.
-fn saved_with(result result: Int) -> Frame {
+pub fn saved_with(result result: Int) -> Frame {
   message_support.encoded_frame(
     action_set.message_id,
     action_set.encode(
@@ -10985,7 +10985,7 @@ fn hunting_run_watching(
 }
 
 /// A 0x908 of the unit's threat on the player.
-fn targets_the_player(unit_id unit_id: Int) -> Frame {
+pub fn targets_the_player(unit_id unit_id: Int) -> Frame {
   message_support.encoded_frame(
     unit_target.message_id,
     unit_target.encode(UnitTarget(unit_id:, target_unit_id: player, threat: 1)),
@@ -12446,7 +12446,7 @@ const holdout_starter_x = 4600.65
 const holdout_starter = 0x2001
 
 /// The event of the id with one wave of one attacker of this Creature2.
-fn holdout(
+pub fn holdout(
   event event: Int,
   starter starter: Int,
   attacker attacker: Int,
@@ -12464,7 +12464,7 @@ fn holdout(
 }
 
 /// The 0x67b of a running event.
-fn holdout_running(event event: Int) -> Frame {
+pub fn holdout_running(event event: Int) -> Frame {
   message_support.encoded_frame(
     soldier_event_status.message_id,
     soldier_event_status.encode(SoldierEventStatus(
@@ -12483,10 +12483,10 @@ fn holdout_running(event event: Int) -> Frame {
 }
 
 /// The 0x67c that ends an event with this result.
-fn holdout_ended(event event: Int, result result: SoldierEventResult) -> Frame {
+pub fn holdout_ended(event id: Int, result end: SoldierEventResult) -> Frame {
   message_support.encoded_frame(
     soldier_event_end.message_id,
-    soldier_event_end.encode(SoldierEventEnd(event_id: event, result:)),
+    soldier_event_end.encode(SoldierEventEnd(event_id: id, result: end)),
   )
 }
 
@@ -12495,7 +12495,7 @@ fn holdout_ended(event event: Int, result result: SoldierEventResult) -> Frame {
 /// is what the server writes with its confirmation of the `nth` use of a unit, `succeeded`
 /// what it writes to a window's yes, `struck` what it writes to the `strike`th strike after
 /// the `nth` use, and `chosen` to a resurrection choice.
-fn holdout_run(
+pub fn holdout_run(
   event event: soldier_event.Event,
   starter starter: Int,
   held held: List(Frame),
@@ -12596,7 +12596,7 @@ fn holdout_run(
 }
 
 /// The kill of the unit that a strike of the bot makes.
-fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
+pub fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
   [
     go_of(cast_id: 90, units: [unit_id]),
     tutorial_bot_support.death(unit_id:, dead: 1),
@@ -12605,7 +12605,7 @@ fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
 
 /// The wave of one attacker of event 99 (Creature2 20971) as unit `unit_id`, `metres` from
 /// the starter on the far side of it from the player's line.
-fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
+pub fn holdout_wave(unit_id unit_id: Int, metres metres: Float) -> List(Frame) {
   tutorial_bot_support.standing_at(
     unit_id:,
     creature_id: 20_971,

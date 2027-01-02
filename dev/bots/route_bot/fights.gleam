@@ -18,12 +18,14 @@ import bots/route_bot/waiting
 import bots/silence
 import bots/soldier_hold
 import bots/telegraph_step
+import genesis_prime/character/ability/ability_points
 import genesis_prime/character/ability/limited_action_set
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/table/class
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/spell/class_resource
+import genesis_prime/shared/spell/spell_tier
 import genesis_prime/shared/unit/unit_fields
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -643,7 +645,7 @@ const turn_wait_ms = 250
 /// A route's fight on a unit: each turn it strikes the unit that fights it most
 /// (`fight_plan.next_struck`), the unit named while none does, from where the plan's killer
 /// reaches, with what `fight_plan.turn` picks from the bar it saved (the killer alone with
-/// none; a holdout's fight stays on the unit named), until the named unit is dead or gone. It ends while the health of the unit struck
+/// none), until the named unit is dead or gone. It ends while the health of the unit struck
 /// falls too little (`fight_plan.progressed`), or, of a unit whose health it was not told and
 /// in a play that is no route, after `turns`. An unanswered press or a refused free strike ends
 /// it too.
@@ -755,11 +757,11 @@ fn fight_turns(
     )),
   )
   let began_ms = bot.env.now()
-  // A holdout's fight names the unit that goes for its starter, and stays on it.
-  let struck = case bot.going, bot.holding {
-    Some(_), None ->
-      fight_plan.next_struck(attackers(bot)) |> option.unwrap(unit_id)
-    _, _ -> unit_id
+  // A holdout's fight also turns on a creature of the world that strikes the bot, then back
+  // to the unit named.
+  let struck = case bot.going {
+    Some(_) -> fight_plan.next_struck(attackers(bot)) |> option.unwrap(unit_id)
+    None -> unit_id
   }
   let at = case dict.get(bot.units.others, struck) {
     Ok(seen_at) if struck != unit_id ->
@@ -1248,9 +1250,11 @@ fn calm_for_a_save(
 }
 
 /// On a route with a zone family, the bot with a bar saved for its level: the level's open
-/// slots filled from its bag (`fight_plan.bar`), saved out of combat (0x00B1). One refused for a
-/// fight (30) or a dead player (27), or a fight that goes on, leaves the old bar and tries
-/// again before the next. Under blows it does not wait for the fight's end.
+/// slots filled from its bag (`fight_plan.bar`), the level's ability points spent on them
+/// (`fight_plan.tiers_of_bar`) and its AMP power on its class's AMPs
+/// (`fight_plan.amps_of_level`), saved out of combat (0x00B1). One refused for a fight (30) or a
+/// dead player (27), or a fight that goes on, leaves the old bar and tries again before the
+/// next. Under blows it does not wait for the fight's end.
 pub fn with_bar(bot: Bot) -> Result(Bot, Halt) {
   let level = quest_plan.level(log: bot.log)
   let saved = option.map(bot.bar, fn(barred) { barred.level })
@@ -1275,10 +1279,31 @@ pub fn with_bar(bot: Bot) -> Result(Bot, Halt) {
           open: list.length(open),
           rows: bot.env.rows,
         )
+      let tiers = spell_tier.tiers(tables: bot.env.sources.tables)
+      let kit =
+        fight_plan.Kit(
+          tiers: fight_plan.tiers_of_bar(
+            bar: abilities,
+            tiers:,
+            points: ability_points.total(tables: bot.env.sources.tables, level:),
+            level:,
+          ),
+          amps: fight_plan.amps_of_level(
+            tables: bot.env.sources.tables,
+            class_id: family.class_id,
+            level:,
+            held: bot.held_kit.amps,
+          ),
+        )
       game_client.save_tiers(
         game: bot.game,
         bar: fight_plan.action_set(bar: abilities, open_slots: open),
-        changes: [],
+        changes: fight_plan.tier_changes(
+          wanted: kit.tiers,
+          held: bot.held_kit.tiers,
+          tiers:,
+        ),
+        amp_ids: kit.amps,
       )
       let began = list.length(bot.chunks)
       let results = fn(bot: Bot) {
@@ -1303,7 +1328,10 @@ pub fn with_bar(bot: Bot) -> Result(Bot, Halt) {
         _ -> bot
       }
       case results(bot) {
-        [1, ..] -> Ok(Bot(..bot, bar: Some(Barred(level:, abilities:))))
+        [1, ..] -> {
+          bot.env.told(bot_state.KitSaved(level:, kit:))
+          Ok(Bot(..bot, bar: Some(Barred(level:, abilities:))))
+        }
         [30, ..] | [27, ..] -> Ok(bot)
         [] -> Error(Blocked(bot:, reason: "the save of the bar had no answer"))
         [result, ..] -> Error(Stopped(bot:, stop: BarRefused(result:)))
