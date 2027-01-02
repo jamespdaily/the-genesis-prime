@@ -92,6 +92,34 @@ fn indexes_of(
   list.map(numbers, fn(number) { index_of(indexes:, number:) })
 }
 
+pub fn six_circuits_of_a_ship_have_six_list_places_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // QuestObjective 13965 (Dominion) and 14622 (Exile) count 6 circuits each. Creature2 37853
+  // alone is in their TargetGroup 4685; the others are the circuits of their reward panes,
+  // 39974 to 39978 and 50601, 50603 to 50607. The mask needs the six bits apart
+  // (0x140611680).
+  let tables = fixture_tables.shared()
+  [
+    [37_853, 39_974, 39_975, 39_976, 39_977, 39_978],
+    [50_601, 50_603, 50_604, 50_605, 50_606, 50_607],
+  ]
+  |> list.each(fn(ship) {
+    let candidates =
+      list.index_map(ship, fn(creature, number) {
+        spawn_of(tables:, creature:, number: number + 1)
+      })
+    let indexes =
+      checklist_index.assign(
+        tables:,
+        candidates:,
+        counted: place_count.counted_groups(tables:),
+      )
+    assert indexes_of(indexes:, numbers: [1, 2, 3, 4, 5, 6])
+      == [0, 1, 2, 3, 4, 5]
+      as "each circuit of a ship takes a list place of its own"
+  })
+}
+
 pub fn the_three_manifestations_hold_distinct_checklist_indexes_test() -> Nil {
   use <- owned_test.run(10_000)
   // Objectives 21294 and 21307 count three of the three spawns of Creature2 73500: the

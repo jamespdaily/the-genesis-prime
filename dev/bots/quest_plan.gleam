@@ -126,6 +126,7 @@ import genesis_prime/data/table/spell4_base
 import genesis_prime/data/table/spell4_conditions
 import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/combatant
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
@@ -3550,7 +3551,12 @@ pub fn checklist_action(
           subject:,
           quest_id:,
           slot:,
-          listed: target_group.listed_creatures(tables:, group: group.value),
+          listed: checklist_units(
+            tables:,
+            quest_id:,
+            objective_id: objective.objective_id,
+            group: group.value,
+          ),
         )
       }
     }
@@ -3563,6 +3569,33 @@ pub fn checklist_action(
       type_number: type_number_of(tables:, objective_id: objective.objective_id),
     )),
   )
+}
+
+/// The creatures a checklist goal's press is planned over: those its TargetGroup lists and
+/// those its reward pane adds (`pane_checklist`). Where the pane adds units, each unit's own
+/// condition says which quest it serves, so a listed one whose columns name only objectives
+/// of other quests is left out: the client offers no use of it for this quest.
+fn checklist_units(
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  objective_id objective_id: Int,
+  group group: Int,
+) -> List(Int) {
+  let listed = target_group.listed_creatures(tables:, group:)
+  case pane_checklist.added(tables:, objective_id:) {
+    [] -> listed
+    added ->
+      list.append(listed, list.map(added, fn(creature) { creature.value }))
+      |> list.filter(fn(creature) {
+        case creature2.get(tables:, id: Creature2Id(creature)) {
+          Error(Nil) -> True
+          Ok(row) -> {
+            let named = pane_checklist.names(tables:, row:)
+            named == [] || list.any(named, fn(name) { name.0 == quest_id })
+          }
+        }
+      })
+  }
 }
 
 /// The press of the creatures a goal lists that the server counts a press of, each

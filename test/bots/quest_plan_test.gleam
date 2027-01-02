@@ -2274,8 +2274,14 @@ fn worked_out(
     place_count.is_place_counted(tables:, objective: row),
     Visits,
   )
-  let listed =
-    target_group.listed_creatures(tables:, group: target_group_id.value)
+  // The two goals of the crashed ships' circuits also count units of their reward panes
+  // (TargetGroups 7459 and 7751), which their own conditions name; the group's one creature,
+  // 37853, names the Dominion quest alone.
+  let listed = case objective.objective_id {
+    13_965 -> [37_853, 39_974, 39_975, 39_976, 39_977, 39_978]
+    14_622 -> [50_603, 50_604, 50_605, 50_606, 50_607, 50_601]
+    _ -> target_group.listed_creatures(tables:, group: target_group_id.value)
+  }
   let rows =
     list.filter_map(listed, fn(creature) {
       creature2.get(tables:, id: Creature2Id(creature))
@@ -5338,4 +5344,33 @@ pub fn a_goal_with_six_linked_creatures_is_pressed_on_any_of_them_test() -> Nil 
   assert list.map(ways, fn(way) { way.creature })
     |> list.sort(int.compare)
     == [13_704, 13_705, 13_706, 14_290, 14_294, 14_295]
+}
+
+pub fn the_bot_presses_the_circuits_of_its_own_side_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The circuits of each ship hold a priority condition (Prerequisite 14763 and 20740, type
+  // 94) naming objective 1 of their quest, 7682 or 8096. Creature2 37853 names 7682 alone,
+  // though TargetGroup 4685, the group of both objectives, lists it.
+  let tables = fixture_tables.shared()
+  let pressed = fn(quest_id) {
+    let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+      as "the fixture holds the quest"
+    let assert Ok(objective) = list.first(list.drop(quest.objectives, 1))
+      as "the quest's second objective is its circuits"
+    let assert PressOneOf(ways:, ..) =
+      quest_plan.checklist_action(
+        tables:,
+        quest_id:,
+        slot: 1,
+        objective:,
+        stored: 0,
+      )
+      as "the circuits are pressed"
+    list.map(ways, fn(way) { way.creature }) |> list.sort(int.compare)
+  }
+
+  assert pressed(7682) == [37_853, 39_974, 39_975, 39_976, 39_977, 39_978]
+    as "the Dominion bot presses the six circuits of its ship"
+  assert pressed(8096) == [50_601, 50_603, 50_604, 50_605, 50_606, 50_607]
+    as "the Exile bot presses its ship's six and not 37853, which names the other quest"
 }

@@ -55,6 +55,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/target_group as target_group_row
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/checklist_index
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
 import genesis_prime/data/world/target_group
@@ -3153,6 +3154,8 @@ pub fn a_link_to_a_quest_whose_objective_row_is_missing_is_reported_test() -> Ni
           Ok(activations)
         }),
         top_zone.derivation(),
+        // The marker rule reads the units the reward panes add to the checklists.
+        pane_checklist.derivation(objective_ids: checklist_index.objective_ids),
       ],
     )
     as "the rows are read with no requirement"
@@ -5712,6 +5715,26 @@ pub fn a_checklist_with_enough_stored_units_stands_none_test() -> Nil {
       placed: collect.placed_over(tables:, stored:),
       creature: 16_655,
     )
+    == []
+}
+
+pub fn circuits_of_the_pane_keep_the_marker_rule_from_adding_more_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let tables = character_tables.content_tables()
+  // QuestObjective 13965 and 14622 (type 14) ask for 6 units of TargetGroup 4685, Creature2
+  // 37853 alone, at the markers 32779 and 29997 (world 1061). The other five circuits of the
+  // Dominion ship and the six of the Exile's are units of the goals' reward panes. With six
+  // of each ship stored, neither goal is short.
+  let circuits = [
+    37_853, 39_974, 39_975, 39_976, 39_977, 39_978, 50_601, 50_603, 50_604,
+    50_605, 50_606, 50_607,
+  ]
+  let stored =
+    list.index_map(circuits, fn(creature_id, index) {
+      stored(tables:, id: index + 1, creature_id:, world_id: 1061)
+    })
+  let placed = collect.placed_over(tables:, stored:)
+  assert list.flat_map(circuits, collect.checklist_units(placed:, creature: _))
     == []
 }
 

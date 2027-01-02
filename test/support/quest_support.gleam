@@ -266,6 +266,18 @@ pub fn advanced(
   )
 }
 
+/// The progress the client shows for the quest's objective at `index` (`0x1406113b0`).
+pub fn shown_progress(
+  tables tables: table_store.Tables,
+  log log: QuestLog,
+  quest_id quest_id: Int,
+  index index: Int,
+) -> Int {
+  let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
+    as "the tables hold the quest"
+  quest_view.objective_progress(view: quest_log.view(log:), quest:, index:)
+}
+
 /// The quest's row in the log when the quest is active.
 fn active_in(
   log log: QuestLog,

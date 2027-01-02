@@ -37,6 +37,7 @@ import genesis_prime/data/table/public_event_objective
 import genesis_prime/data/table/quest2.{type Quest2}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/world/dungeon_event
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/path_mission_target
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/target_group.{type Unit}
@@ -76,7 +77,8 @@ pub type Checklist {
 /// The checklists, the quests' first and the events' last, each with the candidates that are
 /// its targets. The quests' are their objectives of types 14, 18, 27 and 28, type 10 with
 /// data, and those of `counted`: for types 10, 14 and 18 the members of the objective's
-/// TargetGroup, for types 27 and 28 the unit of its PathSoldierActivate row. `counted` is the
+/// TargetGroup, and for type 14 the units its reward pane adds (`pane_checklist`), for types
+/// 27 and 28 the unit of its PathSoldierActivate row. `counted` is the
 /// group of each place-counted objective (`place_count.counted_groups`, which `data/` cannot
 /// ask), read for an objective whose kind names no unit: a type 10 one with data 0, whose
 /// units are its reward pane's. The path missions' are those that
@@ -175,10 +177,13 @@ fn quest_checklists(
           |> result.map(group_test(tables:, group: _))
         }),
       )
+      let pane = pane_checklist.added(tables:, objective_id:)
       Ok(Checklist(
         counter: QuestCounter(quest_id: quest.id, objective_id:),
         count: row.count,
-        targets: targets_of(units:, is_target:),
+        targets: targets_of(units:, is_target: fn(unit) {
+          is_target(unit) || list.contains(pane, unit.creature_id)
+        }),
       ))
     })
   })

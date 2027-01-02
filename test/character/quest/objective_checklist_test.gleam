@@ -108,13 +108,7 @@ fn shown(
   tables tables: table_store.Tables,
   quest_id quest_id: Int,
 ) -> Int {
-  let assert Ok(quest) = quest_row.quest_of(tables:, id: quest_id)
-    as "the fixture holds the quest"
-  quest_view.objective_progress(
-    view: quest_log.view(log: log),
-    quest:,
-    index: 0,
-  )
+  quest_support.shown_progress(tables:, log:, quest_id:, index: 0)
 }
 
 pub fn activating_a_checklist_target_sets_its_bit_test() -> Nil {

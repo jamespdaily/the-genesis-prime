@@ -17,6 +17,8 @@
 ////   (`0x140611680`). A use or a cast at a unit counts each unit once (`quest_log.used`;
 ////   the client keeps no per-unit record, `0x1405517a0`, so the once is the server's
 ////   choice), except an objective in `reused` (`objective_units.reused`).
+//// - A type 14 checklist also counts a press, not by an item, of a unit of its reward pane
+////   whose own columns name it (`0x140550c50.reward_pane`, `pane_checklist`).
 //// - A type 10 objective whose data names a TargetGroup (`QuestObjective.type.10`) is a
 ////   checklist of the group's units, and a use or a kill of a unit of the group sets its bit
 ////   (`counts`; the client names no event for it, so which event counts is the server's
@@ -102,6 +104,7 @@ import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/tradeskill_schematic2
 import genesis_prime/data/world/game_number.{type GameNumbers}
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -601,6 +604,13 @@ pub fn counts(
             target_group.contains(tables:, group: group.value, unit: target)
           Error(Nil) -> False
         }
+      }
+      || {
+        !by_item
+        && list.contains(
+          pane_checklist.added(tables:, objective_id: objective.objective_id),
+          target.creature_id,
+        )
       }
       || {
         case objective_kind.used_group(objective.kind) {
