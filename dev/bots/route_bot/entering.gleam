@@ -213,7 +213,11 @@ pub fn followed(bot: Bot) -> Result(Bot, Halt) {
   case onward_of(bot) {
     None -> entered_world(bot, zone: bot.zone, what: "the new world")
     Some(onward) -> {
-      let refusals = left_behind(bot)
+      // Only a new leg tells what is left behind, and asking costs a check of every quest.
+      let refusals = case onward.leg {
+        NewLeg -> left_behind(bot)
+        SameLeg -> Ok(quest_plan.no_refusals)
+      }
       use bot <- result.map(entered_world(
         bot,
         zone: onward.zone,
