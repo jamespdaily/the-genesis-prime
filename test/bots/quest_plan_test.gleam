@@ -140,10 +140,14 @@ fn after_quiet_reads(
 
 /// The log of a history of completed quests, whose wait for the next grant has run out.
 fn history(quests quests: List(Int)) -> quest_plan.Log {
-  let log =
-    quest_plan_support.heard_one_by_one(
-      list.map(quests, fn(quest) { quest_plan_support.told(quest:, state: 3) }),
-    )
+  quest_plan_support.heard_one_by_one(
+    list.map(quests, fn(quest) { quest_plan_support.told(quest:, state: 3) }),
+  )
+  |> grant_waited_out
+}
+
+/// The log once its wait for the next grant has run out.
+fn grant_waited_out(log: quest_plan.Log) -> quest_plan.Log {
   after_quiet_reads(
     log:,
     action: AwaitUpdate(Grant),
@@ -4709,19 +4713,14 @@ pub fn the_bot_waits_for_a_hidden_goal_nothing_can_count_test() -> Nil {
 /// The log of a level 45 character in its zone that was told these quests' states, one read
 /// each, and whose wait for the next grant has run out.
 fn lab_log(told told: List(#(Int, Int))) -> quest_plan.Log {
-  let log =
-    quest_plan_support.heard_one_by_one(
-      list.map(told, fn(quest) {
-        quest_plan_support.told(quest: quest.0, state: quest.1)
-      }),
-    )
-    |> quest_plan.in_the_zone
-    |> quest_plan.with_level(level: 45)
-  after_quiet_reads(
-    log:,
-    action: AwaitUpdate(Grant),
-    reads: quest_plan.awaiting_reads + 1,
+  quest_plan_support.heard_one_by_one(
+    list.map(told, fn(quest) {
+      quest_plan_support.told(quest: quest.0, state: quest.1)
+    }),
   )
+  |> quest_plan.in_the_zone
+  |> quest_plan.with_level(level: 45)
+  |> grant_waited_out
 }
 
 /// An Exile in Malgrave with the ground's stands and the stored doors.

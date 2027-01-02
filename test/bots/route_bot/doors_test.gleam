@@ -17,11 +17,11 @@ import genesis_prime/data/message/unit_create_door.{UnitCreateDoor}
 import genesis_prime/data/message/unit_create_portal.{UnitCreatePortal}
 import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place
-import genesis_prime/platform/socket/frame.{type Frame, Frame}
 import gleam/dict
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/set
+import support/message_support
 import support/quest_plan_support
 import support/tutorial_bot_support
 import tools/owned_test
@@ -35,7 +35,8 @@ pub fn a_door_and_a_portal_are_known_by_their_creature_test() -> Nil {
       body: tutorial_bot_support.created_beast(unit_id: 1).body,
     )
   let door =
-    created(
+    message_support.encoded_frame(
+      0x0262,
       unit_create_door.encode(UnitCreateDoor(
         unit_id: 0x3001,
         creature_id: 36_236,
@@ -50,7 +51,8 @@ pub fn a_door_and_a_portal_are_known_by_their_creature_test() -> Nil {
       health: 100,
     )
   let portal =
-    created(
+    message_support.encoded_frame(
+      0x0262,
       unit_create_portal.encode(UnitCreatePortal(
         unit_id: 0x3003,
         creature_id: 46_791,
@@ -62,11 +64,6 @@ pub fn a_door_and_a_portal_are_known_by_their_creature_test() -> Nil {
     hearing.hear(units: bot_state.no_units(), frames: [door, simple, portal])
   assert list.map([0x3001, 0x3002, 0x3003], dict.get(units.creatures, _))
     == [Ok(36_236), Ok(38_482), Ok(46_791)]
-}
-
-fn created(body: Result(BitArray, error)) -> Frame {
-  let assert Ok(body) = body as "the creation encodes"
-  Frame(message_id: 0x0262, body:)
 }
 
 /// Where the stored exit of the creature lands.
