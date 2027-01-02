@@ -174,8 +174,8 @@ pub fn quest_7728_is_finished_by_breaking_three_crystals_test() -> Nil {
   login_support.stop(started)
 }
 
-// Whole server: a strike from the client's floor reaches a crystal that stands above it. A
-// player who holds neither quest sees all six, as a done goal hides its crystals.
+// Whole server: a strike from the client's floor crosses the map's units and the combat
+/// A player who holds neither quest sees all six crystals, as a done goal hides its own.
 pub fn a_player_on_the_floor_breaks_each_of_the_six_crystals_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
