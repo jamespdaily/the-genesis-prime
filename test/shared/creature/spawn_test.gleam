@@ -4867,14 +4867,15 @@ pub fn the_loads_visibility_keys_name_each_list_place_once_test() -> Nil {
   use <- owned_test.run(60_000)
   // Prerequisite 15881, the visibility of Creature2 39904, reads the unit's place on the
   // lists of quests 7898 and 8042 (type 94). The Virtual Battle Beast is on no list, so two
-  // of it hold place 0; goals 14482 and 14541 count two Timed Explosives at places 0 and 1.
+  // of it have the one key of every unit, with no place; goals 14482 and 14541 count two Timed
+  // Explosives at places 0 and 1.
   let keys = fn(selection: Selection) {
     dict.get(selection.visibility, 3460)
     |> result.unwrap([])
     |> list.map(fn(one) { one.key })
   }
   let at = visibility.ListPlace(PrerequisiteId(15_881), _)
-  let same_place =
+  let on_no_list =
     selected_beast_changed(
       changes: [#("prerequisiteIdVisibility", Integer(15_881))],
       rows: [
@@ -4882,7 +4883,8 @@ pub fn the_loads_visibility_keys_name_each_list_place_once_test() -> Nil {
         spawn_support.beast_row(number: 2),
       ],
     )
-  assert keys(same_place) == [at(0)] as "two units of one place give one key"
+  assert keys(on_no_list) == [visibility.EveryUnit(PrerequisiteId(15_881))]
+    as "two units on no list give one key, and no place"
   let explosive = fn(number) {
     spawn.Row(
       ..spawn_support.beast_row(number:),
