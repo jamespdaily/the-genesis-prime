@@ -55,7 +55,7 @@ if with_salt.get("hang"):
     time.sleep(30)
     sys.exit(9)
 if "together" in with_salt:
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 20
     while starts() < with_salt["together"] and time.monotonic() < deadline:
         time.sleep(0.01)
     time.sleep(0.1)
