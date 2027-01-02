@@ -34,9 +34,9 @@ pub type Worn {
   Worn(bag_index: Int, item2_id: Int)
 }
 
-/// A quest reward that could be worn at a bag index, with its item's power level.
+/// A quest reward that could be worn at a bag index, with its item's power level and quality.
 pub type Reward {
-  Reward(bag_index: Int, item2_id: Int, power_level: Int)
+  Reward(bag_index: Int, item2_id: Int, power_level: Int, quality: Int)
 }
 
 /// The rewards a character of this class, race, faction and level wears. A class and faction
@@ -138,18 +138,15 @@ fn rewards(
   let given = quest_reward_kind.given_item(quest_reward_kind.of_row(row))
   case given, quest2.get(tables:, id: Quest2Id(row.quest2_id)) {
     Ok(item2_id), Ok(quest) if quest.con_level <= level ->
-      case
-        item2.get(tables:, id: item2_id),
-        ranked(tables:, item2_id: item2_id.value)
-      {
-        Ok(item), Ok(reward) if item.item_quality_id == quality -> Ok(reward)
-        _, _ -> Error(Nil)
+      case ranked(tables:, item2_id: item2_id.value) {
+        Ok(reward) if reward.quality == quality -> Ok(reward)
+        _ -> Error(Nil)
       }
     _, _ -> Error(Nil)
   }
 }
 
-/// The item at the bag index it is equipped at, with its power level; none for an item with
+/// The item at the bag index it is equipped at, with its power level and quality; none for an item with
 /// no row or no equipped slot.
 pub fn ranked(
   tables tables: table_store.Tables,
@@ -163,7 +160,12 @@ pub fn ranked(
     |> result.replace_error(Nil)
     |> result.try(item_property.equipped_slot_index),
   )
-  Reward(bag_index:, item2_id:, power_level: item.power_level)
+  Reward(
+    bag_index:,
+    item2_id:,
+    power_level: item.power_level,
+    quality: item.item_quality_id,
+  )
 }
 
 /// Whether the server's equip check lets the wearer wear the item.

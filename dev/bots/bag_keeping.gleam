@@ -31,11 +31,11 @@ import gleam/int
 import gleam/list
 import gleam/result
 
-/// The places of the items the bot deletes: each one in the bags that is not of the client's
-/// quest items (Item2Family 24), which an open quest may count, and that no quest of
+/// The places of the loose items, which no quest keeps: each one in the bags that is not of the
+/// client's quest items (Item2Family 24), which an open quest may count, and that no quest of
 /// `quests`, those the bot holds, has a use for (`used_by`), itself or through what it is
 /// salvaged into (`salvage_yield.quest_yield`: a dye crate's collection).
-pub fn deleted(
+pub fn loose(
   tables tables: table_store.Tables,
   items items: List(SharedItem),
   quests quests: List(Int),

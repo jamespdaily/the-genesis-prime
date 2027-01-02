@@ -715,7 +715,7 @@ fn moved(
 const failed_hunts_limit = 3
 
 /// One kill of a creature of these, its loot taken and the items of it kept to be put on or
-/// deleted (`quests.delete_added`). With no unit at any of their places
+/// deleted (`quests.sort_added`). With no unit at any of their places
 /// the bot waits one respawn and looks once more; a wait its first look made for a unit it
 /// had used up is that one.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
@@ -741,7 +741,7 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
       // Heard before the items are judged: the kill may bring the level one of them needs.
       let bot = hearing.heard_since(bot:, began:)
       let bot =
-        quests.delete_added(
+        quests.sort_added(
           bot,
           frames: hearing.read_since(bot:, began: vacuumed),
         )

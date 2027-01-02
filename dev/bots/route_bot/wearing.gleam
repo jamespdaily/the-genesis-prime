@@ -17,16 +17,18 @@
 ////   tried again; any other code gives it up.
 
 import bots/bag_keeping
+import bots/bot_frames
 import bots/game_client
-import bots/item_bot
 import bots/quest_walk/gear
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_reward_kind
+import genesis_prime/data/message/item_action_failed
+import genesis_prime/data/message/item_moved
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
+import genesis_prime/data/message/item_removed
+import genesis_prime/data/message/items_swapped
 import genesis_prime/data/message/shared_item.{type SharedItem, SharedItem}
-import genesis_prime/data/table/id.{Item2Id}
-import genesis_prime/data/table/item2
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2_reward.{type Quest2Reward}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -93,7 +95,11 @@ pub fn heard(wearing: Wearing, frames frames: List(Frame)) -> Wearing {
     0x0111 -> holding(wearing, game_client.items_in(frames: [frame]))
     0x0148 ->
       list.fold(
-        item_bot.answer_in(frames: [frame]).removed,
+        bot_frames.decoded(
+          [frame],
+          item_removed.message_id,
+          item_removed.decode,
+        ),
         wearing,
         fn(wearing, removed) {
           Wearing(
@@ -118,17 +124,13 @@ pub fn choose(
     use item2_id <- result.try(
       quest_reward_kind.given_item(quest_reward_kind.of_row(choice)),
     )
-    use gain <- result.try(better(
+    use #(ranked, gain) <- result.map(better(
       tables:,
       wearing:,
       wearer:,
       item2_id: item2_id.value,
     ))
-    use item <- result.map(
-      item2.get(tables:, id: Item2Id(item2_id.value))
-      |> result.replace_error(Nil),
-    )
-    #(choice, gain, item.item_quality_id, item2_id.value)
+    #(choice, gain, ranked.quality, item2_id.value)
   })
   |> list.sort(fn(a, b) {
     int.compare(b.1, a.1)
@@ -142,7 +144,7 @@ pub fn choose(
 
 /// The state after items were added to the bags, and the places to delete: each item added
 /// that is neither better than what is worn, and so waits to be put on, nor one the quests
-/// of `quests`, those the bot holds, keep (`bag_keeping.deleted`).
+/// of `quests`, those the bot holds, keep (`bag_keeping.loose`).
 pub fn sorted(
   tables tables: table_store.Tables,
   wearing wearing: Wearing,
@@ -151,7 +153,7 @@ pub fn sorted(
   added added: List(SharedItem),
 ) -> #(Wearing, List(ItemPlace)) {
   let wearing = holding(wearing, added)
-  let loose = bag_keeping.deleted(tables:, items: added, quests:)
+  let loose = bag_keeping.loose(tables:, items: added, quests:)
   let waits =
     list.filter(added, fn(item) {
       list.contains(loose, bag_keeping.place_of(item))
@@ -207,19 +209,25 @@ pub fn answer_in(
   frames frames: List(Frame),
   move move: Move,
 ) -> Result(Answer, Nil) {
-  let answer = item_bot.answer_in(frames:)
   let guid = move.item_guid
+  let moved =
+    bot_frames.decoded(frames, item_moved.message_id, item_moved.decode)
   use <- bool.guard(
-    when: list.any(answer.moved, fn(moved) { moved.item_guid == guid }),
+    when: list.any(moved, fn(moved) { moved.item_guid == guid }),
     return: Ok(Moved),
   )
+  let swapped =
+    bot_frames.decoded(frames, items_swapped.message_id, items_swapped.decode)
   use <- bool.guard(
-    when: list.any(answer.swapped, fn(swapped) { swapped.first_guid == guid }),
+    when: list.any(swapped, fn(swapped) { swapped.first_guid == guid }),
     return: Ok(Swapped),
   )
-  list.find(answer.refused, fn(refused) {
-    refused.unread_1 == guid || refused.unread_1 == 0
-  })
+  bot_frames.decoded(
+    frames,
+    item_action_failed.message_id,
+    item_action_failed.decode,
+  )
+  |> list.find(fn(refused) { refused.unread_1 == guid || refused.unread_1 == 0 })
   |> result.map(fn(refused) { Refused(code: refused.code) })
 }
 
@@ -258,8 +266,7 @@ pub fn emptied(
   wearing wearing: Wearing,
   quests quests: List(Int),
 ) -> #(Wearing, List(ItemPlace)) {
-  let delete =
-    bag_keeping.deleted(tables:, items: by_bag_index(wearing), quests:)
+  let delete = bag_keeping.loose(tables:, items: by_bag_index(wearing), quests:)
   #(forgotten(wearing, delete), delete)
 }
 
@@ -374,14 +381,14 @@ fn gain(
   item.power_level - worn
 }
 
-/// The gain of the item, when the wearer may wear it and it is better than what is worn. An
-/// item whose rows the tables cannot give is named by the equip check (`gear.wearable`).
+/// The item at its slot with its gain, when the wearer may wear it and it is better than what
+/// is worn. An item whose rows the tables cannot give is named by the equip check (`gear.wearable`).
 fn better(
   tables tables: table_store.Tables,
   wearing wearing: Wearing,
   wearer wearer: Option(Wearer),
   item2_id item2_id: Int,
-) -> Result(Int, Nil) {
+) -> Result(#(gear.Reward, Int), Nil) {
   use wearer <- result.try(option.to_result(wearer, Nil))
   use <- bool.guard(
     when: !gear.wearable(tables:, item2_id:, wearer:),
@@ -389,7 +396,7 @@ fn better(
   )
   use ranked <- result.try(in_gear(tables:, item2_id:))
   case gain(tables:, wearing:, item: ranked) {
-    gain if gain > 0 -> Ok(gain)
+    gain if gain > 0 -> Ok(#(ranked, gain))
     _ -> Error(Nil)
   }
 }

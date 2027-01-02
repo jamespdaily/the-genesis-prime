@@ -334,7 +334,7 @@ fn handed_in(
   }
   let bot = hearing.took(bot:, frames: turned.frames, have:)
   let bot = case bot.going {
-    Some(_) -> delete_added(bot, frames: turned.frames)
+    Some(_) -> sort_added(bot, frames: turned.frames)
     None -> bot
   }
   #(bot, turned.frames)
@@ -342,7 +342,7 @@ fn handed_in(
 
 /// The bot with each item the frames added to its bags left to be put on or deleted, apart
 /// from those its quests keep (`wearing.sorted`).
-pub fn delete_added(bot: Bot, frames frames: List(Frame)) -> Bot {
+pub fn sort_added(bot: Bot, frames frames: List(Frame)) -> Bot {
   // Judged as things stand after these frames, which may tell the level an item needs or a
   // quest that uses it.
   let level =

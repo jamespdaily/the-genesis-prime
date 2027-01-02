@@ -127,9 +127,9 @@ pub fn the_best_reward_of_a_slot_is_worn_and_a_slot_with_none_stays_as_it_was_te
   use <- owned_test.run(5000)
   let worn =
     gear.dressed(worn: [Worn(0, 10), Worn(16, 20)], rewards: [
-      Reward(bag_index: 0, item2_id: 100, power_level: 5),
-      Reward(bag_index: 0, item2_id: 101, power_level: 9),
-      Reward(bag_index: 1, item2_id: 102, power_level: 3),
+      Reward(bag_index: 0, item2_id: 100, power_level: 5, quality: 3),
+      Reward(bag_index: 0, item2_id: 101, power_level: 9, quality: 3),
+      Reward(bag_index: 1, item2_id: 102, power_level: 3, quality: 3),
     ])
   assert list.sort(worn, fn(a, b) { int.compare(a.bag_index, b.bag_index) })
     == [Worn(0, 101), Worn(1, 102), Worn(16, 20)]
