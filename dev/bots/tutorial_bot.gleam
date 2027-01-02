@@ -36,7 +36,7 @@
 //// - a third death on a quest sets the quest aside and goes on, until a higher level brings
 ////   it back (`quest_plan.returns`), and its next death then sets it aside again; deaths in a
 ////   hunt are counted for each level, where the third ends that level's hunt;
-//// - a quest set aside is abandoned, and of the items a hunt's loot or a turn-in adds to the
+//// - a quest set aside is abandoned, and of the items a kill's loot or a turn-in adds to the
 ////   bags only the quest items and those better than what is worn are kept, so that neither
 ////   the quest log nor the bags fill (`bag_keeping`);
 //// - between actions a better item that is kept is put on, never in a fight or while dead

@@ -13696,23 +13696,14 @@ fn moved_once(moving moving: Moving, holding holding: Holding) -> Moved {
   let sources = quest_plan_support.sources()
   let run = case moving {
     Visiting ->
-      run_playing_over_peer(
+      run_over_peer_until(
         spawns: None,
         peer:,
+        entry:,
         sources:,
+        route_start: 10_513,
         watching:,
         answer:,
-        playing: fn(env) {
-          tutorial_bot.play(
-            game: peer.game,
-            have: <<>>,
-            entry:,
-            env:,
-            route_start: 10_513,
-            start_zone: tutorial_bot_support.start_zone(),
-            until: watching.until,
-          )
-        },
       )
     Approaching ->
       run_playing_over_peer(
