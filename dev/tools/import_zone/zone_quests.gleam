@@ -9,6 +9,7 @@ import genesis_prime/data/table/id.{Creature2Id, QuestObjectiveId}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
+import genesis_prime/data/world/pane_checklist
 import genesis_prime/data/world/target_group
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/quest/objective_link
@@ -110,7 +111,14 @@ fn wanted(
     objective_kind.ChecklistUse(target_group_id:)
     | objective_kind.ChecklistTalk(target_group_id:)
     | objective_kind.ServerGroupChecklist(target_group_id:) ->
-      Some(#(Checklist(objective.count), listed(target_group_id.value)))
+      Some(#(
+        Checklist(objective.count),
+        list.append(
+          listed(target_group_id.value),
+          pane_checklist.added(tables:, objective_id: objective.objective_id)
+            |> list.map(fn(creature) { creature.value }),
+        ),
+      ))
     objective_kind.Scripted ->
       case set.contains(kills, objective.objective_id) {
         True -> Some(#(Kill, listed(objective.reward_pane)))
