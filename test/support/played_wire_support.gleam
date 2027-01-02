@@ -205,6 +205,17 @@ pub fn killed(
 ) -> #(Play, List(Frame)) {
   let assert Ok(target) = standing(play.seen, creature, at)
     as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
+  struck_dead(play, target.unit_id, at, clock)
+}
+
+/// The player, 12 m or so from the unit that stands at `at`, turns to it and presses until it
+/// dies.
+pub fn struck_dead(
+  play: Play,
+  unit_id: Int,
+  at: #(Float, Float, Float),
+  clock: Int,
+) -> #(Play, List(Frame)) {
   game_client.face(
     game: play.game,
     yaw: game_client.yaw_toward(from: #(at.0, at.2 +. 12.0), target: #(
@@ -229,12 +240,12 @@ pub fn killed(
       game: play.game,
       have:,
       caster: play.player,
-      target: target.unit_id,
+      target: unit_id,
       cast_id: play.cast_id,
       seen: [],
       silence: silence.Final,
     )
-    as { "the player kills Creature2 " <> int.to_string(creature) }
+    as { "the player kills unit " <> int.to_string(unit_id) }
   // The global cooldown of the last press runs out.
   driven_time.advance(time: play.time, ms: 2000)
   let #(after, have) =

@@ -16,17 +16,18 @@ import bots/bot_frames
 import bots/game_client
 import bots/quest_bot
 import genesis_prime/data/message/quest_objective_progress
+import genesis_prime/data/message/unit_create_harvest
+import genesis_prime/data/message/unit_create_static
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
 import gleam/int
 import gleam/list
+import gleam/result
 import support/character_tables
 import support/driven_time
 import support/game_wire_support.{read_settled}
 import support/login_support
-import support/played_wire_support.{
-  type Play, killed, moved, standing, told_state,
-}
+import support/played_wire_support.{type Play, moved, struck_dead, told_state}
 import tools/owned_test
 import unitest
 
@@ -85,9 +86,9 @@ pub fn quest_6155_is_finished_by_pressing_twelve_supplies_test() -> Nil {
     )
   let units =
     list.map(supply_places, fn(at) {
-      let assert Ok(unit) = standing(play.seen, supplies, at)
+      let assert Ok(unit_id) = supply_at(play.seen, at)
         as "the supply is in sight"
-      unit.unit_id
+      unit_id
     })
   assert list.length(list.unique(units)) == 12 as "twelve supplies stand"
 
@@ -137,7 +138,9 @@ pub fn quest_7728_is_finished_by_breaking_three_crystals_test() -> Nil {
       let #(creature, at) = crystal
       let clock = 10_000 * { index + 1 }
       let #(play, _) = moved(play, #(at.0, at.1, at.2 +. 12.0), clock)
-      let #(play, fought) = killed(play, creature, at, clock + 500)
+      let assert Ok(unit_id) = crystal_of(play.seen, creature)
+        as { "Creature2 " <> int.to_string(creature) <> " is in sight" }
+      let #(play, fought) = struck_dead(play, unit_id, at, clock + 500)
       #(play, list.append(frames, fought))
     })
   assert progress(frames, crystals_quest) == [#(0, 10), #(1, 10), #(2, 10)]
@@ -146,6 +149,28 @@ pub fn quest_7728_is_finished_by_breaking_three_crystals_test() -> Nil {
     as "the third crystal makes the quest Achieved"
   game_client.close(play.game)
   login_support.stop(started)
+}
+
+/// The unit of the supplies created within 0.5 m of the place.
+fn supply_at(
+  frames: List(Frame),
+  at: #(Float, Float, Float),
+) -> Result(Int, Nil) {
+  game_wire_support.creates(frames:, decode: unit_create_static.decode)
+  |> list.find(fn(unit) {
+    let stood = game_client.placed_by_tail(tail: unit.tail)
+    unit.creature_id == supplies
+    && float.absolute_value(stood.0 -. at.0) <. 0.5
+    && float.absolute_value(stood.2 -. at.2) <. 0.5
+  })
+  |> result.map(fn(unit) { unit.unit_id })
+}
+
+/// The unit of the crystal of the creature.
+fn crystal_of(frames: List(Frame), creature: Int) -> Result(Int, Nil) {
+  game_wire_support.creates(frames:, decode: unit_create_harvest.decode)
+  |> list.find(fn(unit) { unit.creature_id == creature })
+  |> result.map(fn(unit) { unit.unit_id })
 }
 
 /// The statement that stands one unit.
