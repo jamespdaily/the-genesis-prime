@@ -43,6 +43,11 @@ pub fn item(
   )
 }
 
+/// The 0x111 of an item worn at this bag index (location 0), as an entry tells it.
+pub fn worn(index index: Int, id id: Int) -> Frame {
+  added(item: item(location: 0, index:, id:))
+}
+
 pub fn added(item item: SharedItem) -> Frame {
   added_for(item:, reason: 49)
 }

@@ -1970,9 +1970,10 @@ pub fn lucidos_last_nap_is_achieved_by_the_kill_alone_test() -> Nil {
     as "13425 and 13426 together, which opens 13207, all in one settle"
 }
 
-// ---- the four goals of Exo-Lab XC42 (QuestObjective 13897, 13898, 13899, 13670) ----
+// ---- the four goals of Exo-Lab XC42 (QuestObjective 13897, 13898, 13899, 13670) and the
+// two of Drusera's that count at a stored place (15942, 15945) ----
 
-pub fn only_the_four_goals_of_the_cube_leave_the_stand_in_test() -> Nil {
+pub fn only_the_goals_of_the_cube_and_two_of_druseras_leave_the_stand_in_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.tag("real_process")
   use <- unitest.guard(client_tables.present())
@@ -2015,6 +2016,6 @@ pub fn only_the_four_goals_of_the_cube_leave_the_stand_in_test() -> Nil {
     })
     |> list.unique
     |> list.sort(int.compare)
-    == [13_670, 13_897, 13_898, 13_899]
-    as "of the client's visible, required, unmarked, unlinked scripts only the Cube's four are counted"
+    == [13_670, 13_897, 13_898, 13_899, 15_942, 15_945]
+    as "of the client's visible, required, unmarked, unlinked scripts only the Cube's four and Drusera's two of quests 8872 and 8873 are counted"
 }

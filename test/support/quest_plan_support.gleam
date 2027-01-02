@@ -5,6 +5,9 @@ import bots/quest_plan.{
   type Action, type Family, type Log, type Scripts, type Sources, Family, Press,
   Scripts, Sources, UseUnit,
 }
+import bots/route_bot
+import bots/route_bot/doors
+import bots/row_data
 import genesis_prime/character/quest/arrival_objective
 import genesis_prime/character/quest/click_objective
 import genesis_prime/character/quest/held_objective
@@ -21,6 +24,7 @@ import genesis_prime/data/table/id.{
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/data/world/target_group
 import genesis_prime/platform/socket/frame.{type Frame, Frame}
@@ -39,6 +43,8 @@ import support/content_support
 import support/database_support
 import support/fixture_tables
 import support/message_support
+import support/zone_exit_support
+import unit/movement/pad_support
 import unit/movement/projector_support
 
 /// The creature_kind rows the migrations 0010, 0029 and 0030 seed that the tutorial reads: the
@@ -117,6 +123,9 @@ pub fn sources_over(tables tables: table_store.Tables) -> Sources {
     reused: set.new(),
     teleporters: [],
     holdouts: [],
+    doors: doors.none(),
+    here: None,
+    only: None,
   )
 }
 
@@ -486,5 +495,95 @@ pub fn unit_of(
     faction_id: Faction2Id(row.faction_id),
     unit_race_id: creature2.unit_race_id(row),
     set_id: 0,
+  )
+}
+
+/// The stored exits over the fixture tables, each its creature and where it lands, read once
+/// for the run.
+pub fn stored_exits() -> List(#(Int, Place)) {
+  database_support.once("quest_plan_exits", fn() {
+    row_data.exits(
+      tables: zone_exit_support.migrated(tables: fixture_tables.shared()),
+    )
+  })
+}
+
+/// The stored teleporter pads over the fixture tables, read once for the run.
+pub fn stored_pads() -> List(cave_pads.PlacePad) {
+  database_support.once("quest_plan_pads", fn() {
+    pad_support.stored_teleporters().by_place
+  })
+}
+
+/// The creatures that stand in Flamedancer Enclave (World 1061) for the lab's quests: the
+/// Flame-Watcher, the Unstable Ground and Dorian Walker.
+pub const ground_stands = [35_945, 36_236, 42_670]
+
+/// The creatures the lab's place file stands in Exo-Lab XC42 (World 1833): the Augmented
+/// Human, Kevo and the constructs.
+pub const lab_stands = [36_606, 36_265, 35_924, 35_925, 35_926, 35_927, 35_928]
+
+/// The doors of the stored exits and pads, with `ground_stands` and `lab_stands`.
+pub fn lab_doors() -> doors.Doors {
+  doors_standing(lab: lab_stands)
+}
+
+/// The doors of World 1061 for an Exile, of the stored exits and pads, with `ground_stands`
+/// and these creatures in the lab.
+pub fn doors_standing(lab lab: List(Int)) -> doors.Doors {
+  doors.of(
+    side: exile,
+    exits: stored_exits(),
+    pads: stored_pads(),
+    stands: dict.from_list([
+      #(1061, set.from_list(ground_stands)),
+      #(1833, set.from_list(lab)),
+    ]),
+    legs: route_bot.door_legs(),
+  )
+  |> doors.standing_in(world: 1061)
+}
+
+/// The goal places the migrations store, read once for the run.
+fn goal_places() {
+  database_support.once("quest_plan_goal_places", fn() {
+    content_support.stored_goal_places_in(
+      database: database_support.new_database(on: database_support.shared()),
+      tables: fixture_tables.shared(),
+    )
+  })
+}
+
+/// The sources of a character of the faction in Malgrave (World 1061, WorldZone 1928) with
+/// these creatures spawned there, the lab's doors and the stored goal places.
+pub fn malgrave_sources(
+  faction faction: Int,
+  spawned spawned: List(Int),
+) -> Sources {
+  let tables = fixture_tables.shared()
+  let spawned = set.from_list(spawned)
+  let base = case faction == dominion {
+    True -> dominion_zone_sources_over(tables:, spawned:)
+    False -> zone_sources_over(tables:, spawned:)
+  }
+  let base = base |> in_world(world_id: 1061) |> in_zone(zone: 1928)
+  Sources(
+    ..base,
+    doors: lab_doors(),
+    scripts: Scripts(
+      ..base.scripts,
+      rows: objective.ScriptRows(
+        ..base.scripts.rows,
+        stored_places: goal_places(),
+      ),
+    ),
+  )
+}
+
+/// The zones the client reports at the WorldLocation2 row of the fixture.
+pub fn zones_reported_at(location_id location_id: Int) -> List(Int) {
+  top_zone.chain_or_zone(
+    tables: fixture_tables.shared(),
+    world_zone_id: start_place.world_zone_id(place_of(location_id)),
   )
 }

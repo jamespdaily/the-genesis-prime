@@ -36,9 +36,11 @@
 //// - a third death on a quest sets the quest aside and goes on, until a higher level brings
 ////   it back (`quest_plan.returns`), and its next death then sets it aside again; deaths in a
 ////   hunt are counted for each level, where the third ends that level's hunt;
-//// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
-////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
-////   (`bag_keeping`);
+//// - a quest set aside is abandoned, and of the items a hunt's loot or a turn-in adds to the
+////   bags only the quest items and those better than what is worn are kept, so that neither
+////   the quest log nor the bags fill (`bag_keeping`);
+//// - between actions a better item that is kept is put on, never in a fight or while dead
+////   (`wearing`), and a hand-in refused for full bags is sent once more after they are emptied;
 //// - past the landing, what fights the bot beside a unit whose press is refused in a fight
 ////   is killed before the press (`press_clearing`);
 //// - the fight plan is made again at each level;
@@ -48,14 +50,16 @@
 import bots/bot_frames
 import bots/fight_plan
 import bots/game_client.{type Game}
-import bots/quest_bot
+import bots/item_bot
 import bots/quest_plan
 import bots/route_bot/bot_state.{
   type Bot, type Env, type Going, type Halt, type HuntEnd, type Onward,
-  type Point, type Route, type Standing, AskCredits, AtExit, Blocked, Bot,
-  CouldNotFight, DiedTooOften, EndRoute, Going, HuntOne, Hunting, Kept, LeaveBy,
-  NoPreyStands, OnStep, PlayQuest, RideTo, Standing, Stopped, Units, WalkTo,
+  type Point, type Route, type Standing, AskCredits, Blocked, Bot, CouldNotFight,
+  DiedTooOften, EndRoute, Going, HuntOne, Hunting, Kept, LeaveBy, NoPreyStands,
+  OnStep, PlayQuest, RideTo, Standing, Stopped, Units, WalkTo,
 }
+import bots/route_bot/door_step
+import bots/route_bot/doors
 import bots/route_bot/dying
 import bots/route_bot/entering
 import bots/route_bot/fights
@@ -71,14 +75,15 @@ import bots/route_bot/stops.{
 }
 import bots/route_bot/turrets
 import bots/route_bot/waiting
+import bots/route_bot/wearing
 import bots/silence
 import bots/telegraph_step
 import genesis_prime/data/gap
 import genesis_prime/data/message/ability_tiers
 import genesis_prime/data/message/action_set
 import genesis_prime/data/message/innate_index_set
-import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_move
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
@@ -150,6 +155,14 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "gear is ranked by its Item2 power level alone, with no stat and no level of its wearer, so a healer's item and a fighter's of one power level are equal",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "an item that is better but asks a higher level than the bot's is deleted, and bags are never worn, so the bags keep 16 slots",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "walls and cliffs are not tested: a step out of a shape keeps the bot's height and can cross a wall, as its walk to a target does",
     ),
     gap.Entry(
@@ -179,6 +192,30 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Route bot",
       missing: "only a hostile unit whose aggro ring holds the place a counted one is struck from is drawn out first: units that stand farther and still join its fight are fought together, and three at once have killed the bot",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "no ship and no console is used, and where two doors lead to one place only the first is taken",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "no dungeon and no adventure is entered, since their entrance opens a dialog (0x0163, 0x0164) the bot does not answer",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "no quest is accepted by call, so the bot goes out of a world behind a door to take one that a player can take inside",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "the units used are forgotten at a door, so a ground quest set aside half done may press one again",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a world behind a door is crossed in one move, so a pad is reached without the pads and walls before it",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a creature group that names no creature is filled from the units of the leg's world, also for a goal done behind a door",
     ),
   ]
 }
@@ -355,6 +392,7 @@ pub fn play_route(
           level_kills: #(0, 0),
           hunt_over: None,
           failed_hunts: 0,
+          left_out_of_hunts: set.new(),
           exit_tried: False,
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
@@ -403,6 +441,7 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
     entering.followed,
   )
   use bot <- step(bot, "the ability of the level", tidied)
+  use bot <- step(bot, "the gear the bot was given", geared)
   case bot.going {
     Some(going) -> turned(bot, going)
     None -> Ok(played(bot))
@@ -411,7 +450,8 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
 
 /// The turn the route gives for the plan's next action, carried out.
 fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
-  case quest_plan.next(sources: bot.env.sources, log: bot.log) {
+  let sources = quest_plan.Sources(..bot.env.sources, here: bot.now_world)
+  case quest_plan.next(sources:, log: bot.log) {
     quest_plan.Pass(..) as pass ->
       roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
     action -> {
@@ -419,22 +459,41 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         quest_plan.Finished | quest_plan.Stop(..) -> False
         _ -> True
       }
-      case going.route.turn(standing(bot:, going:, has_quest:)) {
-        PlayQuest if has_quest ->
-          step(
-            bot,
-            stops.name_of(action:),
-            carry_out_or_set_aside(_, action:),
-            roam,
-          )
-        PlayQuest | EndRoute -> Ok(played(bot))
-        HuntOne(creatures:) -> step(bot, "the hunt", hunt(_, creatures:), roam)
-        RideTo(node_id:, onward:) ->
+      let turn = going.route.turn(standing(bot:, going:, has_quest:))
+      // A hunt, a ride, a walk and an exit are in the leg's world, and so is the way to any
+      // door: away from it, what needs another world takes the way back.
+      let way_back =
+        doors.back(doors: sources.doors, from: option.unwrap(bot.now_world, -1))
+      case turn, way_back {
+        HuntOne(..), Some(door)
+        | RideTo(..), Some(door)
+        | WalkTo(..), Some(door)
+        | LeaveBy(..), Some(door)
+        -> step(bot, "the way back", door_step.back(_, door:), roam)
+        PlayQuest, _ if has_quest ->
+          case quest_plan.door_for(sources:, log: bot.log, action:), way_back {
+            Some(_), Some(door) ->
+              step(bot, "the way back", door_step.back(_, door:), roam)
+            Some(door), None ->
+              step(bot, "the door", door_step.through(_, door:, action:), roam)
+            None, _ ->
+              step(
+                bot,
+                stops.name_of(action:),
+                carry_out_or_set_aside(_, action:),
+                roam,
+              )
+          }
+        PlayQuest, _ | EndRoute, _ -> Ok(played(bot))
+        HuntOne(creatures:), None ->
+          step(bot, "the hunt", hunt(_, creatures:), roam)
+        RideTo(node_id:, onward:), None ->
           step(bot, "the ride", ride(_, node_id:, onward:, tries: 2), roam)
-        WalkTo(place:, onward:) ->
+        WalkTo(place:, onward:), None ->
           step(bot, "the move to the next zone", walk(_, place:, onward:), roam)
-        LeaveBy(creature:) -> step(bot, "the exit", leave(_, creature:), roam)
-        AskCredits(total:) -> {
+        LeaveBy(creature:), None ->
+          step(bot, "the exit", door_step.leave(_, creature:), roam)
+        AskCredits(total:), _ -> {
           game_client.say(
             game: bot.game,
             text: "!currency 1 " <> int.to_string(total),
@@ -493,6 +552,76 @@ fn tidied(bot: Bot) -> Result(Bot, Halt) {
   case quest_plan.level(log: bot.log) == bot.planned_level {
     True -> Ok(bot)
     False -> planned_if_any(bot)
+  }
+}
+
+/// The bot with each item that waits in its bags put on (0x182), the strongest first, each
+/// move's answer read before the next is sent; nothing is sent while its unit is dead or in a
+/// fight. A move the server cannot take now ends the step, and the next one tries again.
+fn geared(bot: Bot) -> Result(Bot, Halt) {
+  let tables = bot.env.sources.tables
+  let next =
+    wearing.next(
+      tables:,
+      wearing: bot.wearing,
+      dead: bot_state.is_dead(bot:),
+      in_combat: set.contains(bot.units.fighting, bot.own),
+    )
+  case next {
+    None -> Ok(bot)
+    Some(move) -> {
+      game_client.send_world(
+        game: bot.game,
+        message_id: item_move.message_id,
+        body: item_bot.move_body(from: move.from, to: move.to),
+      )
+      let began = list.length(bot.chunks)
+      let answer = fn(bot) {
+        wearing.answer_in(frames: hearing.read_since(bot:, began:), move:)
+      }
+      let words = "the move of Item2 " <> int.to_string(move.item2_id)
+      let read = hearing.settle(bot)
+      let read = case answer(read) {
+        Ok(_) -> Ok(read)
+        Error(Nil) ->
+          waiting.waited_for(
+            bot: read,
+            found: fn(read) { result.is_ok(answer(read)) },
+            waiting_for: "the answer to " <> words,
+          )
+      }
+      use bot <- result.try(
+        result.map_error(read, Blocked(_, words <> " had no answer")),
+      )
+      use answer <- result.try(result.replace_error(
+        answer(bot),
+        Blocked(bot:, reason: words <> " had no answer"),
+      ))
+      // The read that answers the move may tell of a quest, and the next step drops its
+      // frames.
+      let bot = hearing.heard_since(bot:, began:)
+      let answered =
+        wearing.answered(tables:, wearing: bot.wearing, move:, answer:)
+      let bot =
+        quests.deleted(
+          Bot(..bot, wearing: answered.wearing),
+          places: answered.delete,
+        )
+      let told = fn(refused) {
+        bot.env.told(bot_state.Equipped(item2_id: move.item2_id, refused:))
+      }
+      case answered.outcome {
+        wearing.NotNow -> Ok(bot)
+        wearing.PutOn -> {
+          told(None)
+          geared(bot)
+        }
+        wearing.GivenUp(code:) -> {
+          told(Some(code))
+          geared(bot)
+        }
+      }
+    }
   }
 }
 
@@ -645,13 +774,31 @@ fn moved(
 /// gives up hunting at the level: a guess.
 const failed_hunts_limit = 3
 
-/// One kill of a creature of these, its loot taken and the items of it deleted
-/// (`delete_added`), so that only the money stays. With no unit at any of their places
+/// The words a hunt ends with when every creature of its prey is left out.
+const all_left_out = "the bot gave up a fight on every creature of the hunt"
+
+/// One kill of a creature of these, its loot taken and the items of it kept to be put on or
+/// deleted (`quests.sort_added`). With no unit at any of their places
 /// the bot waits one respawn and looks once more; a wait its first look made for a unit it
-/// had used up is that one.
+/// had used up is that one. A creature this zone's hunts leave out is not picked.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   let bot =
-    Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
+    Bot(
+      ..bot,
+      working: None,
+      units: Units(..bot.units, spent: set.new()),
+      foes: fight_plan.Foes(..bot.foes, gave_up_on: set.new()),
+    )
+  let left_out = case bot.going {
+    Some(going) -> going.left_out_of_hunts
+    None -> set.new()
+  }
+  let creatures =
+    list.filter(creatures, fn(one) { !set.contains(left_out, one) })
+  use <- bool.guard(
+    when: list.is_empty(creatures),
+    return: Ok(hunt_ended(bot, CouldNotFight(words: all_left_out))),
+  )
   let before = bot.units.deaths
   let level = quest_plan.level(log: bot.log)
   let began = list.length(bot.chunks)
@@ -664,17 +811,20 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
       waits: fn(empty) { empty.waited == bot.waited },
       again: fn(empty) { slain(hearing.settle(empty)) },
     )
+    |> result.map(leaving_out)
+    |> result.map_error(bot_state.in_halt(halt: _, change: leaving_out))
   case hunted {
     Ok(bot) -> {
       game_client.loot_vacuum(game: bot.game)
       let vacuumed = list.length(bot.chunks)
       let bot = hearing.settle(bot)
+      // Heard before the items are judged: the kill may bring the level one of them needs.
+      let bot = hearing.heard_since(bot:, began:)
       let bot =
-        quests.delete_added(
+        quests.sort_added(
           bot,
           frames: hearing.read_since(bot:, began: vacuumed),
         )
-      let bot = hearing.heard_since(bot:, began:)
       let kills = hearing.kills_since(units: bot.units, creatures:, before:)
       let bot = counted(bot, level:, kills:)
       case bot_state.is_dead(bot:) {
@@ -702,6 +852,25 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
       }
     }
   }
+}
+
+/// The route with the creatures of the units this hunt gave up a fight on left out of the
+/// zone's hunts, each told once.
+fn leaving_out(bot: Bot) -> Bot {
+  use going <- entering.going_on(bot)
+  let gave_up_on =
+    set.to_list(bot.foes.gave_up_on)
+    |> list.filter_map(dict.get(bot.units.creatures, _))
+    |> set.from_list
+  set.difference(from: gave_up_on, minus: going.left_out_of_hunts)
+  |> set.to_list
+  |> list.sort(int.compare)
+  |> list.each(fn(creature_id) {
+    let why = fight_plan.FightGivenUp
+    bot.env.told(bot_state.LeftAlone(creature_id:, why:))
+  })
+  let left_out_of_hunts = set.union(going.left_out_of_hunts, gave_up_on)
+  Going(..going, left_out_of_hunts:)
 }
 
 /// The route's counts after a hunt that killed this many at the level.
@@ -745,7 +914,7 @@ fn died_hunting(bot: Bot, halt: Halt) -> Result(Bot, Halt) {
     bot:,
     died: Hunting(level: quest_plan.level(log: bot.log)),
     halt:,
-    at_the_limit: hunt_ended(_, DiedTooOften),
+    at_the_limit: fn(bot) { Ok(hunt_ended(bot, DiedTooOften)) },
   )
 }
 
@@ -765,76 +934,6 @@ fn walk(
     onward:,
     refusals:,
   ))
-}
-
-/// Leaves by the exit, with the units used for the goals before it free again. A death there
-/// is answered as a hunt's is, and the third leaves the exit tried for this zone, as does
-/// every other way of not moving: no unit stands, no answer, a refused press, a cast that
-/// opens no question, a yes that moves nobody (`zone_exit.StepsUndone`).
-fn leave(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  let bot =
-    Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
-  let began = list.length(bot.chunks)
-  let #(bot, halt) = case yes_to_exit(bot, creature:) {
-    Ok(bot) -> #(bot, Blocked(bot:, reason: "the bot's unit died at the exit"))
-    Error(halt) -> #(bot_state.halted_bot(halt), halt)
-  }
-  use <- bool.guard(when: entering.moved_on(bot:), return: Ok(bot))
-  case bot_state.is_dead(bot:) {
-    False -> Ok(exit_tried(bot))
-    True ->
-      dying.answered_up_to_the_limit(
-        bot:,
-        died: AtExit,
-        halt: hearing.heard_by_halt(halt:, began:),
-        at_the_limit: exit_tried,
-      )
-  }
-}
-
-/// Presses the exit, says yes (0x805 with result 1) and looks for the move (0xAD). Where the
-/// silence is `Open` the move is looked for until the wait runs out.
-fn yes_to_exit(bot: Bot, creature creature: Int) -> Result(Bot, Halt) {
-  use #(bot, cast_id, _) <- result.try(
-    presses.pressed(bot, creatures: [creature]),
-  )
-  use spell4_base_id <- result.map(
-    quest_plan.cast_interaction_base(
-      sources: bot.env.sources,
-      log: bot.log,
-      creature:,
-    )
-    |> result.replace_error(Blocked(
-      bot:,
-      reason: "the exit's cast opens no question",
-    )),
-  )
-  let #(answered, have) =
-    quest_bot.answer_window(
-      game: bot.game,
-      have: bot.have,
-      read: bot.env.reading,
-      cast_id:,
-      spell4_base_id:,
-      result: interaction_result.Succeeded,
-    )
-  let bot =
-    hearing.timers_fired(hearing.took(bot:, frames: answered.frames, have:))
-  case
-    waiting.waited_out_since(
-      bot:,
-      since: silence.clock(silence: bot.env.silence),
-      found: entering.moved_on,
-    )
-  {
-    Ok(bot) -> bot
-    Error(unfound) -> unfound.state
-  }
-}
-
-fn exit_tried(bot: Bot) -> Bot {
-  use going <- entering.going_on(bot)
-  Going(..going, exit_tried: True)
 }
 
 /// A rapid transport to the node and on in the next zone. The bot waits out a fight, makes the
@@ -1336,6 +1435,7 @@ fn at_the_entry(
       holdouts: dict.new(),
       holding: None,
       foes: fight_plan.no_foes(),
+      wearing: wearing.new(),
     ),
     frames: entry,
     have:,

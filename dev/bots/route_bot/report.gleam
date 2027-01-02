@@ -100,6 +100,8 @@ pub type Note {
   Telegraph(spell4_id: Int, came: telegraph_step.Came)
   /// The bot fought this long, and its casts and the casts on it did this damage.
   Fought(ms: Int, dealt: Int, taken: Int)
+  /// The bot put the item on, or the server refused to with this code.
+  Equipped(item2_id: Int, refused: Option(Int))
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -148,6 +150,8 @@ pub opaque type Gathered {
     telegraphs: Dict(Int, Strikes),
     /// The time in the turns of fights, and the damage dealt and taken.
     fought: Fight,
+    /// The items put on and those the server refused, with the code.
+    equipped: List(#(Int, Option(Int))),
     start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
@@ -205,6 +209,7 @@ pub fn new() -> Gathered {
     left_alone: [],
     telegraphs: dict.new(),
     fought: Fight(ms: 0, dealt: 0, taken: 0),
+    equipped: [],
     start_zones: [],
     legs: [],
     peak_bytes: 0,
@@ -242,6 +247,8 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
         ),
       )
     }
+    Equipped(item2_id:, refused:) ->
+      Gathered(..gathered, equipped: [#(item2_id, refused), ..gathered.equipped])
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {
@@ -758,6 +765,7 @@ pub fn render(
     section("Creatures left out", left_alone_lines(gathered)),
     section("Telegraphs by spell", telegraph_lines(gathered)),
     section("Fights", fought_lines(gathered.fought)),
+    gear_section(gathered),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
     list.flat_map(list.reverse(gathered.legs), leg_lines(tables, gathered, _)),
@@ -896,10 +904,7 @@ fn start_zone_section(gathered: Gathered) -> List(String) {
         NotLeft(exit:) -> "not left; " <> unused_words(exit)
       }
     })
-  case lines {
-    [] -> []
-    _ -> section("Start zones", lines)
-  }
+  section_if_any("Start zones", lines)
 }
 
 fn unused_words(exit: Unused) -> String {
@@ -910,6 +915,29 @@ fn unused_words(exit: Unused) -> String {
       <> " not earned"
     Tried -> "its exit was pressed and did not move the bot"
     Open -> "its exit was open and not used"
+  }
+}
+
+/// One line for each item put on or refused, in order; no section for a run with none.
+fn gear_section(gathered: Gathered) -> List(String) {
+  let lines =
+    list.map(list.reverse(gathered.equipped), fn(told) {
+      let #(item2_id, refused) = told
+      "Item2 "
+      <> int.to_string(item2_id)
+      <> case refused {
+        None -> " put on"
+        Some(code) -> " refused with code " <> int.to_string(code)
+      }
+    })
+  section_if_any("Gear", lines)
+}
+
+/// `section`, or no section at all for no lines.
+fn section_if_any(title: String, lines: List(String)) -> List(String) {
+  case lines {
+    [] -> []
+    _ -> section(title, lines)
   }
 }
 

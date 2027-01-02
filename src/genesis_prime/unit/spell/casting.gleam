@@ -95,6 +95,7 @@ import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/gear
 import genesis_prime/shared/item/item_lookup
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/player/zone_exit
 import genesis_prime/shared/server_clock
 import genesis_prime/shared/spell/ability_book
 import genesis_prime/shared/spell/activate
@@ -819,7 +820,9 @@ fn used_unit_at(
     link:,
     body:,
     alive:,
-    offered: offered_to(unit, checklist_index),
+    offered: offered_to(unit, checklist_index)
+      || zone_exit.offers_press(tables:, creature_id: unit.creature_id),
+    limits: zone_exit.press_limits(tables:, creature_id: unit.creature_id),
   )
 }
 

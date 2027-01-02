@@ -90,16 +90,28 @@ fn bot_rows() -> Modules {
     #("presses", presses_rows()),
     #("turrets", turrets_rows()),
     #("holdouts", holdouts_rows()),
+    #("door_step", door_step_rows()),
   ]
 }
 
 fn tutorial_bot_rows() -> List(Row) {
   [
     Row("play_quest", ClassA, [1, 0, 0, 0, 0, 0]),
-    Row("yes_to_exit", ClassB(["waiting.waited_out_since"]), [0, 0, 0, 1, 0, 0]),
     Row("hunt", ClassA, [2, 0, 0, 0, 0, 0]),
+    Row("geared", ClassB(["waiting.waited_for"]), [1, 0, 0, 0, 0, 0]),
     Row("cast_ride", ClassA, [2, 0, 0, 0, 0, 0]),
     Row("ride", ClassA, [1, 0, 0, 0, 0, 0]),
+  ]
+}
+
+fn door_step_rows() -> List(Row) {
+  [
+    Row("press_through", ClassB(["moved_after_the_timers"]), [0, 0, 0, 1, 0, 0]),
+    Row(
+      "moved_after_the_timers",
+      ClassB(["waiting.waited_out_since"]),
+      no_counts,
+    ),
   ]
 }
 
@@ -161,7 +173,7 @@ fn quests_rows() -> List(Row) {
     Row("accept_from", ClassB(["waiting.waited_for"]), [0, 0, 0, 2, 0, 0]),
     Row("talk_for_objective", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),
     Row("turn_in", ClassA, [0, 0, 0, 1, 0, 0]),
-    Row("rewarded", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("handed_in", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("use_creature", ClassA, [0, 0, 0, 1, 0, 0]),
   ]
 }

@@ -30,6 +30,7 @@ import support/already_there
 import support/fixture_tables
 import support/message_support
 import support/quest_plan_support
+import support/route_bot_support
 import support/tutorial_bot_support
 import tools/owned_test
 
@@ -484,6 +485,33 @@ pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named
     as words
 }
 
+pub fn the_report_names_each_item_put_on_and_each_refused_with_its_code_test() -> Nil {
+  use <- owned_test.run(5000)
+  let words = fn(notes) {
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered(notes),
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  }
+  // Each as a play of a route passes on what the bot told.
+  let told =
+    words(list.map(
+      [
+        bot_state.Equipped(item2_id: 30_459, refused: None),
+        bot_state.Equipped(item2_id: 13_523, refused: Some(42)),
+      ],
+      route_bot_support.note,
+    ))
+  assert string.contains(
+    told,
+    "Gear:\n  Item2 30459 put on\n  Item2 13523 refused with code 42",
+  )
+    as told
+  assert !string.contains(words([]), "Gear:")
+    as "no section for a run with none"
+}
+
 pub fn the_report_counts_the_strikes_left_hit_and_without_time_test() -> Nil {
   use <- owned_test.run(60_000)
   let came = fn(spell4_id, came) { report.Telegraph(spell4_id:, came:) }
@@ -517,4 +545,23 @@ pub fn the_report_counts_the_strikes_left_hit_and_without_time_test() -> Nil {
     "Fights:\n  time in the turns of fights: 60000 ms\n  damage dealt: 3000, 3000 a fight minute\n  damage taken: 1500, 1500 a fight minute",
   )
     as words
+}
+
+pub fn a_walk_ordered_behind_a_door_is_told_on_the_ground_alone_test() -> Nil {
+  use <- owned_test.run(5000)
+  // The route orders a walk to the next leg's node wherever the bot stands. Behind a door the
+  // bot takes the way back first, and the order comes again on the ground.
+  let walk = fn(away) {
+    route_bot_support.walk_note(
+      away:,
+      from_zone: 13,
+      to_zone: 29,
+      from: #(0.0, 0.0, 0.0),
+      to: #(3.0, 0.0, 4.0),
+    )
+  }
+  assert walk(None)
+    == Some(Stood(Walked(from_zone: 13, to_zone: 29, metres: 5.0)))
+  // Between a place of World 1833 and one of the leg's world no distance lies.
+  assert walk(Some(1833)) == None
 }

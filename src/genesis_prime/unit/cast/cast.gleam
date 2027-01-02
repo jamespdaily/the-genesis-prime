@@ -2003,8 +2003,8 @@ fn aimed_in_range(
 /// (`opcode.0xb3`, `0x14039d4a0`): no cast and no delay, so the use is `Activated` at
 /// once. `unit_of` says what the unit the message names is, or `Error(Nil)` for a unit
 /// that is no creature or object the caster's client shows. The client sends 0xb3 only
-/// from its click of an offered interaction within reach (`0x14039d2c0`, range
-/// `activate.use_limits`) and only when the creature's pick is spell 0 (`0x14039d510`),
+/// from its click of an offered interaction within reach (`0x14039d2c0`, the unit's
+/// `UsedUnit.limits`) and only when the creature's pick is spell 0 (`0x14039d510`),
 /// so a dead creature, a unit out of reach, one the server does not offer, one whose pick is
 /// a spell and one the server cannot pick for are logged and change nothing.
 pub fn activate_unit(
@@ -2048,6 +2048,7 @@ pub fn activate_unit(
       checklist_index:,
       body: unit,
       offered:,
+      limits:,
       link: activate.NoLink,
       ..,
     ))
@@ -2057,12 +2058,13 @@ pub fn activate_unit(
         checklist_index:,
         body: unit,
         offered:,
+        limits:,
         link: activate.OpenLink,
         ..,
       )) ->
       case
         activate.range_of(
-          limits: activate.use_limits,
+          limits:,
           caster: activate.Body(place: caster.place, radius: caster_radius),
           target: unit,
         ),
@@ -2108,7 +2110,7 @@ pub fn activate_unit(
         }
         activate.Within, False ->
           declined(
-            "names a unit that is not offered: no open objective with its bit clear and no path mission counts a use of it",
+            "names a unit that is not offered: no open objective with its bit clear and no path mission counts a use of it, and it is no exit",
           )
         activate.TooClose, _ | activate.TooFar, _ | activate.TooHigh, _ ->
           declined("names a unit out of the interaction range")
@@ -7501,14 +7503,19 @@ fn go(
         quest_advances_armed(cast:, cast_id:, caster:, aimed:, live:)
       let #(cast, charge_gives) =
         charges_given(cast:, cast_id:, caster:, aimed:, live:)
-      let cast =
-        cast_tick.kept_after_go(
-          cast:,
-          caster:,
-          spell:,
-          cast_id:,
-          unit_id: live.primary_target,
-        )
+      // Only a quest button's tool is kept: an ability that missed its target, or that the
+      // target was immune to, holds nothing on it and may be cast at it again.
+      let cast = case live.pressed == Some(QuestButton) {
+        True ->
+          cast_tick.kept_after_go(
+            cast:,
+            caster:,
+            spell:,
+            cast_id:,
+            unit_id: live.primary_target,
+          )
+        False -> cast
+      }
       #(
         cast,
         list.flatten([

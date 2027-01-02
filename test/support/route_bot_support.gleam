@@ -19,6 +19,7 @@ import bots/game_client
 import bots/quest_plan
 import bots/route_bot.{type Leg}
 import bots/route_bot/bot_state
+import bots/route_bot/doors
 import bots/route_bot/report
 import bots/row_data
 import bots/tutorial_bot
@@ -34,6 +35,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
 import genesis_prime/data/table/taxi_node
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/cave_pads
 import genesis_prime/data/world/start_place
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/platform/step/runtime
@@ -41,6 +43,7 @@ import genesis_prime/platform/store/store.{AccountId}
 import genesis_prime/root/content/spawn as content_spawn
 import genesis_prime/shared/creature/creature_quest
 import genesis_prime/shared/player/top_zone
+import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/erlang/process.{type Subject}
 import gleam/float
@@ -75,6 +78,10 @@ pub type Play {
     prepared: Option(#(route_bot.Leg, Int)),
     onward: fn(route_bot.Leg) -> Option(route_bot.Leg),
     limits: route_bot.Limits,
+    /// Quests marked done before the start, a stand-in for playing them.
+    done: List(Int),
+    /// The quests the run takes up, none for every quest.
+    only: Option(Set(Int)),
   )
 }
 
@@ -93,12 +100,14 @@ type Entered {
 }
 
 /// What one callback of the route leaves for the next: the world the bot is in, its leg,
-/// the leg it was sent on to (with what the report says of the leaving, for a leg with an
-/// exit), what the leg's exit was at the last turn, and why the rule stopped.
+/// the world behind a door it went into, the leg it was sent on to (with what the report
+/// says of the leaving, for a leg with an exit), what the leg's exit was at the last turn,
+/// and why the rule stopped.
 type Now {
   Now(
     world_id: Int,
     leg: Leg,
+    away: Option(Int),
     sent: Option(#(Leg, Option(report.ZoneLeft))),
     exit: Option(report.Unused),
     reason: Option(route_bot.Reason),
@@ -320,7 +329,15 @@ pub fn play(
       world:,
       play:,
       creation:,
-      sources: setup.sources,
+      sources: quest_plan.Sources(
+        ..setup.sources,
+        doors: doors_of(
+          world,
+          side: creation.faction_id,
+          pads: setup.sources.teleporters,
+        ),
+        only: play.only,
+      ),
       family:,
       tell:,
       stood:,
@@ -333,7 +350,14 @@ pub fn play(
   }
   process.send(
     route.now,
-    Now(world_id: 0, leg: entered.first, sent: None, exit: None, reason: None),
+    Now(
+      world_id: 0,
+      leg: entered.first,
+      away: None,
+      sent: None,
+      exit: None,
+      reason: None,
+    ),
   )
   // The world the character entered in: the tutorial's for one played from its creation.
   arrived(route.now, entered.entry)
@@ -364,18 +388,7 @@ pub fn play(
         respawn_waited: fn(creature_ids, ms) {
           tell(report.Waited(creature_ids:, ms:))
         },
-        told: fn(told) {
-          tell(case told {
-            bot_state.Fell(died:, level:, strikers:) ->
-              report.Fell(died:, level:, strikers:)
-            bot_state.LeftAlone(creature_id:, why:) ->
-              report.LeftAlone(creature_id:, why:)
-            bot_state.Telegraph(spell4_id:, came:) ->
-              report.Telegraph(spell4_id:, came:)
-            bot_state.Fought(ms:, dealt:, taken:) ->
-              report.Fought(ms:, dealt:, taken:)
-          })
-        },
+        told: fn(told) { tell(note(told)) },
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
@@ -387,6 +400,21 @@ pub fn play(
     )
   game_client.close(game: entered.game)
   ended(route, played)
+}
+
+/// The report's note of what the bot told.
+pub fn note(told: bot_state.Told) -> report.Note {
+  case told {
+    bot_state.Fell(died:, level:, strikers:) ->
+      report.Fell(died:, level:, strikers:)
+    bot_state.LeftAlone(creature_id:, why:) ->
+      report.LeftAlone(creature_id:, why:)
+    bot_state.Telegraph(spell4_id:, came:) ->
+      report.Telegraph(spell4_id:, came:)
+    bot_state.Fought(ms:, dealt:, taken:) -> report.Fought(ms:, dealt:, taken:)
+    bot_state.Equipped(item2_id:, refused:) ->
+      report.Equipped(item2_id:, refused:)
+  }
 }
 
 /// What a fight's character wears: the Novice set of its creation, or the gear of its level, as
@@ -434,6 +462,26 @@ pub fn fight_with(
   fight fight: Fight,
   changed changed: fn(bot_state.Env) -> bot_state.Env,
 ) -> Fought {
+  played_once(
+    world:,
+    fight:,
+    holding: fn(_, _) { Nil },
+    told: [],
+    first: bot_state.HuntOne(creatures: [fight.creature]),
+    changed:,
+  )
+}
+
+/// `fight_with` for a character that `holding` gives more to before its entry, whose route
+/// takes the one turn `first` and ends. `told` is heard after the entry's own frames.
+pub fn played_once(
+  world world: World,
+  fight fight: Fight,
+  holding holding: fn(pog.Connection, Int) -> Nil,
+  told told: List(Frame),
+  first first: bot_state.Turn,
+  changed changed: fn(bot_state.Env) -> bot_state.Env,
+) -> Fought {
   let started = world.started
   let settings = started.settings
   let assert Ok(creation) =
@@ -474,9 +522,11 @@ pub fn fight_with(
       #(game, character_id)
     }
   }
+  holding(pool, character_id)
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let entry = list.append(entry, told)
   let heard = process.new_subject()
   let turned = process.new_subject()
   let played =
@@ -513,7 +563,7 @@ pub fn fight_with(
           {
             [] -> {
               process.send(turned, Nil)
-              bot_state.HuntOne(creatures: [fight.creature])
+              first
             }
             [_, ..] -> {
               process.send(turned, Nil)
@@ -650,8 +700,29 @@ fn arrived(now: Subject(Now), frames: List(Frame)) -> Nil {
   }
 }
 
-/// The leg's zones and world in place of the landing's, the player's facts kept, with the
-/// creatures spawned where the leg's exit lands. The start leg of the creation's landing is
+/// The doors the server's stored exits and teleporter pads make for the side, with the
+/// creatures each world stands.
+fn doors_of(
+  world: World,
+  side side: Int,
+  pads pads: List(cave_pads.PlacePad),
+) -> doors.Doors {
+  let loaded =
+    table_store.with_content(
+      tables: world.tables,
+      key: world.started.settings.world.spawns,
+    )
+  doors.of(
+    side:,
+    exits: row_data.exits(tables: loaded),
+    pads:,
+    stands: world.spawned,
+    legs: route_bot.door_legs(),
+  )
+}
+
+/// The leg's zones, world and doors in place of the landing's, the player's facts kept, with
+/// the creatures spawned where the leg's exit lands. The start leg of the creation's landing is
 /// that landing itself, so its family is the creation's.
 fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
   let family = case leg.level == 1 && leg.world == route.family.world_id {
@@ -680,6 +751,7 @@ fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
   quest_plan.Sources(
     ..route.sources,
     zone_family: Some(quest_plan.Family(..family, past_exit:)),
+    doors: doors.standing_in(doors: route.sources.doors, world: leg.world),
   )
 }
 
@@ -782,6 +854,8 @@ fn prepared(route route: Route, leg leg: Leg, level level: Int) -> Entered {
       zones:,
       side: route_bot.side_of(faction_id: creation.faction_id),
     )
+    |> list.append(route.play.done)
+    |> list.unique
   list.index_map(done, fn(quest_id, at) {
     game_client.say(
       game:,
@@ -859,9 +933,10 @@ fn giver_place(
 }
 
 /// Where the server's move takes the route: on in the leg's exit's landing, when the world
-/// is that leg's.
+/// is that leg's; else through a door, with the leg kept.
 fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
-  case held(route.now).leg.exit {
+  let now = held(route.now)
+  case now.leg.exit {
     Some(exit) if exit.lands_in.world == world_id -> {
       let to = exit.lands_in
       sent_on(
@@ -871,8 +946,35 @@ fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
       )
       Some(onward_to(route, to))
     }
-    _ -> None
+    _ -> through_a_door(route, now, world_id)
   }
+}
+
+/// The same leg on the other side of a door: in the world a door leads to, or back in the
+/// leg's from one. None for any other move, as a Holocrypt's on the ground.
+fn through_a_door(
+  route: Route,
+  now: Now,
+  world_id: Int,
+) -> Option(bot_state.Onward) {
+  let doors = route.sources.doors
+  let #(door, away) = case doors.to(doors:, world: world_id), now.away {
+    Some(door), _ -> #(Some(door), Some(world_id))
+    None, Some(from) if world_id == now.leg.world -> #(
+      doors.back(doors:, from:),
+      None,
+    )
+    None, _ -> #(None, now.away)
+  }
+  use door <- option.map(door)
+  hold(route.now, fn(now) { Now(..now, away:) })
+  bot_state.Onward(
+    leg: bot_state.SameLeg,
+    zone: start_place.world_zone_id(door.landing),
+    sources: leg_sources(route, now.leg),
+    spawns: Some(spawned(route.world, world_id)),
+    places: places(route.world, world_id),
+  )
 }
 
 fn sent_on(route: Route, to: Leg, how: Option(report.ZoneLeft)) -> Nil {
@@ -899,7 +1001,9 @@ fn left(
     Some(how) -> route.tell(report.StartZone(now.leg.zone, how))
     None -> Nil
   }
-  hold(route.now, fn(now) { Now(..now, leg: to, sent: None, exit: None) })
+  hold(route.now, fn(now) {
+    Now(..now, leg: to, away: None, sent: None, exit: None)
+  })
 }
 
 /// What the leg's exit is for this bot: none for a leg with no exit.
@@ -992,28 +1096,46 @@ fn travel(
     True -> bot_state.RideTo(node_id:, onward:)
     False -> {
       let place = node_place(world.tables, node_id)
-      let assert Ok(metres) =
-        float.square_root(
-          square(place.0 -. standing.at.0)
-          +. square(place.1 -. standing.at.1)
-          +. square(place.2 -. standing.at.2),
-        )
-        as "a sum of squares has a root"
-      route.tell(
-        report.Stood(report.Walked(
+      case
+        walk_note(
+          away: held(route.now).away,
           from_zone: from.zone,
           to_zone: to.zone,
-          metres:,
-        )),
-      )
+          from: standing.at,
+          to: place,
+        )
+      {
+        Some(note) -> route.tell(note)
+        None -> Nil
+      }
       bot_state.WalkTo(place:, onward:)
     }
   }
 }
 
+/// The note of a walk to the next leg, none for one ordered behind a door (`away` is the
+/// world there): the bot takes the way back first, the order comes again on the ground, and
+/// no distance lies between places of two worlds.
+pub fn walk_note(
+  away away: Option(Int),
+  from_zone from_zone: Int,
+  to_zone to_zone: Int,
+  from from: #(Float, Float, Float),
+  to to: #(Float, Float, Float),
+) -> Option(report.Note) {
+  use <- bool.guard(when: option.is_some(away), return: None)
+  let assert Ok(metres) =
+    float.square_root(
+      square(to.0 -. from.0) +. square(to.1 -. from.1) +. square(to.2 -. from.2),
+    )
+    as "a sum of squares has a root"
+  Some(report.Stood(report.Walked(from_zone:, to_zone:, metres:)))
+}
+
 /// The leg's zone, with what the bot loads for it.
 fn onward_to(route: Route, to: Leg) -> bot_state.Onward {
   bot_state.Onward(
+    leg: bot_state.NewLeg,
     zone: to.zone,
     sources: leg_sources(route, to),
     spawns: Some(spawned(route.world, to.world)),

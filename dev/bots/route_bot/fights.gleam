@@ -251,8 +251,15 @@ fn fought_out(
 }
 
 fn given_up(bot: Bot, unit_id: Int) -> Bot {
+  let bot = gave_up_on(bot, unit_id)
   let given_up = set.insert(bot.foes.given_up, unit_id)
   Bot(..bot, foes: fight_plan.Foes(..bot.foes, given_up:))
+}
+
+/// The bot that has noted, for its hunt, a fight it gave up on the unit.
+fn gave_up_on(bot: Bot, unit_id: Int) -> Bot {
+  let gave_up_on = set.insert(bot.foes.gave_up_on, unit_id)
+  Bot(..bot, foes: fight_plan.Foes(..bot.foes, gave_up_on:))
 }
 
 /// Goes on with the fight unless the bot does not fight the unit alone, before any press on
@@ -747,7 +754,10 @@ fn fight_turns(
             True, _ -> again(bot, turns, progress)
             False, False -> again(given_up(bot, struck), turns, progress)
             False, True ->
-              Error(Blocked(bot:, reason: unended_reason(struck, unended)))
+              Error(Blocked(
+                bot: gave_up_on(bot, struck),
+                reason: unended_reason(struck, unended),
+              ))
           }
       }
     }

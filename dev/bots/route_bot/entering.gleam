@@ -5,7 +5,7 @@ import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{
   type Bot, type Going, type Halt, type Onward, AtExit, Blocked, Bot, Env, Going,
-  Hunting, Kept, OnStep,
+  Hunting, Kept, NewLeg, OnStep, SameLeg,
 }
 import bots/route_bot/hearing
 import bots/route_bot/moving
@@ -30,11 +30,34 @@ pub fn left_behind(bot: Bot) -> Result(quest_plan.Refusals, quest_plan.Reason) {
   quest_plan.refused(sources: bot.env.sources, log: bot.log)
 }
 
-/// The bot in its next zone: the route told what it leaves behind, the new zone's sources
-/// loaded and the hunt begun afresh.
+/// The bot in the zone it goes on in, with that zone's sources loaded. In a new leg the route
+/// is told what the bot leaves behind and the hunt begins afresh; in the same leg, on the
+/// other side of a door, both go on.
 pub fn arrived(
   bot: Bot,
   onward onward: Onward,
+  refusals refusals: Result(quest_plan.Refusals, quest_plan.Reason),
+) -> Bot {
+  let bot = case onward.leg {
+    NewLeg -> next_leg(bot, refusals:)
+    SameLeg -> bot
+  }
+  Bot(
+    ..bot,
+    empty: dict.new(),
+    env: Env(
+      ..bot.env,
+      sources: onward.sources,
+      spawns: onward.spawns,
+      places: onward.places,
+    ),
+  )
+}
+
+/// The bot as a new leg begins: the route told what the old one left, its hunts and its
+/// tried exit forgotten, and the deaths of both.
+fn next_leg(
+  bot: Bot,
   refusals refusals: Result(quest_plan.Refusals, quest_plan.Reason),
 ) -> Bot {
   case bot.going {
@@ -50,6 +73,7 @@ pub fn arrived(
         level_kills: #(0, 0),
         hunt_over: None,
         failed_hunts: 0,
+        left_out_of_hunts: set.new(),
         exit_tried: False,
       )
     })
@@ -60,17 +84,7 @@ pub fn arrived(
         OnStep(..) -> True
       }
     })
-  Bot(
-    ..bot,
-    deaths:,
-    empty: dict.new(),
-    env: Env(
-      ..bot.env,
-      sources: onward.sources,
-      spawns: onward.spawns,
-      places: onward.places,
-    ),
-  )
+  Bot(..bot, deaths:)
 }
 
 /// The maximum health in the player's creation, cut to whole points as
@@ -202,7 +216,11 @@ pub fn followed(bot: Bot) -> Result(Bot, Halt) {
   case onward_of(bot) {
     None -> entered_world(bot, zone: bot.zone, what: "the new world")
     Some(onward) -> {
-      let refusals = left_behind(bot)
+      // Only a new leg tells what is left behind, and asking costs a check of every quest.
+      let refusals = case onward.leg {
+        NewLeg -> left_behind(bot)
+        SameLeg -> Ok(quest_plan.no_refusals)
+      }
       use bot <- result.map(entered_world(
         bot,
         zone: onward.zone,

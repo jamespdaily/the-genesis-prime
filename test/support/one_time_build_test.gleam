@@ -72,6 +72,11 @@ fn builds() -> List(Build) {
     Build(family: "name", measure: Measured(35)),
     Build(family: "\"planted_codec_test.run\"", measure: Measured(1037)),
     Build(family: "\"prerequisite_refusals\"", measure: Open),
+    // On a busy machine; its time holds the waits for the shared database and the fixture
+    // tables.
+    Build(family: "\"quest_plan_exits\"", measure: Measured(11_413)),
+    Build(family: "\"quest_plan_goal_places\"", measure: Open),
+    Build(family: "\"quest_plan_pads\"", measure: Measured(1148)),
     Build(family: "\"quest_plan_scripts\"", measure: Measured(9376)),
     Build(
       family: "\"quest_walk_fixture_run\"",

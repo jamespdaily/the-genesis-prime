@@ -2955,6 +2955,18 @@ pub fn check(
   verdict
 }
 
+/// Whether the subject passes the prerequisite with this id: a row the tables do not hold, one
+/// that does not load and a condition the server does not read are not met.
+pub fn is_met(
+  tables tables: table_store.Tables,
+  id id: PrerequisiteId,
+  subject subject: Subject,
+) -> Bool {
+  load(id:, lookups: lookups_of(tables:))
+  |> result.map(fn(prerequisite) { check(prerequisite:, subject:) == Passes })
+  |> result.unwrap(or: False)
+}
+
 /// The prerequisite checked for what a unit's visibility prerequisite decides: as `check`,
 /// except that types 47, 27, 30, 76, 142, 167, 193 and 203, which fail every cast, effect and gossip
 /// entry, are `NotRead`, so a creature behind one stays shown.
