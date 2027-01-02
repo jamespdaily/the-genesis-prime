@@ -15,13 +15,14 @@ import genesis_prime/data/world/pane_checklist
 import gleam/int
 import gleam/list
 import support/client_tables
+import support/whole_data
 import tools/owned_test
 import unitest
 
 pub fn the_checklist_goals_the_pane_rule_changes_are_these_test() -> Nil {
   use <- owned_test.run(60_000)
-  use <- unitest.tag("real_tables")
-  use <- unitest.guard(client_tables.present())
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: [whole_data.client_tables()])
   let tables = client_tables.shared()
 
   // Each as the objective, its quest and the units added to it.
