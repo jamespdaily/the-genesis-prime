@@ -672,7 +672,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area:,
-      missing: "That one player of the quest's level wins is shown by a fight of the route bot for the events 92, 99, 148, 155, 156 and 334, and for no other event",
+      missing: "That one player of the quest's level wins is shown by a fight of the route bot for the events 92, 99, 148, 155, 156, 334 and 365, and for no other event",
     ),
     gap.Entry(
       area:,
