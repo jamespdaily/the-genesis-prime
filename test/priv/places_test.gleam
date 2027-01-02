@@ -695,6 +695,41 @@ pub fn the_six_crystals_stand_on_the_clients_floor_test() -> Nil {
     as "the client names each place"
 }
 
+/// The visual creature of each crystal goal (Creature2 38448 to 38450, CreationTypeEnum 10),
+/// with the display of its DisplayGroup 29030 and its Creature2 faction. It is what a player
+/// sees of a crystal: the harvest creature's display 21526 is an invisible model.
+const crystal_visuals = [
+  #(14_080, 38_448, 988),
+  #(14_081, 38_448, 988),
+  #(14_088, 38_449, 988),
+  #(14_091, 38_449, 988),
+  #(14_090, 38_450, 219),
+  #(14_092, 38_450, 219),
+]
+
+const visual_display = 26_848
+
+pub fn the_crystals_visual_creatures_stand_with_them_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let tables = fixture_tables.shared()
+  let database =
+    database_support.new_database_with_places(on: database_support.shared())
+  let stands =
+    list.filter(content_support.stored_spawns(database:), fn(row) {
+      row.world_id == 1421
+      && list.contains([38_448, 38_449, 38_450], row.creature_id)
+    })
+  assert list.length(stands) == 6 as "one at each crystal"
+  list.each(crystal_visuals, fn(expected) {
+    let #(goal_id, creature_id, faction) = expected
+    let stand = stand_at_the_marker(tables:, stands:, goal_id:, creature_id:)
+    assert stand.entity_type == 10 as "a static object"
+    assert stand.display_info_id == visual_display as "the crystal's model"
+    assert stand.faction_id == faction && stand.base_faction_id == faction
+  })
+}
+
 /// The one stand of the creature at the marker of the goal, position and facing as the
 /// marker's row holds them.
 fn stand_at_the_marker(
