@@ -65,6 +65,7 @@ import support/fixture_tables
 import support/frame_peer
 import support/loadout_support
 import support/message_support
+import support/planted_table
 import support/quest_plan_support
 
 /// The unit of the character of the client's vector `vector.opcode.0x262.roxo_alive`
@@ -783,6 +784,27 @@ pub fn strike_leaving(
       },
     )
   })
+}
+
+/// The sources of the Exile in the Northern Wilds with a spawn of these creatures, on the
+/// fixture's tables with `edits`; `name` stands for one list of edits
+/// (`fixture_tables.stored_changes`). The call of quest 4526 (CommunicatorMessages 2082, which
+/// rings anywhere in World 426) delivers nothing here: its giver is in no spawn of these runs,
+/// so a route would take it by its call ahead of the quest each run is about.
+pub fn wilds_sources(
+  name name: String,
+  edits edits: List(#(String, Int, List(#(String, planted_table.Cell)))),
+  spawned spawned: List(Int),
+) -> quest_plan.Sources {
+  quest_plan_support.zone_sources_over(
+    tables: fixture_tables.stored_changes(name:, edits: [
+      #("CommunicatorMessages", 2082, [
+        #("questIdDelivered", planted_table.Integer(0)),
+      ]),
+      ..edits
+    ]),
+    spawned: set.from_list(spawned),
+  )
 }
 
 /// What the scripted server writes to a tool press that counts: the `progress`th of `of`.

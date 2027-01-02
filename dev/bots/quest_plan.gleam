@@ -4095,6 +4095,14 @@ pub fn cast_interaction_base(
     creature:,
     subject: pressing_subject(sources:, log:),
   ))
+  spell_interaction_base(tables:, spell4_id:)
+}
+
+/// `interaction_base` of a cast of the spell, as the press of its button casts it.
+pub fn spell_interaction_base(
+  tables tables: table_store.Tables,
+  spell4_id spell4_id: Int,
+) -> Result(Int, Nil) {
   use base_id <- result.try(base_of(tables:, spell4_id:))
   interaction_of(tables:, base_id:)
 }
