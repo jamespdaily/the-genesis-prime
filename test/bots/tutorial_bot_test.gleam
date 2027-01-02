@@ -8466,10 +8466,10 @@ pub fn a_hunt_leaves_a_creature_that_would_not_die_for_the_next_test() -> Nil {
   let #(run, pressed, stood, told) =
     slow_hunt_run(
       near: 11_070,
-      far: Some(11_063),
+      far: Some(battle_beast),
       turn: fn(standing) {
         case standing.kills_in_leg, standing.hunt_over {
-          0, None -> bot_state.HuntOne([11_070, 11_063])
+          0, None -> bot_state.HuntOne([11_070, battle_beast])
           _, _ -> bot_state.EndRoute
         }
       },
