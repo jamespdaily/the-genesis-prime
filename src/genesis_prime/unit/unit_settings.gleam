@@ -51,7 +51,7 @@ pub type UnitSettings {
     /// The Proxies the server plants into the client's ability trees
     /// (genesis_prime/shared/spell/server_proxy).
     server_proxies: ServerProxies,
-    /// The visibility prerequisites of each world, which the unit's end-of-step check reads
+    /// The visibility gates of each world, which the unit's end-of-step check reads
     /// (genesis_prime/unit/sight/visibility_check).
     visibility: Dict(Int, List(Gate)),
     /// How long the unit holds a cast its caster finished, as the longest an ask of the

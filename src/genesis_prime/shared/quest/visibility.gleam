@@ -1,10 +1,11 @@
-//// Which visibility prerequisites fail for a player: the set the connection tells
-//// its map, so the map shows the player only the units whose prerequisite does not
-//// fail (genesis_prime/map/map).
+//// Which units' visibility prerequisites fail for a player: the set of sight keys the
+//// connection tells its map, so the map shows the player only the units whose key does
+//// not fail (genesis_prime/map/map).
 ////
 //// ```
-//// world_entry (the Join)      ─▶ hidden_at_entry(world's prerequisites, character, place, quests)
-//// the end of each step        ─▶ hidden(world's prerequisites, the cast rule's subject)
+//// the load                    ─▶ one gate for each distinct sight key of a world
+//// world_entry (the Join)      ─▶ hidden_at_entry(world's gates, character, place, quests)
+//// the end of each step        ─▶ hidden(world's gates, the cast rule's subject)
 //// hidden changed since the last step ─▶ VisibilityChanged told to the map ─▶ the map's VisibilityChanged
 //// ```
 ////
@@ -15,6 +16,9 @@
 ////   client never tests this column itself: it only removes a unit on the server's
 ////   0x355 or 0x262 flag 128 (`Creature2.prerequisiteIdVisibility`), so the server
 ////   decides.
+//// - **A unit's own answer**: where a condition reads the check's creature (type 94,
+////   `Prerequisite.prerequisiteTypeId.94`), the key holds the unit's checklist index and
+////   the check is made with it; any other prerequisite has one key for all its units.
 //// - **At entry** the connection holds no cast and no unit yet, so the subject is the
 ////   player as the character and its place give it, with the quest log, the health it
 ////   enters at and no casts (`prerequisite.entering_subject`); every started spawn's
@@ -56,9 +60,13 @@ pub type Gate {
 /// The key of a unit of this checklist index behind the prerequisite.
 pub fn key(
   prerequisite prerequisite: Prerequisite,
-  checklist_index _checklist_index: Int,
+  checklist_index checklist_index: Int,
 ) -> SightKey {
-  EveryUnit(prerequisite.id(prerequisite:))
+  let prerequisite_id = prerequisite.id(prerequisite:)
+  case prerequisite.reads_creature(prerequisite:) {
+    True -> ListPlace(prerequisite_id:, checklist_index:)
+    False -> EveryUnit(prerequisite_id:)
+  }
 }
 
 /// The gate of a unit of this checklist index behind the prerequisite.
@@ -76,13 +84,19 @@ pub fn of_no_unit(prerequisite prerequisite: Prerequisite) -> Gate {
 }
 
 /// The keys of the gates that fail for the subject: every one whose verdict is
-/// `Fails`.
+/// `Fails`, a key of a list place judged with that place as the check's creature
+/// (`prerequisite.counting`).
 pub fn hidden(
   gates gates: List(Gate),
   subject subject: Subject,
 ) -> Set(SightKey) {
   gates
   |> list.filter(fn(gate) {
+    let subject = case gate.key {
+      EveryUnit(..) -> subject
+      ListPlace(checklist_index:, ..) ->
+        prerequisite.counting(subject:, checklist_index:)
+    }
     case
       prerequisite.check_for_visibility(
         prerequisite: gate.prerequisite,

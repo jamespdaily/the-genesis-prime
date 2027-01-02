@@ -439,7 +439,7 @@ pub opaque type State {
   /// (genesis_prime/character/vendor/vendor_sale): a play starts it empty and the Holocrypt's join
   /// keeps the stay's own, as the client keeps its Buyback tab across the world
   /// change (only a 0xBC replaces it).
-  /// `hidden` is the visibility prerequisites of the world
+  /// `hidden` is the sight keys of the world
   /// that fail for the character as it enters (genesis_prime/shared/quest/visibility
   /// `hidden_at_entry`), which the Join names and the connection then holds.
   Joining(

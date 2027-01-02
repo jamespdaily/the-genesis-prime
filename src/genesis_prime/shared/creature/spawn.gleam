@@ -827,8 +827,8 @@ pub fn select_routed(
     })
   let #(judged, loaded) = visibility_judged(tables:, judged: judged_by_checks)
   let indexes = checklist_indexes(tables:, judged:, sets:)
-  let started = started_in(judged:, indexes:, sets:)
-  let objects = sent_in(judged:, indexes:)
+  let started = started_in(judged:, indexes:, sets:, loaded:)
+  let objects = sent_in(judged:, indexes:, loaded:)
   Selection(
     worlds: worlds_of(
       started:,
@@ -915,21 +915,28 @@ fn refusal_of(row row: Row, error error: SpawnError) -> Refusal {
   )
 }
 
-/// The rows that start, each with its checklist index.
+/// The rows that start, each with its checklist index and the sight key that index gives.
 fn started_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
   sets sets: Sets,
+  loaded loaded: Dict(Int, Prerequisite),
 ) -> List(Checked) {
   list.filter_map(judged, fn(one) {
     case one {
-      Started(checked:) ->
+      Started(checked:) -> {
+        let checklist_index = index_of(indexes, checked.spawn.id)
         Ok(
           Checked(
             ..checked,
             spawn: Spawn(
               ..checked.spawn,
-              checklist_index: index_of(indexes, checked.spawn.id),
+              checklist_index:,
+              visibility: keyed(
+                loaded:,
+                key: checked.spawn.visibility,
+                checklist_index:,
+              ),
               set_id: creature_set.value_of(
                 sets:,
                 creature2_id: checked.spawn.creature_id.value,
@@ -937,27 +944,47 @@ fn started_in(
             ),
           ),
         )
+      }
       _ -> Error(Nil)
     }
   })
 }
 
-/// The static objects that are sent, each with its checklist index.
+/// The static objects that are sent, each with its checklist index and the sight key that
+/// index gives.
 fn sent_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
+  loaded loaded: Dict(Int, Prerequisite),
 ) -> List(StaticObject) {
   list.filter_map(judged, fn(one) {
     case one {
-      ObjectSent(object:, ..) ->
+      ObjectSent(object:, ..) -> {
+        let checklist_index = index_of(indexes, object.id)
         Ok(
           static_object.StaticObject(
             ..object,
-            checklist_index: index_of(indexes, object.id),
+            checklist_index:,
+            visibility: keyed(loaded:, key: object.visibility, checklist_index:),
           ),
         )
+      }
       _ -> Error(Nil)
     }
+  })
+}
+
+/// The sight key of a unit of this checklist index behind the key's prerequisite. A
+/// prerequisite that did not load keeps its key: its row is refused (`visibility_judged`).
+fn keyed(
+  loaded loaded: Dict(Int, Prerequisite),
+  key key: Option(SightKey),
+  checklist_index checklist_index: Int,
+) -> Option(SightKey) {
+  option.map(key, fn(key) {
+    dict.get(loaded, key.prerequisite_id.value)
+    |> result.map(visibility.key(prerequisite: _, checklist_index:))
+    |> result.unwrap(key)
   })
 }
 
@@ -1289,8 +1316,14 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
         | ObjectDead(..) -> one
       })
     })
-  let started = started_in(judged:, indexes: plan.indexes, sets: plan.sets)
-  let objects = sent_in(judged:, indexes: plan.indexes)
+  let started =
+    started_in(
+      judged:,
+      indexes: plan.indexes,
+      sets: plan.sets,
+      loaded: plan.loaded,
+    )
+  let objects = sent_in(judged:, indexes: plan.indexes, loaded: plan.loaded)
   let spawns = case set.contains(plan.catalog.worlds, world_id) {
     False -> None
     True ->

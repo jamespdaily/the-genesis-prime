@@ -2695,6 +2695,7 @@ pub fn unread_on_a_struck_unit(
       | MovementFlags
       | WhoItIs
       | World
+      | CheckedCreature
       | ReadElsewhere -> []
     }
   })
@@ -2737,6 +2738,9 @@ type Reading {
   NestedRow(row: Prerequisite)
   /// The difficulty of the world (143), which no unit holds.
   World
+  /// Whether a quest's checklist counts the creature of the check (94): its place on the
+  /// list, which its 0x262 carried.
+  CheckedCreature
   /// A roll, the second unit's casts, the player's own facts, or a condition the server
   /// does not read: nothing the unit holds.
   ReadElsewhere
@@ -2745,6 +2749,7 @@ type Reading {
 fn reading_of(condition condition: Condition) -> Reading {
   case condition {
     Nested(row: Some(nested), ..) -> NestedRow(row: nested)
+    TargetCounted(..) -> CheckedCreature
     Difficulty(..) -> OwnState(prerequisite_type: 179)
     CurrentFaction(..) -> OwnState(prerequisite_type: 4)
     BaseFaction(..) -> OwnState(prerequisite_type: 250)
@@ -2783,7 +2788,6 @@ fn reading_of(condition condition: Condition) -> Reading {
     | QuestState(..)
     | ObjectiveDone(..)
     | ObjectiveOpen(..)
-    | TargetCounted(..)
     | ObjectiveProgress(..)
     | NeverMet
     | ServerGated(..)
@@ -2844,6 +2848,12 @@ pub fn asks_movement_alone(prerequisite prerequisite: Prerequisite) -> Bool {
   })
 }
 
+/// Whether a condition of the prerequisite, or of a row it nests, reads the creature of the
+/// check (type 94), so that two units behind it can get different answers.
+pub fn reads_creature(prerequisite prerequisite: Prerequisite) -> Bool {
+  list.contains(readings_through(prerequisite:), CheckedCreature)
+}
+
 /// What each condition reads, those of the rows it nests in place of the row.
 fn readings_through(prerequisite prerequisite: Prerequisite) -> List(Reading) {
   list.flat_map(prerequisite.conditions, fn(condition) {
@@ -2856,6 +2866,7 @@ fn readings_through(prerequisite prerequisite: Prerequisite) -> List(Reading) {
       | CastsHeld(..) as reading
       | WhoItIs as reading
       | World as reading
+      | CheckedCreature as reading
       | ReadElsewhere as reading -> [reading]
     }
   })
@@ -2867,7 +2878,7 @@ fn held_by_the_unit(reading reading: Reading) -> Bool {
     NestedRow(row:) -> checked_by_creature(prerequisite: row)
     CastsHeld(prerequisite_type:) ->
       list.contains(ledger_types, prerequisite_type)
-    World | ReadElsewhere -> False
+    World | CheckedCreature | ReadElsewhere -> False
   }
 }
 
@@ -3000,10 +3011,12 @@ fn condition_check(
           NotRead(prerequisite_type:),
         )
         // These readings hold no type, and the one caller reads none.
-        UnitDeath | UnitHeldState | MovementFlags | WhoItIs | ReadElsewhere -> #(
-          rolls,
-          NotRead(prerequisite_type: 0),
-        )
+        UnitDeath
+        | UnitHeldState
+        | MovementFlags
+        | WhoItIs
+        | CheckedCreature
+        | ReadElsewhere -> #(rolls, NotRead(prerequisite_type: 0))
       }
     AchievedQuestAlone(quest_id:), _ ->
       case state_asked(condition:, quest_id:), reading_of(condition:) {
@@ -3020,6 +3033,7 @@ fn condition_check(
         | Error(Nil), WhoItIs
         | Error(Nil), CastsHeld(..)
         | Error(Nil), World
+        | Error(Nil), CheckedCreature
         | Error(Nil), ReadElsewhere
         -> #(rolls, NotRead(prerequisite_type: 0))
       }

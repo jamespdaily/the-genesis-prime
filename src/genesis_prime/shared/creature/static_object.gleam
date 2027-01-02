@@ -202,8 +202,8 @@ pub type StaticObject {
     world_object_id: Int,
     /// The row's WorldSocket id, sent with `world_object_id`.
     world_socket_id: Int,
-    /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
-    /// object only while this prerequisite does not fail for them
+    /// The sight key of the creature's `prerequisiteIdVisibility`, `None` for 0: the
+    /// player sees the object only while this key does not fail for them
     /// (genesis_prime/shared/quest/visibility).
     visibility: Option(SightKey),
   )

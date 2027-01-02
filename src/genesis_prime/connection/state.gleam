@@ -125,9 +125,9 @@ pub type Settings {
     /// (genesis_prime/root/content/game_number), of which a player entering the world
     /// reads its health regeneration (genesis_prime/unit/life/player_life).
     numbers: GameNumbers,
-    /// The loaded visibility prerequisites of each world, from the content load
-    /// (genesis_prime/root/content/spawn `visibility`): the prerequisites the started
-    /// spawns and sent objects of the world hide behind, which the connection checks
+    /// The visibility gates of each world, from the content load
+    /// (genesis_prime/root/content/spawn `visibility`): what the started spawns and
+    /// sent objects of the world hide behind, which the connection checks
     /// for its player to tell the map what to hide (genesis_prime/shared/quest/visibility).
     visibility: dict.Dict(Int, List(Gate)),
     /// The quests no creature gives, in the order each faction is given them, from the

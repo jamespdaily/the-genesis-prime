@@ -71,8 +71,8 @@ pub type Spawn {
     /// placed as part of, 0 for none. A creature placed with one never moves
     /// (`creature_unit_type.can_move`).
     world_object_id: Int,
-    /// The creature's `prerequisiteIdVisibility`, `None` for 0: the player sees the
-    /// creature only while this prerequisite does not fail for them
+    /// The sight key of the creature's `prerequisiteIdVisibility`, `None` for 0: the
+    /// player sees the creature only while this key does not fail for them
     /// (genesis_prime/shared/quest/visibility).
     visibility: Option(SightKey),
     /// The unit's bit in the mask of each checklist objective that counts it, 0 to 31

@@ -83,7 +83,7 @@ pub type UnitStart {
     /// a join from inside the world keeps so that a held "started moving" proc does not fire on
     /// the first move of the new stay (`movement.started_moving`); false at a play.
     moving: Bool,
-    /// The visibility prerequisites of the world that fail for the character as it enters.
+    /// The sight keys of the world that fail for the character as it enters.
     hidden: Set(SightKey),
     /// Whether the character holds a bind point, which the unit's casts read for the Recall
     /// frame's button (`lua.RecallFrame.RefreshDefaultCommand`); a bind in the stay reaches the

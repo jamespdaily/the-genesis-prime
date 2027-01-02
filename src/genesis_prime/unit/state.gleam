@@ -187,7 +187,7 @@ pub type State {
     camp: camp.Camp,
     cast: cast_state.State,
     strike: strike.State,
-    /// The visibility prerequisites of the world that fail for the player, as the join named
+    /// The sight keys of the world that fail for the player, as the join named
     /// them and the unit's end-of-step check last told its map
     /// (genesis_prime/unit/sight/visibility_check).
     hidden: Set(SightKey),

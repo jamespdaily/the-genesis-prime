@@ -196,11 +196,11 @@ pub type Told {
   /// The unit's player is in the group `group_id`, 0 for none. Taken only from a unit that is
   /// in the map.
   GroupChanged(unit: UnitAddress, group_id: Int)
-  /// The visibility prerequisites that fail for the connection's player are now
+  /// The sight keys that fail for the connection's player are now
   /// `hidden`, as its connection's end-of-step check found
   /// (genesis_prime/shared/quest/visibility `hidden`). A tell, sent only when the set
-  /// changed. The map shows the player each unit whose prerequisite left the set
-  /// and hides each unit whose prerequisite entered it, within the player's sight:
+  /// changed. The map shows the player each unit whose key left the set
+  /// and hides each unit whose key entered it, within the player's sight:
   /// a shown static object is `ObjectsSeen`, a hidden one `ObjectsUnseen`; a shown
   /// creature's spawn is seen as when it first comes in sight (`Seen`, and a
   /// creature is started for it if none lives), a hidden one is `Unseen` and its
@@ -457,10 +457,10 @@ pub type Message {
   /// for (`Joined`). `joiner` is the connection that hosts the player: the map registers it
   /// as the member of the address's group (`step.Register`) and watches it. `alive` is False for a player that
   /// enters dead (its saved health is 0, genesis_prime/unit/life/player_life `entering`),
-  /// True otherwise and for the Holocrypt's join. `hidden` is the visibility
-  /// prerequisites of the world that fail for the player (genesis_prime/shared/quest/visibility
+  /// True otherwise and for the Holocrypt's join. `hidden` is the sight keys
+  /// of the world that fail for the player (genesis_prime/shared/quest/visibility
   /// `hidden_at_entry`): the map shows it no static object and no creature whose
-  /// visibility prerequisite is in it, from the join on. An ask, answered `Joined`.
+  /// sight key is in it, from the join on. An ask, answered `Joined`.
   Join(
     joiner: ConnectionId,
     character: Character,
