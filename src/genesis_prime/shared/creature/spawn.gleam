@@ -915,7 +915,8 @@ fn refusal_of(row row: Row, error error: SpawnError) -> Refusal {
   )
 }
 
-/// The rows that start, each with its checklist index and the sight key that index gives.
+/// The rows that start, each with its checklist index and the sight key that its place on
+/// the lists gives.
 fn started_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
@@ -925,17 +926,17 @@ fn started_in(
   list.filter_map(judged, fn(one) {
     case one {
       Started(checked:) -> {
-        let checklist_index = index_of(indexes, checked.spawn.id)
+        let place = list_place(indexes, checked.spawn.id)
         Ok(
           Checked(
             ..checked,
             spawn: Spawn(
               ..checked.spawn,
-              checklist_index:,
+              checklist_index: option.unwrap(place, 0),
               visibility: keyed(
                 loaded:,
                 key: checked.spawn.visibility,
-                checklist_index:,
+                list_place: place,
               ),
               set_id: creature_set.value_of(
                 sets:,
@@ -951,7 +952,7 @@ fn started_in(
 }
 
 /// The static objects that are sent, each with its checklist index and the sight key that
-/// index gives.
+/// its place on the lists gives.
 fn sent_in(
   judged judged: List(Judged),
   indexes indexes: Dict(SpawnId, Int),
@@ -960,12 +961,16 @@ fn sent_in(
   list.filter_map(judged, fn(one) {
     case one {
       ObjectSent(object:, ..) -> {
-        let checklist_index = index_of(indexes, object.id)
+        let place = list_place(indexes, object.id)
         Ok(
           static_object.StaticObject(
             ..object,
-            checklist_index:,
-            visibility: keyed(loaded:, key: object.visibility, checklist_index:),
+            checklist_index: option.unwrap(place, 0),
+            visibility: keyed(
+              loaded:,
+              key: object.visibility,
+              list_place: place,
+            ),
           ),
         )
       }
@@ -974,18 +979,21 @@ fn sent_in(
   })
 }
 
-/// The sight key of a unit of this checklist index behind the key's prerequisite. A
-/// prerequisite that did not load keeps its key: its row is refused (`visibility_judged`).
+/// The sight key of a unit behind the key's prerequisite. A unit no checklist counts
+/// (`list_place` `None`) has no place a condition could ask about, so it keeps the key of
+/// every unit; so does a prerequisite that did not load, whose row is refused
+/// (`visibility_judged`).
 fn keyed(
   loaded loaded: Dict(Int, Prerequisite),
   key key: Option(SightKey),
-  checklist_index checklist_index: Int,
+  list_place list_place: Option(Int),
 ) -> Option(SightKey) {
-  option.map(key, fn(key) {
-    dict.get(loaded, key.prerequisite_id.value)
-    |> result.map(visibility.key(prerequisite: _, checklist_index:))
-    |> result.unwrap(key)
-  })
+  use key <- option.map(key)
+  case list_place, dict.get(loaded, key.prerequisite_id.value) {
+    Some(checklist_index), Ok(prerequisite) ->
+      visibility.key(prerequisite:, checklist_index:)
+    None, _ | _, Error(Nil) -> key
+  }
 }
 
 /// The prerequisite a sight key asks.
@@ -1170,7 +1178,7 @@ pub fn plan_routed(
       |> set.delete(0)
       |> set.to_list
       |> list.sort(int.compare),
-    indexes: checklist_index.assign(
+    indexes: checklist_index.listed(
       tables:,
       candidates: list.reverse(candidates),
       counted: place_count.counted_groups(tables:),
@@ -1366,8 +1374,8 @@ pub fn judge_world(plan plan: Plan, world_id world_id: Int) -> WorldJudged {
   )
 }
 
-/// The checklist index of each spawn and object the load keeps, in the order the
-/// rows came (`checklist_index.assign`).
+/// The checklist index of each spawn and object the load keeps and a checklist counts, in
+/// the order the rows came (`checklist_index.listed`).
 fn checklist_indexes(
   tables tables: table_store.Tables,
   judged judged: List(Judged),
@@ -1405,7 +1413,7 @@ fn checklist_indexes(
     }
   })
   |> fn(candidates) {
-    checklist_index.assign(
+    checklist_index.listed(
       tables:,
       candidates:,
       counted: place_count.counted_groups(tables:),
@@ -1434,8 +1442,9 @@ pub fn checklist_candidate(
   )
 }
 
-fn index_of(indexes: Dict(SpawnId, Int), spawn_id: SpawnId) -> Int {
-  dict.get(indexes, spawn_id) |> result.unwrap(0)
+/// The unit's place on the checklists, `None` for a unit none counts.
+fn list_place(indexes: Dict(SpawnId, Int), spawn_id: SpawnId) -> Option(Int) {
+  dict.get(indexes, spawn_id) |> option.from_result
 }
 
 /// Whether `select` starts or sends a row of the entity type, as a creature or as

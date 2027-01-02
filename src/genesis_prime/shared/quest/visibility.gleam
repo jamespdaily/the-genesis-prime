@@ -17,8 +17,9 @@
 ////   0x355 or 0x262 flag 128 (`Creature2.prerequisiteIdVisibility`), so the server
 ////   decides.
 //// - **A unit's own answer**: where a condition reads the check's creature (type 94,
-////   `Prerequisite.prerequisiteTypeId.94`), the key holds the unit's checklist index and
-////   the check is made with it; any other prerequisite has one key for all its units.
+////   `Prerequisite.prerequisiteTypeId.94`), the key of a unit a checklist counts holds its
+////   checklist index and the check is made with it; any other prerequisite, and a unit on
+////   no checklist, has one key for all units, checked with no creature.
 //// - **At entry** the connection holds no cast and no unit yet, so the subject is the
 ////   player as the character and its place give it, with the quest log, the health it
 ////   enters at and no casts (`prerequisite.entering_subject`); every started spawn's
