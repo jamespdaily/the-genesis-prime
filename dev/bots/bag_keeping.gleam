@@ -62,10 +62,16 @@ fn used_by(
   quests quests: List(Int),
 ) -> List(Int) {
   use quest_id <- list.flat_map(quests)
-  case quest_row.quest_of(tables:, id: quest_id) {
-    Ok(quest) -> {
-      let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
-        as "the row that quest_of read"
+  let read = {
+    use quest <- result.try(quest_row.quest_of(tables:, id: quest_id))
+    use row <- result.map(
+      quest2.get(tables:, id: Quest2Id(quest_id))
+      |> result.replace_error(quest_row.NoQuestRow),
+    )
+    #(quest, row)
+  }
+  case read {
+    Ok(#(quest, row)) -> {
       let collected =
         list.filter_map(quest.objectives, fn(objective) {
           objective_kind.collected_item(objective.kind)
