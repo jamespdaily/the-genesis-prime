@@ -243,7 +243,8 @@ pub fn windowed(
 
 /// Presses the button of the tool's spell at the nearest unit not yet pressed of any of the
 /// creatures (the client's 0x9d, with the unit's position), lets the cast time pass and reads
-/// what its go counts. A spell that asks for a calm target (`quest_plan.needs_calm_target`)
+/// what its go counts. The window a spell opens at the client is answered as the client
+/// answers it (`windowed`). A spell that asks for a calm target (`quest_plan.needs_calm_target`)
 /// is not pressed at a unit that fights (`find_calm`), and the bot stands at the place beside
 /// the unit with the fewest hostile units within their aggro range (`quiet_place`). A press
 /// the server refuses ends the path with its refusal.
@@ -408,9 +409,26 @@ fn wounded_press(
             cast_ms: tool.cast_ms,
           )
       }
-    PressConfirmed(..) -> {
-      let #(bot, go) =
-        after_the_cast(bot:, began:, unit_id:, cast_ms: tool.cast_ms)
+    PressConfirmed(server_cast_id:) -> {
+      // A window's answers take the cast time, and the go they bring is read below.
+      let #(bot, cast_ms) = case
+        quest_plan.spell_interaction_base(
+          tables: bot.env.sources.tables,
+          spell4_id: tool.spell4_id,
+        )
+      {
+        Ok(spell4_base_id) -> #(
+          windowed(
+            bot:,
+            cast_id: server_cast_id,
+            spell4_base_id:,
+            cast_ms: tool.cast_ms,
+          ).0,
+          0,
+        )
+        Error(Nil) -> #(bot, tool.cast_ms)
+      }
+      let #(bot, go) = after_the_cast(bot:, began:, unit_id:, cast_ms:)
       let counted = fn(bot: Bot) {
         let bot =
           bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
@@ -627,7 +645,17 @@ fn played_press(
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
   case answered {
-    PressConfirmed(..) -> waiting.gone(bot:, cast_ms:)
+    PressConfirmed(server_cast_id:) ->
+      case
+        quest_plan.spell_interaction_base(
+          tables: bot.env.sources.tables,
+          spell4_id:,
+        )
+      {
+        Ok(spell4_base_id) ->
+          interacted(bot:, cast_id: server_cast_id, spell4_base_id:, cast_ms:)
+        Error(Nil) -> waiting.gone(bot:, cast_ms:)
+      }
     PressRefusedWith(results:) -> {
       let stop = fights.refusal(bot:, client_cast_id:, results:)
       Error(ending_the_goal(Stopped(bot:, stop:)))
