@@ -14,7 +14,6 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/leave_ride_request
 import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_cc_state_ended
-import genesis_prime/data/message/unit_create_static
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
 import genesis_prime/data/message/unit_float_stat_changed
 import genesis_prime/data/message/unit_stat_value
@@ -434,12 +433,8 @@ fn learn(creatures: Dict(Int, Int), frame: Frame) -> Dict(Int, Int) {
           dict.insert(creatures, unit.unit_id, unit.creature_id)
         Ok(game_client.HarvestCreated(unit:)) ->
           dict.insert(creatures, unit.unit_id, unit.creature_id)
-        Ok(game_client.ObjectCreated(unit_id:, ..)) ->
-          unit_create_static.decode(frame.body)
-          |> result.map(fn(object) {
-            dict.insert(creatures, unit_id, object.creature_id)
-          })
-          |> result.unwrap(or: creatures)
+        Ok(game_client.ObjectCreated(unit_id:, creature_id:, ..)) ->
+          dict.insert(creatures, unit_id, creature_id)
         Ok(game_client.PlayerCreated(..))
         | Ok(game_client.GhostCreated(..))
         | Ok(game_client.PickupCreated(..))

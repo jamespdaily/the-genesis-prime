@@ -12,6 +12,9 @@
 ////   refused.
 //// - `--quests <n>` and `--minutes <n>` (30 when not given) bound the run.
 //// - `--grant-fare` grants a fare the character is short of, as a stand-in.
+//// - `--done <quest id>`, once for each quest, marks it done before the start, as a stand-in,
+////   for a leg played with `--leg`.
+//// - `--only <quest id,quest id>` takes up no other quest, as a stand-in.
 ////
 //// The server is the in-process one with a driven clock, over the world a play server holds
 //// (`route_bot_support.fill_world`: the migrations, the place files, the folder's spawn rows,
@@ -32,6 +35,8 @@ import gleam/io
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/set
+import gleam/string
 import support/client_tables
 import support/fixed_seed
 import support/route_bot_support
@@ -41,7 +46,7 @@ import tools/dev_exit
 /// between actions, and one action that does not return is ended by the wall limit.
 const grace_ms = 120_000
 
-type Asked {
+pub type Asked {
   Asked(
     creation: Option(Int),
     leg: Option(Int),
@@ -49,28 +54,20 @@ type Asked {
     quests: Option(Int),
     minutes: Int,
     grant_fare: Bool,
+    /// `--done`: quests marked done before the start.
+    done: List(Int),
+    /// `--only`: the quests the run takes up, none for every quest.
+    only: Option(List(Int)),
   )
 }
 
 /// Why the arguments are refused.
-type Refused {
+pub type Refused {
   Refused(words: String)
 }
 
 pub fn main() -> Nil {
-  let asked = case
-    parsed(
-      argv.load().arguments,
-      Asked(
-        creation: None,
-        leg: None,
-        level: None,
-        quests: None,
-        minutes: 30,
-        grant_fare: False,
-      ),
-    )
-  {
+  let asked = case asked(argv.load().arguments) {
     Ok(asked) -> asked
     Error(Refused(words:)) -> refuse(words)
   }
@@ -135,6 +132,8 @@ pub fn main() -> Nil {
               one_leg: prepared != None,
               grant_fare: asked.grant_fare,
             ),
+            done: asked.done,
+            only: option.map(asked.only, set.from_list),
           ),
           tell:,
           stood: fn(_) { Nil },
@@ -142,12 +141,50 @@ pub fn main() -> Nil {
       },
     )
   io.println("route_world: seed name " <> name)
-  list.each(held, fn(line) { io.println("route_world: " <> line) })
+  list.each(list.append(held, stand_ins(asked)), fn(line) {
+    io.println("route_world: " <> line)
+  })
   io.println(
     "route_world: the server started in " <> int.to_string(built_ms) <> " ms",
   )
   io.println(report.render(tables: world.tables, gathered:, ending:))
   dev_exit.halt(0)
+}
+
+/// What the arguments ask for.
+pub fn asked(arguments: List(String)) -> Result(Asked, Refused) {
+  parsed(
+    arguments,
+    Asked(
+      creation: None,
+      leg: None,
+      level: None,
+      quests: None,
+      minutes: 30,
+      grant_fare: False,
+      done: [],
+      only: None,
+    ),
+  )
+}
+
+/// The report's lines for what the run was given in place of play.
+pub fn stand_ins(asked asked: Asked) -> List(String) {
+  let done =
+    list.map(asked.done, fn(quest_id) {
+      "stand-in: quest "
+      <> int.to_string(quest_id)
+      <> " marked done before the start"
+    })
+  case asked.only {
+    None -> done
+    Some(quests) ->
+      list.append(done, [
+        "stand-in: only quests "
+        <> string.join(list.map(quests, int.to_string), ", ")
+        <> " are taken up",
+      ])
+  }
 }
 
 fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, Refused) {
@@ -158,27 +195,46 @@ fn parsed(arguments: List(String), asked: Asked) -> Result(Asked, Refused) {
           Error(Refused("--creation <CharacterCreation id> is needed"))
         _, Some(_), None | _, None, Some(_) ->
           Error(Refused("--leg and --level go together"))
+        _, None, _ if asked.done != [] ->
+          Error(Refused("--done goes with --leg"))
         _, _, _ -> Ok(asked)
       }
     ["--grant-fare", ..rest] -> parsed(rest, Asked(..asked, grant_fare: True))
     [flag, value, ..rest] -> {
-      use number <- result.try(
-        int.parse(value)
-        |> result.replace_error(Refused(
-          flag <> " takes a number, not " <> value,
-        )),
-      )
-      use asked <- result.try(case flag {
+      use asked <- result.try(flagged(asked, flag:, value:))
+      parsed(rest, asked)
+    }
+    [flag] -> Error(Refused("no such argument, or one with no value: " <> flag))
+  }
+}
+
+/// What was asked, with one flag and its value.
+fn flagged(
+  asked: Asked,
+  flag flag: String,
+  value value: String,
+) -> Result(Asked, Refused) {
+  let number = fn(text) {
+    int.parse(text)
+    |> result.replace_error(Refused(flag <> " takes a number, not " <> text))
+  }
+  case flag {
+    "--only" -> {
+      use quests <- result.map(list.try_map(string.split(value, ","), number))
+      Asked(..asked, only: Some(quests))
+    }
+    _ -> {
+      use number <- result.try(number(value))
+      case flag {
         "--creation" -> Ok(Asked(..asked, creation: Some(number)))
         "--leg" -> Ok(Asked(..asked, leg: Some(number)))
         "--level" -> Ok(Asked(..asked, level: Some(number)))
         "--quests" -> Ok(Asked(..asked, quests: Some(number)))
         "--minutes" -> Ok(Asked(..asked, minutes: number))
+        "--done" -> Ok(Asked(..asked, done: list.append(asked.done, [number])))
         _ -> Error(Refused("no such argument: " <> flag))
-      })
-      parsed(rest, asked)
+      }
     }
-    [flag] -> Error(Refused("no such argument, or one with no value: " <> flag))
   }
 }
 

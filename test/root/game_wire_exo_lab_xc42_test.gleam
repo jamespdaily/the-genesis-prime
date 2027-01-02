@@ -23,6 +23,7 @@ import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/start_place
 import gleam/list
 import support/driven_time
+import support/exo_lab_support
 import support/game_wire_support.{read_settled}
 import support/login_support
 import support/played_wire_support.{type Play}
@@ -276,9 +277,7 @@ fn entered(
       world_zone_id:,
       position:,
       places: ["exo_lab_xc42"],
-      stands: [
-        "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 4, 36236, 1061, 1948, 2227.677, -868.4747, 3765.562, -3.141593, 0, 0, 25316, 0, 219, 219, 1966618, 0, null, null, false)",
-      ],
+      stands: [exo_lab_support.floor_stand],
     ),
   )
 }

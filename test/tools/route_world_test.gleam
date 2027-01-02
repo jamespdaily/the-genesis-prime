@@ -14,6 +14,8 @@ import data/world/terrain_support
 import genesis_prime/platform/step/runtime
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
+import gleam/result
 import gleam/string
 import simplifile
 import support/client_tables
@@ -21,6 +23,7 @@ import support/content_support
 import support/database_support
 import support/route_bot_support
 import tools/owned_test
+import tools/route_world
 import unitest
 
 /// A new database filled with the planted world folder and, where `record` names one, a
@@ -192,4 +195,26 @@ pub fn a_route_world_without_the_retail_record_says_so_test() -> Nil {
     )
     == 27
     as "the run goes on with the rest"
+}
+
+pub fn done_and_only_are_read_and_told_as_stand_ins_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let assert Ok(asked) =
+    route_world.asked([
+      "--creation", "477", "--leg", "377", "--level", "45", "--done", "7374",
+      "--only", "7375,7376", "--quests", "4",
+    ])
+  assert asked.done == [7374]
+  assert asked.only == Some([7375, 7376])
+  assert asked.quests == Some(4)
+  assert route_world.stand_ins(asked)
+    == [
+      "stand-in: quest 7374 marked done before the start",
+      "stand-in: only quests 7375, 7376 are taken up",
+    ]
+  assert result.is_error(
+    route_world.asked(["--creation", "477", "--only", "7375,x"]),
+  )
+  let assert Ok(plain) = route_world.asked(["--creation", "477"])
+  assert route_world.stand_ins(plain) == []
 }
