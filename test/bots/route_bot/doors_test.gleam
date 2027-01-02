@@ -259,9 +259,10 @@ pub fn each_receiver_is_in_its_room_test() -> Nil {
 }
 
 pub fn every_stand_within_150_m_of_a_room_is_at_its_height_test() -> Nil {
+  // deadline: 20 s measured: the world database's spawn rows read once
+  use <- owned_test.run(60_000)
   use <- unitest.tag("world_data")
   use <- whole_data.sweep(needs: [whole_data.route_data()])
-  use <- owned_test.run(60_000)
   let rooms = quest_plan_support.rooms()
   let spawns = dict.values(route_world_data.spawns())
   use #(landing, room) <- list.each([

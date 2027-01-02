@@ -111,18 +111,17 @@ pub type Legs {
   Legs(worlds: Set(Int), start_exits: Set(Int))
 }
 
-/// The rooms, each landing read from the tables; a missing row fails.
-pub fn rooms(tables tables: table_store.Tables) -> Rooms {
-  Rooms(
-    landings: list.map(room_landings, fn(landing) {
-      let assert Ok(row) =
-        world_location2.get(tables:, id: WorldLocation2Id(landing.0))
-        as "the tables hold each room's landing"
-      let assert Ok(place) = start_place.of_row(row:)
-        as "a room's landing is a place"
-      #(landing.1, place)
-    }),
-  )
+/// The rooms, each landing read from the tables; the error is a landing's WorldLocation2 id
+/// the tables hold no place for.
+pub fn rooms(tables tables: table_store.Tables) -> Result(Rooms, Int) {
+  list.try_map(room_landings, fn(landing) {
+    let #(id, room) = landing
+    world_location2.get(tables:, id: WorldLocation2Id(id))
+    |> result.try(start_place.of_row)
+    |> result.map(fn(place) { #(room, place) })
+    |> result.replace_error(id)
+  })
+  |> result.map(Rooms)
 }
 
 /// No room, so that every place is open ground.

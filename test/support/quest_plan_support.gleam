@@ -549,7 +549,9 @@ pub fn doors_standing(lab lab: List(Int)) -> doors.Doors {
 
 /// The rooms under the capitals, their landings read from the fixture tables.
 pub fn rooms() -> doors.Rooms {
-  doors.rooms(tables: fixture_tables.shared())
+  let assert Ok(rooms) = doors.rooms(tables: fixture_tables.shared())
+    as "the fixture tables hold each room's landing"
+  rooms
 }
 
 /// A position x, y, z.

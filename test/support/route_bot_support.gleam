@@ -712,7 +712,7 @@ fn doors_of(
       tables: world.tables,
       key: world.started.settings.world.spawns,
     )
-  let rooms = doors.rooms(tables: world.tables)
+  let rooms = capital_rooms(world)
   let every_place =
     dict.map_values(world.spawned, fn(world_id, _) { places(world, world_id) })
   doors.of(
@@ -774,6 +774,13 @@ fn places(
   row_data.places_in(settings: world.started.settings, world_id:)
 }
 
+/// The capitals' rooms of the world's tables.
+fn capital_rooms(world: World) -> doors.Rooms {
+  let assert Ok(rooms) = doors.rooms(tables: world.tables)
+    as "the tables hold each room's landing"
+  rooms
+}
+
 /// The places of the open ground of a world: none of a room's.
 fn ground_places(
   world: World,
@@ -781,7 +788,7 @@ fn ground_places(
 ) -> Dict(Int, List(#(Float, Float, Float))) {
   row_data.area_places(
     settings: world.started.settings,
-    rooms: doors.rooms(tables: world.tables),
+    rooms: capital_rooms(world),
     area: doors.ground(world_id),
   )
 }
@@ -1172,7 +1179,7 @@ fn onward_to(route: Route, to: Leg) -> bot_state.Onward {
     zone: to.zone,
     sources: leg_sources(route, to),
     spawns: Some(spawned(route.world, to.world)),
-    places: places(route.world, to.world),
+    places: ground_places(route.world, to.world),
   )
 }
 
