@@ -9,6 +9,7 @@ import bots/route_bot/bot_state.{
   type Bot, type Died, type Halt, AtExit, Bot, Hunting, OnStep, Stopped,
 }
 import bots/route_bot/entering
+import bots/route_bot/fights
 import bots/route_bot/hearing
 import bots/route_bot/stops.{ChoiceRefused, NoChoiceOffered, RepeatedDeath}
 import bots/route_bot/waiting
@@ -100,8 +101,13 @@ pub fn answer_the_death(
       unit: bot.own,
     ),
   )
-  use answered <- result.map(answering(bot:, died:, halt:))
-  hearing.heard_since(bot: answered, began:)
+  use answered <- result.try(answering(bot:, died:, halt:))
+  let bot = hearing.heard_since(bot: answered, began:)
+  // A route wakes among what killed it: it leaves before it fights again.
+  case bot.going, bot_state.is_dead(bot:) {
+    Some(_), False -> fights.walked_off(bot)
+    _, _ -> Ok(bot)
+  }
 }
 
 /// The bot once it told the death in hand with the creatures that struck it since it was last
