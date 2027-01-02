@@ -475,9 +475,17 @@ pub fn level_told(unit unit: Int, level level: Int) -> Frame {
 /// `quest_row.in_log_progress`): all bits of a checklist, 1000 thousandths of a kill
 /// objective counted by percent, else the count.
 pub fn done_progress(quest quest: Int, slot slot: Int) -> Int {
-  let assert Ok(row) =
-    quest_row.quest_of(tables: fixture_tables.shared(), id: quest)
-    as "the fixture holds the quest"
+  done_progress_in(tables: fixture_tables.shared(), quest:, slot:)
+}
+
+/// `done_progress` over these tables.
+pub fn done_progress_in(
+  tables tables: table_store.Tables,
+  quest quest: Int,
+  slot slot: Int,
+) -> Int {
+  let assert Ok(row) = quest_row.quest_of(tables:, id: quest)
+    as "the tables hold the quest"
   let assert Ok(objective) = list.drop(row.objectives, slot) |> list.first
     as "the quest has the slot"
   case objective.checklist, quest_row.is_thousandths(objective:) {

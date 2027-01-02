@@ -18,12 +18,14 @@ import bots/route_bot/stops.{NoUnitStands, PressRefused}
 import bots/route_bot/waiting
 import genesis_prime/data/message/cast_result
 import genesis_prime/data/message/client_control_granted
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/interaction_result.{type InteractionResult}
 import genesis_prime/data/message/quest_objective_progress.{
   type QuestObjectiveProgress,
 }
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import gleam/bool
 import gleam/dict
@@ -263,7 +265,15 @@ pub fn use_tool(
         Tool(spell4_id:, creatures:, cast_ms:, limits:),
         until: fights.Wound(percent:, health: None),
       )
-    None -> use_tool_as_it_is(bot:, spell4_id:, creatures:, cast_ms:, limits:)
+    None ->
+      use_tool_as_it_is(
+        bot:,
+        spell4_id:,
+        creatures:,
+        cast_ms:,
+        limits:,
+        again: presses_again,
+      )
   }
 }
 
@@ -313,7 +323,15 @@ fn use_tool_wounded(
     }
     Error(Nil) -> {
       use #(bot, unit_id, at) <- result.try(wounded_target(bot, tool.creatures))
-      wounded_press(bot, tool, unit_id:, at:, until:, next:)
+      wounded_press(
+        bot,
+        tool,
+        unit_id:,
+        at:,
+        until:,
+        next:,
+        again: presses_again,
+      )
     }
   }
 }
@@ -368,6 +386,7 @@ fn wounded_press(
   at at: Point,
   until until: fights.Wound,
   next next: fn(Bot) -> Result(Bot, Halt),
+  again again: Int,
 ) -> Result(Bot, Halt) {
   use bot <- result.try(fights.wound(bot, unit_id:, at:, until:))
   // The wait is taken with the unit wounded, and what was written meanwhile is read.
@@ -387,10 +406,22 @@ fn wounded_press(
   let #(bot, answered) =
     button_answered(bot:, client_cast_id:, spell4_id: tool.spell4_id)
   let too_healthy = cast_result.to_value(cast_result.PrereqTargetCast)
+  let played = fn() {
+    played_press(
+      bot:,
+      answered:,
+      client_cast_id:,
+      spell4_id: tool.spell4_id,
+      cast_ms: tool.cast_ms,
+    )
+  }
   case answered {
     PressRefusedWith(results:) ->
-      case list.contains(results, too_healthy) {
-        True -> {
+      case
+        list.contains(results, too_healthy),
+        again > 0 && refused_for_a_state(answered)
+      {
+        True, _ -> {
           // The told health was too high: fight on from under what it is now.
           let health =
             dict.get(bot.foes.health, unit_id)
@@ -398,16 +429,14 @@ fn wounded_press(
             |> option.from_result
           use bot <- result.try(lost_a_try(bot, RefusedTooHealthy))
           let until = fights.Wound(..until, health:)
-          wounded_press(bot, tool, unit_id:, at:, until:, next:)
+          wounded_press(bot, tool, unit_id:, at:, until:, next:, again:)
         }
-        False ->
-          played_press(
-            bot:,
-            answered:,
-            client_cast_id:,
-            spell4_id: tool.spell4_id,
-            cast_ms: tool.cast_ms,
-          )
+        False, True -> {
+          let bot = pressing_again(bot)
+          let again = again - 1
+          wounded_press(bot, tool, unit_id:, at:, until:, next:, again:)
+        }
+        False, False -> played()
       }
     PressConfirmed(server_cast_id:) -> {
       // A window's answers take the cast time, and the go they bring is read below.
@@ -445,14 +474,7 @@ fn wounded_press(
         Untold -> result.try(waiting.went(bot:), counted)
       }
     }
-    PressUnanswered ->
-      played_press(
-        bot:,
-        answered:,
-        client_cast_id:,
-        spell4_id: tool.spell4_id,
-        cast_ms: tool.cast_ms,
-      )
+    PressUnanswered -> played()
   }
 }
 
@@ -542,6 +564,7 @@ fn use_tool_as_it_is(
   creatures creatures: List(Int),
   cast_ms cast_ms: Int,
   limits limits: Limits,
+  again again: Int,
 ) -> Result(Bot, Halt) {
   // The wait is taken before the bot looks for the unit, and what was written meanwhile is
   // read: a unit walks on, and one gone to before the wait would be out of range after it,
@@ -561,10 +584,27 @@ fn use_tool_as_it_is(
   }
   use bot <- result.try(moving.move(bot, to: stand))
   let client_cast_id = bot.cast_id
-  let bot =
-    press_button(bot:, spell4_id:, unit_id:, at:) |> hearing.spend(unit_id)
+  let bot = press_button(bot:, spell4_id:, unit_id:, at:)
   let #(bot, answered) = button_answered(bot:, client_cast_id:, spell4_id:)
-  played_press(bot:, answered:, client_cast_id:, spell4_id:, cast_ms:)
+  case again > 0 && refused_for_a_state(answered) {
+    True ->
+      use_tool_as_it_is(
+        bot: pressing_again(bot),
+        spell4_id:,
+        creatures:,
+        cast_ms:,
+        limits:,
+        again: again - 1,
+      )
+    False ->
+      played_press(
+        bot: hearing.spend(bot, unit_id),
+        answered:,
+        client_cast_id:,
+        spell4_id:,
+        cast_ms:,
+      )
+  }
 }
 
 /// Walks to the marker of a cast goal with no unit to aim at and presses the button of its
@@ -576,19 +616,68 @@ pub fn use_tool_alone(
   place place: Point,
   cast_ms cast_ms: Int,
 ) -> Result(Bot, Halt) {
+  pressed_alone(bot:, spell4_id:, place:, cast_ms:, again: presses_again)
+}
+
+/// `use_tool_alone` with this many presses left to send again.
+fn pressed_alone(
+  bot bot: Bot,
+  spell4_id spell4_id: Int,
+  place place: Point,
+  cast_ms cast_ms: Int,
+  again again: Int,
+) -> Result(Bot, Halt) {
   use bot <- result.try(moving.visit(bot:, place:))
   use bot <- result.try(cooled(bot:, spell4_id:))
   let client_cast_id = bot.cast_id
   let bot = press_button(bot:, spell4_id:, unit_id: 0, at: bot.at)
   let #(bot, answered) = button_answered(bot:, client_cast_id:, spell4_id:)
-  played_press(bot:, answered:, client_cast_id:, spell4_id:, cast_ms:)
+  case again > 0 && refused_for_a_state(answered) {
+    True ->
+      pressed_alone(
+        bot: pressing_again(bot),
+        spell4_id:,
+        place:,
+        cast_ms:,
+        again: again - 1,
+      )
+    False ->
+      played_press(bot:, answered:, client_cast_id:, spell4_id:, cast_ms:)
+  }
+}
+
+/// Whether the press was refused with the result some state on the caster gives
+/// (`crowd_control.caster_result`): the server held one that took hold after the bot's last
+/// read.
+fn refused_for_a_state(answered: PressAnswer) -> Bool {
+  case answered {
+    PressRefusedWith(results:) ->
+      int.range(
+        from: 0,
+        to: crowd_control_state.to_value(crowd_control_state.AbilityRestriction)
+          + 1,
+        with: False,
+        run: fn(found, number) {
+          let state = crowd_control_state.from_value(number)
+          found || list.contains(results, crowd_control.caster_result(state:))
+        },
+      )
+    PressConfirmed(..) | PressUnanswered -> False
+  }
+}
+
+/// The bot after the wait before a refused press is sent again, with what was written
+/// meanwhile read: the state that refused it among it.
+fn pressing_again(bot: Bot) -> Bot {
+  bot.env.advance(press_again_ms)
+  hearing.settle(bot)
 }
 
 /// The bot after the wait that keeps an earlier press from holding the press of this spell,
-/// with what was written meanwhile read.
+/// with what was written meanwhile read, and after the end of a state that refuses it.
 fn cooled(bot bot: Bot, spell4_id spell4_id: Int) -> Result(Bot, Halt) {
   let tables = bot.env.sources.tables
-  use cooldown_ms <- result.map(
+  use cooldown_ms <- result.try(
     quest_plan.spell_cooldown_ms(tables:, spell4_id:)
     |> result.map_error(fn(error) {
       Blocked(bot:, reason: quest_plan.describe_cooldown(error:))
@@ -596,6 +685,7 @@ fn cooled(bot bot: Bot, spell4_id spell4_id: Int) -> Result(Bot, Halt) {
   )
   bot.env.advance(quest_plan.spell_wait_ms(tables:, spell4_id:, cooldown_ms:))
   hearing.settle(Bot(..bot, held_ms: cooldown_ms))
+  |> moving.released(from: moving.refusing(spell4_id:), waited_ms: 0)
 }
 
 /// The bot after it pressed the button of the spell at the unit, 0 for none, from `at`.
@@ -752,20 +842,38 @@ fn facing(bot: Bot, unit_id unit_id: Int) -> Bot {
   }
 }
 
-/// How often a route presses again a unit whose press was refused as no usable target, and
-/// how long it waits before: guesses.
+/// How often the bot sends a refused press again, and how long it waits before: guesses.
 const presses_again = 3
 
 const press_again_ms = 1000
 
 /// Presses the activate spell of the nearest unit not yet pressed of any of the creatures, and
 /// gives what the server confirmed of the cast and the creature of the unit pressed. A route
-/// presses again after a refusal with result 100 (TargetIsNotUseable).
+/// presses again after a refusal with result 100 (TargetIsNotUseable) or for a held state.
 pub fn pressed(
   bot: Bot,
   creatures creatures: List(Int),
 ) -> Result(#(Bot, Int, Int), Halt) {
   pressed_with(bot, creatures:, again: presses_again)
+}
+
+/// The state that refuses the bot the activate spell of the unit, as `moving.released` asks.
+fn refusing_press(unit_id: Int) -> fn(Bot) -> Option(CrowdControlState) {
+  fn(bot: Bot) {
+    {
+      use creature <- result.try(dict.get(bot.units.creatures, unit_id))
+      quest_plan.activation_spell(
+        tables: bot.env.sources.tables,
+        creature:,
+        subject: quest_plan.pressing_subject(
+          sources: bot.env.sources,
+          log: bot.log,
+        ),
+      )
+    }
+    |> option.from_result
+    |> option.then(fn(spell4_id) { moving.refusing(spell4_id:)(bot) })
+  }
 }
 
 fn pressed_with(
@@ -778,6 +886,15 @@ fn pressed_with(
     creatures,
     present: option.is_some(bot.going),
   ))
+  // The unit may be gone once a state that refuses the press has ended, so it is found again.
+  let refusing = refusing_press(unit_id)
+  use <- bool.lazy_guard(
+    when: !bot_state.is_dead(bot:) && option.is_some(refusing(bot)),
+    return: fn() {
+      use bot <- result.try(moving.released(bot, from: refusing, waited_ms: 0))
+      pressed_with(bot, creatures:, again:)
+    },
+  )
   use creature <- result.try(
     dict.get(bot.units.creatures, unit_id)
     |> result.replace_error(Blocked(
@@ -838,13 +955,14 @@ fn pressed_with(
       case
         option.is_some(bot.going)
         && again > 0
-        && list.contains(results, not_useable)
+        && {
+          list.contains(results, not_useable) || refused_for_a_state(answered)
+        }
       {
         True -> {
-          bot.env.advance(press_again_ms)
           let spent = set.delete(bot.units.spent, unit_id)
           pressed_with(
-            hearing.settle(Bot(..bot, units: Units(..bot.units, spent:))),
+            pressing_again(Bot(..bot, units: Units(..bot.units, spent:))),
             creatures:,
             again: again - 1,
           )

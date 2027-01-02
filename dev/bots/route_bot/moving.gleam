@@ -10,13 +10,15 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
 import genesis_prime/data/message/terrain_loaded.{TerrainLoaded}
-import genesis_prime/data/table/id.{Spline2Id}
+import genesis_prime/data/table/id.{Spell4Id, Spline2Id}
 import genesis_prime/data/table/loader/store as table_store
+import genesis_prime/data/table/spell4
 import genesis_prime/data/table/spline2
 import genesis_prime/data/world/start_place.{type Place}
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/creature/creature_route_book
+import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/sight
 import gleam/dict
@@ -35,10 +37,10 @@ pub fn approach_unit(bot bot: Bot, at at: Point) -> Result(Bot, Halt) {
   approach(bot:, at:)
 }
 
-/// Moves to the position once no state holds the bot where it stands (`freed`), and reads all
+/// Moves to the position once no state holds the bot where it stands (`released`), and reads all
 /// the connection wrote in answer.
 pub fn move(bot: Bot, to to: Point) -> Result(Bot, Halt) {
-  use bot <- result.map(freed(bot, waited_ms: 0))
+  use bot <- result.map(released(bot, from: immobile, waited_ms: 0))
   stride(bot, to:)
 }
 
@@ -89,22 +91,49 @@ const hold_limit_ms = 30_000
 /// The step of that wait.
 const hold_step_ms = 250
 
-/// The bot once no state keeps it where it stands. The client drops its own movement input
-/// under such a state (`UnitHasCCStateFlag02`, `0x14045e630`) and the server drops the move, so
-/// the bot lets time pass until the server ends it (0x880). A dead bot does not wait, and one
-/// still held after `hold_limit_ms` is stopped.
-fn freed(bot: Bot, waited_ms waited_ms: Int) -> Result(Bot, Halt) {
-  case bot_state.is_dead(bot:), immobile(bot) {
+/// The bot once no state keeps it from what it is to do, `from` naming the one that does: a
+/// state that holds it where it stands (`immobile`), under which the client drops its own
+/// movement input (`UnitHasCCStateFlag02`, `0x14045e630`) and the server the move; or one its
+/// spell's conditions refuse (`refusing`), under which the client sends no cast
+/// (`CheckSpellCCConditions`, `0x1403b2c40`). The bot lets time pass until the server ends the
+/// state (0x880). A dead bot does not wait, and one still held after `hold_limit_ms` is stopped.
+pub fn released(
+  bot: Bot,
+  from from: fn(Bot) -> Option(CrowdControlState),
+  waited_ms waited_ms: Int,
+) -> Result(Bot, Halt) {
+  case bot_state.is_dead(bot:), from(bot) {
     False, Some(state) if waited_ms >= hold_limit_ms ->
       Error(Stopped(bot:, stop: HeldTooLong(state:, waited_ms:)))
     False, Some(_) -> {
       bot.env.advance(hold_step_ms)
-      freed(
+      released(
         hearing.settle_answering_controls(bot),
+        from:,
         waited_ms: waited_ms + hold_step_ms,
       )
     }
     True, _ | False, None -> Ok(bot)
+  }
+}
+
+/// The state on the bot's unit that refuses it a cast of the spell: the lowest one held that
+/// its caster conditions mask (`Spell4.spell4CCConditionsIdCaster`); none for a spell or a
+/// conditions row the tables lack.
+pub fn refusing(
+  spell4_id spell4_id: Int,
+) -> fn(Bot) -> Option(CrowdControlState) {
+  fn(bot: Bot) {
+    let tables = bot.env.sources.tables
+    {
+      use spell <- result.try(spell4.get(tables:, id: Spell4Id(spell4_id)))
+      use mask <- result.try(crowd_control.mask_of(
+        tables:,
+        id: spell.spell4_cc_conditions_id_caster,
+      ))
+      crowd_control.first_masked(mask:, held: dict.values(bot.foes.held))
+    }
+    |> option.from_result
   }
 }
 

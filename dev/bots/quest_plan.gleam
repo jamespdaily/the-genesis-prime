@@ -112,9 +112,9 @@ import genesis_prime/data/message/unit_create_player.{type UnitCreatePlayer}
 import genesis_prime/data/table/communicator_messages.{type CommunicatorMessages}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{
-  type ClassId, type PathSoldierActivateId, type PathSoldierEventId, type RaceId,
-  ClassId, Creature2Id, Quest2Id, QuestObjectiveId, RaceId, Spell4BaseId,
-  Spell4ConditionsId, Spell4Id,
+  type ClassId, type PathSoldierActivateId, type PathSoldierEventId,
+  type PrerequisiteId, type RaceId, ClassId, Creature2Id, Quest2Id,
+  QuestObjectiveId, RaceId, Spell4BaseId, Spell4ConditionsId, Spell4Id,
 }
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/path_soldier_activate
@@ -1007,23 +1007,9 @@ fn hidden_by(
   asker asker: quest_rule.Asker,
   creature creature: Int,
 ) -> Result(Option(#(Int, Int)), Refusal) {
-  let prerequisite_id =
-    creature2.get(tables:, id: Creature2Id(creature))
-    |> result.map(creature2.prerequisite_id_visibility)
-  case prerequisite_id {
-    Error(Nil) -> Ok(None)
-    Ok(id) if id.value == 0 -> Ok(None)
-    Ok(id) -> {
-      use found <- result.map(
-        prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
-        |> result.replace_error(ChecksUnreadable(
-          why: "the visibility prerequisite "
-          <> int.to_string(id.value)
-          <> " of Creature2 "
-          <> int.to_string(creature)
-          <> " does not load",
-        )),
-      )
+  case visibility_prerequisite(tables:, creature:) {
+    Ok(None) -> Ok(None)
+    Ok(Some(found)) -> {
       let subject = subject_of(family:, asker:)
       case
         set.is_empty(visibility.hidden(
@@ -1031,10 +1017,38 @@ fn hidden_by(
           subject:,
         ))
       {
-        True -> None
-        False -> Some(#(creature, id.value))
+        True -> Ok(None)
+        False ->
+          Ok(Some(#(creature, prerequisite.id(prerequisite: found).value)))
       }
     }
+    Error(id) ->
+      Error(ChecksUnreadable(
+        why: "the visibility prerequisite "
+        <> int.to_string(id.value)
+        <> " of Creature2 "
+        <> int.to_string(creature)
+        <> " does not load",
+      ))
+  }
+}
+
+/// The creature's visibility prerequisite (`Creature2.prerequisiteIdVisibility`), none for a
+/// creature with none or with no row; its id where it does not load.
+fn visibility_prerequisite(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Option(prerequisite.Prerequisite), PrerequisiteId) {
+  let prerequisite_id =
+    creature2.get(tables:, id: Creature2Id(creature))
+    |> result.map(creature2.prerequisite_id_visibility)
+  case prerequisite_id {
+    Error(Nil) -> Ok(None)
+    Ok(id) if id.value == 0 -> Ok(None)
+    Ok(id) ->
+      prerequisite.load(id:, lookups: prerequisite.lookups_of(tables:))
+      |> result.map(Some)
+      |> result.replace_error(id)
   }
 }
 
@@ -2164,6 +2178,27 @@ fn work_on(
           option.is_none(finish_goal(row))
           && !stands_in(sources:, quest_id: held.quest_id, slot:, row:)
         })
+      let to_play =
+        result.map(to_play, fn(entry) {
+          let action_of = fn(entry: #(Int, quest_row.Objective)) {
+            slot_action(
+              sources: reach,
+              quest_id: held.quest_id,
+              slot: entry.0,
+              objective: entry.1,
+              stored: stored(entry.0),
+            )
+          }
+          shown_by(
+            sources:,
+            log:,
+            quest:,
+            needed: action_of(entry),
+            done:,
+            action_of:,
+          )
+          |> result.unwrap(or: entry)
+        })
       case result.lazy_or(to_play, fn() { list.first(open) }) {
         Ok(#(slot, objective)) -> {
           let action =
@@ -2194,6 +2229,99 @@ fn work_on(
       }
     }
   }
+}
+
+/// The optional goal to work on before a goal whose units the server hides from the bot at
+/// every list place (`any_shown`): the first that is open, that the bot has a press for, and
+/// whose counts would show one of them. None where a unit of the needed press may be shown, or
+/// where no optional goal of the quest shows one.
+fn shown_by(
+  sources sources: Sources,
+  log log: Log,
+  quest quest: quest_row.Quest,
+  needed needed: Action,
+  done done: fn(Int) -> Bool,
+  action_of action_of: fn(#(Int, quest_row.Objective)) -> Action,
+) -> Result(#(Int, quest_row.Objective), Nil) {
+  let gates =
+    gates_of(tables: sources.tables, creatures: pressed_creatures(needed))
+  use <- bool.guard(
+    when: gates == [] || any_shown(gates:, subject: sources.presser),
+    return: Error(Nil),
+  )
+  list.index_map(quest.objectives, fn(objective, slot) { #(slot, objective) })
+  |> list.find(fn(entry) {
+    let #(slot, objective) = entry
+    is_optional(objective:)
+    && !done(slot)
+    && quest_row.reachable_when(quest:, index: slot, done:)
+    && pressed_creatures(action_of(entry)) != []
+    && any_shown(
+      gates:,
+      subject: pressing_subject(
+        sources:,
+        // The log as if the slot had counted every list place.
+        log: told_progress(
+          log:,
+          quest_id: quest.id,
+          slot:,
+          progress: int.bitwise_shift_left(1, quest_row.mask_bits) - 1,
+        ),
+      ),
+    )
+  })
+}
+
+/// The creatures a press names, none for another action.
+fn pressed_creatures(action: Action) -> List(Int) {
+  case action {
+    Press(creature:, ..) -> [creature]
+    PressOneOf(ways:, ..) -> list.map(ways, fn(way) { way.creature })
+    _ -> []
+  }
+}
+
+/// The visibility prerequisites of the creatures, each with a key for every list place; none
+/// when one of the creatures has no such prerequisite, or one that reads no list place, since
+/// no count of a goal is then what shows it.
+fn gates_of(
+  tables tables: table_store.Tables,
+  creatures creatures: List(Int),
+) -> List(visibility.Gate) {
+  list.try_map(creatures, fn(creature) {
+    use found <- result.try(
+      visibility_prerequisite(tables:, creature:)
+      |> result.replace_error(Nil)
+      |> result.try(option.to_result(_, Nil)),
+    )
+    use <- bool.guard(
+      when: !prerequisite.reads_creature(prerequisite: found),
+      return: Error(Nil),
+    )
+    Ok(visibility.Gate(
+      prerequisite: found,
+      keys: int.range(
+        from: 0,
+        to: quest_row.mask_bits,
+        with: [],
+        run: fn(keys, checklist_index) {
+          [visibility.key(prerequisite: found, checklist_index:), ..keys]
+        },
+      ),
+    ))
+  })
+  |> result.unwrap(or: [])
+}
+
+/// Whether the server shows the subject a unit behind one of the gates at any list place.
+fn any_shown(
+  gates gates: List(visibility.Gate),
+  subject subject: prerequisite.Subject,
+) -> Bool {
+  let hidden = visibility.hidden(gates:, subject:)
+  list.any(gates, fn(gate) {
+    list.any(gate.keys, fn(key) { !set.contains(hidden, key) })
+  })
 }
 
 /// The quest a finish goal names, none for a slot of another kind.
@@ -3853,6 +3981,17 @@ fn activation_of(
     subject:,
   ))
   #(activation, column.spell4_id)
+}
+
+/// The Spell4 the press of the creature casts for the player the check runs for; none for a
+/// creature with no activate spell.
+pub fn activation_spell(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+  subject subject: prerequisite.Subject,
+) -> Result(Int, Nil) {
+  activation_of(tables:, creature:, subject:)
+  |> result.map(fn(found) { found.1 })
 }
 
 /// The cast time of the creature's activate cast for the player the check runs for: its own
