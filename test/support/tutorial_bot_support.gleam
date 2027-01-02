@@ -864,6 +864,20 @@ pub fn wilds_sources(
   )
 }
 
+/// `wilds_sources` with no spawn and these creatures given one Creature2Difficulty row, 4,
+/// so that a hunt of units of equal health takes the nearest.
+pub fn one_weight(creatures: List(Int)) -> quest_plan.Sources {
+  wilds_sources(
+    name: "wilds_one_weight",
+    edits: list.map(creatures, fn(creature_id) {
+      #("Creature2", creature_id, [
+        #("creature2DifficultyId", planted_table.Integer(4)),
+      ])
+    }),
+    spawned: [],
+  )
+}
+
 /// What the scripted server writes to a tool press that counts: the `progress`th of `of`.
 pub fn counted_tool(
   client_cast_id client_cast_id: Int,

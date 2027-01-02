@@ -8136,19 +8136,6 @@ fn wilds_sources(spawned spawned: List(Int)) -> quest_plan.Sources {
   )
 }
 
-/// `wilds_sources` with no spawn and one Creature2Difficulty row for the creatures of the
-/// deadly hunts, so that a hunt of units of equal health takes the nearest.
-fn one_weight_sources() -> quest_plan.Sources {
-  let one_weight = fn(creature_id) {
-    #("Creature2", creature_id, [#("creature2DifficultyId", Integer(4))])
-  }
-  tutorial_bot_support.wilds_sources(
-    name: "wilds_one_weight",
-    edits: [one_weight(second_killer), one_weight(battle_beast)],
-    spawned: [],
-  )
-}
-
 /// The plan's next action while it has one, then the route's end.
 pub fn quests_only(standing: bot_state.Standing) -> bot_state.Turn {
   case standing.has_quest {
@@ -8901,7 +8888,7 @@ fn deadly_hunt_run(
           tutorial_bot_support.standing_at(unit_id:, creature_id:, x:)
         }),
       ),
-      sources: one_weight_sources(),
+      sources: tutorial_bot_support.one_weight([second_killer, battle_beast]),
       turn: fn(standing) {
         case standing.kills_in_leg < kills, standing.hunt_over {
           True, None -> bot_state.HuntOne(prey)
