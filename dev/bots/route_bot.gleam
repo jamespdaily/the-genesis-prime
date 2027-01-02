@@ -245,6 +245,16 @@ pub fn door_legs() -> doors.Legs {
   )
 }
 
+/// The quests of Drusera a side is offered on any leg, whatever zone its row names: the two
+/// that open the story and the ten that are played in a story world and handed in under the
+/// side's capital.
+pub fn story_quests(side side: Side) -> List(Int) {
+  case side {
+    Exile -> [10_096, 8869, 8872, 9084, 9086, 9088]
+    Dominion -> [10_097, 8870, 8873, 9085, 9089, 9090]
+  }
+}
+
 /// The leg of the route after this one: the first entered at a higher level.
 pub fn onward(leg leg: Leg) -> Option(Leg) {
   list.find(legs(side: leg.side), fn(next) { next.level > leg.level })
