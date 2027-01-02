@@ -305,7 +305,10 @@ pub fn a_condition_on_the_units_own_list_place_is_judged_for_each_place_test() -
   use <- owned_test.run(60_000)
   let loaded = client_prerequisite(15_881)
   let gates =
-    list.map(places, visibility.gate(prerequisite: loaded, checklist_index: _))
+    list.map(places, fn(place) {
+      let key = visibility.key(prerequisite: loaded, checklist_index: place)
+      visibility.Gate(key:, prerequisite: loaded)
+    })
   let but_place_3 = list.filter(places, fn(place) { place != 3 })
   // #(what, the bits the marker goal counts, the bits the explosive goal counts, hidden)
   let rows = [

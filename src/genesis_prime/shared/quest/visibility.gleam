@@ -69,14 +69,6 @@ pub fn key(
   }
 }
 
-/// The gate of a unit of this checklist index behind the prerequisite.
-pub fn gate(
-  prerequisite prerequisite: Prerequisite,
-  checklist_index checklist_index: Int,
-) -> Gate {
-  Gate(key: key(prerequisite:, checklist_index:), prerequisite:)
-}
-
 /// The gate of a check with no unit in it: a type 94 condition is then decided as
 /// the client decides it with no creature.
 pub fn of_no_unit(prerequisite prerequisite: Prerequisite) -> Gate {

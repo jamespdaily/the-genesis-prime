@@ -988,6 +988,11 @@ fn keyed(
   })
 }
 
+/// The prerequisite a sight key asks.
+fn prerequisite_of(key: Option(SightKey)) -> Option(PrerequisiteId) {
+  option.map(key, fn(key) { key.prerequisite_id })
+}
+
 fn refusals_in(judged: List(Judged)) -> List(Refusal) {
   list.filter_map(judged, fn(one) {
     case one {
@@ -1255,9 +1260,7 @@ fn light_row(
                   Held(
                     creature:,
                     faction_id: object.faction_id,
-                    visibility: option.map(object.visibility, fn(key) {
-                      key.prerequisite_id
-                    }),
+                    visibility: prerequisite_of(object.visibility),
                     by_combat: False,
                   )
                 Error(Nil) ->
@@ -4041,14 +4044,10 @@ fn visibility_judged(
           Some(#(
             checked.row,
             checked.spawn.creature_id,
-            option.map(checked.spawn.visibility, fn(key) { key.prerequisite_id }),
+            prerequisite_of(checked.spawn.visibility),
           ))
         ObjectSent(row:, object:) ->
-          Some(#(
-            row,
-            object.creature_id,
-            option.map(object.visibility, fn(key) { key.prerequisite_id }),
-          ))
+          Some(#(row, object.creature_id, prerequisite_of(object.visibility)))
         Other(..) | Excluded(..) | Refused(..) | ObjectDead(..) -> None
       }
       case named {
