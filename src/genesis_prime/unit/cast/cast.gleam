@@ -7501,6 +7501,14 @@ fn go(
         quest_advances_armed(cast:, cast_id:, caster:, aimed:, live:)
       let #(cast, charge_gives) =
         charges_given(cast:, cast_id:, caster:, aimed:, live:)
+      let cast =
+        cast_tick.kept_after_go(
+          cast:,
+          caster:,
+          spell:,
+          cast_id:,
+          unit_id: live.primary_target,
+        )
       #(
         cast,
         list.flatten([

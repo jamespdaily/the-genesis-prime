@@ -191,13 +191,16 @@ type Condition {
   /// Type 37: a roll from 1 to 100 against the value
   /// (`Prerequisite.prerequisiteTypeId.37`).
   Roll(relation: Relation, value: Int)
-  /// Type 40: the unit's health as a percentage of its maximum health against the value
-  /// (`Prerequisite.prerequisiteTypeId.40`, `0x1404a4d90`): type 71's reading of the Health
-  /// vital, which the unit's two health slots give.
-  HealthPercent(relation: Relation, value: Int)
-  /// Type 71: the vital's percentage of its maximum against the value
-  /// (`Prerequisite.prerequisiteTypeId.71`).
-  VitalPercent(relation: Relation, vital: Int, value: Int)
+  /// Types 71 and 40, `prerequisite_type` being which: the vital's percentage of its maximum
+  /// against the value (`Prerequisite.prerequisiteTypeId.71`). Type 40 is that reading of the
+  /// Health vital, which the unit's two health slots give
+  /// (`Prerequisite.prerequisiteTypeId.40`, `0x1404a4d90`).
+  VitalPercent(
+    prerequisite_type: Int,
+    relation: Relation,
+    vital: Int,
+    value: Int,
+  )
   /// Type 73: the vital's current value, cut to a whole number, against the
   /// value (`Prerequisite.prerequisiteTypeId.73`).
   VitalCurrent(relation: Relation, vital: Int, value: Int)
@@ -1580,7 +1583,6 @@ pub fn live_cast_of(
     | StackCountByCaster(..)
     | InCombat(..)
     | Roll(..)
-    | HealthPercent(..)
     | VitalPercent(..)
     | VitalCurrent(..)
     | Nested(..)
@@ -1923,9 +1925,16 @@ fn condition_of(
         value:,
       )
     37 -> Roll(relation: relation_of(code: comparison), value:)
-    40 -> HealthPercent(relation: relation_of(code: comparison), value:)
+    40 ->
+      VitalPercent(
+        prerequisite_type: type_id,
+        relation: relation_of(code: comparison),
+        vital: health_vital,
+        value:,
+      )
     71 ->
       VitalPercent(
+        prerequisite_type: type_id,
         relation: relation_of(code: comparison),
         vital: object_id,
         value:,
@@ -2085,7 +2094,6 @@ pub fn is_read(type_id type_id: Int) -> Bool {
     | StackCountByCaster(..)
     | InCombat(..)
     | Roll(..)
-    | HealthPercent(..)
     | VitalPercent(..)
     | VitalCurrent(..)
     | Nested(..)
@@ -2177,6 +2185,21 @@ pub fn casts_held_below(
   }
 }
 
+/// Whether the prerequisite refuses a unit that is already under the Spell4: all its
+/// conditions must hold, and one is that no cast of the spell is on the unit (a type 15 or 50,
+/// not).
+pub fn refuses_under(
+  prerequisite prerequisite: Prerequisite,
+  spell4_id spell4_id: Spell4Id,
+) -> Bool {
+  case prerequisite.any, prerequisite.conditions {
+    True, [_, _, ..] -> False
+    _, conditions ->
+      list.contains(conditions, TargetOfLiveCast(NotFound, spell4_id))
+      || list.contains(conditions, UnderCastBy(NotFound, spell4_id))
+  }
+}
+
 /// The prerequisite's Prerequisite id.
 pub fn id(prerequisite prerequisite: Prerequisite) -> PrerequisiteId {
   prerequisite.id
@@ -2199,79 +2222,9 @@ pub fn health_at_most(prerequisite prerequisite: Prerequisite) -> Option(Int) {
 /// bounds the health from above.
 fn health_bound(condition condition: Condition) -> Result(Int, Nil) {
   case condition {
-    HealthPercent(relation:, value:) -> upper_bound(relation:, value:)
-    VitalPercent(relation:, vital:, value:) if vital == health_vital ->
+    VitalPercent(relation:, vital:, value:, ..) if vital == health_vital ->
       upper_bound(relation:, value:)
-    TargetOfLiveCast(..)
-    | UnderCastBy(..)
-    | StackCount(..)
-    | StackCountByCaster(..)
-    | InCombat(..)
-    | Roll(..)
-    | VitalPercent(..)
-    | VitalCurrent(..)
-    | Nested(..)
-    | ResourceSlot(..)
-    | UnderGroup(..)
-    | Stealthed(..)
-    | Difficulty(..)
-    | CurrentFaction(..)
-    | BaseFaction(..)
-    | UnitLevel(..)
-    | TrueLevel(..)
-    | DeathState(..)
-    | CcStateSet(..)
-    | AnyCcState(..)
-    | JumpFlag(..)
-    | MovingFlag(..)
-    | EffectHeld(..)
-    | PlayerRace(..)
-    | UnitClass(..)
-    | InZone(..)
-    | IsPlayer(..)
-    | PlayerPath(..)
-    | Gender(..)
-    | InWorld(..)
-    | QuestState(..)
-    | ObjectiveDone(..)
-    | ObjectiveOpen(..)
-    | TargetCounted(..)
-    | ObjectiveProgress(..)
-    | NeverHeld(..)
-    | FirstUnitPresent(..)
-    | TitleOwned(..)
-    | AmpUnlocked(..)
-    | NeverMet
-    | ServerGated(..)
-    | IsCreature(..)
-    | InTargetGroup(..)
-    | SpellKnown(..)
-    | BarHolds(..)
-    | AmpHeld(..)
-    | EntitlementCount(..)
-    | ActionSetOpen(..)
-    | ItemHeld(..)
-    | WorldDifficulty(..)
-    | WorldPrimeLevel(..)
-    | InDuel(..)
-    | HealthyGamingState(..)
-    | ObjectiveStatus(..)
-    | ObjectiveBit(..)
-    | ObjectiveCount(..)
-    | PublicEventActive(..)
-    | PlaneShared(..)
-    | MountAllowedHere(..)
-    | CarriesCasterGroup(..)
-    | InArc(..)
-    | HeldTradeskillTier(..)
-    | DyeUnlocked(..)
-    | LookUnlocked(..)
-    | WorldDistance(..)
-    | AchievementCompleted(..)
-    | InteractionActive(..)
-    | AchievementBitSet(..)
-    | NoCase
-    | Unread(..) -> Error(Nil)
+    _ -> Error(Nil)
   }
 }
 
@@ -2303,7 +2256,6 @@ pub fn rolls_needed(prerequisite prerequisite: Prerequisite) -> Int {
       | StackCount(..)
       | StackCountByCaster(..)
       | InCombat(..)
-      | HealthPercent(..)
       | VitalPercent(..)
       | VitalCurrent(..)
       | ResourceSlot(..)
@@ -2420,7 +2372,6 @@ pub fn objective_links(
       | StackCountByCaster(..)
       | InCombat(..)
       | Roll(..)
-      | HealthPercent(..)
       | VitalPercent(..)
       | VitalCurrent(..)
       | ResourceSlot(..)
@@ -2514,7 +2465,6 @@ pub fn press_unread_types(
       | TargetOfLiveCast(..)
       | StackCount(..)
       | InCombat(..)
-      | HealthPercent(..)
       | VitalPercent(..)
       | VitalCurrent(..)
       | ResourceSlot(..)
@@ -2645,7 +2595,6 @@ fn unread_by(
       | StackCountByCaster(..)
       | InCombat(..)
       | Roll(..)
-      | HealthPercent(..)
       | VitalPercent(..)
       | VitalCurrent(..)
       | ResourceSlot(..)
@@ -2860,8 +2809,7 @@ fn reading_of(condition condition: Condition) -> Reading {
     CurrentFaction(..) -> OwnState(prerequisite_type: 4)
     BaseFaction(..) -> OwnState(prerequisite_type: 250)
     InCombat(..) -> OwnState(prerequisite_type: 28)
-    HealthPercent(..) -> OwnState(prerequisite_type: 40)
-    VitalPercent(..) -> OwnState(prerequisite_type: 71)
+    VitalPercent(prerequisite_type:, ..) -> OwnState(prerequisite_type:)
     VitalCurrent(..) -> OwnState(prerequisite_type: 73)
     UnitLevel(..) -> OwnState(prerequisite_type: 1)
     TrueLevel(..) -> OwnState(prerequisite_type: 177)
@@ -3141,8 +3089,7 @@ fn reads_held_state(condition condition: Condition) -> Option(Int) {
     TargetOfLiveCast(..) -> Some(15)
     StackCount(..) -> Some(59)
     InCombat(..) -> Some(28)
-    HealthPercent(..) -> Some(40)
-    VitalPercent(..) -> Some(71)
+    VitalPercent(prerequisite_type:, ..) -> Some(prerequisite_type)
     VitalCurrent(..) -> Some(73)
     UnderGroup(..) -> Some(129)
     UnitLevel(..) -> Some(1)
@@ -3296,18 +3243,11 @@ fn condition_decided(
         )
         [] -> #([], NotRead(prerequisite_type: 37))
       }
-    HealthPercent(relation:, value:) -> #(
-      rolls,
-      case dict.get(subject.vitals, health_vital) {
-        Ok(held) -> verdict_of(percent_compares(relation:, vital: held, value:))
-        Error(Nil) -> NotRead(prerequisite_type: 40)
-      },
-    )
-    VitalPercent(relation:, vital:, value:) -> #(
+    VitalPercent(prerequisite_type:, relation:, vital:, value:) -> #(
       rolls,
       case dict.get(subject.vitals, vital) {
         Ok(held) -> verdict_of(percent_compares(relation:, vital: held, value:))
-        Error(Nil) -> NotRead(prerequisite_type: 71)
+        Error(Nil) -> NotRead(prerequisite_type:)
       },
     )
     VitalCurrent(relation:, vital:, value:) -> #(

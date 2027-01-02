@@ -1779,9 +1779,7 @@ fn taken(
 }
 
 /// What the cast rule is given of the health of the creatures the viewer's client shows.
-fn healths(
-  entered entered: unit_state.State,
-) -> dict.Dict(Int, prerequisite.Vital) {
+fn healths(entered entered: unit_state.State) -> shown.Healths {
   casting.caster_of(
     tables: unit_take_support.the_unit_settings().tables,
     entered:,
@@ -1789,10 +1787,12 @@ fn healths(
 }
 
 fn health_and_maximum(
-  current current: Float,
-  maximum maximum: Float,
-) -> dict.Dict(Int, prerequisite.Vital) {
-  dict.from_list([#(21, prerequisite.Vital(current:, maximum:))])
+  health health: Int,
+  maximum maximum: Int,
+) -> shown.Healths {
+  dict.from_list([
+    #(21, shown.CreatureHealth(health:, maximum: option.Some(maximum))),
+  ])
 }
 
 pub fn a_shown_creature_keeps_its_last_told_health_test() -> Nil {
@@ -1813,7 +1813,7 @@ pub fn a_shown_creature_keeps_its_last_told_health_test() -> Nil {
       readiness: readiness.ClientReady,
     )
   let shown = taken(entered: ready, unit_id: 21, news: appearing.news)
-  assert healths(shown) == health_and_maximum(current: 52.0, maximum: 200.0)
+  assert healths(shown) == health_and_maximum(health: 52, maximum: 200)
     as "the creation gives the health and the maximum"
   let hit =
     taken(
@@ -1821,7 +1821,7 @@ pub fn a_shown_creature_keeps_its_last_told_health_test() -> Nil {
       unit_id: 21,
       news: unit_news.Health(health: 40, dead: False),
     )
-  assert healths(hit) == health_and_maximum(current: 40.0, maximum: 200.0)
+  assert healths(hit) == health_and_maximum(health: 40, maximum: 200)
     as "a hit gives the health it left"
   // 300.0 as the bits of a 32-bit float.
   let base = 0x43960000
@@ -1833,7 +1833,7 @@ pub fn a_shown_creature_keeps_its_last_told_health_test() -> Nil {
         unit_property.UnitProperty(property_id: 7, base:, value: base),
       ]),
     )
-  assert healths(raised) == health_and_maximum(current: 40.0, maximum: 300.0)
+  assert healths(raised) == health_and_maximum(health: 40, maximum: 300)
     as "a new Base Health is the new maximum"
   let dead =
     taken(
@@ -1841,7 +1841,7 @@ pub fn a_shown_creature_keeps_its_last_told_health_test() -> Nil {
       unit_id: 21,
       news: unit_news.Health(health: 0, dead: True),
     )
-  assert healths(dead) == health_and_maximum(current: 0.0, maximum: 300.0)
+  assert healths(dead) == health_and_maximum(health: 0, maximum: 300)
     as "a killing hit leaves no health"
   assert healths(taken(entered: dead, unit_id: 21, news: unit_news.Removed))
     == dict.new()

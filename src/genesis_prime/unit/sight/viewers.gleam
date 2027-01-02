@@ -2067,8 +2067,9 @@ fn viewing_set(
 }
 
 /// A creature's or a player's health, shield or death news, for a unit this client shows: its picture
-/// marks the unit dead at once, which a selection reads, and a player's copy takes the health
-/// (genesis_prime/unit/sight/player_state), and the frame is
+/// marks the unit dead at once, which a selection reads, a player's copy takes the health
+/// (genesis_prime/unit/sight/player_state), as a creature's kept health does
+/// (`shown.health_told`), and the frame is
 /// written, or held until the go of the caster's own round that names the unit is
 /// written, so the client shows the number before the death it caused
 /// (genesis_prime/unit/spell/strike). Another watcher's connection is not held: it is told
@@ -2702,8 +2703,8 @@ fn objects_shown(
 
 /// The unit no longer showing the unit, the casts of it forgotten (the client is
 /// written their finish before the unit's 0x355, `finishes_of_forgotten_casts`), the casts
-/// it listed no longer held for it (`client_casts.unit_forgotten`), the news held for it
-/// dropped and the player's target cleared when it is the unit (`held_target.unit_gone`).
+/// it listed no longer held for it (`client_casts.unit_forgotten`), what the cast rule keeps
+/// as on it dropped (`cast_tick.unit_forgotten`), the news held for it dropped and the player's target cleared when it is the unit (`held_target.unit_gone`).
 fn unit_forgotten(
   entered entered: unit_state.State,
   unit_id unit_id: Int,
@@ -2715,6 +2716,7 @@ fn unit_forgotten(
       change: dict.delete(_, unit_id),
     ),
     creature_health: dict.delete(entered.creature_health, unit_id),
+    cast: cast_tick.unit_forgotten(cast: entered.cast, unit_id:),
     buildings: set.delete(entered.buildings, unit_id),
     rides_shown: dict.delete(entered.rides_shown, unit_id),
     platforms: dict.delete(entered.platforms, unit_id),

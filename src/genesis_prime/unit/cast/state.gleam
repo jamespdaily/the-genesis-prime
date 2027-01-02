@@ -64,6 +64,7 @@ import genesis_prime/shared/unit/unit_properties
 import genesis_prime/unit/life/heal_split
 import genesis_prime/unit/sight/player_address.{type PlayerAddress}
 import genesis_prime/unit/sight/player_state.{type PlayerState}
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/class_attack
 import genesis_prime/unit/spell/shortcut_spell
 import gleam/bool
@@ -120,10 +121,10 @@ pub type Caster {
     /// reads of a creature a press or a strike reaches. A unit the picture holds no
     /// creature for has no entry.
     creatures_dead: Dict(Int, Bool),
-    /// The health and maximum health of each creature the caster's picture holds, by unit id
-    /// (genesis_prime/unit/sight/shown `health_vitals`): what a TargetCast reads of the
-    /// creature a press names. A creature whose maximum no news told has no entry.
-    creatures_health: Dict(Int, prerequisite.Vital),
+    /// The health of each creature the caster's picture holds, by unit id
+    /// (genesis_prime/unit/sight/shown `Healths`): what a TargetCast reads of the creature a
+    /// press names.
+    creatures_health: shown.Healths,
     /// The crowd-control state numbers each creature the caster's picture holds is in, by unit
     /// id (genesis_prime/unit/sight/shown `held_creatures_of`): what a gate of type 56 or 77
     /// reads of a creature a press or a strike reaches. A unit the picture holds no creature
@@ -1618,6 +1619,9 @@ pub type State {
     summons: summon.State,
     /// The mount the caster rides (genesis_prime/shared/spell/ride).
     ride: ride.State,
+    /// The spells a later press is judged to find each creature under, by unit id, though no
+    /// node of a cast holds it there (`cast_tick.kept_after_go`).
+    kept_under: Dict(Int, List(lasting.Held)),
   )
 }
 
@@ -1675,6 +1679,7 @@ pub fn new() -> State {
     charges: ability_charges.new(),
     summons: summon.new(),
     ride: ride.new(),
+    kept_under: dict.new(),
   )
 }
 

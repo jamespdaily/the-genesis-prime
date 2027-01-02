@@ -40,6 +40,7 @@ import genesis_prime/shared/spell/spell_area
 import genesis_prime/unit/cast/cast
 import genesis_prime/unit/cast/state.{type Effect, type State} as cast_state
 import genesis_prime/unit/cast/tool_press
+import genesis_prime/unit/sight/shown
 import genesis_prime/unit/spell/item_use
 import genesis_prime/unit/spell/passed_in_value
 import genesis_prime/unit/spell/shortcut_spell
@@ -354,7 +355,10 @@ pub fn a_quest_tool_reads_the_health_of_its_target_test() -> Nil {
       cast_state.Caster(
         ..gatherer(level: 20, tiers: []),
         creatures_health: dict.from_list([
-          #(the_node, prerequisite.Vital(current:, maximum: 100_000.0)),
+          #(
+            the_node,
+            shown.CreatureHealth(health: current, maximum: Some(100_000)),
+          ),
         ]),
       )
     let assert Ok(subject) =
@@ -369,6 +373,6 @@ pub fn a_quest_tool_reads_the_health_of_its_target_test() -> Nil {
       as "the unit passes the checks of the spell's targeting"
     prerequisite.check(prerequisite: gate, subject:)
   }
-  assert verdict(51_000.0) == prerequisite.Fails as "51 % is above the limit"
-  assert verdict(50_000.0) == prerequisite.Passes as "50 % is at the limit"
+  assert verdict(51_000) == prerequisite.Fails as "51 % is above the limit"
+  assert verdict(50_000) == prerequisite.Passes as "50 % is at the limit"
 }

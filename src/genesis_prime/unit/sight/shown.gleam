@@ -234,25 +234,21 @@ pub fn maximum_told(
   }
 }
 
-/// The health of each creature whose maximum is known, as a condition reads a vital. One whose
-/// maximum is not known is left out, so its health is not read rather than taken as full.
-pub fn health_vitals(
+/// The creature's health as a condition reads a vital, none for a unit with no entry. One
+/// whose maximum is not known has none either, so its health is not read rather than taken as
+/// full.
+pub fn health_vital(
   healths healths: Healths,
-) -> Dict(Int, prerequisite.Vital) {
-  dict.fold(healths, dict.new(), fn(vitals, unit_id, held) {
-    case held.maximum {
-      Some(maximum) ->
-        dict.insert(
-          vitals,
-          unit_id,
-          prerequisite.Vital(
-            current: int.to_float(held.health),
-            maximum: int.to_float(maximum),
-          ),
-        )
-      None -> vitals
-    }
-  })
+  unit_id unit_id: Int,
+) -> Option(prerequisite.Vital) {
+  case dict.get(healths, unit_id) {
+    Ok(CreatureHealth(health:, maximum: Some(maximum))) ->
+      Some(prerequisite.Vital(
+        current: int.to_float(health),
+        maximum: int.to_float(maximum),
+      ))
+    Ok(CreatureHealth(maximum: None, ..)) | Error(Nil) -> None
+  }
 }
 
 /// The unit as the client's group test reads it and its checklist index, for a shown

@@ -57,6 +57,7 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/shared/creature/creature_path
 import gleam/dict
+import gleam/float
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -232,7 +233,14 @@ fn caster_seeing(scene scene: Scene) -> cast_state.Caster {
     ..support.caster(),
     creatures_health: list.filter_map(scene.units, fn(unit) {
         option.to_result(unit.health, Nil)
-        |> result.map(fn(health) { #(unit.unit_id, health) })
+        |> result.map(fn(vital) {
+          let health =
+            shown.CreatureHealth(
+              health: float.truncate(vital.current),
+              maximum: Some(float.truncate(vital.maximum)),
+            )
+          #(unit.unit_id, health)
+        })
       })
       |> dict.from_list,
   )

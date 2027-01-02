@@ -237,7 +237,7 @@ pub fn every_targeted_rows_cast_conditions_are_read_but_the_known_rows_test() ->
   let tables = client_tables.shared()
   assert unjudgeable_rows(tables:)
     == [13_649, 13_680, 14_966, 15_332, 17_880, 17_933]
-    as "the targeted type 11, 35 and 36 rows (13649 and 13680, of types 35, name Spell4 39797, whose CasterCast is Prerequisite 31553 of type 84) whose spell has a CasterCast of a PrerequisiteType the server does not read (102) or a TargetCast of type 71 or 102 that the connection cannot judge on a creature whose health it was told (measured over the client's table); rows 14966 and 15332 name Spell4 42891, whose TargetCast is Prerequisite 16955, of type 102"
+    as "the targeted type 11, 35 and 36 rows whose spell has a cast condition the server does not read (measured over the client's table): 13649 and 13680 (Spell4 39797) a CasterCast of type 84 (Prerequisite 31553), and 14966 and 15332 (Spell4 42891, Prerequisite 16955), 17880 (Prerequisite 28001) and 17933 (Prerequisite 35629) a TargetCast of type 102"
 }
 
 /// The QuestObjective rows of types 35 and 36 of the client's table.

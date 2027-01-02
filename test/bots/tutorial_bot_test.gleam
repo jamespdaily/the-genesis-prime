@@ -8056,8 +8056,8 @@ pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again
             unit_id: 0x2400,
             creature_id: 11_070,
           ),
-          // 3 m from the first: the bot leaves a stand that counted alone, and no two
-          // spawns share a place.
+          // 3 m from the first: the bot leaves a stand that counted alone, and this one
+          // has to be another stand.
           tutorial_bot_support.standing_at(
             unit_id: 0x2401,
             creature_id: 11_070,

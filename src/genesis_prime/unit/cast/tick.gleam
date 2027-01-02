@@ -62,6 +62,7 @@ import genesis_prime/unit/cast/state.{
   TickStrike, TickingOn, UnitSide, WindowEnd,
 } as cast_state
 import genesis_prime/unit/sight/held_state
+import genesis_prime/unit/sight/shown
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -73,7 +74,7 @@ import gleam/set.{type Set}
 
 /// The subject of the unit a press named, for the spell's TargetCast: what the caster's
 /// live casts hold on it (a live cast whose primary target it is, and the nodes it holds
-/// there), and the caster second. The unit is the creature of Creature2 row `creature_id`,
+/// there), what is kept as on it after a go (`kept_after_go`), and the caster second. The unit is the creature of Creature2 row `creature_id`,
 /// the first unit a type 38 condition of the TargetCast compares, `faction_id` the Faction2
 /// id and `checklist_index` the index its 0x262 carried, which types 94 and 119 read. The
 /// caster's picture holds that one faction, the current one (type 4), so it stands in for the base
@@ -91,7 +92,10 @@ pub fn target_subject_of(
   place place: Place,
 ) -> prerequisite.Subject {
   prerequisite.of_target(
-    under: held_by_caster_on(cast:, caster:, unit_id:),
+    under: list.append(
+      held_by_caster_on(cast:, caster:, unit_id:),
+      dict.get(cast.kept_under, unit_id) |> result.unwrap([]),
+    ),
     caster_unit: caster.unit_id,
     in_combat:,
     target: area.pose_of(place:),
@@ -101,7 +105,7 @@ pub fn target_subject_of(
     factions: prerequisite.Factions(current: faction_id, base: faction_id),
     dead:,
     cc_states:,
-    health: option.from_result(dict.get(caster.creatures_health, unit_id)),
+    health: shown.health_vital(healths: caster.creatures_health, unit_id:),
     checker: caster.checker,
     goals: caster.goals,
   )
@@ -135,6 +139,52 @@ pub fn held_by_caster_on(
       )
     }),
   )
+}
+
+/// The state after a go of `spell`, of the cast `cast_id`, at the unit `unit_id`. A spell
+/// whose TargetCast refuses a unit already under it (`prerequisite.refuses_under`), and whose
+/// go left no node on a creature of the caster's picture, has its effects on that unit held
+/// by nothing here, so the caster keeps the unit as under it until the unit is removed
+/// (`unit_forgotten`). Only `target_subject_of` reads what is kept: it is no cast, so no
+/// message, buff or proc comes of it, and no other player is refused for it.
+pub fn kept_after_go(
+  cast cast: State,
+  caster caster: Caster,
+  spell spell: Spell,
+  cast_id cast_id: Int,
+  unit_id unit_id: Int,
+) -> State {
+  let refuses =
+    option.map(spell.target_cast, prerequisite.refuses_under(_, spell.spell4_id))
+    == Some(True)
+  let held_by_node =
+    cast_state.holds_on(cast:, unit_id:)
+    |> list.any(fn(hold) { hold.cast_id == cast_id })
+  use <- bool.guard(
+    when: !refuses
+      || held_by_node
+      || !dict.has_key(caster.creatures_dead, unit_id),
+    return: cast,
+  )
+  let kept =
+    lasting.Held(
+      spell4_id: spell.spell4_id,
+      caster: caster.unit_id,
+      count: 0,
+      groups: spell.groups,
+    )
+  State(
+    ..cast,
+    kept_under: dict.upsert(cast.kept_under, unit_id, fn(held) {
+      [kept, ..option.unwrap(held, [])]
+    }),
+  )
+}
+
+/// The state once the unit `unit_id` is removed from the caster's picture: nothing is kept as
+/// on it, so the body that stands there again is judged afresh.
+pub fn unit_forgotten(cast cast: State, unit_id unit_id: Int) -> State {
+  State(..cast, kept_under: dict.delete(cast.kept_under, unit_id))
 }
 
 /// What the spell's caster requirements make of the press: the refusal for the first the

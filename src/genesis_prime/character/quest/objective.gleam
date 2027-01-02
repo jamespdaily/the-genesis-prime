@@ -2207,6 +2207,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Quest objectives",
+      missing: "the unit the tool of quest 8604 is used on stays hostile and keeps its look and its name: the server applies none of the effects of types 9, 31 and 82 of Spell4 43164. Only the player who used it is refused a second use on that unit, and another player may still use it",
+    ),
+    gap.Entry(
+      area: "Quest objectives",
       missing: "the place a spell-cast objective names: the cast counts wherever the player stands",
     ),
     gap.Entry(
