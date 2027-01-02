@@ -364,20 +364,7 @@ pub fn play(
         respawn_waited: fn(creature_ids, ms) {
           tell(report.Waited(creature_ids:, ms:))
         },
-        told: fn(told) {
-          tell(case told {
-            bot_state.Fell(died:, level:, strikers:) ->
-              report.Fell(died:, level:, strikers:)
-            bot_state.LeftAlone(creature_id:, why:) ->
-              report.LeftAlone(creature_id:, why:)
-            bot_state.Telegraph(spell4_id:, came:) ->
-              report.Telegraph(spell4_id:, came:)
-            bot_state.Fought(ms:, dealt:, taken:) ->
-              report.Fought(ms:, dealt:, taken:)
-            bot_state.Equipped(item2_id:, refused:) ->
-              report.Equipped(item2_id:, refused:)
-          })
-        },
+        told: fn(told) { tell(note(told)) },
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
@@ -389,6 +376,21 @@ pub fn play(
     )
   game_client.close(game: entered.game)
   ended(route, played)
+}
+
+/// The report's note of what the bot told.
+pub fn note(told: bot_state.Told) -> report.Note {
+  case told {
+    bot_state.Fell(died:, level:, strikers:) ->
+      report.Fell(died:, level:, strikers:)
+    bot_state.LeftAlone(creature_id:, why:) ->
+      report.LeftAlone(creature_id:, why:)
+    bot_state.Telegraph(spell4_id:, came:) ->
+      report.Telegraph(spell4_id:, came:)
+    bot_state.Fought(ms:, dealt:, taken:) -> report.Fought(ms:, dealt:, taken:)
+    bot_state.Equipped(item2_id:, refused:) ->
+      report.Equipped(item2_id:, refused:)
+  }
 }
 
 /// What a fight's character wears: the Novice set of its creation, or the gear of its level, as

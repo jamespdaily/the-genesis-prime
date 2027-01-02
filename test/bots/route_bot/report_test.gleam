@@ -30,6 +30,7 @@ import support/already_there
 import support/fixture_tables
 import support/message_support
 import support/quest_plan_support
+import support/route_bot_support
 import support/tutorial_bot_support
 import tools/owned_test
 
@@ -493,11 +494,15 @@ pub fn the_report_names_each_item_put_on_and_each_refused_with_its_code_test() -
       ending: report.RuleStopped(route_bot.Reached),
     )
   }
+  // Each as a play of a route passes on what the bot told.
   let told =
-    words([
-      report.Equipped(item2_id: 30_459, refused: None),
-      report.Equipped(item2_id: 13_523, refused: Some(42)),
-    ])
+    words(list.map(
+      [
+        bot_state.Equipped(item2_id: 30_459, refused: None),
+        bot_state.Equipped(item2_id: 13_523, refused: Some(42)),
+      ],
+      route_bot_support.note,
+    ))
   assert string.contains(
     told,
     "Gear:\n  Item2 30459 put on\n  Item2 13523 refused with code 42",

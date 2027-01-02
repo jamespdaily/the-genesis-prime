@@ -2,6 +2,7 @@
 //// the rapid transport's own tests; what only the bot does is play on in the world it arrives
 //// in.
 
+import bots/game_client
 import bots/item_bot
 import bots/route_bot
 import bots/route_bot/bot_state
@@ -188,66 +189,85 @@ pub fn after_an_exit_the_route_bot_plays_on_in_the_next_zone_whole_server_test()
 }
 
 // Whole server: the scripted peer cannot show that the server takes the bot's move of an item (0x182) and answers it with the character's new properties
-/// A level 3 Medic with its Novice set beside the receiver of Quest2 3480 (Creature2 11063),
-/// the quest achieved (state 2). It hands the quest in, takes Item2 30459 (medium armor for the
-/// hands of power level 3, Quest2Reward 1676) and wears it over the Novice set's hands (81374,
-/// power level 2): the server swaps them, and tells the character's new properties. The bot
-/// reads no quest log (0x35F) at an entry, so the test tells it the state the server holds.
+/// A Medic beside the receiver of Quest2 3480 (Creature2 11063), the quest achieved (state 2).
+/// It hands the quest in and takes Item2 30459 (medium armor for the hands of power level 3,
+/// Quest2Reward 1676). At level 3 with its Novice set it wears it over the set's hands (81374,
+/// power level 2): the server swaps them, and tells the character's new properties. At level 46
+/// in the gear of its level, which the entry tells, its hands are better and it moves nothing.
+/// The bot reads no quest log (0x35F) at an entry, so the test tells it the state the server
+/// holds.
 pub fn a_route_bot_wears_a_reward_on_the_real_server_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
   let world =
     quest_walk_support.start(folder: quest_walk_support.fixture_folder)
+  let rows = [
+    #(1, "Zed Qu", route_bot_support.NoviceSet, 3, [ItemPlace(0, 5)]),
+    #(2, "Yan Qu", route_bot_support.LevelGear, 46, []),
+  ]
   let fought =
-    route_bot_support.played_once(
-      world:,
-      fight: route_bot_support.Fight(
-        number: 1,
-        name: "Zed Qu",
-        creation_id: 477,
-        outfit: route_bot_support.NoviceSet,
-        level: 3,
-        world_id: 426,
-        world_zone_id: 596,
-        position: #(4185.6, -722.7, -5695.5),
-        creature: 11_063,
-      ),
-      holding: fn(pool, character_id) {
-        let assert Ok(_) =
-          pog.query(
-            "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 3480, 2, 0, true, 3, '{1,1}', 0, '{0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
-          )
-          |> pog.parameter(pog.int(character_id))
-          |> pog.execute(pool)
-          as "the character has achieved quest 3480"
-        Nil
-      },
-      told: [quest_plan_support.told(quest: 3480, state: 2)],
-      first: bot_state.PlayQuest,
-      changed: fn(env) { env },
-    )
-  quest_walk_support.stop(world:)
-  let assert Ok(played) = fought.played as "the route ends in a played run"
-  assert played.stopped == None as string.inspect(played.stopped)
-  // 0x569 or 0x568, whose place holds the location in bits 8 to 15 and the bag index below.
-  let answer = item_bot.answer_in(frames: fought.frames)
-  let places =
-    list.append(
-      list.map(answer.moved, fn(moved) { moved.place }),
-      list.map(answer.swapped, fn(swapped) { swapped.first_place }),
-    )
-  assert list.map(places, item_bot.place_of) == [ItemPlace(0, 5)]
-    as "the reward is worn at the hands"
-  assert answer.refused == []
-  let from_the_move =
-    list.drop_while(fought.frames, fn(frame) {
-      frame.message_id != item_moved.message_id
-      && frame.message_id != items_swapped.message_id
+    list.map(rows, fn(row) {
+      let #(number, name, outfit, level, worn) = row
+      let fought =
+        route_bot_support.played_once(
+          world:,
+          fight: route_bot_support.Fight(
+            number:,
+            name:,
+            creation_id: 477,
+            outfit:,
+            level:,
+            world_id: 426,
+            world_zone_id: 596,
+            position: #(4185.6, -722.7, -5695.5),
+            creature: 11_063,
+          ),
+          holding: fn(pool, character_id) {
+            let assert Ok(_) =
+              pog.query(
+                "insert into character_quest (character_id, quest_id, state, placeholder_objective_id, tracked, done_mask, progress, quest_ms_left, objective_ms_left, kill_mask, used_objective, used_spawn) values ($1, 3480, 2, 0, true, 3, '{1,1}', 0, '{0,0}', '{0,0,0,0,0,0}', '{}', '{}')",
+              )
+              |> pog.parameter(pog.int(character_id))
+              |> pog.execute(pool)
+              as "the character has achieved quest 3480"
+            Nil
+          },
+          told: [quest_plan_support.told(quest: 3480, state: 2)],
+          first: bot_state.PlayQuest,
+          changed: fn(env) { env },
+        )
+      #(fought, worn)
     })
-  assert list.any(from_the_move, fn(frame) {
-    frame.message_id == unit_properties_changed.message_id
+  quest_walk_support.stop(world:)
+  list.each(fought, fn(run) {
+    let #(fought, worn) = run
+    let assert Ok(played) = fought.played as "the route ends in a played run"
+    assert played.stopped == None as string.inspect(played.stopped)
+    assert list.any(game_client.items_in(frames: fought.frames), fn(item) {
+      item.item_id == 30_459
+    })
+      as "the hand-in gave the reward"
+    // 0x569 or 0x568, whose place holds the location in bits 8 to 15 and the bag index below.
+    let answer = item_bot.answer_in(frames: fought.frames)
+    let places =
+      list.append(
+        list.map(answer.moved, fn(moved) { moved.place }),
+        list.map(answer.swapped, fn(swapped) { swapped.first_place }),
+      )
+    assert list.map(places, item_bot.place_of) == worn
+      as "the reward is worn at the hands only where it is better"
+    assert answer.refused == []
+    let from_the_move =
+      list.drop_while(fought.frames, fn(frame) {
+        frame.message_id != item_moved.message_id
+        && frame.message_id != items_swapped.message_id
+      })
+    assert worn == []
+      || list.any(from_the_move, fn(frame) {
+        frame.message_id == unit_properties_changed.message_id
+      })
+      as "the server tells the character's new properties after the move"
   })
-    as "the server tells the character's new properties after the move"
 }
 
 // Whole server: the create request's answer is the server's

@@ -62,6 +62,7 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/data/message/item_delete
 import genesis_prime/data/message/item_move.{type ItemMove, ItemMove}
 import genesis_prime/data/message/item_moved.{ItemMoved}
@@ -831,6 +832,8 @@ type Watching {
     passing: fn(Int) -> Nil,
     /// The time the run reads, 0 for a run that moves none.
     now: fn() -> Int,
+    /// What the bot tells of the run (`bot_state.Told`).
+    told: fn(bot_state.Told) -> Nil,
   )
 }
 
@@ -846,6 +849,7 @@ fn unwatched() -> Watching {
     heard: fn(_, _) { Nil },
     passing: fn(_) { Nil },
     now: fn() { 0 },
+    told: fn(_) { Nil },
   )
 }
 
@@ -989,6 +993,7 @@ fn run_playing_over_peer(
       places: watching.places,
       heard: watching.heard,
       now: watching.now,
+      told: watching.told,
     )
   let ended = case socket_failure.rescued(fn() { playing(env) }) {
     Ok(Ok(played)) -> Played(played)
@@ -11193,38 +11198,96 @@ fn moves(run run: PeerRun) -> List(ItemMove) {
   })
 }
 
+/// One turn-in that gives the bot an item: the item and its worn slot, what the turn-in's
+/// answer and the move's tell, the turns the route plays and what the run then sends, deletes
+/// and tells of the item.
+type Equip {
+  Equip(
+    label: String,
+    item: Int,
+    slot: Int,
+    with_the_hand_in: List(Frame),
+    move_answer: List(Frame),
+    turns: Int,
+    sends: List(Int),
+    deletes: List(ItemPlace),
+    told: List(bot_state.Told),
+  )
+}
+
 pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
   use <- owned_test.run(60_000)
   // 10528 stands achieved beside its receiver (53532) and the giver of 3480 (11061), whose
   // receiver (11063) has a spawn, so that the plan accepts it next. The turn-in adds an item
   // at bag index 3 of a character that wears neither hands nor feet: the bot moves it to its
-  // slot before it accepts 3480, and deletes nothing. The items are Item2 30459 (hands of
-  // power level 3, worn slot 5) and 7382 (feet, 13, from level 11, slot 4). Each row: the
-  // item, its slot, what the turn-in's answer tells beside it, what the move's answer tells
-  // after the 0x569, and the moves and accepts sent.
-  let both = [item_move.message_id, quest_accept.message_id]
+  // slot before it accepts 3480. The items are Item2 30459 (hands of power level 3, worn slot
+  // 5) and 7382 (feet, 13, from level 11, slot 4). A 0x56A's code 42 says the level is too low.
+  let moved = fn(item, slot) {
+    message_support.encoded_frame(
+      item_moved.message_id,
+      item_moved.encode(ItemMoved(item_guid: item, place: slot)),
+    )
+  }
+  let refused =
+    message_support.encoded_frame(
+      item_action_failed.message_id,
+      item_action_failed.encode(ItemActionFailed(unread_1: 30_459, code: 42)),
+    )
+  let put_on =
+    Equip(
+      label: "put on before the next step",
+      item: 30_459,
+      slot: 5,
+      with_the_hand_in: [],
+      move_answer: [moved(30_459, 5)],
+      turns: 10,
+      sends: [item_move.message_id, quest_accept.message_id],
+      deletes: [],
+      told: [bot_state.Equipped(item2_id: 30_459, refused: None)],
+    )
+  let none =
+    Equip(..put_on, move_answer: [], turns: 1, sends: [], deletes: [], told: [])
   let rows = [
-    #("put on before the next step", 30_459, 5, [], [], both),
-    #(
-      "the move's answer tells 3480 accepted",
-      30_459,
-      5,
-      [],
-      [quest_plan_support.told(quest: 3480, state: 1)],
-      [item_move.message_id],
+    put_on,
+    Equip(
+      ..put_on,
+      label: "the move's answer tells 3480 accepted",
+      move_answer: [
+        moved(30_459, 5),
+        quest_plan_support.told(quest: 3480, state: 1),
+      ],
+      sends: [item_move.message_id],
     ),
-    #(
-      "a reward of the level the hand-in brings",
-      7382,
-      4,
-      [quest_plan_support.level_told(unit: exile_unit(), level: 11)],
-      [],
-      both,
+    Equip(
+      ..put_on,
+      label: "a reward of the level the hand-in brings",
+      item: 7382,
+      slot: 4,
+      with_the_hand_in: [
+        quest_plan_support.level_told(unit: exile_unit(), level: 11),
+      ],
+      move_answer: [moved(7382, 4)],
+      told: [bot_state.Equipped(item2_id: 7382, refused: None)],
     ),
+    Equip(
+      ..put_on,
+      label: "a refused move",
+      move_answer: [refused],
+      turns: 1,
+      sends: [item_move.message_id],
+      deletes: [ItemPlace(1, 3)],
+      told: [bot_state.Equipped(item2_id: 30_459, refused: Some(42))],
+    ),
+    Equip(..none, label: "a dead bot", with_the_hand_in: [
+      death(unit_id: exile_unit(), dead: 1),
+    ]),
+    Equip(..none, label: "a fighting bot", with_the_hand_in: [
+      combat(unit_id: exile_unit(), in_combat: 1),
+    ]),
   ]
   list.each(rows, fn(row) {
-    let #(label, item, slot, told_with_the_hand_in, told_with_the_move, sends) =
-      row
+    let taken = process.new_subject()
+    let told = process.new_subject()
     let #(run, _) =
       route_run(
         peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
@@ -11242,8 +11305,15 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
           ]),
         ),
         sources: wilds_sources([11_061, 11_063]),
-        turn: quests_only,
-        watching: unwatched(),
+        turn: fn(standing) {
+          let turn = count(of: taken)
+          process.send(taken, Nil)
+          case turn < row.turns {
+            True -> quests_only(standing)
+            False -> bot_state.EndRoute
+          }
+        },
+        watching: Watching(..unwatched(), told: process.send(told, _)),
         answer: fn(sent) {
           let sent_id = fn(id) {
             list.any(sent, fn(frame) { frame.message_id == id })
@@ -11253,18 +11323,15 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
             sent_id(quest_turn_in.message_id),
             accepts(sent:)
           {
-            True, _, _ -> [
-              put_on(guid: item, index: slot),
-              ..told_with_the_move
-            ]
+            True, _, _ -> row.move_answer
             False, True, _ -> [
               loadout_support.added(item: loadout_support.item(
                 location: 1,
                 index: 3,
-                id: item,
+                id: row.item,
               )),
               quest_plan_support.told(quest: 10_528, state: 3),
-              ..told_with_the_hand_in
+              ..row.with_the_hand_in
             ]
             False, False, True -> [
               quest_plan_support.told(quest: 3480, state: 1),
@@ -11273,14 +11340,33 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
           }
         },
       )
-    let assert Played(_) = run.ended as { label <> ": the route ends" }
+    let assert Played(_) = run.ended as { row.label <> ": the route ends" }
+    assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+      as row.label
+    let equips =
+      already_there.drained(
+        from: told,
+        because: "the run told them in this process",
+      )
+      |> list.filter(fn(told) {
+        case told {
+          bot_state.Equipped(..) -> True
+          _ -> False
+        }
+      })
+    assert equips == row.told as row.label
     assert moves(run:)
-      == [ItemMove(from: ItemPlace(1, 3), to: ItemPlace(0, slot))]
-      as label
+      == case list.contains(row.sends, item_move.message_id) {
+        True -> [
+          ItemMove(from: ItemPlace(1, 3), to: ItemPlace(0, row.slot)),
+        ]
+        False -> []
+      }
+      as row.label
     assert sent_among(run:, ids: [item_move.message_id, quest_accept.message_id])
-      == sends
-      as label
-    assert deleted_places(run:) == [] as label
+      == row.sends
+      as row.label
+    assert deleted_places(run:) == row.deletes as row.label
   })
 }
 
@@ -11297,6 +11383,16 @@ pub fn a_hunt_keeps_the_better_item_it_vacuums_test() -> Nil {
       7382,
       4,
       None,
+    ),
+    #(
+      "no answer to the move",
+      [],
+      30_459,
+      5,
+      Some(stops.StuckAfterTheLanding(
+        step: "the gear the bot was given",
+        reason: "the move of Item2 30459 had no answer",
+      )),
     ),
   ]
   list.each(rows, fn(row) {
