@@ -17,11 +17,13 @@ import genesis_prime/data/message/unit_cc_state_applied
 import genesis_prime/data/message/unit_cc_state_ended
 import genesis_prime/data/message/unit_create_tail.{type UnitCreateTail}
 import genesis_prime/data/message/unit_float_stat_changed
+import genesis_prime/data/message/unit_properties_changed
 import genesis_prime/data/message/unit_stat_value
 import genesis_prime/platform/socket/frame.{type Frame}
 import genesis_prime/shared/unit/faction_level
 import genesis_prime/shared/unit/unit_fields
 import genesis_prime/shared/unit/unit_id_range
+import genesis_prime/unit/sight/player_state
 import gleam/bool
 import gleam/dict.{type Dict}
 import gleam/int
@@ -217,7 +219,11 @@ fn warned(
 /// entry end every state on it with no 0x880.
 fn foes_after(bot: Bot, frames frames: List(Frame)) -> fight_plan.Foes {
   let told =
-    fight_plan.Foes(..bot.foes, health: health_after(bot.foes.health, frames:))
+    fight_plan.Foes(
+      ..bot.foes,
+      health: health_after(bot.foes.health, frames:),
+      max_health: max_health_after(bot.foes.max_health, frames:),
+    )
   let told =
     list.fold(
       bot_frames.decoded(
@@ -267,17 +273,46 @@ pub fn health_after(
   frames frames: List(Frame),
 ) -> Dict(Int, Int) {
   list.fold(frames, healths, fn(healths, frame) {
-    case frame.message_id {
-      0x0262 ->
-        case game_client.created_unit(body: frame.body) {
-          Ok(game_client.CreatureCreated(unit:)) ->
-            with_health(healths, unit_id: unit.unit_id, tail: unit.tail)
-          Ok(game_client.HarvestCreated(unit:)) ->
-            with_health(healths, unit_id: unit.unit_id, tail: unit.tail)
-          _ -> healths
-        }
-      _ -> healths
+    case fought_created(frame) {
+      Ok(#(unit_id, tail)) -> with_health(healths, unit_id:, tail:)
+      Error(Nil) -> healths
     }
+  })
+}
+
+/// The unit a 0x262 creates and its tail, when it is one a fight can strike: a creature or a
+/// harvest node.
+fn fought_created(frame: Frame) -> Result(#(Int, UnitCreateTail), Nil) {
+  use <- bool.guard(when: frame.message_id != 0x0262, return: Error(Nil))
+  case game_client.created_unit(body: frame.body) {
+    Ok(game_client.CreatureCreated(unit:)) -> Ok(#(unit.unit_id, unit.tail))
+    Ok(game_client.HarvestCreated(unit:)) -> Ok(#(unit.unit_id, unit.tail))
+    _ -> Error(Nil)
+  }
+}
+
+/// The maximum health of each unit after the frames: the Base Health (property 7) its
+/// creation (0x262) or a later 0x93a gives; one that names none keeps what it had.
+fn max_health_after(
+  held: Dict(Int, Int),
+  frames frames: List(Frame),
+) -> Dict(Int, Int) {
+  list.fold(frames, held, fn(held, frame) {
+    let told = case frame.message_id {
+      0x093A ->
+        unit_properties_changed.decode(frame.body)
+        |> result.map(fn(changed) { #(changed.unit_id, changed.properties) })
+        |> result.replace_error(Nil)
+      _ ->
+        fought_created(frame)
+        |> result.map(fn(created) { #(created.0, { created.1 }.properties) })
+    }
+    {
+      use #(unit_id, properties) <- result.try(told)
+      use most <- result.map(player_state.base_health_of(properties:))
+      dict.insert(held, unit_id, most)
+    }
+    |> result.unwrap(held)
   })
 }
 
@@ -435,11 +470,14 @@ pub fn kills_since(
 pub fn spend(bot: Bot, unit_id: Int) -> Bot {
   use <- bool.guard(when: bot_state.is_dead(bot:), return: bot)
   let spent = set.insert(bot.units.spent, unit_id)
-  let used = case bot.working {
-    Some(at) -> dict.insert(bot.used, at, spent)
-    None -> bot.used
+  let bot = Bot(..bot, units: Units(..bot.units, spent:))
+  case bot.working {
+    Some(_) ->
+      bot_state.with_slot(bot:, at: bot.working, change: fn(slot) {
+        bot_state.Slot(..slot, used: spent)
+      })
+    None -> bot
   }
-  Bot(..bot, used:, units: Units(..bot.units, spent:))
 }
 
 /// The Creature2 of the unit a 0x262 creates, when it creates a creature, a harvest node or an

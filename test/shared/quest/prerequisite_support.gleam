@@ -946,6 +946,7 @@ pub fn pressed_creature(
     factions: prerequisite.Factions(current: 0, base: 0),
     dead: False,
     cc_states: [],
+    health: None,
     checker: checker(items: [], book:, world_difficulty: 0),
     goals: goals.none(),
   )

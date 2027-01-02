@@ -235,6 +235,18 @@ pub fn hostile_units(bot: Bot) -> Result(List(#(Int, Point)), Nil) {
   })
 }
 
+/// How near a point must be to a stand that counted to be that stand, in metres along the
+/// ground: a bound of this bot's own, a guess, since a body respawns where the last one stood.
+const same_stand_metres = 1.0
+
+/// Whether the point is at a stand the goal in hand has counted at (`Units.done`).
+fn counted_at(units units: Units, point point: Point) -> Bool {
+  list.any(units.done, fn(stand) {
+    moving.squared_distance(#(point.0, stand.1, point.2), stand)
+    <=. same_stand_metres *. same_stand_metres
+  })
+}
+
 /// How many of the nearest spawn places of a creature the bot goes to before it stops: a
 /// bound of this bot's own, a guess, so that a creature with many spawn rows ends the walk
 /// (as a recorded stop) instead of crossing the world.
@@ -249,23 +261,7 @@ pub fn find_by_walking(
   creatures: List(Int),
   or_stop or_stop: Bool,
 ) -> Result(#(Bot, Int, Point), Halt) {
-  let places =
-    list.flat_map(creatures, fn(creature) {
-      dict.get(bot.env.places, creature) |> result.unwrap(or: [])
-    })
-    |> list.sort(fn(left, right) {
-      float.compare(
-        moving.squared_distance(left, bot.at),
-        moving.squared_distance(right, bot.at),
-      )
-    })
-    |> list.take(places_tried)
-  let look = fn(bot: Bot) {
-    case nearest(units: bot.units, from: bot.at, creatures:) {
-      Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
-      Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
-    }
-  }
+  let look = walk_for(_, creatures, or_stop:)
   let fresh = set.difference(used_units_of(bot, creatures), bot.waited)
   after_a_respawn(
     look(bot),
@@ -276,11 +272,36 @@ pub fn find_by_walking(
   )
 }
 
+/// `find_by_walking` with no wait for a respawn: the nearest unit in sight, else the walk over
+/// the nearest places.
+pub fn walk_for(
+  bot: Bot,
+  creatures: List(Int),
+  or_stop or_stop: Bool,
+) -> Result(#(Bot, Int, Point), Halt) {
+  let places =
+    list.flat_map(creatures, fn(creature) {
+      dict.get(bot.env.places, creature) |> result.unwrap(or: [])
+    })
+    |> list.filter(fn(place) { !counted_at(units: bot.units, point: place) })
+    |> list.sort(fn(left, right) {
+      float.compare(
+        moving.squared_distance(left, bot.at),
+        moving.squared_distance(right, bot.at),
+      )
+    })
+    |> list.take(places_tried)
+  case nearest(units: bot.units, from: bot.at, creatures:) {
+    Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
+    Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
+  }
+}
+
 /// The units of these creatures the bot used up, which the server may have removed for a
 /// respawn: a route keeps them by quest and slot (`working_on`).
 fn used_units_of(bot: Bot, creatures: List(Int)) -> Set(Int) {
-  dict.values(bot.used)
-  |> list.fold(set.new(), set.union)
+  dict.values(bot.slots)
+  |> list.fold(set.new(), fn(all, slot) { set.union(all, slot.used) })
   |> set.filter(fn(unit_id) {
     dict.get(bot.units.creatures, unit_id)
     |> result.map(list.contains(creatures, _))
@@ -366,6 +387,7 @@ pub fn wanted_in_sight(
         list.contains(creatures, creature)
         && !set.contains(units.spent, unit_id)
         && !set.contains(units.dead, unit_id)
+        && !counted_at(units:, point: at)
         && moving.squared_distance(at, from) <=. sight.range *. sight.range
       Error(Nil) -> False
     }

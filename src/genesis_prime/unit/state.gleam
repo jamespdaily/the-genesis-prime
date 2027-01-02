@@ -131,6 +131,9 @@ pub type State {
     viewers: Dict(UnitAddress, player_address.Viewer),
     /// The units its own client shows (genesis_prime/unit/sight/shown).
     shown: shown.Picture,
+    /// The health of each creature of `shown` as its owner's news last told
+    /// (genesis_prime/unit/sight/shown `CreatureHealth`).
+    creature_health: shown.Healths,
     /// The field units its client was sent (genesis_prime/shared/creature/field_unit), each
     /// with the unit id of the creature whose field it is. Nothing is read of one, so it is
     /// no unit of `shown`: it goes with its field's news or with its creature.
@@ -290,6 +293,7 @@ pub fn new(start start: UnitStart, derived derived: Derived) -> State {
     clock_origin_ms: derived.clock_origin_ms,
     viewers: dict.new(),
     shown: dict.new(),
+    creature_health: dict.new(),
     field_units: dict.new(),
     platforms: dict.new(),
     buildings: set.new(),

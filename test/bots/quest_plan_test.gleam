@@ -3734,6 +3734,7 @@ pub fn a_cast_goal_with_a_pane_presses_its_spell_at_a_pane_unit_test() -> Nil {
       [24_268],
       2000,
       spell_plan.Limits(0.0, 25.0, -1.0),
+      None,
     )
 }
 
@@ -3785,12 +3786,21 @@ pub fn types_35_and_36_are_planned_as_a_cast_test() -> Nil {
       [46_708, 46_706, 46_698, 33_080, 32_764, 61_431],
       4000,
       spell_plan.Limits(0.0, 15.0, -1.0),
+      None,
     )
   let pane =
     target_group.listed_creatures(tables: fixture_tables.shared(), group: 3926)
   assert pane != [] as "the group of groups lists creatures"
   assert plan_at(quest: 6975, slot: 0)
-    == UseTool(6975, 0, 69_964, pane, 0, spell_plan.Limits(0.0, 32.0, -1.0))
+    == UseTool(
+      6975,
+      0,
+      69_964,
+      pane,
+      0,
+      spell_plan.Limits(0.0, 32.0, -1.0),
+      None,
+    )
 }
 
 /// The sources of a bot whose landing world's units are these: the creature of each and the
@@ -4713,6 +4723,43 @@ pub fn the_bot_waits_for_a_hidden_goal_nothing_can_count_test() -> Nil {
     assert slot_plan(sources:, quest:, slot:)
       == AwaitUpdate(StandIn(quest, slot))
   })
+}
+
+pub fn a_tool_whose_target_must_be_wounded_names_the_percent_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // The TargetCast of Spell4 43164, the tool of quest 8604, is Prerequisite 17071: a target
+  // at 50 % of its health or less. The tool of quest 5041 (Spell4 28447) asks no wound.
+  let assert UseTool(spell4_id: 43_164, wound:, ..) =
+    plan(frames: quest_plan_support.holding(quest: 8604, credits: []))
+  assert wound == Some(50)
+  let assert UseTool(spell4_id: 28_447, wound: unwounded, ..) =
+    plan(frames: quest_plan_support.holding(quest: 5041, credits: []))
+  assert unwounded == None
+}
+
+pub fn a_linked_item_slot_names_every_creature_that_is_pressed_test() -> Nil {
+  // deadline: 5 s measured: the planner over the fixture tables
+  use <- owned_test.run(60_000)
+  // Slot 0 of quest 8050 (QuestObjective 14551) and of its Dominion twin 7971 (14367) are
+  // type 32: the creatures 40114 to 40121 and 39122 to 39128 link them, and each has the
+  // activate spell 41294 of 2000 ms. A slot one creature links is a use of that creature,
+  // as `a_virtual_item_slot_is_a_use_of_its_linked_creature_test` holds.
+  list.each(
+    [
+      #(8050, [40_114, 40_115, 40_116, 40_117, 40_118, 40_119, 40_120, 40_121]),
+      #(7971, [39_122, 39_123, 39_124, 39_125, 39_126, 39_127, 39_128]),
+    ],
+    fn(row) {
+      let #(quest, creatures) = row
+      let assert PressOneOf(planned, 0, ways) =
+        plan(frames: quest_plan_support.holding(quest:, credits: []))
+      assert planned == quest
+      assert list.map(ways, fn(way) { #(way.creature, way.cast_ms) })
+        == list.map(creatures, fn(creature) { #(creature, 2000) })
+        as int.to_string(quest)
+    },
+  )
 }
 
 /// The log of a level 45 character in its zone that was told these quests' states, one read

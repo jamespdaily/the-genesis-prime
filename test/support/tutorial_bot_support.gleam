@@ -28,6 +28,7 @@ import genesis_prime/data/message/unit_create_static.{UnitCreateStatic}
 import genesis_prime/data/message/unit_create_tail.{UnitCreateTail}
 import genesis_prime/data/message/unit_movement.{UnitMovement}
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/message/world_message
 import genesis_prime/platform/socket/cipher.{type Cipher}
 import genesis_prime/platform/socket/encrypted_frame
@@ -247,6 +248,35 @@ pub fn created_corpse(
           value: 0,
         ),
       ),
+    )
+  })
+}
+
+/// The 0x262 of a creature at the health `health` of the Base Health (property 7)
+/// `base_health`, at the beast's place.
+pub fn created_with_health(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  health health: Int,
+  base_health base_health: Float,
+) -> Frame {
+  let bits = float32.to_bits(base_health)
+  created_changing(fn(beast) {
+    let tail =
+      unit_fields.with_stat(
+        tail: beast.tail,
+        stat: unit_fields.integer_stat(
+          stat_id: unit_fields.health_stat,
+          value: health,
+        ),
+      )
+    UnitCreateCreature(
+      ..beast,
+      unit_id:,
+      creature_id:,
+      tail: UnitCreateTail(..tail, properties: [
+        UnitProperty(property_id: 7, base: bits, value: bits),
+      ]),
     )
   })
 }
