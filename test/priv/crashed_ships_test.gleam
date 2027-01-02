@@ -162,16 +162,6 @@ fn twinned(
   })
 }
 
-/// Every unit the server places itself.
-fn every_placed(placed: objective_spawn.Placed) -> List(Row) {
-  list.flatten([
-    placed.rows,
-    placed.stand_rows,
-    placed.click_rows,
-    placed.checklist_rows,
-  ])
-}
-
 fn aboard(crew: List(Row), ship: Int) -> List(Row) {
   list.filter(crew, fn(row) { row.area_id == ship })
 }
@@ -448,7 +438,7 @@ pub fn the_consoles_and_the_terminal_stand_inside_and_not_at_the_door_test() -> 
   ])
   let world = collect.places_and_world_database()
   let placed = collect.placed_beside(world:, stored: world.stored)
-  let by_the_marker_rule = every_placed(placed)
+  let by_the_marker_rule = objective_spawn.rows_of(placed)
   // #(the unit, its zone)
   list.each([#(38_482, 2448), #(46_796, 2513), #(38_368, fist)], fn(unit) {
     let #(creature, zone) = unit
@@ -580,7 +570,7 @@ pub fn the_captain_stands_on_the_decks_and_not_at_the_door_test() -> Nil {
   })
   assert off_the_floors(captains) == []
   // The server stands neither of them at the door outside, or anywhere else.
-  assert every_placed(collect.placed_over(tables:, stored: captains))
+  assert objective_spawn.rows_of(collect.placed_over(tables:, stored: captains))
     |> list.filter(fn(row) { list.contains([37_790, 42_418], row.creature_id) })
     == []
 }

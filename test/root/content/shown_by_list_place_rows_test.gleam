@@ -29,6 +29,7 @@ import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/id.{Creature2Id, PrerequisiteId}
 import genesis_prime/data/world/spawn_id.{SpawnId}
+import genesis_prime/map/objective_spawn
 import genesis_prime/shared/creature/spawn
 import genesis_prime/shared/creature/static_object.{type StaticObject}
 import genesis_prime/shared/quest/objective_event
@@ -67,15 +68,20 @@ fn of_creature(
   })
 }
 
-/// The load of the stored rows of these creatures.
-fn stored_of(creatures: List(Int)) -> spawn.Selection {
+/// The stored rows of these creatures.
+fn stored_rows(creatures: List(Int)) -> List(spawn.Row) {
   let database =
     database_support.new_database_with_places(on: database_support.shared())
+  list.filter(content_support.stored_spawns(database:), fn(row) {
+    list.contains(creatures, row.creature_id)
+  })
+}
+
+/// The load of the stored rows of these creatures.
+fn stored_of(creatures: List(Int)) -> spawn.Selection {
   let selection =
     spawn_support.selected_from_client(
-      rows: list.filter(content_support.stored_spawns(database:), fn(row) {
-        list.contains(creatures, row.creature_id)
-      }),
+      rows: stored_rows(creatures),
       vendor_creatures: set.new(),
     )
   assert selection.refusals == [] as "every stored row loads"
@@ -220,14 +226,11 @@ fn counted(
   refrigerators refrigerators: Int,
 ) -> QuestView {
   quest_support.view_of(rows: [
-    quest_support.active(
-      quest_id: side.quest_id,
-      state: 1,
-      placeholder: 0,
-      tracked: False,
-      done_mask: 0,
-      progress: [tubes, refrigerators, 0],
-    ),
+    quest_support.accepted(quest_id: side.quest_id, progress: [
+      tubes,
+      refrigerators,
+      0,
+    ]),
   ])
 }
 
@@ -261,25 +264,14 @@ pub fn a_refrigerator_and_its_tube_share_their_list_place_test() -> Nil {
       as "each pair has a place of its own"
   })
   // No tube is left for the server to stand at a ship's door.
-  let database =
-    database_support.new_database_with_places(on: database_support.shared())
   let placed =
     collect.placed_over(
       tables: character_tables.content_tables(),
-      stored: content_support.stored_spawns(database:)
-        |> list.filter(fn(row) {
-          list.contains(
-            list.flat_map(sides, fn(side) { [side.refrigerator, side.tube] }),
-            row.creature_id,
-          )
-        }),
+      stored: stored_rows(
+        list.flat_map(sides, fn(side) { [side.refrigerator, side.tube] }),
+      ),
     )
-  assert list.flatten([
-      placed.rows,
-      placed.stand_rows,
-      placed.click_rows,
-      placed.checklist_rows,
-    ])
+  assert objective_spawn.rows_of(placed)
     |> list.filter(fn(row) {
       list.any(sides, fn(side) { row.creature_id == side.tube })
     })
