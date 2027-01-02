@@ -30,9 +30,12 @@ import genesis_prime/character/quest/kill_objective
 import genesis_prime/character/quest/virtual_pane
 import genesis_prime/data/language_file
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{Creature2Id, Quest2Id, WorldLocation2Id}
+import genesis_prime/data/table/id.{
+  Creature2Id, Quest2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/table/quest2
+import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/map/objective_spawn
@@ -259,14 +262,6 @@ const unmet_steps: List(#(Int, String)) = [
   #(
     15_863,
     "Quest2 8833 kills units of TargetGroup 6593 (Creature2 47365, 47367, 47368 and 47370 to 47374), which no row stands",
-  ),
-  #(
-    16_136,
-    "Quest2 8848 uses a Medical Refrigerator (Creature2 51176) with no row in bezgelor's files, and a hidden item goal (QuestObjective 16147) names no creature",
-  ),
-  #(
-    16_140,
-    "Quest2 8025 uses a Medical Refrigerator (Creature2 50989) with no row in bezgelor's files, and a hidden item goal (QuestObjective 16145) names no creature",
   ),
   #(16_257, "Quest2 8993 names the client's test group"),
   #(
@@ -610,4 +605,23 @@ pub fn every_place_loads_beside_the_world_database_test() -> Nil {
       )
       == Ok(Nil)
   })
+}
+
+pub fn the_dominions_field_holds_twenty_bodies_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("world_data")
+  use <- whole_data.sweep(needs: needs())
+  let world = collect.places_and_world_database()
+  // Goal 14394 counts 14 dead Corrupted Cankertails (Creature2 39197). Areas 4223 and 2082
+  // are its field; Jabbithole's page dead-corrupted-cankertail-53 sees the places.
+  let assert Ok(goal) =
+    quest_objective.get(tables: world.tables, id: QuestObjectiveId(14_394))
+  assert goal.count == 14
+  let bodies =
+    list.filter(world.stored, fn(row) {
+      row.creature_id == 39_197 && list.contains([2082, 4223], row.area_id)
+    })
+  assert list.length(bodies) == 20
+  assert list.length(list.unique(list.map(bodies, fn(row) { #(row.x, row.z) })))
+    == 20
 }
