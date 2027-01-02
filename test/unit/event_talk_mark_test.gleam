@@ -6,6 +6,8 @@
 ////   of TargetGroups 12471 (Creature2 68886) and 12458 (Creature2 68854). Objective 4445
 ////   is a use (type 3) of TargetGroup 12267 (Creature2 67961).
 //// - Creature2 71762 is in no goal's group.
+//// - The Mysterious Stone Head 27364 has no activate spell and gives quest 6441, whose one
+////   goal (9921) is event 449.
 //// - Creature2 20078 starts event 226, the one goal (7354) of quest 5029, and has no activate
 ////   spell. Creature2 50305 starts event 556, the one goal of quest 8945, and has one (Spell4
 ////   1817). That a talk starts an event is this server's guess.
@@ -167,7 +169,11 @@ pub fn only_an_open_goal_marks_a_starter_for_a_talk_test() -> Nil {
   let entered =
     unit_state.State(
       ..unit,
-      shown: dict.from_list([object(20, 20_078), object(21, 50_305)]),
+      shown: dict.from_list([
+        object(20, 20_078),
+        object(21, 50_305),
+        object(22, 27_364),
+      ]),
     )
   let tables =
     soldier_event_support.tables(base: unit_settings.tables, events: [
@@ -175,6 +181,12 @@ pub fn only_an_open_goal_marks_a_starter_for_a_talk_test() -> Nil {
         tables: unit_settings.tables,
         id: 226,
         starter: 20_078,
+        waves: [],
+      ),
+      soldier_event_support.event(
+        tables: unit_settings.tables,
+        id: 449,
+        starter: 27_364,
         waves: [],
       ),
       soldier_event_support.event(
@@ -202,6 +214,10 @@ pub fn only_an_open_goal_marks_a_starter_for_a_talk_test() -> Nil {
     #("the goal is open", logged(5029, []), [20]),
     #("the goal is done", logged(5029, [0]), []),
     #("the starter has an activate spell", logged(8945, []), []),
+    // A stone head gives the quest of its own event: before the quest is accepted its talk
+    // offers the quest and starts nothing.
+    #("the stone head's quest is not accepted", entered, []),
+    #("the stone head's goal is open", logged(6441, []), [22]),
   ]
   |> list.each(fn(row) {
     let #(why, player, marked) = row

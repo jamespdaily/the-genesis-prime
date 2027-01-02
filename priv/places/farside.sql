@@ -15,11 +15,19 @@
 -- imported before, until that import runs again.
 --
 -- By hand: the Exile Pioneer 38707 stands at its goal's marker (WorldLocation2 30783), where
--- the retail record saw one 1 from it. The Sandhoof 38713 and the Spinedragon 38714, which
--- the record saw while a Defend event of `farside_events` ran, have no row: the events bring
--- them. The Snapperling 38712 keeps its rows, since quests 7746 and 7747 count its kills.
--- The Scavenger 38134 at (4276, -1380) and the Snapper 38126 at (4274, -1378) have no row: they
--- would fight the player at the starter 38707, 3 and 4 from it.
+-- the retail record saw one 1 from it. The Flamethrowers 43720 and 43729 stand at their goals'
+-- markers (WorldLocation2 22646 and 35768). The client has two creatures named Flamethrower,
+-- one for each side, and the retail record's one page of the name gives both places. It has
+-- two named Flamewalker Console as well: 38659 starts quest 7940's holdout, and stands at that
+-- ritual, by WorldLocation2 30753; 40061, the object of quests 7943 and 8009, keeps the other
+-- place. The Scorch-Foot 38658, the Ember 44516 and the Acolyte Smoke-Seeker 38675, which the
+-- record saw only at the two rituals, have no row: the holdouts of `farside_events` bring
+-- them. 38675 counts for the kill goals 14234 and 14496, which the stands of six other
+-- creatures of its TargetGroup (10266) serve. The Sandhoof 38713 and the Spinedragon 38714,
+-- which the record saw while a Defend event of `farside_events` ran, have no row: the events
+-- bring them. The Snapperling 38712 keeps its rows, since quests 7746 and 7747 count its
+-- kills. The Scavenger 38134 at (4276, -1380) and the Snapper 38126 at (4274, -1378) have no
+-- row: they would fight the player at the starter 38707, 3 and 4 from it.
 -- The Prickly Cactus 38681 and the Valo Alera 38682, plants no tradeskill gathers (entity type
 -- 5), stand at each place their retail pages give: the height is the client's floor there (its
 -- ground, or the lowest floor above the caves), the area that of the nearest stand of this file
@@ -397,8 +405,6 @@ values
   ('retail_record', 0, 50321, 1421, 1476, 4221.0, -735.46, -6017.0, 0.0, 0, 0, 21599, 0, 310, 310, 0, 0, 'http://www.jabbithole.com:80/npcs/cobalt-titan-28', '20181115190127', true),
   ('retail_record', 0, 50321, 1421, 1476, 4251.0, -735.46, -5976.0, 0.0, 0, 0, 21599, 0, 310, 310, 0, 0, 'http://www.jabbithole.com:80/npcs/cobalt-titan-28', '20181115190127', true),
   ('retail_record', 10, 43833, 1421, 2040, 2965.0, -715.08, -1062.0, 0.0, 0, 0, 26389, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/dorian-walkers-log-the-alpha-complex-76', '20170630073507', true),
-  ('retail_record', 0, 44516, 1421, 2032, 5049.0, -988.24, -1291.0, 0.0, 0, 0, 24811, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-ember-75', '20170913133046', true),
-  ('retail_record', 0, 44516, 1421, 2032, 5067.0, -988.24, -1813.0, 0.0, 0, 0, 24811, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-ember-75', '20170913133046', true),
   ('retail_record', 0, 45573, 1421, 2029, 4077.0, -1269.84, -1471.0, 0.0, 0, 0, 27620, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/nayita-75', '20170913130130', true),
   ('retail_record', 0, 38109, 1421, 2036, 1647.0, -931.06, -1903.0, 0.0, 0, 0, 21710, 0, 1221, 1221, 0, 0, 'http://www.jabbithole.com/npcs/essence-of-earth-74', '20170902172643', true),
   ('retail_record', 0, 38109, 1421, 2035, 1653.0, -929.37, -1109.0, 0.0, 0, 0, 21710, 0, 1221, 1221, 0, 0, 'http://www.jabbithole.com/npcs/essence-of-earth-74', '20170902172643', true),
@@ -433,7 +439,7 @@ values
   ('retail_record', 0, 53886, 1421, 2032, 5049.0, -988.24, -1289.0, 0.0, 0, 0, 21321, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-ritualist-75', '20170913125025', true),
   ('retail_record', 0, 53886, 1421, 2032, 5075.0, -988.24, -1817.0, 0.0, 0, 0, 21321, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-ritualist-75', '20170913125025', true),
   ('retail_record', 10, 40061, 1421, 2026, 4383.0, -685.23, -1550.0, 0.0, 0, 0, 24067, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-console-75', '20170913132743', true),
-  ('retail_record', 10, 40061, 1421, 2032, 5063.0, -986.19, -1286.0, 0.0, 0, 0, 24067, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-console-75', '20170913132743', true),
+  ('retail_record', 10, 38659, 1421, 2032, 5063.0, -986.19, -1286.0, 0.0, 0, 0, 24340, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-console-75', '20170913132743', true),
   ('retail_record', 0, 44372, 1421, 1476, 3934.0, -741.27, -5641.0, 0.0, 0, 0, 21609, 0, 356, 356, 0, 0, 'http://www.jabbithole.com:80/npcs/lumos-stinger-28', '20181115101546', true),
   ('retail_record', 0, 44372, 1421, 1476, 3541.0, -731.33, -5909.0, 0.0, 0, 0, 21609, 0, 356, 356, 0, 0, 'http://www.jabbithole.com:80/npcs/lumos-stinger-28', '20181115101546', true),
   ('retail_record', 0, 44372, 1421, 4944, 3719.0, -739.21, -5725.0, 0.0, 0, 0, 21609, 0, 356, 356, 0, 0, 'http://www.jabbithole.com:80/npcs/lumos-stinger-28', '20181115101546', true),
@@ -1015,9 +1021,6 @@ values
   ('retail_record', 0, 38719, 1421, 2034, 2143.0, -915.02, -1827.0, 0.0, 0, 0, 23149, 0, 319, 319, 0, 0, 'http://www.jabbithole.com:80/npcs/banespore-74', '20180728132835', true),
   ('retail_record', 10, 39278, 1421, 2037, 1226.0, -904.33, -1550.0, 0.0, 0, 0, 23302, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/datacube-unforgivable-alteration-74', '20170629234004', true),
   ('retail_record', 0, 38863, 1421, 4293, 4337.0, -803.5, -1182.0, 0.0, 0, 0, 24676, 0, 872, 872, 0, 0, 'http://www.jabbithole.com/npcs/stormfury-75', '20170913124807', true),
-  ('retail_record', 0, 38675, 1421, 2032, 5051.0, -988.24, -1289.0, 0.0, 0, 0, 32839, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/acolyte-smoke-seeker-75', '20170902013508', true),
-  ('retail_record', 0, 38675, 1421, 2032, 5057.0, -988.15, -1810.0, 0.0, 0, 0, 32839, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/acolyte-smoke-seeker-75', '20170902013508', true),
-  ('retail_record', 0, 38675, 1421, 2032, 5017.0, -987.8, -1302.0, 0.0, 0, 0, 32839, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/acolyte-smoke-seeker-75', '20170902013508', true),
   ('retail_record', 10, 39217, 1421, 2037, 1006.0, -945.72, -1446.0, 0.0, 0, 0, 28060, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/tanglevine-toys-74', '20170912114530', true),
   ('retail_record', 10, 39217, 1421, 2037, 1019.0, -950.28, -1540.0, 0.0, 0, 0, 28060, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/tanglevine-toys-74', '20170912114530', true),
   ('retail_record', 10, 39217, 1421, 2037, 1021.0, -953.87, -1489.0, 0.0, 0, 0, 28060, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/tanglevine-toys-74', '20170912114530', true),
@@ -2766,8 +2769,6 @@ values
   ('retail_record', 0, 61795, 1421, 2032, 4827.0, -983.09, -1324.0, 0.0, 0, 0, 32839, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-scorch-blade-75', '20170902125413', true),
   ('retail_record', 0, 61795, 1421, 2032, 4886.0, -995.34, -1712.0, 0.0, 0, 0, 32839, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-scorch-blade-75', '20170902125413', true),
   ('retail_record', 0, 61795, 1421, 2032, 4929.0, -983.77, -1716.0, 0.0, 0, 0, 32839, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-scorch-blade-75', '20170902125413', true),
-  ('retail_record', 0, 38658, 1421, 2032, 5055.0, -988.24, -1291.0, 0.0, 0, 0, 32831, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-scorch-foot-75', '20170913131229', true),
-  ('retail_record', 0, 38658, 1421, 2032, 5071.0, -988.24, -1815.0, 0.0, 0, 0, 32831, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-scorch-foot-75', '20170913131229', true),
   ('retail_record', 10, 40031, 1421, 2032, 5080.0, -986.5, -1818.0, 0.0, 0, 0, 25149, 0, 219, 219, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-summoning-pit-75', '20170913124708', true),
   ('retail_record', 0, 62060, 1421, 2032, 4689.0, -958.06, -1357.0, 0.0, 0, 0, 32838, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-magma-striker-75', '20170902125115', true),
   ('retail_record', 0, 62060, 1421, 2032, 4888.0, -989.97, -1354.0, 0.0, 0, 0, 32838, 0, 1115, 1115, 0, 0, 'http://www.jabbithole.com/npcs/flamewalker-magma-striker-75', '20170902125115', true),
@@ -4735,8 +4736,8 @@ values
   ('retail_record', 0, 45028, 1421, 1476, 3682.0, -727.33, -6020.0, 0.0, 0, 0, 25682, 9307, 218, 218, 0, 0, 'http://www.jabbithole.com:80/npcs/darkspur-scavenger-28', '20181115202921', true),
   ('retail_record', 0, 45028, 1421, 1476, 3701.0, -727.33, -6048.0, 0.0, 0, 0, 25682, 9307, 218, 218, 0, 0, 'http://www.jabbithole.com:80/npcs/darkspur-scavenger-28', '20181115202921', true),
   ('retail_record', 0, 29823, 1421, 1476, 3127.0, -718.3, -5997.0, 0.0, 0, 0, 28934, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/lovestruck-orbitog-28', '20181115092341', true),
-  ('retail_record', 10, 43720, 1421, 1423, 3935.0, -666.96, -6528.0, 0.0, 0, 0, 23882, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/flamethrower-28', '20181115094326', true),
-  ('retail_record', 10, 43720, 1421, 1423, 3967.0, -666.96, -6528.0, 0.0, 0, 0, 23882, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/flamethrower-28', '20181115094326', true),
+  ('client', 10, 43729, 1421, 1423, 3935.77978515625, -666.9578857421875, -6528.212890625, 0.0, 0, 0, 23882, 0, 219, 219, 0, 0, null, null, false),
+  ('client', 10, 43720, 1421, 1423, 3967.9228515625, -666.9578857421875, -6528.1826171875, 0.0, 0, 0, 23882, 0, 219, 219, 0, 0, null, null, false),
   ('retail_record', 10, 29750, 1421, 1476, 3999.0, -599.64, -5673.0, 0.0, 0, 0, 23302, 0, 219, 219, 0, 0, 'http://www.jabbithole.com:80/npcs/datacube-impact-concerns-28', '20181115091117', true),
   ('retail_record', 0, 62071, 1421, 1430, 5179.0, -435.41, -11936.0, 0.0, 0, 0, 27811, 0, 233, 233, 0, 0, 'http://www.jabbithole.com/npcs/cz-5-exobreaker-46', '20150416202351', true),
   ('retail_record', 0, 62071, 1421, 1430, 5203.0, -435.28, -11922.0, 0.0, 0, 0, 27811, 0, 233, 233, 0, 0, 'http://www.jabbithole.com/npcs/cz-5-exobreaker-46', '20150416202351', true),
@@ -7161,8 +7162,6 @@ join (values
   (38556, 31),
   (38561, 29),
   (38566, 29),
-  (38658, 32),
-  (38675, 32),
   (38676, 32),
   (38677, 32),
   (38692, 1),
@@ -7275,7 +7274,6 @@ join (values
   (44435, 34),
   (44480, 34),
   (44497, 33),
-  (44516, 32),
   (44518, 34),
   (44544, 34),
   (44574, 34),
