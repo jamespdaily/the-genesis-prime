@@ -555,3 +555,28 @@ pub fn each_side_has_the_portal_of_its_own_capital_test() -> Nil {
     )
     == None
 }
+
+pub fn a_move_is_in_the_zone_of_a_door_that_lands_there_test() -> Nil {
+  // deadline: 20 s measured: the stored exits and pads over the fixture tables
+  use <- owned_test.run(60_000)
+  // The landings under Illium (WorldLocation2 45956, 46291 and 46040) and the one of the way
+  // out (45976). 1402 stands for the leg's zone, that of Wilderrun.
+  let doors = quest_plan_support.capital_doors(quest_plan_support.dominion)
+  let zone = fn(location_id) {
+    Some(start_place.world_zone_id(quest_plan_support.place_of(location_id:)))
+  }
+  let leg_zone = 1402
+  let ground = doors.ground(22)
+  let reception = Area(22, Some(Reception))
+  let chamber = Area(22, Some(Chamber))
+  let arrived = fn(from, to) {
+    doors.zone_on_arrival(doors:, from:, to:, leg_zone:)
+  }
+  assert arrived(ground, reception) == zone(45_956) as "in by the door"
+  assert arrived(reception, ground) == zone(45_976) as "out by the door"
+  assert arrived(ground, chamber) == zone(46_291)
+    as "no one door from the ground: the zone of a door into the chamber"
+  assert arrived(chamber, ground) == Some(leg_zone)
+    as "no one door from the chamber to the ground, as a Holocrypt's move"
+  assert arrived(chamber, chamber) == None as "the zone is kept in one area"
+}

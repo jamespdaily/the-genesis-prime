@@ -386,6 +386,20 @@ pub fn landing_area(doors doors: Doors, door door: Door) -> Area {
   area_at(doors.rooms, door.landing)
 }
 
+/// The zone the bot is in once a move from one area put it in another, none where it keeps
+/// its zone.
+pub fn zone_on_arrival(
+  doors doors: Doors,
+  from from: Area,
+  to to: Area,
+  leg_zone leg_zone: Int,
+) -> Option(Int) {
+  case next_door(doors:, from:, to:) {
+    Some(door) -> Some(start_place.world_zone_id(door.landing))
+    None -> Some(leg_zone)
+  }
+}
+
 /// Whether the area is the open ground of a world a leg plays in.
 pub fn is_ground(doors doors: Doors, area area: Area) -> Bool {
   area.room == None && set.contains(doors.grounds, area.world)

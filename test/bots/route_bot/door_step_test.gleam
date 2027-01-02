@@ -849,3 +849,53 @@ pub fn a_move_read_before_the_next_press_or_step_is_followed_test() -> Nil {
   })
     as "no step onto the pad after the move"
 }
+
+pub fn a_door_on_the_way_out_that_fails_stops_the_run_and_sets_no_quest_aside_test() -> Nil {
+  // deadline: 20 s measured
+  use <- owned_test.run(60_000)
+  // The bot starts in the Enigma Chamber, and its door back (Creature2 62187) moves nobody.
+  // 7378 is handed in to Creature2 42670, planted on Illium's ground.
+  let back = tutorial_bot_test.chamber_exit
+  let takigurians = tutorial_bot_test.takigurians_sources()
+  let assert Some(family) = takigurians.zone_family
+    as "the sources have a family"
+  let sources =
+    quest_plan.Sources(
+      ..takigurians,
+      zone_family: Some(
+        quest_plan.Family(..family, spawned: set.insert(family.spawned, 42_670)),
+      ),
+    )
+  use #(row, steps) <- list.each([
+    #("a quest of the ground", []),
+    #("a hunt", [Then(bot_state.HuntOne([1]))]),
+  ])
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  let #(turn, _) = turns(steps)
+  let #(run, _) =
+    tutorial_bot_test.route_run_moved(
+      peer:,
+      entry: tutorial_bot_test.ready_entry([
+        quest_plan_support.landed(46_291),
+        quest_plan_support.told(quest: 7378, state: 2),
+        ..tutorial_bot_support.standing_beside_the_player(
+          unit_id: back,
+          creature_id: 62_187,
+        )
+      ]),
+      sources:,
+      turn:,
+      moved: tutorial_bot_test.stays_on_the_leg(sources:, zone: 1402),
+      watching: tutorial_bot_test.unwatched(),
+      answer: tutorial_bot_test.at_illiums_doors(peer:, landing: fn(_, _) { [] }),
+    )
+  let played = assert_played(run)
+  assert tutorial_bot_test.pressed_units(sent: run.sent) == [back, back] as row
+  assert played.aside == [] as row
+  assert played.stopped
+    == Some(stops.StuckAfterTheLanding(
+      step: "the way back",
+      reason: "nobody was moved",
+    ))
+    as row
+}

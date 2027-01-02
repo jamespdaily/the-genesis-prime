@@ -533,6 +533,8 @@ pub type Family {
 pub type Refusal {
   /// The quest's zone is outside the starting zone's family.
   OutsideFamily(quest_id: Int)
+  /// No door this leg has leads to the area where the quest is given, done or handed in.
+  NoDoor(quest_id: Int, to: doors.Area)
   /// The server's own `CanAcceptQuest` refuses the quest for the bot with this client code.
   Declined(quest_id: Int, code: Int)
   /// The server's `CanAcceptQuest` cannot decide the quest (a check it does not read, such as
