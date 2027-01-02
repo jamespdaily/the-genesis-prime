@@ -221,7 +221,7 @@ pub type Slot {
     /// The stands where a press counted, for a slot whose server counts a stand once: a body
     /// that respawns there counts nothing, under whatever unit id.
     counted: List(Point),
-    /// How many units in a row a wounded press lost (`presses.use_tool`).
+    /// How many tries in a row a wounded press lost (`presses.use_tool`).
     lost: Int,
   )
 }
