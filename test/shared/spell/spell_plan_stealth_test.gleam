@@ -4,8 +4,9 @@
 //// 4 MiB of terms into the run; a few whole-plan tests read the planted toggle tree
 //// and the client's own. Expected values come from these places:
 //// - `Spell4Effects.effectType.83`: a Stealth row aimed at the caster (targetFlags 1)
-////   holds the stealth until it is removed when it has no durationTime; dataBits02 0 means
-////   damage ends it and 1 means it does not. The Stalker's rows are 83834 in Spell4 38784
+////   holds the stealth until it is removed when it has no durationTime, and for its
+////   durationTime when it has one; dataBits02 0 means damage ends it and 1 means it does
+////   not. The Stalker's rows are 83834 in Spell4 38784
 ////   (dataBits02 0, caster apply prerequisite 16152, phase flags 1) and 95774
 ////   (dataBits02 1, 16153), as `table_rows -- Spell4Effects spellId=38784` prints them.
 //// - `Spell4Effects.effectType.84`: a RemoveStealth row ends its target's stealth.
@@ -15,7 +16,7 @@
 ////   conditions row; the server does not check results 65 and 114, so a planned spell
 ////   that names such a row fails the load.
 //// - The server's load rules (the plan's doc): a Stealth or RemoveStealth row aimed other
-////   than at the caster alone, or (a Stealth row) with a delayTime or durationTime, fails
+////   than at the caster alone, or (a Stealth row) with a delayTime, fails
 ////   the load, and so does a stealth change or a dataBits02 the plan has no case for. A
 ////   target apply prerequisite is the row's gate, checked on the caster.
 
@@ -181,27 +182,49 @@ pub fn a_stealth_row_aimed_at_the_caster_says_whether_damage_ends_it_test() -> N
     as "dataBits02 1 on 95774"
 }
 
-pub fn a_stealth_row_with_a_duration_or_a_delay_fails_the_load_naming_itself_test() -> Nil {
+pub fn stealth_with_a_time_is_planned_to_end_at_its_time_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Spell4Effects 182477: durationTime 3000 and dataBits02 1, as `table_rows --
+  // Spell4Effects 182477` prints it. 38 of the client's 74 type 83 rows hold a durationTime.
+  let assert Ok(spell) =
+    spell_tables.planned_strike_on(
+      base: spell_tables.strike_tables(),
+      effect: spell_tables.timed_stealth_row(),
+    )
+    as "a Stealth row with a time is planned"
+  assert spell_plan.payloads(spell:, as_kind: spell_plan.as_stealth)
+    == [
+      StealthRow(
+        effect_id: Spell4EffectsId(99_836),
+        phase_flags: -1,
+        breaks: KeptOnDamage,
+        row: LastingRow(delay_ms: 0, lasts: lasts.For(duration_ms: 3000)),
+        condition: Always,
+        tag: spend.EqualTo(value: 0),
+      ),
+    ]
+    as "the row lasts its 3000 ms"
+}
+
+pub fn stealth_with_a_delay_still_fails_the_load_test() -> Nil {
   use <- owned_test.run(5000)
-  // 38 of the client's 74 type 83 rows hold a durationTime and 3 a delayTime: timed
-  // stealth is not built (`table_rows -- Spell4Effects effectType=83`, columns
-  // durationTime and delayTime).
-  assert spell_plan.stealth_read(
-      spell4_id: strike,
-      effect: Spell4Effects(..blank(id: 99_831), duration_time: 8000),
-    )
-    == Error(spell_plan.StealthTimedNotRead(
-      spell4_id: strike,
-      effect_id: 99_831,
-    ))
-  assert spell_plan.stealth_read(
-      spell4_id: strike,
-      effect: Spell4Effects(..blank(id: 99_832), delay_time: 100),
-    )
-    == Error(spell_plan.StealthTimedNotRead(
-      spell4_id: strike,
-      effect_id: 99_832,
-    ))
+  // 3 of the client's 74 type 83 rows hold a delayTime: no delay is read
+  // (`table_rows -- Spell4Effects effectType=83`, column delayTime).
+  list.each([0, 3000], fn(duration_time) {
+    assert spell_plan.stealth_read(
+        spell4_id: strike,
+        effect: Spell4Effects(
+          ..blank(id: 99_832),
+          delay_time: 100,
+          duration_time:,
+        ),
+      )
+      == Error(spell_plan.StealthDelayNotRead(
+        spell4_id: strike,
+        effect_id: 99_832,
+      ))
+      as "a delay fails the load, with a time or without"
+  })
 }
 
 pub fn a_stealth_or_remove_stealth_row_not_aimed_at_the_caster_alone_fails_the_load_naming_itself_test() -> Nil {

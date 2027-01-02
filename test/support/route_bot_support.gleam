@@ -100,14 +100,14 @@ type Entered {
 }
 
 /// What one callback of the route leaves for the next: the world the bot is in, its leg,
-/// the world behind a door it went into, the leg it was sent on to (with what the report
+/// the area it went into through a door, the leg it was sent on to (with what the report
 /// says of the leaving, for a leg with an exit), what the leg's exit was at the last turn,
 /// and why the rule stopped.
 type Now {
   Now(
     world_id: Int,
     leg: Leg,
-    away: Option(Int),
+    away: Option(doors.Area),
     sent: Option(#(Leg, Option(report.ZoneLeft))),
     exit: Option(report.Unused),
     reason: Option(route_bot.Reason),
@@ -394,7 +394,7 @@ pub fn play(
       begin: entered.begin,
       route: bot_state.Route(
         turn: fn(standing) { turn(route, standing) },
-        moved: fn(world_id) { moved(route, world_id) },
+        moved: fn(world_id, at) { moved(route, world_id, at) },
         left: fn(refusals, aside) { left(route, refusals, aside) },
       ),
     )
@@ -573,7 +573,7 @@ pub fn played_once(
             }
           }
         },
-        moved: fn(_) { None },
+        moved: fn(_, _) { None },
         left: fn(_, _) { Nil },
       ),
     )
@@ -714,11 +714,15 @@ fn doors_of(
       tables: world.tables,
       key: world.started.settings.world.spawns,
     )
+  let rooms = capital_rooms(world)
+  let every_place =
+    dict.map_values(world.spawned, fn(world_id, _) { places(world, world_id) })
   doors.of(
     side:,
     exits: row_data.exits(tables: loaded),
     pads:,
-    stands: world.spawned,
+    stands: doors.stands(rooms:, places: every_place),
+    rooms:,
     legs: route_bot.door_legs(),
   )
 }
@@ -736,7 +740,11 @@ fn leg_sources(route: Route, leg: Leg) -> quest_plan.Sources {
           tables: route.world.tables,
           world_zone_id: leg.zone,
         ),
-        spawned: spawned(route.world, leg.world),
+        // A room's creatures stand behind its door.
+        spawned: doors.stands_in(
+          doors: route.sources.doors,
+          area: doors.ground(leg.world),
+        ),
         units: row_data.units_in(
           tables: route.world.tables,
           settings: route.world.started.settings,
@@ -766,6 +774,25 @@ fn places(
   world_id: Int,
 ) -> Dict(Int, List(#(Float, Float, Float))) {
   row_data.places_in(settings: world.started.settings, world_id:)
+}
+
+/// The capitals' rooms of the world's tables.
+fn capital_rooms(world: World) -> doors.Rooms {
+  let assert Ok(rooms) = doors.rooms(tables: world.tables)
+    as "the tables hold each room's landing"
+  rooms
+}
+
+/// The places of the open ground of a world: none of a room's.
+fn ground_places(
+  world: World,
+  world_id: Int,
+) -> Dict(Int, List(#(Float, Float, Float))) {
+  row_data.area_places(
+    settings: world.started.settings,
+    rooms: capital_rooms(world),
+    area: doors.ground(world_id),
+  )
 }
 
 /// A new character of the creation row on a new account, played into its start: the entry's
@@ -879,7 +906,7 @@ fn prepared(route route: Route, leg leg: Leg, level level: Int) -> Entered {
     begin: tutorial_bot.Prepared(level:),
     start_zone: leg.zone,
     spawns: spawned(world, leg.world),
-    places: places(world, leg.world),
+    places: ground_places(world, leg.world),
   )
 }
 
@@ -935,8 +962,12 @@ fn giver_place(
 }
 
 /// Where the server's move takes the route: on in the leg's exit's landing, when the world
-/// is that leg's; else through a door, with the leg kept.
-fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
+/// is that leg's; else into the area the move put the bot in, with the leg kept.
+fn moved(
+  route: Route,
+  world_id: Int,
+  at: #(Float, Float, Float),
+) -> Option(bot_state.Onward) {
   let now = held(route.now)
   case now.leg.exit {
     Some(exit) if exit.lands_in.world == world_id -> {
@@ -948,34 +979,44 @@ fn moved(route: Route, world_id: Int) -> Option(bot_state.Onward) {
       )
       Some(onward_to(route, to))
     }
-    _ -> through_a_door(route, now, world_id)
+    _ -> into_an_area(route, now, world_id, at)
   }
 }
 
-/// The same leg on the other side of a door: in the world a door leads to, or back in the
-/// leg's from one. None for any other move, as a Holocrypt's on the ground.
-fn through_a_door(
+/// The same leg in the area the move put the bot in: a room, a world behind a door, or back
+/// on the leg's ground. None for a move that stays in its area, as a Holocrypt's on the
+/// ground: the bot keeps its zone, spawns and places.
+fn into_an_area(
   route: Route,
   now: Now,
   world_id: Int,
+  at: #(Float, Float, Float),
 ) -> Option(bot_state.Onward) {
   let doors = route.sources.doors
-  let #(door, away) = case doors.to(doors:, world: world_id), now.away {
-    Some(door), _ -> #(Some(door), Some(world_id))
-    None, Some(from) if world_id == now.leg.world -> #(
-      doors.back(doors:, from:),
-      None,
-    )
-    None, _ -> #(None, now.away)
+  let area = doors.area_of(rooms: doors.rooms_of(doors:), world: world_id, at:)
+  let ground = doors.ground(now.leg.world)
+  let from = option.unwrap(now.away, ground)
+  use zone <- option.map(doors.zone_on_arrival(
+    doors:,
+    from:,
+    to: area,
+    leg_zone: now.leg.zone,
+  ))
+  let away = case area == ground {
+    True -> None
+    False -> Some(area)
   }
-  use door <- option.map(door)
   hold(route.now, fn(now) { Now(..now, away:) })
   bot_state.Onward(
     leg: bot_state.SameLeg,
-    zone: start_place.world_zone_id(door.landing),
+    zone:,
     sources: leg_sources(route, now.leg),
     spawns: Some(spawned(route.world, world_id)),
-    places: places(route.world, world_id),
+    places: row_data.area_places(
+      settings: route.world.started.settings,
+      rooms: doors.rooms_of(doors:),
+      area:,
+    ),
   )
 }
 
@@ -1100,7 +1141,7 @@ fn travel(
       let place = node_place(world.tables, node_id)
       case
         walk_note(
-          away: held(route.now).away,
+          away: option.map(held(route.now).away, fn(area) { area.world }),
           from_zone: from.zone,
           to_zone: to.zone,
           from: standing.at,
@@ -1141,7 +1182,7 @@ fn onward_to(route: Route, to: Leg) -> bot_state.Onward {
     zone: to.zone,
     sources: leg_sources(route, to),
     spawns: Some(spawned(route.world, to.world)),
-    places: places(route.world, to.world),
+    places: ground_places(route.world, to.world),
   )
 }
 

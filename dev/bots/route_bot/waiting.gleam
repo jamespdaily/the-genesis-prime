@@ -182,6 +182,7 @@ fn exhausted(
     quest_plan.Hold(event:, ..) ->
       Error(Stopped(bot:, stop: EventWonUncounted(event_id: event.id.value)))
     quest_plan.Accept(..)
+    | quest_plan.AcceptByCall(..)
     | quest_plan.Visit(..)
     | quest_plan.Talk(..)
     | quest_plan.UseUnit(..)

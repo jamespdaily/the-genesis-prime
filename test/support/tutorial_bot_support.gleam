@@ -53,6 +53,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/erlang/process.{type Subject}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -761,15 +762,6 @@ pub fn own_health(health health: Int) -> Frame {
   )
 }
 
-/// Pongs for this many presses of a slay, as `slay_after` writes them.
-pub fn pongs(peer peer: Peer, presses presses: Int) -> Nil {
-  write_frames(
-    peer:,
-    frames: list.repeat(Frame(message_id: 0x0001, body: <<1>>), times: presses)
-      |> list.intersperse(Frame(message_id: 0x0001, body: <<3>>)),
-  )
-}
-
 /// The client cast ids of the presses of an ability (0x9a) among the messages.
 pub fn killer_cast_ids(sent: List(Frame)) -> List(Int) {
   list.filter_map(sent, fn(frame) {
@@ -866,4 +858,22 @@ pub fn counted_tool(
       False -> []
     },
   )
+}
+
+/// The unit of `units` that stands nearest the last place the bot moved to.
+pub fn beside(
+  units units: List(#(Int, Float)),
+  moves moves: List(Float),
+) -> Int {
+  let assert Ok(at) = list.last(moves)
+    as "the bot moves beside a unit before it strikes"
+  let assert [#(unit_id, _), ..] =
+    list.sort(units, fn(left, right) {
+      float.compare(
+        float.absolute_value(left.1 -. at),
+        float.absolute_value(right.1 -. at),
+      )
+    })
+    as "a unit stands"
+  unit_id
 }

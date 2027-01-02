@@ -42,7 +42,7 @@ import support/client_tables
 import support/fixture_tables
 import support/message_support
 import support/place_support
-import support/tutorial_bot_support.{death, destroyed, health_told, protector}
+import support/tutorial_bot_support
 import support/zone_exit_support
 import tools/owned_test
 import unitest
@@ -122,32 +122,41 @@ pub fn a_unit_keeps_its_tool_until_it_is_removed_test() -> Nil {
   use <- owned_test.run(5000)
   let unit = 0x2500
   let other = 0x2501
-  let made = protector(unit_id: unit, health: 500, x: 4600.65)
+  let made =
+    tutorial_bot_support.protector(unit_id: unit, health: 500, x: 4600.65)
   let units =
     hearing.hear(
       units: bot_state.no_units(),
       frames: list.append(
         made,
-        protector(unit_id: other, health: 500, x: 4570.0),
+        tutorial_bot_support.protector(unit_id: other, health: 500, x: 4570.0),
       ),
     )
   let pair = #(unit, 43_164)
   let held = bot_state.Units(..units, holding_tool: set.from_list([pair]))
   let cases = [
-    #("healed to full", [health_told(unit_id: unit, health: 1000)], True),
+    #(
+      "healed to full",
+      [tutorial_bot_support.health_told(unit_id: unit, health: 1000)],
+      True,
+    ),
     #(
       "out of its fight",
       [tutorial_bot_test.combat(unit_id: unit, in_combat: 0)],
       True,
     ),
-    #("dead", [death(unit_id: unit, dead: 1)], True),
-    #("removed", [destroyed(unit_id: unit)], False),
+    #("dead", [tutorial_bot_support.death(unit_id: unit, dead: 1)], True),
+    #("removed", [tutorial_bot_support.destroyed(unit_id: unit)], False),
     #(
       "removed and created again in one read",
-      [destroyed(unit_id: unit), ..made],
+      [tutorial_bot_support.destroyed(unit_id: unit), ..made],
       False,
     ),
-    #("another unit removed", [destroyed(unit_id: other)], True),
+    #(
+      "another unit removed",
+      [tutorial_bot_support.destroyed(unit_id: other)],
+      True,
+    ),
   ]
   list.each(cases, fn(row) {
     let #(name, frames, keeps) = row

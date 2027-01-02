@@ -98,7 +98,7 @@ fn ran(
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> Ran {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  tutorial_bot_support.pongs(peer:, presses: presses_ponged)
+  tutorial_bot_test.pongs(peer:, presses: presses_ponged)
   let told = process.new_subject()
   let #(run, stood) =
     tutorial_bot_test.route_run_at(
@@ -110,7 +110,7 @@ fn ran(
         spawned: set.from_list(spawned),
       ),
       turn:,
-      moved: fn(_) { None },
+      moved: fn(_, _) { None },
       watching: Watching(
         ..tutorial_bot_test.raw_socket(),
         places: dict.from_list(places),

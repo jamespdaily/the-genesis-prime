@@ -1771,19 +1771,6 @@ type NamedDifference {
 fn named_differences() -> List(NamedDifference) {
   [
     NamedDifference(
-      base: 23_337,
-      tier: 9,
-      reason: "the property flags add 0x100000, which FillSpellRecord 0x140568540 copies to the record's flag 0x10000 and no reader of the record's flags tests (a text search of the saved C for `0x108) & 0x10000` finds only the two writers, 0x140568540 and 0x1407a1eb0), and no plan reads",
-      cleared: fn(held, played) {
-        assert int.bitwise_and(held.property_flags, 0x100000) == 0x100000
-        assert int.bitwise_and(played.property_flags, 0x100000) == 0
-        #(
-          spell4.Spell4(..held, property_flags: 0),
-          spell4.Spell4(..played, property_flags: 0),
-        )
-      },
-    ),
-    NamedDifference(
       base: 37_245,
       tier: 9,
       reason: "the property flags add 0x100, outlives the caster",
