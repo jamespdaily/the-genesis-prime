@@ -13,9 +13,13 @@ import bots/route_bot/stops.{
 import bots/route_bot/waiting
 import bots/silence
 import bots/socket_failure
-import genesis_prime/data/table/id.{QuestObjectiveId, WorldLocation2Id}
+import genesis_prime/data/table/creature2
+import genesis_prime/data/table/id.{
+  Creature2Id, QuestObjectiveId, WorldLocation2Id,
+}
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/world_location2
+import genesis_prime/data/world/combatant
 import genesis_prime/shared/combat/hit_radius
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/quest/quest_row
@@ -80,15 +84,16 @@ pub type Source {
 /// The wait for a removed unit to respawn, in milliseconds of the server's time.
 pub const corpse_respawn_ms = 60_000
 
-/// `first`, or, when it found no unit standing, `waits` holds and the bot's unit is alive,
-/// what `again` gives a respawn's wait later.
+/// `first`, or, when it found no unit standing or every one too dear, `waits` holds and the
+/// bot's unit is alive, what `again` gives a respawn's wait later.
 pub fn after_a_respawn(
   first: Result(found, Halt),
   waits waits: fn(Bot) -> Bool,
   again again: fn(Bot) -> Result(found, Halt),
 ) -> Result(found, Halt) {
   case first {
-    Error(Stopped(bot: empty, stop: NoUnitStands(creature_ids:))) -> {
+    Error(Stopped(bot: empty, stop: NoUnitStands(creature_ids:)))
+    | Error(Stopped(bot: empty, stop: TooDear(creature_ids:))) -> {
       use <- bool.guard(
         when: bot_state.is_dead(bot: empty) || !waits(empty),
         return: first,
@@ -229,7 +234,7 @@ pub fn quiet_place(
 /// holds no faction of its own.
 pub fn hostile_units(bot: Bot) -> Result(List(#(Int, Point)), Nil) {
   use own <- result.map(dict.get(bot.units.factions, bot.own))
-  let levels = faction_level.build(tables: bot.env.sources.tables)
+  let levels = faction_level.of(tables: bot.env.sources.tables)
   list.filter(dict.to_list(bot.units.others), fn(held) {
     !set.contains(bot.units.dead, held.0)
     && hearing.hostile(units: bot.units, levels:, own:, unit_id: held.0)
@@ -292,16 +297,23 @@ pub fn walk_for(
   creatures: List(Int),
   or_stop or_stop: Bool,
 ) -> Result(#(Bot, Int, Point), Halt) {
-  let places =
-    list.flat_map(creatures, fn(creature) {
-      dict.get(bot.env.places, creature) |> result.unwrap(or: [])
-    })
-    |> list.filter(fn(place) { !counted_at(units: bot.units, point: place) })
-    |> ordered(bot, _)
   case nearest_payable(bot, creatures) {
     Ok(#(unit_id, at)) -> Ok(#(bot, unit_id, at))
-    Error(Nil) -> walk_to_places(bot, creatures:, places:, or_stop:)
+    Error(Nil) -> {
+      let places =
+        places_of(bot, creatures)
+        |> list.filter(fn(place) { !counted_at(units: bot.units, point: place) })
+        |> ordered(bot, _)
+      walk_to_places(bot, creatures:, places:, or_stop:)
+    }
   }
+}
+
+/// The places of the creatures' stored spawns.
+fn places_of(bot: Bot, creatures: List(Int)) -> List(Point) {
+  list.flat_map(creatures, fn(creature) {
+    dict.get(bot.env.places, creature) |> result.unwrap(or: [])
+  })
 }
 
 /// The places to go to, nearest first, as many as are tried. A route takes those in the
@@ -319,29 +331,18 @@ fn ordered(bot: Bot, places: List(Point)) -> List(Point) {
     Some(_) -> {
       let circles = goal_circles(bot)
       let spawns = list.flatten(dict.values(bot.env.places))
-      let rank = fn(flag: Bool) {
-        case flag {
-          True -> 0
-          False -> 1
-        }
+      // The place is among the spawns itself.
+      let roomy = fn(place) {
+        list.count(spawns, fn(other) {
+          creature_route.distance(place, other) <=. crowd_metres
+        })
+        <= crowd_most + 1
       }
-      list.map(places, fn(place) {
-        let about =
-          list.count(spawns, fn(other) {
-            creature_route.distance(place, other) <=. crowd_metres
-          })
-        // The place is among the spawns itself.
-        #(
-          #(rank(in_circle(circles, place)), rank(about <= crowd_most + 1)),
-          place,
-        )
+      let #(inside, outside) = list.partition(places, in_circle(circles, _))
+      list.flat_map([inside, outside], fn(group) {
+        let #(open, crowded) = list.partition(group, roomy)
+        list.append(list.sort(open, nearer), list.sort(crowded, nearer))
       })
-      |> list.sort(fn(left, right) {
-        int.compare(left.0.0, right.0.0)
-        |> order.break_tie(int.compare(left.0.1, right.0.1))
-        |> order.break_tie(nearer(left.1, right.1))
-      })
-      |> list.map(pair.second)
       |> list.take(route_places_tried)
     }
   }
@@ -484,6 +485,7 @@ fn nearest_payable(
   creatures: List(Int),
 ) -> Result(#(Int, Point), Nil) {
   let wanted = wanted_in_sight(units: bot.units, from: bot.at, creatures:)
+  use <- bool.guard(when: list.is_empty(wanted), return: Error(Nil))
   case bot.going {
     None -> wanted
     Some(_) -> {
@@ -583,14 +585,50 @@ fn hostile_of(bot: Bot, held: #(Int, Point)) -> fight_plan.Hostile {
     at: held.1,
     hit_radius: radius,
     health: option.from_result(dict.get(bot.foes.health, held.0)),
-    weight: 0.0,
+    weight: experience_weight(bot, held.0),
   )
 }
 
+/// The Creature2Difficulty weight the unit's kill experience multiplies by, 0 for one whose
+/// rows hold none.
+fn experience_weight(bot: Bot, unit_id: Int) -> Float {
+  dict.get(bot.units.creatures, unit_id)
+  |> result.try(fight_plan.creature_rows(
+    tables: bot.env.sources.tables,
+    creature: _,
+  ))
+  |> result.map(fn(rows) { { rows.1 }.cluster_contribution_value_difficulty })
+  |> result.unwrap(0.0)
+}
+
+/// The hostile units a fight may bring.
 fn hostiles_of(bot: Bot) -> List(fight_plan.Hostile) {
   hostile_units(bot)
   |> result.unwrap([])
+  |> list.filter(fn(held) { may_notice(bot, held.0) })
   |> list.map(hostile_of(bot, _))
+}
+
+/// Whether the unit may notice the bot. A creature the client refuses as a target or draws as
+/// a lying body is left out, though the server fights with a lying body that a kill objective
+/// names. A quest giver or receiver with no attack row fights no one and is still counted: the
+/// bot is not told the attack rows.
+fn may_notice(bot: Bot, unit_id: Int) -> Bool {
+  case dict.get(bot.units.creatures, unit_id) {
+    Ok(creature_id) ->
+      case
+        creature2.get(
+          tables: bot.env.sources.tables,
+          id: Creature2Id(creature_id),
+        )
+      {
+        Ok(creature) ->
+          !combatant.refused_as_target(creature:)
+          && !combatant.drawn_dead(creature:)
+        Error(_) -> True
+      }
+    Error(Nil) -> True
+  }
 }
 
 fn exchange(bot: Bot) -> fight_plan.Exchange {
@@ -657,4 +695,56 @@ pub fn approach_one_of(
   }
   use bot <- result.map(moving.approach(bot:, at:))
   #(bot, unit_id)
+}
+
+/// The walk to a person who gives or takes a quest, and the person's unit. A route that found
+/// no stand it can pay for walks to the nearest as its last try, since a talk is no fight.
+pub fn approach_a_person(
+  bot bot: Bot,
+  creatures creatures: List(Int),
+) -> Result(#(Bot, Int), Halt) {
+  case approach_one_of(bot:, creatures:, present: False), bot.going {
+    Error(Stopped(bot: refused, stop: TooDear(..))), Some(_)
+    | Error(Stopped(bot: refused, stop: NoUnitStands(..))), Some(_)
+    -> last_try(refused, creatures:, from: bot.at)
+    found, _ -> found
+  }
+}
+
+/// The walk to the unit of one of the creatures in sight, or else at the stored place nearest
+/// to `from`, whatever stands beside it.
+fn last_try(
+  bot: Bot,
+  creatures creatures: List(Int),
+  from from: Point,
+) -> Result(#(Bot, Int), Halt) {
+  let stands = fn(bot: Bot) {
+    nearest(units: bot.units, from: bot.at, creatures:)
+  }
+  let nearest_place =
+    places_of(bot, creatures)
+    |> list.map(pair.new(0, _))
+    |> closest(from)
+  use bot <- result.try(case stands(bot), nearest_place {
+    Error(Nil), Ok(#(_, place)) -> {
+      use bot <- result.map(moving.move(bot, to: place))
+      case
+        waiting.waited_out_since(
+          bot:,
+          since: silence.clock(silence: bot.env.silence),
+          found: fn(read) { result.is_ok(stands(read)) },
+        )
+      {
+        Ok(bot) -> bot
+        Error(unfound) -> unfound.state
+      }
+    }
+    _, _ -> Ok(bot)
+  })
+  case stands(bot) {
+    Ok(#(unit_id, at)) ->
+      moving.approach(bot:, at:) |> result.map(pair.new(_, unit_id))
+    Error(Nil) ->
+      Error(Stopped(bot:, stop: NoUnitStands(creature_ids: creatures)))
+  }
 }

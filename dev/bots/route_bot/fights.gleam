@@ -164,46 +164,30 @@ fn find_unpassed(
   }
 }
 
-/// The unit a slay takes on, where it was seen and where the bot stands for a place of it; none
-/// when every unit looked at is too dear. A route takes the fight that costs least
-/// (`finding.safest`); with no unit it may judge, and in a play that is no route, the
-/// loneliest or the one found, from along x.
+/// The unit a slay takes on and where it was seen, none when every unit looked at is too
+/// dear. A route takes the prey `finding.safest` chooses, or the one found with no unit it may
+/// judge; a play that is no route takes the loneliest, or the one found.
 fn picked(
   bot: Bot,
   creatures creatures: List(Int),
   killer killer: fight_plan.Press,
   found found: #(Int, Point),
   slaying slaying: fight_plan.Slaying,
-) -> #(Bot, Option(#(Int, Point, fn(Point) -> Point))) {
-  let along_x = fn(unit: #(Int, Point)) {
-    #(unit.0, unit.1, fight_plan.stand_place(
-      unit: _,
-      stand_metres: killer.stand_metres,
-    ))
-  }
+) -> #(Bot, Option(#(Int, Point))) {
   case bot.going {
     None -> #(
       bot,
-      Some(along_x(
+      Some(
         finding.loneliest(bot:, creatures:, stand_metres: killer.stand_metres)
         |> result.unwrap(found),
-      )),
+      ),
     )
     Some(_) -> {
       let choice = finding.safest(bot:, creatures:, press: killer, slaying:)
       let bot = passed_over(bot, choice.dear)
       case choice.fight, choice.dear {
-        Some(fight), _ -> {
-          let beside = fn(unit: Point) {
-            #(
-              unit.0 +. fight.stand.0 -. fight.unit.0,
-              unit.1,
-              unit.2 +. fight.stand.2 -. fight.unit.2,
-            )
-          }
-          #(bot, Some(#(fight.unit_id, fight.unit, beside)))
-        }
-        None, [] -> #(bot, Some(along_x(found)))
+        Some(fight), _ -> #(bot, Some(#(fight.unit_id, fight.unit)))
+        None, [] -> #(bot, Some(found))
         None, _ -> #(bot, None)
       }
     }
@@ -238,8 +222,9 @@ const draws_most = 10
 /// How far the bot walks from a fight it cannot end: past any creature's ring, a guess.
 const walk_off_metres = 100.0
 
-/// The server's `leash_range`: a unit farther than this goes home, and the bot does not go
-/// back to it. The bot is not given the game numbers.
+/// The bot does not go back to a unit farther from it than this: the server's `leash_range`
+/// taken as the bound, a guess, since the server measures the leash from the creature's own
+/// place and not from its target. The bot is not given the game numbers.
 const leash_metres = 55.0
 
 /// The units that fight the bot: those that struck it or hold a threat toward it
@@ -438,12 +423,11 @@ fn slay_since(
   }
   case pick {
     None -> anew(bot, draws)
-    Some(#(unit_id, at, stand_for)) ->
+    Some(#(unit_id, at)) ->
       slay_one(
         bot:,
         unit_id:,
         at:,
-        stand_for:,
         again: fn(bot, draws) { anew(hearing.settle(bot), draws) },
         gone: anew(_, draws),
         draws:,
@@ -457,7 +441,6 @@ fn slay_one(
   bot bot: Bot,
   unit_id unit_id: Int,
   at at: Point,
-  stand_for stand_for: fn(Point) -> Point,
   again again: fn(Bot, Int) -> Result(Bot, Halt),
   gone gone: fn(Bot) -> Result(Bot, Halt),
   draws draws: Int,
@@ -466,7 +449,7 @@ fn slay_one(
   let killer = plan.killer
   use <- unless_left_alone(bot:, unit_id:)
   let unit = moving.place_now(bot:, unit_id:, seen_at: at)
-  let stands = stand_for(unit)
+  let stands = finding.side_of(bot:, unit_id:, at: unit, press: killer)
   use ready <- result.try(ready_at(bot, unit_id:, unit:, from: stands, killer:))
   use bot, stands <- when_there(ready:, gone:)
   let drawn = case bot.going {
@@ -474,8 +457,7 @@ fn slay_one(
     _ -> None
   }
   use <- unless_one_is_drawn(drawn, fn(drawn_id, at) {
-    let from =
-      fight_plan.away_from(unit: at, from: unit, metres: killer.reach_metres.1)
+    let from = finding.side_of(bot:, unit_id: drawn_id, at:, press: killer)
     use stood <- result.try(moving.stand(bot:, from:, facing: at))
     use bot <- result.try(fought_out(stood, unit_id: drawn_id, from:, killer:))
     again(bot, draws + 1)
