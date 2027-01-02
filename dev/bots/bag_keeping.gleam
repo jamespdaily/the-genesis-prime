@@ -36,9 +36,12 @@ pub fn deleted(
     item.location == bank_place.inventory_location
     && !collect_source.of_quest_family(tables:, item: Item2Id(item.item_id))
   })
-  |> list.map(fn(item) {
-    ItemPlace(location: item.location, bag_index: item.bag_index)
-  })
+  |> list.map(place_of)
+}
+
+/// Where the item is held.
+pub fn place_of(item: SharedItem) -> ItemPlace {
+  ItemPlace(location: item.location, bag_index: item.bag_index)
 }
 
 /// The code of the first generic error among the frames, if one is there.

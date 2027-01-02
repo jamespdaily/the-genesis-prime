@@ -904,10 +904,7 @@ fn start_zone_section(gathered: Gathered) -> List(String) {
         NotLeft(exit:) -> "not left; " <> unused_words(exit)
       }
     })
-  case lines {
-    [] -> []
-    _ -> section("Start zones", lines)
-  }
+  section_if_any("Start zones", lines)
 }
 
 fn unused_words(exit: Unused) -> String {
@@ -933,9 +930,14 @@ fn gear_section(gathered: Gathered) -> List(String) {
         Some(code) -> " refused with code " <> int.to_string(code)
       }
     })
+  section_if_any("Gear", lines)
+}
+
+/// `section`, or no section at all for no lines.
+fn section_if_any(title: String, lines: List(String)) -> List(String) {
   case lines {
     [] -> []
-    _ -> section("Gear", lines)
+    _ -> section(title, lines)
   }
 }
 

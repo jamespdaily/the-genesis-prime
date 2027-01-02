@@ -17,15 +17,13 @@
 ////   tried again; any other code gives it up.
 
 import bots/bag_keeping
-import bots/bot_frames
+import bots/game_client
 import bots/item_bot
 import bots/quest_walk/gear
 import genesis_prime/character/item/equip_requirement.{type Wearer}
 import genesis_prime/character/item/inventory
 import genesis_prime/character/quest/quest_reward_kind
-import genesis_prime/data/message/item_added
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
-import genesis_prime/data/message/item_removed
 import genesis_prime/data/message/shared_item.{type SharedItem, SharedItem}
 import genesis_prime/data/table/id.{Item2Id}
 import genesis_prime/data/table/item2
@@ -92,18 +90,18 @@ pub fn new() -> Wearing {
 pub fn heard(wearing: Wearing, frames frames: List(Frame)) -> Wearing {
   use wearing, frame <- list.fold(frames, wearing)
   case frame.message_id {
-    0x0111 ->
-      bot_frames.decoded([frame], item_added.message_id, item_added.decode)
-      |> list.map(fn(added) { added.held_item.item })
-      |> holding(wearing, _)
+    0x0111 -> holding(wearing, game_client.items_in(frames: [frame]))
     0x0148 ->
-      bot_frames.decoded([frame], item_removed.message_id, item_removed.decode)
-      |> list.fold(wearing, fn(wearing, removed) {
-        Wearing(
-          held: dict.delete(wearing.held, removed.item_guid),
-          waiting: set.delete(wearing.waiting, removed.item_guid),
-        )
-      })
+      list.fold(
+        item_bot.answer_in(frames: [frame]).removed,
+        wearing,
+        fn(wearing, removed) {
+          Wearing(
+            held: dict.delete(wearing.held, removed.item_guid),
+            waiting: set.delete(wearing.waiting, removed.item_guid),
+          )
+        },
+      )
     _ -> wearing
   }
 }
@@ -155,14 +153,14 @@ pub fn sorted(
   let loose = bag_keeping.deleted(tables:, items: added)
   let waits =
     list.filter(added, fn(item) {
-      list.contains(loose, place_of(item))
+      list.contains(loose, bag_keeping.place_of(item))
       && result.is_ok(better(tables:, wearing:, wearer:, item2_id: item.item_id))
     })
   let waiting =
     list.fold(waits, wearing.waiting, fn(waiting, item) {
       set.insert(waiting, item.item_guid)
     })
-  let kept = list.map(waits, place_of)
+  let kept = list.map(waits, bag_keeping.place_of)
   let delete = list.filter(loose, fn(place) { !list.contains(kept, place) })
   #(forgotten(Wearing(..wearing, waiting:), delete), delete)
 }
@@ -192,7 +190,7 @@ pub fn next(
     Move(
       item_guid: item.item_guid,
       item2_id: item.item_id,
-      from: place_of(item),
+      from: bag_keeping.place_of(item),
       to: ItemPlace(
         location: bank_place.worn_location,
         bag_index: ranked.bag_index,
@@ -258,12 +256,7 @@ pub fn emptied(
   tables tables: table_store.Tables,
   wearing wearing: Wearing,
 ) -> #(Wearing, List(ItemPlace)) {
-  let delete =
-    bag_keeping.deleted(
-      tables:,
-      items: dict.values(wearing.held)
-        |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) }),
-    )
+  let delete = bag_keeping.deleted(tables:, items: by_bag_index(wearing))
   #(forgotten(wearing, delete), delete)
 }
 
@@ -297,7 +290,7 @@ fn put_on(
       |> result.map(fn(ranked) { gain(tables:, wearing:, item: ranked) <= 0 })
       |> result.unwrap(True)
     })
-    |> list.map(place_of)
+    |> list.map(bag_keeping.place_of)
   Answered(
     wearing: forgotten(wearing, no_better),
     delete: list.append(taken_off, no_better),
@@ -324,7 +317,7 @@ fn holding(wearing: Wearing, items: List(SharedItem)) -> Wearing {
 fn forgotten(wearing: Wearing, places: List(ItemPlace)) -> Wearing {
   let gone =
     dict.filter(wearing.held, fn(_, item) {
-      list.contains(places, place_of(item))
+      list.contains(places, bag_keeping.place_of(item))
     })
     |> dict.keys
   Wearing(
@@ -335,16 +328,17 @@ fn forgotten(wearing: Wearing, places: List(ItemPlace)) -> Wearing {
 
 /// The items that wait in the bags, by bag index.
 fn waiting_items(wearing: Wearing) -> List(SharedItem) {
-  dict.values(wearing.held)
+  by_bag_index(wearing)
   |> list.filter(fn(item) {
     item.location == bank_place.inventory_location
     && set.contains(wearing.waiting, item.item_guid)
   })
-  |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
 }
 
-fn place_of(item: SharedItem) -> ItemPlace {
-  ItemPlace(location: item.location, bag_index: item.bag_index)
+/// Every item held, by bag index.
+fn by_bag_index(wearing: Wearing) -> List(SharedItem) {
+  dict.values(wearing.held)
+  |> list.sort(fn(a, b) { int.compare(a.bag_index, b.bag_index) })
 }
 
 /// The item at its slot of gear, none for an item worn in none.

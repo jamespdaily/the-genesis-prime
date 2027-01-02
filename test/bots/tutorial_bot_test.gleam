@@ -8566,7 +8566,7 @@ pub fn the_reward_items_of_a_turn_in_are_deleted_test() -> Nil {
     route_run(
       peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
       entry: ready_entry([
-        worn(index: 5, id: 13_523),
+        loadout_support.worn(index: 5, id: 13_523),
         quest_plan_support.told(quest: 10_528, state: 2),
         ..tutorial_bot_support.standing_beside_the_player(
           unit_id: 0x2200,
@@ -11142,7 +11142,10 @@ pub fn the_items_a_hunt_vacuums_are_deleted_test() -> Nil {
   ]
   // No item of a row is better than what is worn: chest 76816 and feet 76813, each of power
   // level 15, against 50874 (chest, 5) and 50830 (feet, 4); 8144 is no gear.
-  let held = [worn(index: 0, id: 76_816), worn(index: 4, id: 76_813)]
+  let held = [
+    loadout_support.worn(index: 0, id: 76_816),
+    loadout_support.worn(index: 4, id: 76_813),
+  ]
   list.each(rows, fn(row) {
     let #(label, vacuumed, deleted) = row
     let run = hunt_then_vacuum(held:, vacuumed:, moved: [])
@@ -11169,11 +11172,6 @@ pub fn a_quest_item_a_hunt_vacuums_is_kept_test() -> Nil {
   let assert Played(_) = run.ended as "the route ends"
   assert deleted_places(run:) == [ItemPlace(1, 3)]
     as "the quest item stays and the other item is deleted"
-}
-
-/// The 0x111 of an item the character wears at this bag index, as an entry tells it.
-fn worn(index index: Int, id id: Int) -> Frame {
-  loadout_support.added(item: loadout_support.item(location: 0, index:, id:))
 }
 
 /// The 0x569 that moves the item to the worn slot at this bag index.

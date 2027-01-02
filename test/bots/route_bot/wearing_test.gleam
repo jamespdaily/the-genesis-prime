@@ -71,11 +71,7 @@ fn wearing_of(worn worn: List(#(Int, Int))) -> Wearing {
   wearing.heard(
     wearing.new(),
     frames: list.map(worn, fn(worn) {
-      loadout_support.added(item: loadout_support.item(
-        location: 0,
-        index: worn.0,
-        id: worn.1,
-      ))
+      loadout_support.worn(index: worn.0, id: worn.1)
     }),
   )
 }
