@@ -1002,14 +1002,20 @@ fn read(
         ),
       )
       content_standing_creature.put_touch_goals(key:, goals: touches)
-      content_spawn.put_virtual_pane_objectives(
-        key:,
-        objectives: virtual_pane.objectives(slots: virtual_pane.counted(
+      let virtual_slots =
+        virtual_pane.counted(
           tables:,
           standing: content_spawn.standing(rows),
           sets: sets_for_spawns,
           touched: touch_goal.objectives(goals: touches),
-        )),
+        )
+      content_spawn.put_virtual_pane_objectives(
+        key:,
+        objectives: virtual_pane.objectives(slots: virtual_slots),
+      )
+      content_spawn.put_virtual_press_objectives(
+        key:,
+        objectives: virtual_pane.presses(slots: virtual_slots),
       )
       objective_set.put(
         key:,

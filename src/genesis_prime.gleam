@@ -1014,6 +1014,7 @@ fn game_connection_settings(
       clicks: objective_set.read(key: spawns, table: click_objective.table),
       tools: objective_set.read(key: spawns, table: tool_objective.table),
       virtual_panes: content_spawn.virtual_pane_objectives(key: spawns),
+      virtual_presses: content_spawn.virtual_press_objectives(key: spawns),
       uncountable_hidden: objective_set.read(
         key: spawns,
         table: objective.uncountable_hidden_table,

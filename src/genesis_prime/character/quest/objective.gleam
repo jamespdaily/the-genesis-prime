@@ -1236,6 +1236,9 @@ pub type ScriptRows {
     /// pane counts, where every such slot of their quest has a pane creature that stands
     /// (genesis_prime/character/quest/virtual_pane).
     virtual_panes: Set(Int),
+    /// The type 32 objectives no creature links that a press of a creature of their reward
+    /// pane counts (genesis_prime/character/quest/virtual_pane `presses`).
+    virtual_presses: Set(Int),
     /// The hidden objectives no creature can count (`uncountable_hidden`).
     uncountable_hidden: Set(Int),
     /// The places stored for a place objective, by its QuestObjective id, which count it
@@ -1254,6 +1257,7 @@ pub fn no_rows() -> ScriptRows {
     clicks: set.new(),
     tools: set.new(),
     virtual_panes: set.new(),
+    virtual_presses: set.new(),
     uncountable_hidden: set.new(),
     stored_places: dict.new(),
     touches: [],

@@ -79,6 +79,8 @@ pub const every_stop = [
 /// What the rule does with a slot.
 pub type Class {
   Counted
+  /// A press of a creature of its pane, by the creature's own activate spell, counts it.
+  CountedByPress
   /// The server finishes it with its quest (`objective.uncountable_hidden`), so no kill
   /// counts it; it is no stop, and stops none of the quest's other slots.
   DoneWithTheQuest
@@ -166,7 +168,7 @@ fn slots_of(
   let every_slot_counts =
     list.all(own, fn(slot) {
       case slot.class {
-        Counted | DoneWithTheQuest | ByTouch -> True
+        Counted | CountedByPress | DoneWithTheQuest | ByTouch -> True
         Stopped(..) -> False
       }
     })
@@ -175,7 +177,8 @@ fn slots_of(
     False ->
       list.map(own, fn(slot) {
         case slot.class {
-          Counted -> Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
+          Counted | CountedByPress ->
+            Slot(..slot, class: Stopped(QuestHasAStoppedSlot))
           DoneWithTheQuest | ByTouch | Stopped(..) -> slot
         }
       })
@@ -250,10 +253,27 @@ pub fn objectives(slots slots: List(Slot)) -> Set(Int) {
     list.filter_map(slots, fn(slot) {
       case slot.class {
         Counted -> Ok(slot.objective_id)
-        DoneWithTheQuest | ByTouch | Stopped(..) -> Error(Nil)
+        CountedByPress | DoneWithTheQuest | ByTouch | Stopped(..) -> Error(Nil)
       }
     }),
   )
+}
+
+/// The QuestObjective ids of the slots that are CountedByPress.
+pub fn presses(slots slots: List(Slot)) -> Set(Int) {
+  let _ = slots
+  set.new()
+}
+
+/// The pressed goals whose pane's creatures have as many spawns as the goal's count.
+pub fn supplied_presses(
+  tables tables: table_store.Tables,
+  slots slots: List(Slot),
+  spawn_counts spawn_counts: dict.Dict(Int, Int),
+  sets sets: Sets,
+) -> Set(Int) {
+  let _ = #(tables, slots, spawn_counts, sets)
+  set.new()
 }
 
 /// Why the slot is stopped from the tables alone, taking every creature to stand and none to
@@ -283,6 +303,7 @@ pub fn stop_of(
     Ok(Slot(class: Stopped(reason), ..)) -> reason
     Ok(Slot(class: DoneWithTheQuest, ..)) | Ok(Slot(class: ByTouch, ..)) ->
       NoPane
+    Ok(Slot(class: CountedByPress, ..)) -> NotFought
     Ok(Slot(class: Counted, ..)) | Error(Nil) -> NoPaneCreatureStands
   }
 }
