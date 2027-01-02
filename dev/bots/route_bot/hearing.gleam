@@ -6,6 +6,7 @@ import bots/game_client
 import bots/quest_plan
 import bots/route_bot/bot_state.{type Bot, type Halt, type Units, Bot, Units}
 import bots/route_bot/stops.{type Killer, Killer}
+import bots/route_bot/wearing
 import bots/soldier_hold
 import bots/telegraph_step
 import genesis_prime/data/message/client_control_granted
@@ -126,6 +127,7 @@ pub fn took(
     units:,
     going: warned(bot, units:, foes:, frames:),
     foes:,
+    wearing: wearing.heard(bot.wearing, frames:),
     map_ahead_ms: ahead(of: bot.env.now(), held: bot.map_ahead_ms, frames:),
     max_health: full_health(bot, frames:, own: bot.own, or: bot.max_health),
     health: bot_frames.own_health_in(frames:, own: bot.own, or: bot.health),

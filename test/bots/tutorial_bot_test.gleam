@@ -64,7 +64,10 @@ import genesis_prime/data/message/float32
 import genesis_prime/data/message/generic_error.{GenericError}
 import genesis_prime/data/message/interaction_request
 import genesis_prime/data/message/interaction_result
+import genesis_prime/data/message/item_action_failed.{ItemActionFailed}
 import genesis_prime/data/message/item_delete
+import genesis_prime/data/message/item_move.{type ItemMove, ItemMove}
+import genesis_prime/data/message/item_moved.{ItemMoved}
 import genesis_prime/data/message/item_place.{type ItemPlace, ItemPlace}
 import genesis_prime/data/message/loot_vacuum
 import genesis_prime/data/message/movement_command
@@ -832,7 +835,7 @@ pub type Watching {
     passing: fn(Int) -> Nil,
     /// The time the run reads, 0 for a run that moves none.
     now: fn() -> Int,
-    /// What the bot tells of its fights.
+    /// What the bot tells of the run (`bot_state.Told`).
     told: fn(bot_state.Told) -> Nil,
   )
 }
@@ -8778,11 +8781,13 @@ pub fn the_reward_items_of_a_turn_in_are_deleted_test() -> Nil {
   use <- owned_test.run(60_000)
   // 10528 stands achieved beside its receiver (53532). The turn-in's answer adds an item to
   // the bag (0x111, location 1), which the bot deletes so that its bags do not fill; the
-  // abilities of the entry (location 4) stay.
+  // abilities of the entry (location 4) stay. The item (Item2 30459, hands of power level 3)
+  // is no better than the hands worn (13523, 15), so the bot has no reason to keep it.
   let #(run, _) =
     route_run(
       peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
       entry: ready_entry([
+        loadout_support.worn(index: 5, id: 13_523),
         quest_plan_support.told(quest: 10_528, state: 2),
         ..tutorial_bot_support.standing_beside_the_player(
           unit_id: 0x2200,
@@ -11273,19 +11278,28 @@ fn looted(index index: Int, id id: Int) -> Frame {
   )
 }
 
-/// A route that makes one hunt and ends. The first press kills the prey, and the bot's loot
-/// vacuum (0x1ad) is answered with `vacuumed`.
-fn hunt_then_vacuum(vacuumed vacuumed: List(Frame)) -> PeerRun {
+/// A route that makes one hunt and ends, of a character that wears `held`. The first press
+/// kills the prey, with `killed` told beside the death, the bot's loot vacuum (0x1ad) is
+/// answered with `vacuumed` and a move of an item (0x182) with `moved`.
+fn hunt_then_vacuum(
+  held held: List(Frame),
+  killed killed: List(Frame),
+  vacuumed vacuumed: List(Frame),
+  moved moved: List(Frame),
+) -> PeerRun {
   let hunts = process.new_subject()
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   pongs(peer:, presses: 1)
   let #(run, _) =
     route_run(
       peer:,
-      entry: ready_entry(tutorial_bot_support.standing_at(
-        unit_id: 0x2400,
-        creature_id: 11_070,
-        x: 4600.65,
+      entry: ready_entry(list.append(
+        held,
+        tutorial_bot_support.standing_at(
+          unit_id: 0x2400,
+          creature_id: 11_070,
+          x: 4600.65,
+        ),
       )),
       sources: wilds_sources([]),
       turn: fn(_) {
@@ -11303,13 +11317,17 @@ fn hunt_then_vacuum(vacuumed vacuumed: List(Frame)) -> PeerRun {
           list.any(sent, fn(frame) {
             frame.message_id == loot_vacuum.message_id
           })
-        case vacuum, pressed_killer(sent) {
-          True, _ -> vacuumed
-          False, True -> [
+        let move =
+          list.any(sent, fn(frame) { frame.message_id == item_move.message_id })
+        case move, vacuum, pressed_killer(sent) {
+          True, _, _ -> moved
+          False, True, _ -> vacuumed
+          False, False, True -> [
             go_of(cast_id: 90, units: [0x2400]),
             death(unit_id: 0x2400, dead: 1),
+            ..killed
           ]
-          False, False -> []
+          False, False, False -> []
         }
       },
     )
@@ -11355,9 +11373,15 @@ pub fn the_items_a_hunt_vacuums_are_deleted_test() -> Nil {
     #("money only", [money], []),
     #("an ability added at a level", [ability], []),
   ]
+  // No item of a row is better than what is worn: chest 76816 and feet 76813, each of power
+  // level 15, against 50874 (chest, 5) and 50830 (feet, 4); 8144 is no gear.
+  let held = [
+    loadout_support.worn(index: 0, id: 76_816),
+    loadout_support.worn(index: 4, id: 76_813),
+  ]
   list.each(rows, fn(row) {
     let #(label, vacuumed, deleted) = row
-    let run = hunt_then_vacuum(vacuumed:)
+    let run = hunt_then_vacuum(held:, killed: [], vacuumed:, moved: [])
     let assert Played(_) = run.ended as { label <> ": the route ends" }
     assert list.length(sent_of(run:, id: loot_vacuum.message_id)) == 1
       as { label <> ": the hunt vacuumed its loot" }
@@ -11370,13 +11394,392 @@ pub fn a_quest_item_a_hunt_vacuums_is_kept_test() -> Nil {
   // Item2 6912 is of Item2Family 24, the client's quest items: an open quest may count it.
   // Item2 50874 of the same vacuum is not.
   let run =
-    hunt_then_vacuum(vacuumed: [
-      looted(index: 2, id: 6912),
-      looted(index: 3, id: 50_874),
-    ])
+    hunt_then_vacuum(
+      held: [],
+      killed: [],
+      vacuumed: [
+        looted(index: 2, id: 6912),
+        looted(index: 3, id: 50_874),
+      ],
+      moved: [],
+    )
   let assert Played(_) = run.ended as "the route ends"
   assert deleted_places(run:) == [ItemPlace(1, 3)]
     as "the quest item stays and the other item is deleted"
+}
+
+/// The 0x569 that moves the item to the worn slot at this bag index.
+fn put_on(guid guid: Int, index index: Int) -> Frame {
+  message_support.encoded_frame(
+    item_moved.message_id,
+    item_moved.encode(ItemMoved(item_guid: guid, place: index)),
+  )
+}
+
+/// The moves (0x182) the run sent, in order.
+fn moves(run run: PeerRun) -> List(ItemMove) {
+  list.map(sent_of(run:, id: item_move.message_id), fn(frame) {
+    let assert Ok(moved) = item_move.decode(frame.body) as "0x182 decodes"
+    moved
+  })
+}
+
+/// One turn-in that gives the bot an item: the item and its worn slot, what the turn-in's
+/// answer and the move's tell, the turns the route plays and what the run then sends, deletes
+/// and tells of the item.
+type Equip {
+  Equip(
+    label: String,
+    item: Int,
+    slot: Int,
+    with_the_hand_in: List(Frame),
+    move_answer: List(Frame),
+    turns: Int,
+    sends: List(Int),
+    deletes: List(ItemPlace),
+    told: List(bot_state.Told),
+  )
+}
+
+pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 10528 stands achieved beside its receiver (53532) and the giver of 3480 (11061), whose
+  // receiver (11063) has a spawn, so that the plan accepts it next. The turn-in adds an item
+  // at bag index 3 of a character that wears neither hands nor feet: the bot moves it to its
+  // slot before it accepts 3480. The items are Item2 30459 (hands of power level 3, worn slot
+  // 5) and 7382 (feet, 13, from level 11, slot 4). A 0x56A's code 42 says the level is too low.
+  let refused =
+    message_support.encoded_frame(
+      item_action_failed.message_id,
+      item_action_failed.encode(ItemActionFailed(unread_1: 30_459, code: 42)),
+    )
+  let worn =
+    Equip(
+      label: "put on before the next step",
+      item: 30_459,
+      slot: 5,
+      with_the_hand_in: [],
+      move_answer: [put_on(guid: 30_459, index: 5)],
+      turns: 10,
+      sends: [item_move.message_id, quest_accept.message_id],
+      deletes: [],
+      told: [bot_state.Equipped(item2_id: 30_459, refused: None)],
+    )
+  let none =
+    Equip(..worn, move_answer: [], turns: 1, sends: [], deletes: [], told: [])
+  let rows = [
+    worn,
+    Equip(
+      ..worn,
+      label: "the move's answer tells 3480 accepted",
+      move_answer: [
+        put_on(guid: 30_459, index: 5),
+        quest_plan_support.told(quest: 3480, state: 1),
+      ],
+      sends: [item_move.message_id],
+    ),
+    Equip(
+      ..worn,
+      label: "a reward of the level the hand-in brings",
+      item: 7382,
+      slot: 4,
+      with_the_hand_in: [
+        quest_plan_support.level_told(unit: exile_unit(), level: 11),
+      ],
+      move_answer: [put_on(guid: 7382, index: 4)],
+      told: [bot_state.Equipped(item2_id: 7382, refused: None)],
+    ),
+    Equip(
+      ..worn,
+      label: "a refused move",
+      move_answer: [refused],
+      turns: 1,
+      sends: [item_move.message_id],
+      deletes: [ItemPlace(1, 3)],
+      told: [bot_state.Equipped(item2_id: 30_459, refused: Some(42))],
+    ),
+    Equip(..none, label: "a dead bot", with_the_hand_in: [
+      death(unit_id: exile_unit(), dead: 1),
+    ]),
+    Equip(..none, label: "a fighting bot", with_the_hand_in: [
+      combat(unit_id: exile_unit(), in_combat: 1),
+    ]),
+  ]
+  list.each(rows, fn(row) {
+    let taken = process.new_subject()
+    let told = process.new_subject()
+    let #(run, _) =
+      route_run(
+        peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+        entry: ready_entry(
+          list.flatten([
+            [quest_plan_support.told(quest: 10_528, state: 2)],
+            tutorial_bot_support.standing_beside_the_player(
+              unit_id: 0x2200,
+              creature_id: 53_532,
+            ),
+            tutorial_bot_support.standing_beside_the_player(
+              unit_id: 0x2300,
+              creature_id: 11_061,
+            ),
+          ]),
+        ),
+        sources: wilds_sources([11_061, 11_063]),
+        turn: fn(standing) {
+          let turn = count(of: taken)
+          process.send(taken, Nil)
+          case turn < row.turns {
+            True -> quests_only(standing)
+            False -> bot_state.EndRoute
+          }
+        },
+        watching: Watching(..unwatched(), told: process.send(told, _)),
+        answer: fn(sent) {
+          let sent_id = fn(id) {
+            list.any(sent, fn(frame) { frame.message_id == id })
+          }
+          case
+            sent_id(item_move.message_id),
+            sent_id(quest_turn_in.message_id),
+            accepts(sent:)
+          {
+            True, _, _ -> row.move_answer
+            False, True, _ -> [
+              loadout_support.added(item: loadout_support.item(
+                location: 1,
+                index: 3,
+                id: row.item,
+              )),
+              quest_plan_support.told(quest: 10_528, state: 3),
+              ..row.with_the_hand_in
+            ]
+            False, False, True -> [
+              quest_plan_support.told(quest: 3480, state: 1),
+            ]
+            False, False, False -> []
+          }
+        },
+      )
+    let assert Played(_) = run.ended as { row.label <> ": the route ends" }
+    assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+      as row.label
+    let equips =
+      already_there.drained(
+        from: told,
+        because: "the run told them in this process",
+      )
+      |> list.filter(fn(told) {
+        case told {
+          bot_state.Equipped(..) -> True
+          _ -> False
+        }
+      })
+    assert equips == row.told as row.label
+    assert moves(run:)
+      == case list.contains(row.sends, item_move.message_id) {
+        True -> [
+          ItemMove(from: ItemPlace(1, 3), to: ItemPlace(0, row.slot)),
+        ]
+        False -> []
+      }
+      as row.label
+    assert sent_among(run:, ids: [item_move.message_id, quest_accept.message_id])
+      == row.sends
+      as row.label
+    assert deleted_places(run:) == row.deletes as row.label
+  })
+}
+
+pub fn a_hunt_keeps_the_better_item_it_vacuums_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // Item2 30459 (medium hands of power level 3) and 7382 (medium feet, 13, from level 11),
+  // vacuumed by a character of level 3 that wears neither: what the kill told, the item, its
+  // slot and the words of the stop.
+  let rows = [
+    #("an item of its level", [], 30_459, 5, None),
+    #(
+      "an item of the level the kill brings",
+      [quest_plan_support.level_told(unit: exile_unit(), level: 11)],
+      7382,
+      4,
+      None,
+    ),
+    #(
+      "no answer to the move",
+      [],
+      30_459,
+      5,
+      Some(stops.StuckAfterTheLanding(
+        step: "the gear the bot was given",
+        reason: "the move of Item2 30459 had no answer",
+      )),
+    ),
+  ]
+  list.each(rows, fn(row) {
+    let #(label, killed, item, slot, stopped) = row
+    let moved = case stopped {
+      None -> [put_on(guid: item, index: slot)]
+      Some(_) -> []
+    }
+    let run =
+      hunt_then_vacuum(
+        held: [],
+        killed:,
+        vacuumed: [looted(index: 2, id: item)],
+        moved:,
+      )
+    let assert Played(played) = run.ended as { label <> ": the route ends" }
+    assert played.stopped == stopped as label
+    assert moves(run:)
+      == [ItemMove(from: ItemPlace(1, 2), to: ItemPlace(0, slot))]
+      as label
+    assert deleted_places(run:) == [] as label
+  })
+}
+
+pub fn full_bags_are_cleared_once_and_the_hand_in_is_sent_again_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // 3480 stands achieved beside its receiver (11063), with Item2 50874 and the quest item
+  // 6912 in the bags. Quest2 9083 is accepted: its crate gives Item2 34057 (family 16), which
+  // is salvaged into the 34058 its objective 16431 collects, and its row is edited to push
+  // Item2 50830 (no Quest2 row of the fixture pushes an item outside family 24). The server
+  // refuses the hand-in with code 27 (bags full) this many
+  // times, then takes it.
+  // With nothing in the bags to delete, the hand-in is not sent again.
+  let loose = [
+    loadout_support.added(item: loadout_support.item(
+      location: 1,
+      index: 0,
+      id: 50_874,
+    )),
+  ]
+  let full = [": refused with code 27: the bags are full"]
+  let twice = [
+    quest_turn_in.message_id,
+    item_delete.message_id,
+    quest_turn_in.message_id,
+  ]
+  let rows = [
+    #("refused once", loose, 1, [], twice, [ItemPlace(1, 0)]),
+    #("refused again", loose, 2, full, twice, [ItemPlace(1, 0)]),
+    #("nothing to delete", [], 1, full, [quest_turn_in.message_id], []),
+  ]
+  use tables <- fixture_tables.changed(table: "Quest2", id: 9083, with: [
+    #("pushed_itemId0", Integer(50_830)),
+    #("pushed_itemCount0", Integer(1)),
+  ])
+  list.each(rows, fn(row) {
+    let #(label, bagged, refusals, reasons, sends, deleted) = row
+    let turned_in = process.new_subject()
+    let #(run, _) =
+      route_run(
+        peer: tutorial_bot_support.scripted_peer(limit: socket_read.Open),
+        entry: ready_entry(
+          list.flatten([
+            [
+              quest_plan_support.told(quest: 3480, state: 2),
+              quest_plan_support.told(quest: 9083, state: 1),
+              loadout_support.added(item: loadout_support.item(
+                location: 1,
+                index: 2,
+                id: 34_057,
+              )),
+              loadout_support.added(item: loadout_support.item(
+                location: 1,
+                index: 3,
+                id: 50_830,
+              )),
+              loadout_support.added(item: loadout_support.item(
+                location: 1,
+                index: 1,
+                id: 6912,
+              )),
+            ],
+            bagged,
+            tutorial_bot_support.standing_beside_the_player(
+              unit_id: 0x2300,
+              creature_id: 11_063,
+            ),
+          ]),
+        ),
+        sources: quest_plan_support.zone_sources_over(
+          tables:,
+          spawned: set.from_list([11_061, 11_063]),
+        ),
+        turn: quests_only,
+        watching: unwatched(),
+        answer: fn(sent) {
+          case
+            list.any(sent, fn(frame) {
+              frame.message_id == quest_turn_in.message_id
+            })
+          {
+            True -> {
+              let before = count(of: turned_in)
+              process.send(turned_in, Nil)
+              case before < refusals {
+                True -> [
+                  message_support.encoded_frame(
+                    generic_error.message_id,
+                    generic_error.encode(GenericError(code: 27)),
+                  ),
+                ]
+                False -> [quest_plan_support.told(quest: 3480, state: 3)]
+              }
+            }
+            False -> []
+          }
+        },
+      )
+    let assert Played(played) = run.ended as { label <> ": the route ends" }
+    assert sent_among(run:, ids: [
+        quest_turn_in.message_id,
+        item_delete.message_id,
+      ])
+      == sends
+      as label
+    assert deleted_places(run:) == deleted
+      as { label <> ": the quests' items stay" }
+    let aside =
+      list.filter(played.aside, fn(aside) { aside.quest_id == 3480 })
+      |> list.map(fn(aside) {
+        assert string.ends_with(
+          aside.reason,
+          ": refused with code 27: the bags are full",
+        )
+          as label
+        ": refused with code 27: the bags are full"
+      })
+    assert aside == reasons as label
+  })
+}
+
+pub fn a_play_that_is_not_on_a_route_wears_nothing_new_test() -> Nil {
+  use <- owned_test.run(60_000)
+  // The same reward as a route puts on (Item2 30459 for empty hands), in the tutorial's play.
+  let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
+  tutorial_bot_support.write_frames(peer:, frames: [
+    loadout_support.added(item: loadout_support.item(
+      location: 1,
+      index: 3,
+      id: 30_459,
+    )),
+    quest_plan_support.told(quest: 4749, state: 3),
+  ])
+  let run =
+    held_quest_run(
+      peer:,
+      quest: 4749,
+      entry: entry_beside(quest: 4749, state: 2, creature: 17_434, told: []),
+      watching: Watching(..unwatched(), until: fn(log) {
+        quest_plan.state_of(log:, quest_id: 4749) == Some(quest_plan.Completed)
+      }),
+      answer: fn(_) { [] },
+    )
+  assert list.length(sent_of(run:, id: quest_turn_in.message_id)) == 1
+    as "the quest is turned in"
+  assert moves(run:) == []
+  assert deleted_places(run:) == []
 }
 
 /// A route over Quest2 3480, which Creature2 11061 gives and 11063 receives. With the quest

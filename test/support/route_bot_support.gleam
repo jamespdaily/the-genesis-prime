@@ -388,18 +388,7 @@ pub fn play(
         respawn_waited: fn(creature_ids, ms) {
           tell(report.Waited(creature_ids:, ms:))
         },
-        told: fn(told) {
-          tell(case told {
-            bot_state.Fell(died:, level:, strikers:) ->
-              report.Fell(died:, level:, strikers:)
-            bot_state.LeftAlone(creature_id:, why:) ->
-              report.LeftAlone(creature_id:, why:)
-            bot_state.Telegraph(spell4_id:, came:) ->
-              report.Telegraph(spell4_id:, came:)
-            bot_state.Fought(ms:, dealt:, taken:) ->
-              report.Fought(ms:, dealt:, taken:)
-          })
-        },
+        told: fn(told) { tell(note(told)) },
       ),
       start_zone: entered.start_zone,
       begin: entered.begin,
@@ -411,6 +400,21 @@ pub fn play(
     )
   game_client.close(game: entered.game)
   ended(route, played)
+}
+
+/// The report's note of what the bot told.
+pub fn note(told: bot_state.Told) -> report.Note {
+  case told {
+    bot_state.Fell(died:, level:, strikers:) ->
+      report.Fell(died:, level:, strikers:)
+    bot_state.LeftAlone(creature_id:, why:) ->
+      report.LeftAlone(creature_id:, why:)
+    bot_state.Telegraph(spell4_id:, came:) ->
+      report.Telegraph(spell4_id:, came:)
+    bot_state.Fought(ms:, dealt:, taken:) -> report.Fought(ms:, dealt:, taken:)
+    bot_state.Equipped(item2_id:, refused:) ->
+      report.Equipped(item2_id:, refused:)
+  }
 }
 
 /// What a fight's character wears: the Novice set of its creation, or the gear of its level, as
@@ -458,6 +462,26 @@ pub fn fight_with(
   fight fight: Fight,
   changed changed: fn(bot_state.Env) -> bot_state.Env,
 ) -> Fought {
+  played_once(
+    world:,
+    fight:,
+    holding: fn(_, _) { Nil },
+    told: [],
+    first: bot_state.HuntOne(creatures: [fight.creature]),
+    changed:,
+  )
+}
+
+/// `fight_with` for a character that `holding` gives more to before its entry, whose route
+/// takes the one turn `first` and ends. `told` is heard after the entry's own frames.
+pub fn played_once(
+  world world: World,
+  fight fight: Fight,
+  holding holding: fn(pog.Connection, Int) -> Nil,
+  told told: List(Frame),
+  first first: bot_state.Turn,
+  changed changed: fn(bot_state.Env) -> bot_state.Env,
+) -> Fought {
   let started = world.started
   let settings = started.settings
   let assert Ok(creation) =
@@ -498,9 +522,11 @@ pub fn fight_with(
       #(game, character_id)
     }
   }
+  holding(pool, character_id)
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let entry = list.append(entry, told)
   let heard = process.new_subject()
   let turned = process.new_subject()
   let played =
@@ -537,7 +563,7 @@ pub fn fight_with(
           {
             [] -> {
               process.send(turned, Nil)
-              bot_state.HuntOne(creatures: [fight.creature])
+              first
             }
             [_, ..] -> {
               process.send(turned, Nil)
