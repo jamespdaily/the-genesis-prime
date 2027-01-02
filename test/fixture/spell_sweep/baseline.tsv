@@ -992,7 +992,7 @@
 5	39361	effect	foe	-	-	-
 5	38860	unplanned	unplanned	-	sample	-
 5	39268	no target	foe	-	-	-
-5	38912	unplanned	unplanned	-	-	-
+5	38912	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	38825	no target	foe	-	-	-
 5	38899	cast	foe	-	-	-
 5	39180	no target	foe+self	-	-	-
@@ -1015,7 +1015,7 @@
 5	59920	unplanned	unplanned	-	-	-
 5	60126	refused 151	refused 151	-	-	-
 5	60035	cast	foe	-	-	-
-5	59732	unplanned	unplanned	-	-	-
+5	59732	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	60190	no target	foe	-	-	-
 5	59941	cast	foe	-	-	-
 5	60247	cast	foe+self	-	-	-
@@ -1031,7 +1031,7 @@
 5	60031	cast	foe	-	-	-
 5	59589	cast	foe	-	-	-
 5	59609	no target	self	-	-	-
-5	59729	unplanned	unplanned	-	-	-
+5	59729	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	59865	effect	foe+self	-	-	-
 5	59718	effect	foe+self	-	-	-
 5	59938	cast	foe	-	-	-
@@ -1054,7 +1054,7 @@
 5	59918	unplanned	unplanned	-	-	-
 5	59358	no target	foe+self	-	-	-
 5	60034	cast	foe	-	-	-
-5	59731	unplanned	unplanned	-	-	-
+5	59731	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	59940	cast	foe+self	-	-	-
 5	59469	no target	foe+self	-	-	-
 5	60246	no target	foe+self	-	-	-
@@ -1088,7 +1088,7 @@
 5	59229	no target	foe	-	-	-
 5	59917	unplanned	unplanned	-	-	-
 5	60032	cast	foe	-	-	-
-5	59730	unplanned	unplanned	-	-	-
+5	59730	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	59939	cast	foe	-	-	-
 5	59354	no target	foe+self	-	-	-
 5	60245	no target	foe+self	-	-	-
@@ -1132,7 +1132,7 @@
 5	59623	cast	foe+self	-	-	-
 5	60144	effect	self	-	-	-
 5	60030	cast	foe	-	-	-
-5	59728	unplanned	unplanned	-	-	-
+5	59728	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	60188	no target	foe	-	-	-
 5	59529	no target	foe	-	-	-
 5	59499	cast	foe	-	-	-
@@ -1153,13 +1153,13 @@
 5	60522	cast	foe+self	-	-	-
 5	59667	no target	foe+self	-	-	-
 5	59643	no target	self	-	-	-
-5	59725	unplanned	unplanned	-	-	-
+5	59725	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	59622	cast	foe+self	-	-	-
 5	60143	effect	self	-	-	-
 5	59501	cast	foe	-	-	-
 5	59914	unplanned	unplanned	-	-	-
 5	60029	cast	foe	-	-	-
-5	59727	unplanned	unplanned	-	-	-
+5	59727	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	59936	cast	foe	-	-	-
 5	60242	no target	foe+self	-	-	-
 5	60282	effect	self+summon	-	-	-
@@ -1184,7 +1184,7 @@
 5	59500	cast	foe	-	-	-
 5	59913	unplanned	unplanned	-	-	-
 5	60028	cast	foe	-	-	-
-5	59726	unplanned	unplanned	-	-	-
+5	59726	cast	self	-	-	Its child spell 34298's row of effect type 46 on the foes does nothing: the server reads no effect type 46.
 5	59935	cast	foe	-	-	-
 5	60241	no target	foe+self	-	-	-
 5	60281	effect	self+summon	-	-	-
