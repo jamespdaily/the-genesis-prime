@@ -374,6 +374,8 @@ pub fn play(
               report.Telegraph(spell4_id:, came:)
             bot_state.Fought(ms:, dealt:, taken:) ->
               report.Fought(ms:, dealt:, taken:)
+            bot_state.Equipped(item2_id:, refused:) ->
+              report.Equipped(item2_id:, refused:)
           })
         },
       ),
@@ -438,17 +440,19 @@ pub fn fight_with(
     world:,
     fight:,
     holding: fn(_, _) { Nil },
+    told: [],
     first: bot_state.HuntOne(creatures: [fight.creature]),
     changed:,
   )
 }
 
 /// `fight_with` for a character that `holding` gives more to before its entry, whose route
-/// takes the one turn `first` and ends.
+/// takes the one turn `first` and ends. `told` is heard after the entry's own frames.
 pub fn played_once(
   world world: World,
   fight fight: Fight,
   holding holding: fn(pog.Connection, Int) -> Nil,
+  told told: List(Frame),
   first first: bot_state.Turn,
   changed changed: fn(bot_state.Env) -> bot_state.Env,
 ) -> Fought {
@@ -496,6 +500,7 @@ pub fn played_once(
   game_wire_support.send_play(game:, character_id:)
   let #(entry, have) =
     game_client.read_until(game:, have: <<>>, found: game_client.entry_ended)
+  let entry = list.append(entry, told)
   let heard = process.new_subject()
   let turned = process.new_subject()
   let played =

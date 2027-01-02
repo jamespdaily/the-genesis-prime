@@ -36,9 +36,11 @@
 //// - a third death on a quest sets the quest aside and goes on, until a higher level brings
 ////   it back (`quest_plan.returns`), and its next death then sets it aside again; deaths in a
 ////   hunt are counted for each level, where the third ends that level's hunt;
-//// - a quest set aside is abandoned, and the items a hunt's loot or a turn-in adds to the
-////   bags are deleted, quest items apart, so that neither the quest log nor the bags fill
-////   (`bag_keeping`);
+//// - a quest set aside is abandoned, and of the items a hunt's loot or a turn-in adds to the
+////   bags only the quest items and those better than what is worn are kept, so that neither
+////   the quest log nor the bags fill (`bag_keeping`);
+//// - between actions a better item that is kept is put on, never in a fight or while dead
+////   (`wearing`), and a hand-in refused for full bags is sent once more after they are emptied;
 //// - past the landing, what fights the bot beside a unit whose press is refused in a fight
 ////   is killed before the press (`press_clearing`);
 //// - the fight plan is made again at each level;
@@ -48,6 +50,7 @@
 import bots/bot_frames
 import bots/fight_plan
 import bots/game_client.{type Game}
+import bots/item_bot
 import bots/quest_bot
 import bots/quest_plan
 import bots/route_bot/bot_state.{
@@ -71,6 +74,7 @@ import bots/route_bot/stops.{
 }
 import bots/route_bot/turrets
 import bots/route_bot/waiting
+import bots/route_bot/wearing
 import bots/silence
 import bots/telegraph_step
 import genesis_prime/data/gap
@@ -79,6 +83,7 @@ import genesis_prime/data/message/action_set
 import genesis_prime/data/message/innate_index_set
 import genesis_prime/data/message/interaction_result
 import genesis_prime/data/message/item_added
+import genesis_prime/data/message/item_move
 import genesis_prime/data/message/quest_abandon.{QuestAbandon}
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/rapid_transport_request.{RapidTransportRequest}
@@ -147,6 +152,14 @@ pub fn gaps() -> List(gap.Entry) {
     gap.Entry(
       area: "Route bot",
       missing: "an ability refused for the caster's own cast condition (result 151, as Atomize and Dual Shock) is left alone for the rest of the fight: the bot is shown no effect that would meet it",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "gear is ranked by its Item2 power level alone, with no stat and no level of its wearer, so a healer's item and a fighter's of one power level are equal",
+    ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "an item that is better but asks a higher level than the bot's is deleted, and bags are never worn, so the bags keep 16 slots",
     ),
     gap.Entry(
       area: "Route bot",
@@ -391,6 +404,7 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
     entering.followed,
   )
   use bot <- step(bot, "the ability of the level", tidied)
+  use bot <- step(bot, "the gear the bot was given", geared)
   case bot.going {
     Some(going) -> turned(bot, going)
     None -> Ok(played(bot))
@@ -481,6 +495,73 @@ fn tidied(bot: Bot) -> Result(Bot, Halt) {
   case quest_plan.level(log: bot.log) == bot.planned_level {
     True -> Ok(bot)
     False -> planned_if_any(bot)
+  }
+}
+
+/// The bot with each item that waits in its bags put on (0x182), the strongest first, each
+/// move's answer read before the next is sent; nothing is sent while its unit is dead or in a
+/// fight. A move the server cannot take now ends the step, and the next one tries again.
+fn geared(bot: Bot) -> Result(Bot, Halt) {
+  let tables = bot.env.sources.tables
+  let next =
+    wearing.next(
+      tables:,
+      wearing: bot.wearing,
+      dead: bot_state.is_dead(bot:),
+      in_combat: set.contains(bot.units.fighting, bot.own),
+    )
+  case next {
+    None -> Ok(bot)
+    Some(move) -> {
+      game_client.send_world(
+        game: bot.game,
+        message_id: item_move.message_id,
+        body: item_bot.move_body(from: move.from, to: move.to),
+      )
+      let began = list.length(bot.chunks)
+      let answer = fn(bot) {
+        wearing.answer_in(frames: hearing.read_since(bot:, began:), move:)
+      }
+      let words = "the move of Item2 " <> int.to_string(move.item2_id)
+      let read = hearing.settle(bot)
+      let read = case answer(read) {
+        Ok(_) -> Ok(read)
+        Error(Nil) ->
+          waiting.waited_for(
+            bot: read,
+            found: fn(read) { result.is_ok(answer(read)) },
+            waiting_for: "the answer to " <> words,
+          )
+      }
+      use bot <- result.try(
+        result.map_error(read, Blocked(_, words <> " had no answer")),
+      )
+      use answer <- result.try(result.replace_error(
+        answer(bot),
+        Blocked(bot:, reason: words <> " had no answer"),
+      ))
+      let answered =
+        wearing.answered(tables:, wearing: bot.wearing, move:, answer:)
+      let bot =
+        quests.deleted(
+          Bot(..bot, wearing: answered.wearing),
+          places: answered.delete,
+        )
+      let told = fn(refused) {
+        bot.env.told(bot_state.Equipped(item2_id: move.item2_id, refused:))
+      }
+      case answered.outcome {
+        wearing.NotNow -> Ok(bot)
+        wearing.PutOn -> {
+          told(None)
+          geared(bot)
+        }
+        wearing.GivenUp(code:) -> {
+          told(Some(code))
+          geared(bot)
+        }
+      }
+    }
   }
 }
 
@@ -630,8 +711,8 @@ fn moved(
 /// gives up hunting at the level: a guess.
 const failed_hunts_limit = 3
 
-/// One kill of a creature of these, its loot taken and the items of it deleted
-/// (`delete_added`), so that only the money stays. With no unit at any of their places
+/// One kill of a creature of these, its loot taken and the items of it kept to be put on or
+/// deleted (`quests.delete_added`). With no unit at any of their places
 /// the bot waits one respawn and looks once more; a wait its first look made for a unit it
 /// had used up is that one.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
@@ -1303,6 +1384,7 @@ fn at_the_entry(
       holdouts: dict.new(),
       holding: None,
       foes: fight_plan.no_foes(),
+      wearing: wearing.new(),
     ),
     frames: entry,
     have:,

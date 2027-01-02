@@ -1,9 +1,10 @@
 //// What the bot keeps in its bags, and what a refusal of the server's says. The bags have few
 //// slots (`inventory.usable_inventory_size`) and a hand-in that gives an item is refused once
-//// they are full, so the bot deletes what it is given, quest items apart.
+//// they are full, so the bot deletes what it is given, quest items apart, and on a route the
+//// items better than what it wears (`route_bot/wearing`).
 ////
 //// ```
-//// loot vacuum or hand-in ─▶ items added ─▶ deleted ─▶ a 0x149 for each
+//// loot vacuum or hand-in ─▶ items added ─▶ not kept to be worn ─▶ a 0x149 for each
 //// accept or hand-in ─▶ 0x106 ─▶ code ─▶ words and set-aside kind
 //// ```
 ////

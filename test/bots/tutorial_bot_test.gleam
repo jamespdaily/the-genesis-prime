@@ -11194,7 +11194,8 @@ fn moves(run run: PeerRun) -> List(ItemMove) {
 
 pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
   use <- owned_test.run(60_000)
-  // 10528 stands achieved beside its receiver (53532) and the giver of 3480 (11061). The
+  // 10528 stands achieved beside its receiver (53532) and the giver of 3480 (11061), whose
+  // receiver (11063) has a spawn, so that the plan accepts it next. The
   // turn-in adds Item2 30459 (hands of power level 3) at bag index 3 of a character that wears
   // no hands: the bot moves it to worn slot 5 before it accepts 3480, and deletes nothing.
   let #(run, _) =
@@ -11213,7 +11214,7 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
           ),
         ]),
       ),
-      sources: wilds_sources([11_061]),
+      sources: wilds_sources([11_061, 11_063]),
       turn: quests_only,
       watching: unwatched(),
       answer: fn(sent) {
@@ -11335,7 +11336,8 @@ pub fn full_bags_are_cleared_once_and_the_hand_in_is_sent_again_test() -> Nil {
     assert deleted_places(run:) == [ItemPlace(1, 0)]
       as { label <> ": the quest item stays" }
     let aside =
-      list.map(played.aside, fn(aside) {
+      list.filter(played.aside, fn(aside) { aside.quest_id == 3480 })
+      |> list.map(fn(aside) {
         assert string.ends_with(
           aside.reason,
           ": refused with code 27: the bags are full",

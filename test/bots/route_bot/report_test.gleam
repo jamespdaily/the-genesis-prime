@@ -484,6 +484,29 @@ pub fn a_death_names_its_quest_and_its_strikers_and_a_creature_left_out_is_named
     as words
 }
 
+pub fn the_report_names_each_item_put_on_and_each_refused_with_its_code_test() -> Nil {
+  use <- owned_test.run(5000)
+  let words = fn(notes) {
+    report.render(
+      tables: fixture_tables.shared(),
+      gathered: gathered(notes),
+      ending: report.RuleStopped(route_bot.Reached),
+    )
+  }
+  let told =
+    words([
+      report.Equipped(item2_id: 30_459, refused: None),
+      report.Equipped(item2_id: 13_523, refused: Some(42)),
+    ])
+  assert string.contains(
+    told,
+    "Gear:\n  Item2 30459 put on\n  Item2 13523 refused with code 42",
+  )
+    as told
+  assert !string.contains(words([]), "Gear:")
+    as "no section for a run with none"
+}
+
 pub fn the_report_counts_the_strikes_left_hit_and_without_time_test() -> Nil {
   use <- owned_test.run(60_000)
   let came = fn(spell4_id, came) { report.Telegraph(spell4_id:, came:) }

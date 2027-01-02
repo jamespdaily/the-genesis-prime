@@ -6,6 +6,7 @@ import bots/game_client.{type Game}
 import bots/quest_bot
 import bots/quest_plan
 import bots/route_bot/stops.{type Killer, type Stop}
+import bots/route_bot/wearing
 import bots/silence.{type Silence}
 import bots/soldier_hold
 import bots/telegraph_step
@@ -66,6 +67,8 @@ pub type Told {
   Telegraph(spell4_id: Int, came: telegraph_step.Came)
   /// It fought this long, and its casts and the casts on it did this damage.
   Fought(ms: Int, dealt: Int, taken: Int)
+  /// It put the item on, or the server refused to with this code.
+  Equipped(item2_id: Int, refused: Option(Int))
 }
 
 /// Why a route's hunt at a level, or in a leg, ends.
@@ -287,6 +290,8 @@ pub type Bot {
     /// What the bot heard of its fights: who strikes it, what it gave up and what it may not
     /// press.
     foes: fight_plan.Foes,
+    /// The items it holds and those that wait to be put on.
+    wearing: wearing.Wearing,
   )
 }
 

@@ -23,6 +23,7 @@ import support/character_tables
 import support/client_tables
 import support/content_support
 import support/message_support
+import support/quest_plan_support
 import support/quest_support
 import support/quest_walk_support
 import support/route_bot_support
@@ -189,8 +190,9 @@ pub fn after_an_exit_the_route_bot_plays_on_in_the_next_zone_whole_server_test()
 // Whole server: the scripted peer cannot show that the server takes the bot's move of an item (0x182) and answers it with the character's new properties
 /// A level 3 Medic with its Novice set beside the receiver of Quest2 3480 (Creature2 11063),
 /// the quest achieved (state 2). It hands the quest in, takes Item2 30459 (medium armor for the
-/// hands, Quest2Reward 1676) and wears it: the server moves it to worn slot 5, and a property of
-/// the character changes.
+/// hands of power level 3, Quest2Reward 1676) and wears it over the Novice set's hands (81374,
+/// power level 2): the server swaps them, and tells the character's new properties. The bot
+/// reads no quest log (0x35F) at an entry, so the test tells it the state the server holds.
 pub fn a_route_bot_wears_a_reward_on_the_real_server_test() -> Nil {
   use <- owned_test.run(60_000)
   use <- unitest.guard(client_tables.present())
@@ -220,6 +222,7 @@ pub fn a_route_bot_wears_a_reward_on_the_real_server_test() -> Nil {
           as "the character has achieved quest 3480"
         Nil
       },
+      told: [quest_plan_support.told(quest: 3480, state: 2)],
       first: bot_state.PlayQuest,
       changed: fn(env) { env },
     )

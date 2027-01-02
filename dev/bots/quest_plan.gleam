@@ -3571,15 +3571,24 @@ fn completed_entry(achievement_id: Int) -> store.HeldAchievement {
 }
 
 /// The reward choices the server offers the bot at its level for the quest's choice rows, by
-/// the server's own rule (`quest_turn_in.offered_choices`), for the zone family's player, or
-/// with none for the bot's own (`with_character`); the rows as given while the log holds no
-/// player either, or one of a class and faction the tables hold no loadout for, which the
-/// server's load refuses.
+/// the server's own rule (`quest_turn_in.offered_choices`), for its wearer (`wearer`); the
+/// rows as given while it has none.
 pub fn offered_choices(
   sources sources: Sources,
   log log: Log,
   choices choices: List(quest2_reward.Quest2Reward),
 ) -> List(quest2_reward.Quest2Reward) {
+  case wearer(sources:, log:) {
+    None -> choices
+    Some(wearer) ->
+      quest_turn_in.offered_choices(tables: sources.tables, choices:, wearer:)
+  }
+}
+
+/// The wearer of the zone family's player, or with none of the bot's own (`with_character`);
+/// none while the log holds no player either, or one of a class and faction the tables hold no
+/// loadout for, which the server's load refuses.
+pub fn wearer(sources sources: Sources, log log: Log) -> Option(Wearer) {
   let family = case sources.zone_family {
     Some(family) -> Some(family)
     None ->
@@ -3587,15 +3596,7 @@ pub fn offered_choices(
       |> result.try(family_of(tables: sources.tables, own: _))
       |> option.from_result
   }
-  case family {
-    None -> choices
-    Some(family) ->
-      quest_turn_in.offered_choices(
-        tables: sources.tables,
-        choices:,
-        wearer: wearer_of(tables: sources.tables, family:, log:),
-      )
-  }
+  option.map(family, wearer_of(tables: sources.tables, family: _, log:))
 }
 
 /// The facts of the player outside any zone's family: its race, class, gender and factions,
