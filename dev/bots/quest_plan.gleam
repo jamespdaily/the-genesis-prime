@@ -47,9 +47,9 @@
 ////   the plan goes on to the next quest it is offered. The plan sends no abandon, which is its
 ////   caller's to send. A stop that names no quest, or the quest of an earlier pass, still ends
 ////   the run, and a plan with no zone family keeps every stop.
-//// - **Coming back.** A quest set aside for deaths is no longer set aside once the level
-////   reaches its `Quest2.conLevel` and is above the level it was lost at (`returns`), and is
-////   then given up at its first death (`lost_to_deaths`).
+//// - **Coming back.** A quest set aside for deaths, or for prey too dear, is no longer set
+////   aside once the level reaches its `Quest2.conLevel` and is above the level it was lost at
+////   (`returns`). One lost to deaths is then given up at its first death (`lost_to_deaths`).
 //// - **Projectors and terminals.** A use or zone slot that a `projector_landing` row names
 ////   is a `Project`; a terminal is the one in the objective's TargetGroup whose landing
 ////   (`departures.landing`) is the bot's Veteran landing (`Sources.veteran_landing`): this bot's
@@ -1274,8 +1274,9 @@ pub opaque type Log {
     /// The achievements the server told the bot it completed.
     achievements: Set(Int),
     aside: List(Aside),
-    /// The level at which each quest was last lost to deaths, kept once it comes back.
-    lost: Dict(Int, Int),
+    /// The level and the kind each quest was last lost at (`set_aside`), kept once it comes
+    /// back.
+    lost: Dict(Int, Lost),
     /// The quests whose communicator call the bot has heard ring (`ring`): the client
     /// keeps each as Mentioned after the row's conditions end.
     rung: Set(Int),
@@ -1639,17 +1640,26 @@ pub fn sent(log log: Log, action action: Action) -> Log {
   }
 }
 
-/// The log with the quest set aside, unless it already is. One lost to deaths is kept with
-/// the level it was lost at, and one set aside for another reason is no longer held as lost.
+/// A quest set aside against the bot's health, which a level raises.
+type Lost {
+  Lost(level: Int, kind: aside_kind.Kind)
+}
+
+/// The log with the quest set aside, unless it already is. One lost to deaths or to prey too
+/// dear is kept with the level it was lost at, and one set aside for another reason is no
+/// longer held as lost.
 fn set_aside(log log: Log, aside aside: Aside) -> Log {
   use <- bool.guard(
     when: is_set_aside(log:, quest_id: aside.quest_id),
     return: log,
   )
   Log(..log, aside: list.append(log.aside, [aside]), lost: case aside.kind {
-    // Both are judged against the bot's health, which a level raises.
     aside_kind.RepeatedDeath | aside_kind.TooDear ->
-      dict.insert(log.lost, aside.quest_id, log.level)
+      dict.insert(
+        log.lost,
+        aside.quest_id,
+        Lost(level: log.level, kind: aside.kind),
+      )
     _ -> dict.delete(log.lost, aside.quest_id)
   })
 }
@@ -1685,12 +1695,12 @@ fn is_departure(action action: Action) -> Bool {
   }
 }
 
-/// The quests lost to deaths that the log's level brings back, in the order they were set
+/// The lost quests that the log's level brings back, in the order they were set
 /// aside: the level is at least the quest's `conLevel` and above the level it was lost at, so
 /// a quest is never tried twice at one level.
 pub fn returns(tables tables: table_store.Tables, log log: Log) -> List(Int) {
   use aside <- list.filter_map(log.aside)
-  use lost_at <- result.try(dict.get(log.lost, aside.quest_id))
+  use Lost(level: lost_at, ..) <- result.try(dict.get(log.lost, aside.quest_id))
   use row <- result.try(
     quest2.get(tables:, id: Quest2Id(aside.quest_id))
     |> result.replace_error(Nil),
@@ -1702,7 +1712,8 @@ pub fn returns(tables tables: table_store.Tables, log log: Log) -> List(Int) {
 }
 
 /// Whether this many deaths on a quest the log does not hold set aside give it up: `limit`
-/// of them, and the first for one that was lost before and came back, so that a return costs
+/// of them, and the first for one that was lost to deaths before and came back, so that a
+/// return costs
 /// one death at most.
 pub fn lost_to_deaths(
   log log: Log,
@@ -1710,9 +1721,9 @@ pub fn lost_to_deaths(
   deaths deaths: Int,
   limit limit: Int,
 ) -> Bool {
-  case dict.has_key(log.lost, quest_id) {
-    True -> deaths >= 1
-    False -> deaths >= limit
+  case dict.get(log.lost, quest_id) {
+    Ok(Lost(kind: aside_kind.RepeatedDeath, ..)) -> deaths >= 1
+    _ -> deaths >= limit
   }
 }
 
