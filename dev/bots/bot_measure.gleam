@@ -1023,9 +1023,9 @@ fn kind_of_refusal(
     quest_plan.GiverNotSpawned(quest_id:, ..)
     | quest_plan.GiverHidden(quest_id:, ..) ->
       Ok(#(refusal_kind.NoGiverSpawn, quest_id))
-    quest_plan.OutsideFamily(..)
-    | quest_plan.ChecksUnreadable(..)
-    | quest_plan.NoDoor(..) -> Error(NoKind(refusal:))
+    quest_plan.NoDoor(quest_id:, ..) -> Ok(#(refusal_kind.NoWayThere, quest_id))
+    quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
+      Error(NoKind(refusal:))
   }
 }
 

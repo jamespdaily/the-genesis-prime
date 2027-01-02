@@ -60,6 +60,8 @@ pub type Kind {
   CheckNotRead
   /// No creature that gives the quest has a spawn in the landing world.
   NoGiverSpawn
+  /// No door the bot may go through leads to where the quest is given, done or handed in.
+  NoWayThere
 }
 
 /// Every kind, once.
@@ -83,6 +85,7 @@ pub fn all() -> List(Kind) {
     ContractRefused,
     CheckNotRead,
     NoGiverSpawn,
+    NoWayThere,
   ]
 }
 
@@ -107,6 +110,7 @@ pub fn name(kind kind: Kind) -> String {
     ContractRefused -> "contract_refused"
     CheckNotRead -> "check_not_read"
     NoGiverSpawn -> "no_giver_spawn"
+    NoWayThere -> "no_way_there"
   }
 }
 

@@ -530,9 +530,10 @@ pub fn never_offered(
           Ok(#(hidden_words(hidden), quest_id))
         quest_plan.NotRead(quest_id:, ..) ->
           Ok(#("the server's check cannot decide it", quest_id))
-        quest_plan.OutsideFamily(..)
-        | quest_plan.ChecksUnreadable(..)
-        | quest_plan.NoDoor(..) -> Error(Nil)
+        quest_plan.NoDoor(quest_id:, to:) ->
+          Ok(#(quest_plan.no_door_words(to:), quest_id))
+        quest_plan.OutsideFamily(..) | quest_plan.ChecksUnreadable(..) ->
+          Error(Nil)
       }
     })
   let left = case moved_on {

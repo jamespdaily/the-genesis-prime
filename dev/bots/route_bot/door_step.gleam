@@ -14,7 +14,7 @@
 //// | What goes wrong | What happens |
 //// |---|---|
 //// | A fight does not end, no unit stands, a refused press, a broken cast, nobody is moved | A door is tried twice, then its quest is set aside by the door's name. A start exit is tried once and marked tried. |
-//// | The last door back to the leg's ground fails | The run stops and says so. |
+//// | A door on the way back to the leg's ground fails | The run stops and says so. |
 //// | The bot dies at the door | The death is answered, and the three-deaths rule stays. |
 //// | The bot dies on the way back | The death is answered, and the third stops the run. |
 //// | A move is read in the rest steps or in the step off a pad | Nothing more is pressed or stepped on. |
@@ -108,8 +108,9 @@ pub fn through(
   }
 }
 
-/// Takes the way back to a leg's world, which everything done there needs: a run that cannot
-/// stops, and so does one whose bot dies on the way as often as `dying` allows.
+/// Takes a door of the way back to the leg's ground, which everything done there needs: a
+/// run that cannot stops, and so does one whose bot dies on the way as often as `dying`
+/// allows.
 pub fn back(bot: Bot, door door: Door) -> Result(Bot, Halt) {
   let #(bot, moved) = taken(bot, by(_, door:), left: door_tries)
   case moved {

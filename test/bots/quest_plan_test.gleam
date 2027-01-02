@@ -4893,7 +4893,7 @@ pub fn the_plan_goes_here_then_the_ground_then_a_door_test() -> Nil {
     let log = lab_log(told:)
     let action = quest_plan.next(sources:, log:)
     let through = case quest_plan.passage(sources:, log:, action:) {
-      quest_plan.By(door:) -> Some(door)
+      quest_plan.By(door:, ..) -> Some(door)
       quest_plan.Here | quest_plan.NoWay(..) -> None
     }
     #(action, through)

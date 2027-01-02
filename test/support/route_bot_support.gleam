@@ -982,7 +982,8 @@ fn moved(
 }
 
 /// The same leg in the area the move put the bot in: a room, a world behind a door, or back
-/// on the leg's ground. None for a move from the ground to the ground, as a Holocrypt's.
+/// on the leg's ground. None for a move that stays in its area, as a Holocrypt's on the
+/// ground: the bot keeps its zone, spawns and places.
 fn into_an_area(
   route: Route,
   now: Now,
@@ -993,18 +994,18 @@ fn into_an_area(
   let area = doors.area_of(rooms: doors.rooms_of(doors:), world: world_id, at:)
   let ground = doors.ground(now.leg.world)
   let from = option.unwrap(now.away, ground)
-  use <- bool.guard(when: from == ground && area == ground, return: None)
+  use zone <- option.map(doors.zone_on_arrival(
+    doors:,
+    from:,
+    to: area,
+    leg_zone: now.leg.zone,
+  ))
   let away = case area == ground {
     True -> None
     False -> Some(area)
   }
   hold(route.now, fn(now) { Now(..now, away:) })
-  // The zone of the door taken; a move no door makes lands back in the leg's zone.
-  let zone = case doors.next_door(doors:, from:, to: area) {
-    Some(door) -> start_place.world_zone_id(door.landing)
-    None -> now.leg.zone
-  }
-  Some(bot_state.Onward(
+  bot_state.Onward(
     leg: bot_state.SameLeg,
     zone:,
     sources: leg_sources(route, now.leg),
@@ -1014,7 +1015,7 @@ fn into_an_area(
       rooms: doors.rooms_of(doors:),
       area:,
     ),
-  ))
+  )
 }
 
 fn sent_on(route: Route, to: Leg, how: Option(report.ZoneLeft)) -> Nil {

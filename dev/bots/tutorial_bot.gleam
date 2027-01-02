@@ -465,6 +465,15 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
       // door: away from it, what needs the ground takes the way back. A route that ends in a
       // room leaves it too.
       let way_back = way_back(sources:, log: bot.log)
+      let back_to_ground = fn(door) {
+        taken(
+          bot,
+          sources:,
+          door:,
+          action: quest_plan.Finished,
+          to_the_ground: True,
+        )
+      }
       let in_a_room = case sources.here {
         Some(doors.Area(room: Some(_), ..)) -> True
         Some(_) | None -> False
@@ -474,13 +483,20 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         | RideTo(..), Some(door)
         | WalkTo(..), Some(door)
         | LeaveBy(..), Some(door)
-        -> taken(bot, sources:, door:, action: quest_plan.Finished)
-        EndRoute, Some(door) if in_a_room ->
-          taken(bot, sources:, door:, action: quest_plan.Finished)
+        -> back_to_ground(door)
+        EndRoute, Some(door) if in_a_room -> back_to_ground(door)
         PlayQuest, _ if has_quest ->
           case quest_plan.passage(sources:, log: bot.log, action:) {
-            quest_plan.By(door:) -> taken(bot, sources:, door:, action:)
-            quest_plan.Here | quest_plan.NoWay(..) ->
+            quest_plan.By(door:, to:) ->
+              taken(
+                bot,
+                sources:,
+                door:,
+                action:,
+                to_the_ground: Some(to) == ground_of(sources),
+              )
+            quest_plan.NoWay(to:) -> set_aside_by_place(bot, action:, to:)
+            quest_plan.Here ->
               step(
                 bot,
                 stops.name_of(action:),
@@ -517,15 +533,33 @@ fn area_stood_in(bot: Bot) -> Option(doors.Area) {
   doors.area_of(rooms: doors.rooms_of(bot.env.sources.doors), world:, at:)
 }
 
+/// The open ground of the leg the bot plays, none with no zone family.
+fn ground_of(sources: quest_plan.Sources) -> Option(doors.Area) {
+  option.map(sources.zone_family, fn(family) { doors.ground(family.world_id) })
+}
+
+/// Sets aside the quest of an action no door leads to, which is never carried out from where
+/// the bot stands.
+fn set_aside_by_place(
+  bot: Bot,
+  action action: quest_plan.Action,
+  to to: doors.Area,
+) -> Result(Played, Stuck) {
+  case quest_plan.passing_by_place(action:, to:) {
+    Some(pass) ->
+      roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
+    None -> Ok(played(bot))
+  }
+}
+
 /// The first door from where the bot stands to the leg's ground, none where it stands there
 /// and where no door it may press leads there.
 fn way_back(
   sources sources: quest_plan.Sources,
   log log: quest_plan.Log,
 ) -> Option(doors.Door) {
-  use family <- option.then(sources.zone_family)
+  use ground <- option.then(ground_of(sources))
   use here <- option.then(sources.here)
-  let ground = doors.ground(family.world_id)
   use <- bool.guard(when: here == ground, return: None)
   doors.next_door(
     doors: quest_plan.opened(sources:, log:).doors,
@@ -534,22 +568,20 @@ fn way_back(
   )
 }
 
-/// Goes through the door, and on with the route. A door that lands on the leg's ground is the
-/// way back there, which everything done there needs, so a run that cannot take it stops. A
-/// door onward or further in that moves nobody sets the action's quest aside.
+/// Goes through the door, and on with the route. A door on the way to the leg's ground, which
+/// everything done there needs, is the way back: a run that cannot take it stops, whichever
+/// door of that way it is. A door onward or further in that moves nobody sets the action's
+/// quest aside.
 fn taken(
   bot: Bot,
   sources sources: quest_plan.Sources,
   door door: doors.Door,
   action action: quest_plan.Action,
+  to_the_ground to_the_ground: Bool,
 ) -> Result(Played, Stuck) {
-  let onto_the_ground = case sources.zone_family {
-    Some(family) ->
-      doors.landing_area(doors: sources.doors, door:)
-      == doors.ground(family.world_id)
-    None -> False
-  }
-  case onto_the_ground {
+  let onto_the_ground =
+    Some(doors.landing_area(doors: sources.doors, door:)) == ground_of(sources)
+  case to_the_ground || onto_the_ground {
     True -> step(bot, "the way back", door_step.back(_, door:), roam)
     False -> step(bot, "the door", door_step.through(_, door:, action:), roam)
   }

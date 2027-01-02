@@ -14,7 +14,8 @@
 //// - A creature that is pressed (`zone_exit`) and a teleporter pad that is stepped on
 ////   (`teleporter_pad`) are doors alike. A start zone's exit is the route's own change of
 ////   leg, and a move from one leg's ground to another's is its own travel.
-//// - A chain of doors counts only where the bot can get back to a leg's ground from its end.
+//// - A chain of doors counts only where the bot can get back from its end to the ground of the
+////   leg it plays (`standing_in`).
 
 import bots/game_client
 import genesis_prime/data/table/id.{Faction2Id, WorldLocation2Id}
@@ -312,12 +313,16 @@ pub fn of(
   )
 }
 
-/// The doors a chain from the world's open ground leads to.
+/// The doors of a leg that plays in the world: those a chain from its open ground leads to,
+/// and from whose landing a chain leads back to it, as another leg's ground is no way home.
 pub fn standing_in(doors doors: Doors, world world: Int) -> Doors {
-  let reached = chains(doors:, from: ground(world))
+  let home = ground(world)
+  let reached = chains(doors:, from: home)
   let kept =
     list.filter(doors.doors, fn(door) {
-      door.from == ground(world) || dict.has_key(reached, door.from)
+      let to = landing_area(doors:, door:)
+      { door.from == home || dict.has_key(reached, door.from) }
+      && { to == home || dict.has_key(chains(doors:, from: to), home) }
     })
   Doors(..doors, doors: kept)
 }
@@ -386,18 +391,29 @@ pub fn landing_area(doors doors: Doors, door door: Door) -> Area {
   area_at(doors.rooms, door.landing)
 }
 
-/// The zone the bot is in once a move from one area put it in another, none where it keeps
-/// its zone.
+/// The zone the bot is in once a move put it in another area, none where the area is the
+/// same and it keeps its zone: that of the door from its area that lands there, else of a door
+/// that lands in the area. On a leg's open ground, which many doors land on, it is the leg's
+/// zone where no door from its area lands there, as a Holocrypt's move.
 pub fn zone_on_arrival(
   doors doors: Doors,
   from from: Area,
   to to: Area,
   leg_zone leg_zone: Int,
 ) -> Option(Int) {
-  case next_door(doors:, from:, to:) {
-    Some(door) -> Some(start_place.world_zone_id(door.landing))
-    None -> Some(leg_zone)
-  }
+  use <- bool.guard(when: from == to, return: None)
+  let landing_there =
+    list.filter(doors.doors, fn(door) { landing_area(doors:, door:) == to })
+  list.find(landing_there, fn(door) { door.from == from })
+  |> result.lazy_or(fn() {
+    case is_ground(doors:, area: to) {
+      True -> Error(Nil)
+      False -> list.first(landing_there)
+    }
+  })
+  |> result.map(fn(door) { start_place.world_zone_id(door.landing) })
+  |> result.unwrap(leg_zone)
+  |> Some
 }
 
 /// Whether the area is the open ground of a world a leg plays in.
@@ -427,6 +443,16 @@ pub fn keeping(doors doors: Doors, open open: fn(Int) -> Bool) -> Doors {
       }
     })
   Doors(..doors, doors: kept)
+}
+
+/// An area where one of the creatures stands, whether or not a door leads there.
+pub fn area_with(
+  doors doors: Doors,
+  creatures creatures: List(Int),
+) -> Result(Area, Nil) {
+  dict.to_list(doors.stands)
+  |> list.find(fn(held) { list.any(creatures, set.contains(held.1, _)) })
+  |> result.map(fn(held) { held.0 })
 }
 
 /// The creatures that stand in the area.
