@@ -1997,6 +1997,7 @@ pub fn subject_of(
     first_unit: prerequisite.TheChecker,
     goals: caster.goals,
     open_interactions: None,
+    surroundings: caster.surroundings,
   )
 }
 
