@@ -222,6 +222,61 @@ pub fn loneliest(
   |> result.map(fn(best) { best.2 })
 }
 
+/// The damage the bot's casts did and the damage done on it, by which it prices a fight.
+pub type Exchange {
+  Exchange(dealt: Int, taken: Int)
+}
+
+/// A unit a fight may bring: where it stands, its body and the health last told of it.
+pub type Hostile {
+  Hostile(
+    unit_id: Int,
+    at: #(Float, Float, Float),
+    hit_radius: Float,
+    health: Option(Int),
+  )
+}
+
+/// A fight the bot can pay: the prey, where it stands, where the bot stands and the price.
+pub type Engagement {
+  Engagement(
+    unit_id: Int,
+    unit: #(Float, Float, Float),
+    stand: #(Float, Float, Float),
+    price: Int,
+  )
+}
+
+/// The fight chosen of the prey in sight, and the prey judged too dear.
+pub type Choice {
+  Choice(fight: Option(Engagement), dear: List(Int))
+}
+
+/// The health the fight of `prey` from `stand` costs the bot, none where it cannot say.
+pub fn price(
+  prey _prey: Hostile,
+  stand _stand: #(Float, Float, Float),
+  hostiles _hostiles: List(Hostile),
+  press _press: Press,
+  ring_metres _ring_metres: Float,
+  exchange _exchange: Exchange,
+) -> Option(Int) {
+  None
+}
+
+/// The prey to fight and the side of it to stand on.
+pub fn safest(
+  prey _prey: List(Hostile),
+  hostiles _hostiles: List(Hostile),
+  press _press: Press,
+  ring_metres _ring_metres: Float,
+  exchange _exchange: Exchange,
+  most_health _most_health: Int,
+  from _from: #(Float, Float, Float),
+) -> Choice {
+  Choice(fight: None, dear: [])
+}
+
 /// How many players a creature's difficulty row is made for.
 pub type Strength {
   Solo

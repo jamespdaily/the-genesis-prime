@@ -79,6 +79,9 @@ pub type Stop {
   EventNotStarted(event_id: Int, starter: Int)
   /// This Soldier holdout was won and its goal did not count: the win went to a closed goal.
   EventWonUncounted(event_id: Int)
+  /// Every unit found of these creatures costs more to fight, or to reach, than the bot's
+  /// health allows.
+  TooDear(creature_ids: List(Int))
   /// The server kept this state on the bot's unit, which holds it where it stands, for all of
   /// the `waited_ms` the bot waited for its end.
   HeldTooLong(state: CrowdControlState, waited_ms: Int)
@@ -212,6 +215,10 @@ pub fn describe(stop stop: Stop) -> String {
       "Soldier event "
       <> int.to_string(event_id)
       <> " was won and its goal did not count"
+    TooDear(creature_ids:) ->
+      "every unit of Creature2 "
+      <> creatures_named(creature_ids)
+      <> " costs more than the bot's health allows"
     HeldTooLong(state:, waited_ms:) ->
       "the bot's unit stayed in the state "
       <> state_name(state)
@@ -278,6 +285,7 @@ pub fn sets_quest_aside(stop stop: Stop) -> Option(aside_kind.Kind) {
     EventLost(..) -> Some(aside_kind.EventLost)
     EventNotStarted(..) -> Some(aside_kind.EventNotStarted)
     EventWonUncounted(..) -> Some(aside_kind.EventWonUncounted)
+    TooDear(..) -> Some(aside_kind.TooDear)
   }
 }
 

@@ -107,6 +107,8 @@ pub type Note {
   Fought(ms: Int, dealt: Int, taken: Int)
   /// The bot put the item on, or the server refused to with this code.
   Equipped(item2_id: Int, refused: Option(Int))
+  /// The bot passed over a unit of the creature as too dear at this level.
+  PassedOver(creature_id: Int, level: Int)
   StartZone(zone: Int, left: ZoneLeft)
   /// The bot waited this long for a unit of one of these creatures to respawn.
   Waited(creature_ids: List(Int), ms: Int)
@@ -252,6 +254,7 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
         ),
       )
     }
+    PassedOver(..) -> gathered
     Equipped(item2_id:, refused:) ->
       Gathered(..gathered, equipped: [#(item2_id, refused), ..gathered.equipped])
     StartZone(zone:, left:) ->
@@ -579,6 +582,7 @@ fn kind_tag(kind: aside_kind.Kind) -> Tag {
     | aside_kind.GroupCreature
     | aside_kind.NothingToFight
     | aside_kind.RepeatedDeath
+    | aside_kind.TooDear
     | aside_kind.BagsFull -> Bot
     aside_kind.NoUnitStands
     | aside_kind.UnitsFighting
@@ -633,6 +637,7 @@ fn stop_tag(stop: stops.Stop) -> Tag {
     | stops.RepeatedDeath(..)
     | stops.GroupCreature(..)
     | stops.NoCreatureToFight(..)
+    | stops.TooDear(..)
     | stops.BarRefused(..)
     | stops.TurretFlowNotOnARealClock(..) -> Bot
     stops.MissingSpawn(..)

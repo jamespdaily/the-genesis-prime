@@ -68,6 +68,8 @@ pub type Told {
   Telegraph(spell4_id: Int, came: telegraph_step.Came)
   /// It fought this long, and its casts and the casts on it did this damage.
   Fought(ms: Int, dealt: Int, taken: Int)
+  /// It passes over a unit of this creature as too dear at this level.
+  PassedOver(creature_id: Int, level: Int)
   /// It put the item on, or the server refused to with this code.
   Equipped(item2_id: Int, refused: Option(Int))
 }

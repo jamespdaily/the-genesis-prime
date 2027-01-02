@@ -3346,7 +3346,7 @@ fn control(unit_id unit_id: Int, echo_value echo_value: Int) -> Frame {
 
 /// What the server writes when the bot's unit dies, in its order (`player_life.died`): the
 /// 0x88c of the unit, the offer with the cooldown, and the ghost's 0x636.
-fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
+pub fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
   [
     death(unit_id: own, dead: 1),
     offer(dead: 1, cooldown_ms:),
@@ -3356,7 +3356,7 @@ fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
 
 /// What the server writes when the unit comes back, in its order (`player_life.came_back`):
 /// the 0x88c of the unit alive, the offer closed and the body's 0x636.
-fn coming_back(own own: Int) -> List(Frame) {
+pub fn coming_back(own own: Int) -> List(Frame) {
   [
     death(unit_id: own, dead: 0),
     offer(dead: 0, cooldown_ms: 0),
@@ -3366,7 +3366,7 @@ fn coming_back(own own: Int) -> List(Frame) {
 
 /// The frames of the creature that kills the bot's unit: its creation, its cast (0x7ff) and
 /// the go (0x7f4) with a killing blow on the bot's own unit. The cast's spell is not read.
-fn the_killing_blow(own own: Int) -> List(Frame) {
+pub fn the_killing_blow(own own: Int) -> List(Frame) {
   [
     tutorial_bot_support.created_creature(
       unit_id: killer_unit,
@@ -3378,7 +3378,7 @@ fn the_killing_blow(own own: Int) -> List(Frame) {
 
 /// The cast (0x7ff) of a unit already told and its go (0x7f4) with a killing blow on the
 /// bot's own unit.
-fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
+pub fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
   [
     cast_frame.started_frame(start: started(
       cast_id: 90,
@@ -3433,7 +3433,7 @@ fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
 }
 
 /// The 0x7fc that refuses a press with result 57, as a dead unit's press is refused.
-fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
+pub fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
   refused_with(client_cast_id:, spell4_id: 1817, result: 57)
 }
 

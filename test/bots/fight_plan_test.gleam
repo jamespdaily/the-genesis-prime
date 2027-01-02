@@ -1026,3 +1026,216 @@ pub fn a_held_state_is_waited_out_and_an_ability_refused_for_its_caster_is_left_
       as name
   })
 }
+
+// The price of a fight (`fight_plan.safest`, `fight_plan.price`). The places of prey 38105 and
+// of Meldrid (Creature2 50629) are their rows in priv/places/farside.sql; Meldrid's body is the
+// hitRadius of Creature2DisplayInfo 29036, 2.6, and its health 70,167. The exchange is what
+// one play of the Medic dealt and took a minute of fight (48,600 and 22,600), ten times over.
+
+const prey_place = #(1107.0, -958.7, -1581.0)
+
+const meldrid_place = #(1103.0, -958.69, -1575.0)
+
+const medic_health = 26_600
+
+const play_exchange = fight_plan.Exchange(dealt: 486_000, taken: 226_000)
+
+fn medic_strike() -> fight_plan.Press {
+  planned(class: "Medic", aggro: aggro_range_metres).killer
+}
+
+fn hostile(
+  unit_id: Int,
+  at: #(Float, Float, Float),
+  health: Int,
+) -> fight_plan.Hostile {
+  fight_plan.Hostile(unit_id:, at:, hit_radius: 0.0, health: Some(health))
+}
+
+/// A unit `x` and `z` metres from the prey.
+fn from_prey(x: Float, z: Float) -> #(Float, Float, Float) {
+  #(prey_place.0 +. x, prey_place.1, prey_place.2 +. z)
+}
+
+fn meldrid() -> fight_plan.Hostile {
+  fight_plan.Hostile(
+    unit_id: 2,
+    at: meldrid_place,
+    hit_radius: 2.6,
+    health: Some(70_167),
+  )
+}
+
+/// The price of the prey from the stand 10.5 metres along x, where the bot stood in the play,
+/// from which it faces along -x.
+fn price_from_the_x_side(
+  prey prey: fight_plan.Hostile,
+  others others: List(fight_plan.Hostile),
+) -> option.Option(Int) {
+  fight_plan.price(
+    prey:,
+    stand: from_prey(10.5, 0.0),
+    hostiles: [prey, ..others],
+    press: medic_strike(),
+    ring_metres: aggro_range_metres,
+    exchange: play_exchange,
+  )
+}
+
+fn chosen(
+  prey prey: List(fight_plan.Hostile),
+  others others: List(fight_plan.Hostile),
+  exchange exchange: fight_plan.Exchange,
+  most most: Int,
+  from from: #(Float, Float, Float),
+) -> fight_plan.Choice {
+  fight_plan.safest(
+    prey:,
+    hostiles: list.append(prey, others),
+    press: medic_strike(),
+    ring_metres: aggro_range_metres,
+    exchange:,
+    most_health: most,
+    from:,
+  )
+}
+
+pub fn a_strong_creature_behind_the_prey_is_part_of_the_price_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 11_000)
+  assert price_from_the_x_side(prey:, others: []) == Some(5115)
+    as "11,000 x 226,000 / 486,000"
+  // 15.7 metres from the stand and 22 degrees off the aim, outside the ring.
+  assert price_from_the_x_side(prey:, others: [meldrid()]) == Some(37_744)
+    as "(11,000 + 70,167) x 226,000 / 486,000"
+}
+
+pub fn the_stand_is_on_the_side_where_the_strike_wakes_the_fewest_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 11_000)
+  let bot_at = from_prey(20.0, 0.0)
+  let assert fight_plan.Choice(fight: Some(fight), dear: []) =
+    chosen(
+      prey: [prey],
+      others: [meldrid()],
+      exchange: play_exchange,
+      most: medic_health,
+      from: bot_at,
+    )
+    as "a side without Meldrid is affordable"
+  assert fight.price == 5115 as "the prey alone"
+  assert fight.unit_id == 1
+  assert fight.stand != from_prey(10.5, 0.0) as "not the x side"
+}
+
+pub fn a_creature_beside_the_cone_is_not_part_of_the_price_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 11_000)
+  // 14 metres from the stand at x + 10.5, outside the ring of 10: first 40 degrees off the
+  // aim, past the half angle of 25, then 10 degrees off it.
+  let beside = hostile(2, from_prey(10.5 -. 10.72, 9.0), 70_000)
+  let inside = hostile(2, from_prey(10.5 -. 13.79, 2.43), 70_000)
+  assert price_from_the_x_side(prey:, others: [beside]) == Some(5115)
+  assert price_from_the_x_side(prey:, others: [inside]) == Some(37_666)
+}
+
+pub fn a_creature_in_the_ring_is_part_of_the_price_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 11_000)
+  // 8 metres behind the stand, where no strike goes.
+  let behind = hostile(2, from_prey(18.5, 0.0), 70_000)
+  assert price_from_the_x_side(prey:, others: [behind]) == Some(37_666)
+}
+
+pub fn a_lone_weak_creature_is_fought_from_the_nearest_side_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 300)
+  let from = from_prey(-40.0, 0.0)
+  assert chosen(
+      prey: [prey],
+      others: [],
+      exchange: play_exchange,
+      most: medic_health,
+      from:,
+    )
+    == fight_plan.Choice(
+      fight: Some(fight_plan.Engagement(
+        unit_id: 1,
+        unit: prey_place,
+        stand: from_prey(-10.5, 0.0),
+        price: 139,
+      )),
+      dear: [],
+    )
+}
+
+pub fn prey_dearer_than_the_bots_health_allows_is_passed_over_test() -> Nil {
+  use <- owned_test.run(5000)
+  let from = from_prey(20.0, 0.0)
+  // One taken for each dealt, so the price is the health; 70 of 100 is the most paid.
+  let even = fight_plan.Exchange(dealt: 200_000, taken: 200_000)
+  let one = fn(health) {
+    chosen(
+      prey: [hostile(1, prey_place, health)],
+      others: [],
+      exchange: even,
+      most: 100,
+      from:,
+    )
+  }
+  let assert fight_plan.Choice(fight: Some(_), dear: []) = one(70)
+    as "70 % of the health is paid"
+  assert one(71) == fight_plan.Choice(fight: None, dear: [1])
+  let cheap = hostile(2, from_prey(0.0, 200.0), 60)
+  let assert fight_plan.Choice(fight: Some(fight), dear: [1]) =
+    chosen(
+      prey: [hostile(1, prey_place, 71), cheap],
+      others: [],
+      exchange: even,
+      most: 100,
+      from:,
+    )
+    as "the farther prey the bot can pay is taken"
+  assert fight.unit_id == 2
+}
+
+pub fn a_hostile_unit_of_unknown_health_makes_the_fight_too_dear_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 300)
+  let unknown = fn(unit_id, at) {
+    fight_plan.Hostile(unit_id:, at:, hit_radius: 0.0, health: None)
+  }
+  let from = from_prey(20.0, 0.0)
+  let judged = fn(prey, others) {
+    chosen(
+      prey: [prey],
+      others:,
+      exchange: play_exchange,
+      most: medic_health,
+      from:,
+    )
+  }
+  // 3 metres from the prey, in every side's strike.
+  assert judged(prey, [unknown(2, from_prey(0.0, 3.0))])
+    == fight_plan.Choice(fight: None, dear: [1])
+  assert judged(unknown(1, prey_place), [])
+    == fight_plan.Choice(fight: None, dear: [1])
+}
+
+pub fn a_price_before_the_first_damage_uses_the_guessed_exchange_test() -> Nil {
+  use <- owned_test.run(5000)
+  let prey = hostile(1, prey_place, 11_000)
+  let price = fn(dealt, taken) {
+    fight_plan.price(
+      prey:,
+      stand: from_prey(10.5, 0.0),
+      hostiles: [prey],
+      press: medic_strike(),
+      ring_metres: aggro_range_metres,
+      exchange: fight_plan.Exchange(dealt:, taken:),
+    )
+  }
+  assert price(0, 0) == Some(5500) as "one taken for two dealt"
+  assert price(100_000, 0) == Some(5500) as "too little dealt to judge by"
+  assert price(100_001, 0) == Some(0) as "what was measured"
+}

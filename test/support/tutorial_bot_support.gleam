@@ -52,6 +52,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/erlang/process.{type Subject}
+import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -294,6 +295,47 @@ pub fn created_with_health(
       ]),
     )
   })
+}
+
+/// A unit of the creature and faction standing at (`x`, `z`) on the height of the player's
+/// vector, at full health `health`: its creation and its place.
+pub fn standing_of(
+  unit_id unit_id: Int,
+  creature_id creature_id: Int,
+  faction_id faction_id: Int,
+  health health: Int,
+  x x: Float,
+  z z: Float,
+) -> List(Frame) {
+  let bits = float32.to_bits(int.to_float(health))
+  [
+    created_changing(fn(beast) {
+      let tail =
+        unit_fields.with_stat(
+          tail: beast.tail,
+          stat: unit_fields.integer_stat(
+            stat_id: unit_fields.health_stat,
+            value: health,
+          ),
+        )
+      UnitCreateCreature(
+        ..beast,
+        unit_id:,
+        creature_id:,
+        tail: UnitCreateTail(..tail, faction_id:, properties: [
+          UnitProperty(property_id: 7, base: bits, value: bits),
+        ]),
+      )
+    }),
+    moving(unit_id:, commands: [
+      relayed_movement.Position(UnitPositionCommand(
+        x: float32.to_bits(x),
+        y: float32.to_bits(line_y),
+        z: float32.to_bits(z),
+        blends: 0,
+      )),
+    ]),
+  ]
 }
 
 /// The 0x262 that creates a static object of the type, at the beast's place, with the health.

@@ -412,6 +412,8 @@ pub fn note(told: bot_state.Told) -> report.Note {
     bot_state.Telegraph(spell4_id:, came:) ->
       report.Telegraph(spell4_id:, came:)
     bot_state.Fought(ms:, dealt:, taken:) -> report.Fought(ms:, dealt:, taken:)
+    bot_state.PassedOver(creature_id:, level:) ->
+      report.PassedOver(creature_id:, level:)
     bot_state.Equipped(item2_id:, refused:) ->
       report.Equipped(item2_id:, refused:)
   }
