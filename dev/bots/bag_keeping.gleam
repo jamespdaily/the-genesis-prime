@@ -28,8 +28,10 @@ import genesis_prime/shared/item/bank_place
 import genesis_prime/shared/item/salvage_yield
 import genesis_prime/shared/quest/quest_row
 import gleam/int
+import gleam/io
 import gleam/list
 import gleam/result
+import gleam/string
 
 /// The places of the loose items, which no quest keeps: each one in the bags that is not of the
 /// client's quest items (Item2Family 24), which an open quest may count, and that no quest of
@@ -53,27 +55,36 @@ pub fn loose(
 }
 
 /// The items these quests give at their accept (`pushed_item.owed` to a player who holds none)
-/// and those their objectives collect. A quest whose rows the tables lack names none.
+/// and those their objectives collect. A quest whose rows the tables cannot give names none,
+/// and is named.
 fn used_by(
   tables tables: table_store.Tables,
   quests quests: List(Int),
 ) -> List(Int) {
   use quest_id <- list.flat_map(quests)
-  let collected = case quest_row.quest_of(tables:, id: quest_id) {
-    Ok(quest) ->
-      list.filter_map(quest.objectives, fn(objective) {
-        objective_kind.collected_item(objective.kind)
-        |> result.map(fn(item) { item.value })
-      })
-    Error(_) -> []
-  }
-  case quest2.get(tables:, id: Quest2Id(quest_id)) {
-    Ok(row) ->
+  case quest_row.quest_of(tables:, id: quest_id) {
+    Ok(quest) -> {
+      let assert Ok(row) = quest2.get(tables:, id: Quest2Id(quest_id))
+        as "the row that quest_of read"
+      let collected =
+        list.filter_map(quest.objectives, fn(objective) {
+          objective_kind.collected_item(objective.kind)
+          |> result.map(fn(item) { item.value })
+        })
       case pushed_item.owed(quest: row, tables:, items: [], materials: []) {
         pushed_item.Item(item2_id:, ..) -> [item2_id.value, ..collected]
         pushed_item.Nothing | pushed_item.NoItem(..) -> collected
       }
-    Error(Nil) -> collected
+    }
+    Error(error) -> {
+      io.println_error(
+        "quest "
+        <> int.to_string(quest_id)
+        <> ": no item is kept for it, its rows are not read: "
+        <> string.inspect(error),
+      )
+      []
+    }
   }
 }
 
