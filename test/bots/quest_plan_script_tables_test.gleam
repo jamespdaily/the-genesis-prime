@@ -511,8 +511,9 @@ fn virtual_stop_holds(
     virtual_pane.NamedByCast -> cast
     virtual_pane.NoPane -> !cast && !pane_set
     virtual_pane.PaneListsNoCreature -> !cast && pane_set && !lists_creature
-    virtual_pane.NoPaneCreatureStands | virtual_pane.NotFought ->
-      !cast && lists_creature
+    virtual_pane.NoPaneCreatureStands
+    | virtual_pane.NotFought
+    | virtual_pane.PressedNotKilled -> !cast && lists_creature
     virtual_pane.QuestHasAStoppedSlot -> !cast && lists_creature && sibling
   }
 }

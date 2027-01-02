@@ -76,6 +76,7 @@ pub fn reused_objectives_are_those_with_too_few_units_for_every_type_test() -> N
       spawn_counts:,
       placed_counts: dict.new(),
       touches: [],
+      presses: dict.new(),
     )
   let short = [
     #(8093, "type 12, one station for a count of 3"),
@@ -117,6 +118,7 @@ pub fn a_type_12_objective_of_count_1_is_never_reused_test() -> Nil {
       spawn_counts: dict.new(),
       placed_counts: dict.new(),
       touches: [],
+      presses: dict.new(),
     )
   let single_use =
     list.filter(quest_objective.all(tables), fn(row) {
@@ -150,6 +152,7 @@ pub fn reused_unit_objectives_are_those_with_too_few_units_test() -> Nil {
       spawn_counts:,
       placed_counts: dict.new(),
       touches: [],
+      presses: dict.new(),
     )
   assert set.contains(reused, 8093)
     && set.contains(reused, 16_373)

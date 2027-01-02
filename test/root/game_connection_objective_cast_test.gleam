@@ -1442,6 +1442,7 @@ pub fn the_button_of_goal_15042_casts_at_the_destroyer_test() -> Nil {
       spawn_counts: dict.from_list([#(42_070, 1)]),
       placed_counts: dict.new(),
       touches: [],
+      presses: dict.new(),
     )
   let settings =
     connection_state.Settings(

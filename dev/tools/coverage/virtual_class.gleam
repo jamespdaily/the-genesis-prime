@@ -1,5 +1,6 @@
 //// The type 32 objectives (a virtual item) of the client's quests that no creature links, by
-//// what the server does for them: counted by a kill of a creature of the slot's reward pane,
+//// what the server does for them: counted by a kill or a press of a creature of the slot's
+//// reward pane,
 //// counted by a move through a creature, finished with the quest, or stopped with a reason.
 ////
 //// The measure prints the classes `virtual_pane.counted` gives, the rule the load puts the
@@ -15,9 +16,19 @@ import gleam/list
 import gleam/set.{type Set}
 import gleam/string
 
-/// The slots the server counts.
+/// The slots the server counts, by a kill or a press.
 fn counted(slots slots: List(Slot)) -> List(Slot) {
-  list.filter(slots, fn(slot) { slot.class == virtual_pane.Counted })
+  list.filter(slots, fn(slot) {
+    slot.class == virtual_pane.Counted || is_pressed(slot:)
+  })
+}
+
+/// Whether a press counts the slot.
+fn is_pressed(slot slot: Slot) -> Bool {
+  case slot.class {
+    virtual_pane.CountedByPress(..) -> True
+    _ -> False
+  }
 }
 
 /// How many of the slots are of this class.
@@ -26,10 +37,12 @@ fn count_of(slots slots: List(Slot), class class: Class) -> Int {
 }
 
 /// The slots `virtual_pane.counted` gave, as the coverage output prints them: how many are
-/// counted and in how many quests, how many are finished with their quest, how many a move
-/// through their creature counts, and how many are stopped for each reason.
+/// counted and in how many quests, how many of those by a press and in which quests, how many
+/// are finished with their quest, how many a move through their creature counts, and how many
+/// are stopped for each reason.
 pub fn render(slots slots: List(Slot)) -> String {
   let counted = counted(slots:)
+  let pressed = list.filter(counted, fn(slot) { is_pressed(slot:) })
   string.join(
     [
       "Virtual-item slots no creature links: "
@@ -38,11 +51,21 @@ pub fn render(slots slots: List(Slot)) -> String {
         <> int.to_string(list.length(counted))
         <> " of them in "
         <> int.to_string(quests_of(slots: counted))
-        <> " quests, by a kill of a creature of the reward pane, finishes "
+        <> " quests, "
+        <> int.to_string(list.length(pressed))
+        <> " of them by a press of a creature of the reward pane and the rest by a kill of one, finishes "
         <> int.to_string(count_of(slots:, class: virtual_pane.DoneWithTheQuest))
         <> " with their quest, leaves "
         <> int.to_string(count_of(slots:, class: virtual_pane.ByTouch))
         <> " to a move through their creature and stops the others:",
+      "- a press counts a goal of quests: "
+        <> string.join(
+        list.map(pressed, fn(slot) { slot.quest_id })
+          |> list.unique
+          |> list.sort(int.compare)
+          |> list.map(int.to_string),
+        ", ",
+      ),
       ..list.map(virtual_pane.every_stop, fn(stop) {
         "- "
         <> virtual_pane.label(stop:)
@@ -73,14 +96,14 @@ pub fn render_difference(
       touched:,
     ))
   let by_starts =
-    virtual_pane.objectives(
-      slots: counted(slots: virtual_pane.counted(
-        tables:,
-        standing: started,
-        sets:,
-        touched:,
-      )),
-    )
+    counted(slots: virtual_pane.counted(
+      tables:,
+      standing: started,
+      sets:,
+      touched:,
+    ))
+    |> list.map(fn(slot) { slot.objective_id })
+    |> set.from_list
   let only_stored =
     list.filter(by_rows, fn(slot) {
       !set.contains(by_starts, slot.objective_id)

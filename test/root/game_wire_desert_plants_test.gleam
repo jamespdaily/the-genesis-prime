@@ -16,7 +16,6 @@ import data/world/terrain_support
 import genesis_prime
 import genesis_prime/data/message/item_place.{ItemPlace}
 import genesis_prime/data/message/quest_accept.{QuestAccept}
-import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/quest_state
 import genesis_prime/data/message/quest_turn_in.{QuestTurnIn}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -33,6 +32,7 @@ import support/fixture_tables
 import support/game_connection_support
 import support/game_wire_support.{read_settled, send_play}
 import support/login_support
+import support/played_wire_support
 import tools/owned_test
 
 const world = 1421
@@ -158,17 +158,6 @@ fn server(
   )
 }
 
-/// The progress of each 0x361 of the quest among the frames, with its objective index.
-fn progress_in(frames: List(Frame), quest_id: Int) -> List(#(Int, Int)) {
-  bot_frames.decoded(
-    frames,
-    quest_objective_progress.message_id,
-    quest_objective_progress.decode,
-  )
-  |> list.filter(fn(told) { told.quest_id == quest_id })
-  |> list.map(fn(told) { #(told.objective_index, told.progress) })
-}
-
 /// The state of each 0x35c of the quest among the frames.
 fn states_in(frames: List(Frame), quest_id: Int) -> List(Int) {
   bot_frames.decoded(frames, quest_state.message_id, quest_state.decode)
@@ -205,7 +194,7 @@ fn pressed_until_counted(
   press press: Int,
   read read: List(Frame),
 ) -> #(List(Frame), BitArray) {
-  case list.length(progress_in(read, quest_id)) >= 2 {
+  case list.length(played_wire_support.progress_in(read, quest_id)) >= 2 {
     True -> #(read, have)
     False -> {
       assert press <= most_presses as "the plants break within the presses"
@@ -296,9 +285,10 @@ fn played(side: Side) -> Nil {
       press: 1,
       read: [],
     )
-  assert list.sort(progress_in(fought, side.quest_id), fn(a, b) {
-      int.compare(a.0, b.0)
-    })
+  assert list.sort(
+      played_wire_support.progress_in(fought, side.quest_id),
+      fn(a, b) { int.compare(a.0, b.0) },
+    )
     == [#(0, 20), #(1, 20)]
     as { side.name <> ": each broken plant counts its own fruit once" }
   assert states_in(fought, side.quest_id) == [2] as "the quest is Achieved"

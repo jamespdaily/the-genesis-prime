@@ -67,6 +67,7 @@ fn after(
       ]),
       placed_counts: dict.new(),
       touches: touch_support.goals(),
+      presses: dict.new(),
     )
   let advanced =
     objective.advance(
