@@ -22,6 +22,7 @@ import pog
 import simplifile
 import support/already_there
 import support/client_tables
+import support/exo_lab_support
 import support/quest_plan_support
 import support/quest_walk_support
 import support/route_bot_support
@@ -30,18 +31,11 @@ import unitest
 
 /// Stands Illium's door and what the two place files hold.
 fn stand_the_capital(db db: pog.Connection) -> Nil {
-  list.each(
-    [
-      "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 10, 62188, 22, 2196, -3458.512, -879.9229, -1054.016, -1.317141, 0, 0, 29763, 0, 219, 219, 5703882, 0, null, null, false)",
-      place_file("receiver_rooms"),
-      place_file("drusera_portals"),
-    ],
-    fn(sql) {
-      let assert Ok(_) = pog.query(sql) |> pog.execute(db)
-        as "the stand goes in"
-      Nil
-    },
-  )
+  exo_lab_support.stand(db:, statements: [
+    "insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess) values ('client', 10, 62188, 22, 2196, -3458.512, -879.9229, -1054.016, -1.317141, 0, 0, 29763, 0, 219, 219, 5703882, 0, null, null, false)",
+    place_file("receiver_rooms"),
+    place_file("drusera_portals"),
+  ])
 }
 
 /// A place file's one statement.

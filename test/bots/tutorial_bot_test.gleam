@@ -12832,19 +12832,13 @@ fn malgrave() -> quest_plan.Sources {
 /// (World 1833) or the ground (1061).
 fn the_same_leg(
   world_id: Int,
-  _at: #(Float, Float, Float),
+  at: #(Float, Float, Float),
 ) -> Option(bot_state.Onward) {
   let zone = case world_id {
     1833 -> 4240
     _ -> 1928
   }
-  Some(bot_state.Onward(
-    leg: bot_state.SameLeg,
-    zone:,
-    sources: malgrave(),
-    spawns: None,
-    places: dict.new(),
-  ))
+  stays_on_the_leg(sources: malgrave(), zone:)(world_id, at)
 }
 
 /// The accepted presses of the Unstable Ground (Spell4 64956) the peer confirms.
