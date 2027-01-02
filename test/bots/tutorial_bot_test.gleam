@@ -11222,55 +11222,49 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
   // at bag index 3 of a character that wears neither hands nor feet: the bot moves it to its
   // slot before it accepts 3480. The items are Item2 30459 (hands of power level 3, worn slot
   // 5) and 7382 (feet, 13, from level 11, slot 4). A 0x56A's code 42 says the level is too low.
-  let moved = fn(item, slot) {
-    message_support.encoded_frame(
-      item_moved.message_id,
-      item_moved.encode(ItemMoved(item_guid: item, place: slot)),
-    )
-  }
   let refused =
     message_support.encoded_frame(
       item_action_failed.message_id,
       item_action_failed.encode(ItemActionFailed(unread_1: 30_459, code: 42)),
     )
-  let put_on =
+  let worn =
     Equip(
       label: "put on before the next step",
       item: 30_459,
       slot: 5,
       with_the_hand_in: [],
-      move_answer: [moved(30_459, 5)],
+      move_answer: [put_on(guid: 30_459, index: 5)],
       turns: 10,
       sends: [item_move.message_id, quest_accept.message_id],
       deletes: [],
       told: [bot_state.Equipped(item2_id: 30_459, refused: None)],
     )
   let none =
-    Equip(..put_on, move_answer: [], turns: 1, sends: [], deletes: [], told: [])
+    Equip(..worn, move_answer: [], turns: 1, sends: [], deletes: [], told: [])
   let rows = [
-    put_on,
+    worn,
     Equip(
-      ..put_on,
+      ..worn,
       label: "the move's answer tells 3480 accepted",
       move_answer: [
-        moved(30_459, 5),
+        put_on(guid: 30_459, index: 5),
         quest_plan_support.told(quest: 3480, state: 1),
       ],
       sends: [item_move.message_id],
     ),
     Equip(
-      ..put_on,
+      ..worn,
       label: "a reward of the level the hand-in brings",
       item: 7382,
       slot: 4,
       with_the_hand_in: [
         quest_plan_support.level_told(unit: exile_unit(), level: 11),
       ],
-      move_answer: [moved(7382, 4)],
+      move_answer: [put_on(guid: 7382, index: 4)],
       told: [bot_state.Equipped(item2_id: 7382, refused: None)],
     ),
     Equip(
-      ..put_on,
+      ..worn,
       label: "a refused move",
       move_answer: [refused],
       turns: 1,
