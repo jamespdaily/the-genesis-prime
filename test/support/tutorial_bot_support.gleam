@@ -52,6 +52,7 @@ import genesis_prime/shared/unit/unit_fields
 import genesis_prime/unit/cast/frame as cast_frame
 import gleam/dict
 import gleam/erlang/process.{type Subject}
+import gleam/float
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -800,4 +801,22 @@ pub fn counted_tool(
       False -> []
     },
   )
+}
+
+/// The unit of `units` that stands nearest the last place the bot moved to.
+pub fn beside(
+  units units: List(#(Int, Float)),
+  moves moves: List(Float),
+) -> Int {
+  let assert Ok(at) = list.last(moves)
+    as "the bot moves beside a unit before it strikes"
+  let assert [#(unit_id, _), ..] =
+    list.sort(units, fn(left, right) {
+      float.compare(
+        float.absolute_value(left.1 -. at),
+        float.absolute_value(right.1 -. at),
+      )
+    })
+    as "a unit stands"
+  unit_id
 }

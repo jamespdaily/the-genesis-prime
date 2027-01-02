@@ -13,7 +13,6 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/dict
 import gleam/erlang/process.{type Subject}
-import gleam/float
 import gleam/list
 import gleam/string
 import shared/creature/spawn_support
@@ -430,17 +429,11 @@ pub fn the_wait_for_a_wounded_units_respawn_is_outside_the_ring_of_its_stands_te
         strike: fn(frame, nth) {
           // The unit nearest the bot's last move takes the strike. The fourth press of
           // the ability wounds the third unit: the second has died with no kill.
-          let assert Ok(at) =
-            list.last(tutorial_bot_support.recorded(in: moves))
-            as "the bot moves beside a unit before it strikes"
-          let assert [#(unit_id, _), ..] =
-            list.sort(stands, fn(left, right) {
-              float.compare(
-                float.absolute_value(left.1 -. at),
-                float.absolute_value(right.1 -. at),
-              )
-            })
-            as "a unit stands"
+          let unit_id =
+            tutorial_bot_support.beside(
+              units: stands,
+              moves: tutorial_bot_support.recorded(in: moves),
+            )
           let health = case nth {
             0 | 2 | 3 -> 500
             _ -> 0

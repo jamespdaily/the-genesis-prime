@@ -12989,21 +12989,6 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
     as "one respawn's wait"
 }
 
-/// The unit of `units` that stands nearest the last place the bot moved to.
-fn beside(units units: List(#(Int, Float)), moves moves: List(Float)) -> Int {
-  let assert Ok(at) = list.last(moves)
-    as "the bot moves beside a unit before it strikes"
-  let assert [#(unit_id, _), ..] =
-    list.sort(units, fn(left, right) {
-      float.compare(
-        float.absolute_value(left.1 -. at),
-        float.absolute_value(right.1 -. at),
-      )
-    })
-    as "a unit stands"
-  unit_id
-}
-
 /// A run over the Defiled Protectors `units`, each a unit id and its place along x. Its
 /// scripted server leaves the unit the bot last targeted at `struck` of the strike's number,
 /// answers a tool press with `tool` of the press's number, client cast id and unit, and, with
@@ -13064,7 +13049,7 @@ fn protectors_scripted(
               process.send(strikes, Nil)
               tutorial_bot_support.strike_leaving(
                 frame:,
-                unit_id: beside(
+                unit_id: tutorial_bot_support.beside(
                   units:,
                   moves: tutorial_bot_support.recorded(in: moves),
                 ),
