@@ -8558,6 +8558,7 @@ pub fn a_creature_left_out_of_a_hunt_is_hunted_again_in_the_next_zone_test() -> 
   let left = #(4600.0, tutorial_bot_support.line_y, tutorial_bot_support.line_z)
   let onward =
     bot_state.Onward(
+      leg: bot_state.NewLeg,
       zone: 35,
       sources: wilds_sources([]),
       spawns: None,
