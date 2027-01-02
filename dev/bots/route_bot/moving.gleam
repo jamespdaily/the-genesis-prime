@@ -1,9 +1,11 @@
 //// How the quest bot moves, and where it and the units stand.
 
 import bots/game_client
-import bots/route_bot/bot_state.{type Bot, type Halt, type Point, Bot}
+import bots/route_bot/bot_state.{type Bot, type Halt, type Point, Bot, Stopped}
 import bots/route_bot/hearing
+import bots/route_bot/stops.{HeldTooLong}
 import genesis_prime/data/kind/spline_kind
+import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/float32
 import genesis_prime/data/message/half_float
 import genesis_prime/data/message/movement_kind_5.{type MovementKind5}
@@ -19,7 +21,7 @@ import genesis_prime/shared/spell/spell_plan.{type Limits}
 import genesis_prime/shared/unit/sight
 import gleam/dict
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/result
 
 /// The distance from a unit at which the bot stands to use it, talk to it or turn in
@@ -29,14 +31,21 @@ const use_distance = 1.0
 
 /// The bot after it moves to where a unit at `at` is within reach of use, and reads all
 /// the connection wrote in answer.
-pub fn approach_unit(bot bot: Bot, at at: Point) -> Bot {
+pub fn approach_unit(bot bot: Bot, at at: Point) -> Result(Bot, Halt) {
   approach(bot:, at:)
 }
 
-/// Moves to the position and reads all the connection wrote in answer. Any place may be a
+/// Moves to the position once no state holds the bot where it stands (`freed`), and reads all
+/// the connection wrote in answer.
+pub fn move(bot: Bot, to to: Point) -> Result(Bot, Halt) {
+  use bot <- result.map(freed(bot, waited_ms: 0))
+  stride(bot, to:)
+}
+
+/// `move` with no wait, for a caller that has found the bot free to move. Any place may be a
 /// teleporter's pad, so a 0x636 in the answer is answered: the server drops the bot's moves
 /// until it is.
-pub fn move(bot: Bot, to to: Point) -> Bot {
+pub fn stride(bot: Bot, to to: Point) -> Bot {
   game_client.move_to(
     game: bot.game,
     clock: bot.clock,
@@ -65,22 +74,54 @@ pub fn tool_distance(limits limits: Limits) -> Float {
 const far_end_margin = 1.0
 
 /// Moves to where a unit at `at` is within reach of use.
-pub fn approach(bot bot: Bot, at at: Point) -> Bot {
+pub fn approach(bot bot: Bot, at at: Point) -> Result(Bot, Halt) {
   move(bot, to: #(at.0 +. use_distance, at.1, at.2))
 }
 
-/// Moves to the place and reads what the connection wrote in answer, which holds the
-/// objective's progress when the move counts. A 0x636 in it is answered, as `move` does.
+/// `move` to a marker, whose answer holds the objective's progress when the move counts.
 pub fn visit(bot bot: Bot, place place: Point) -> Result(Bot, Halt) {
-  game_client.move_to(
-    game: bot.game,
-    clock: bot.clock,
-    x: place.0,
-    y: place.1,
-    z: place.2,
-  )
-  let bot = back_in_the_leg(Bot(..bot, at: place, clock: bot.clock + 100))
-  Ok(hearing.settle_answering_controls(bot))
+  move(bot, to: place)
+}
+
+/// How long the bot waits for the server to end a state that holds it, a guess.
+const hold_limit_ms = 30_000
+
+/// The step of that wait.
+const hold_step_ms = 250
+
+/// The bot once no state keeps it where it stands. The client drops its own movement input
+/// under such a state (`UnitHasCCStateFlag02`, `0x14045e630`) and the server drops the move, so
+/// the bot lets time pass until the server ends it (0x880). A dead bot does not wait, and one
+/// still held after `hold_limit_ms` is stopped.
+fn freed(bot: Bot, waited_ms waited_ms: Int) -> Result(Bot, Halt) {
+  case bot_state.is_dead(bot:), immobile(bot) {
+    False, Some(state) if waited_ms >= hold_limit_ms ->
+      Error(Stopped(bot:, stop: HeldTooLong(state:, waited_ms:)))
+    False, Some(_) -> {
+      bot.env.advance(hold_step_ms)
+      freed(
+        hearing.settle_answering_controls(bot),
+        waited_ms: waited_ms + hold_step_ms,
+      )
+    }
+    True, _ | False, None -> Ok(bot)
+  }
+}
+
+/// The state the server put on the bot's unit that keeps it where it stands, none for a
+/// unit that may move.
+pub fn immobile(bot bot: Bot) -> Option(CrowdControlState) {
+  list.find(dict.values(bot.foes.held), fn(state) {
+    case state {
+      crowd_control_state.Stun
+      | crowd_control_state.Sleep
+      | crowd_control_state.Root
+      | crowd_control_state.Hold
+      | crowd_control_state.Knockdown -> True
+      _ -> False
+    }
+  })
+  |> option.from_result
 }
 
 /// The bot that moved on from a zone it visited for a goal, its leg's zone reported again:
@@ -111,8 +152,12 @@ pub fn load_terrain(bot: Bot, zone zone: Int) -> Nil {
 /// Moves to `from`, turns to `facing` and reads the answers: the server's answer to the move
 /// and the facing is read before the clock moves, for a frame still in flight at an advance
 /// makes what the read holds depend on timing.
-pub fn stand(bot bot: Bot, from from: Point, facing facing: Point) -> Bot {
-  let bot = move(bot, to: from)
+pub fn stand(
+  bot bot: Bot,
+  from from: Point,
+  facing facing: Point,
+) -> Result(Bot, Halt) {
+  use bot <- result.map(move(bot, to: from))
   face(bot:, from:, target: facing)
   hearing.settle(Bot(..bot, clock: bot.clock + 100))
 }

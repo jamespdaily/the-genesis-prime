@@ -318,7 +318,7 @@ fn walk_to_places(
   case places {
     [] -> Error(Stopped(bot:, stop: NoUnitStands(creature_ids: creatures)))
     [place, ..rest] -> {
-      let bot = moving.move(bot, to: place)
+      use bot <- result.try(moving.move(bot, to: place))
       let stands = fn(bot: Bot) {
         nearest(units: bot.units, from: bot.at, creatures:)
       }
@@ -424,10 +424,11 @@ pub fn approach_one_of(
   creatures creatures: List(Int),
   present present: Bool,
 ) -> Result(#(Bot, Int), Halt) {
-  use #(bot, unit_id, seen_at) <- result.map(find(bot, creatures, StoredSpawn))
+  use #(bot, unit_id, seen_at) <- result.try(find(bot, creatures, StoredSpawn))
   let at = case present {
     True -> moving.place_now(bot:, unit_id:, seen_at:)
     False -> seen_at
   }
-  #(moving.approach(bot:, at:), unit_id)
+  use bot <- result.map(moving.approach(bot:, at:))
+  #(bot, unit_id)
 }

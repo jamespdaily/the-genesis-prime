@@ -36,7 +36,7 @@
 //// - a third death on a quest sets the quest aside and goes on, until a higher level brings
 ////   it back (`quest_plan.returns`), and its next death then sets it aside again; deaths in a
 ////   hunt are counted for each level, where the third ends that level's hunt;
-//// - a quest set aside is abandoned, and of the items a hunt's loot or a turn-in adds to the
+//// - a quest set aside is abandoned, and of the items a kill's loot or a turn-in adds to the
 ////   bags only the quest items and those better than what is worn are kept, so that neither
 ////   the quest log nor the bags fill (`bag_keeping`);
 //// - between actions a better item that is kept is put on, never in a fight or while dead
@@ -922,7 +922,7 @@ fn walk(
   place place: Point,
   onward onward: Onward,
 ) -> Result(Bot, Halt) {
-  let bot = moving.move(bot, to: place)
+  use bot <- result.try(moving.move(bot, to: place))
   game_client.report_zone(game: bot.game, old: bot.zone, new: onward.zone)
   moving.load_terrain(bot, zone: onward.zone)
   let refusals = entering.left_behind(bot)
@@ -1266,6 +1266,7 @@ fn carry_out(
       presses.project(bot, creature:, landing: place, cast_ms:)
     quest_plan.Slay(creatures:, ..) ->
       fights.slay(bot:, creatures:, kills: 1, slaying: fight_plan.ForQuest)
+      |> result.map(quests.looted(_, since: began))
     quest_plan.PassThrough(creature:, ..) ->
       quests.pass_through(bot:, creature:)
     quest_plan.DestroyTurret(creature:, kind:, ..) ->
