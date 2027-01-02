@@ -13,6 +13,7 @@ import bots/bot_measure.{Entered, Finished, Landed, Measured, Row, Stopped}
 import bots/game_client
 import bots/quest_plan.{Aside}
 import bots/refusal_kind
+import bots/route_bot
 import bots/route_bot/stops
 import genesis_prime/character/quest/quest as quest_rule
 import genesis_prime/data/table/character_creation as creation_table
@@ -1761,4 +1762,35 @@ pub fn a_row_counts_once_for_a_refusal_kind_however_many_quests_it_has_test() ->
       ),
     ]
     as "the Medic's 13 quests of one kind are one row of it; the Warrior's two are among the 13; a row with none is in no kind; a row of two kinds is in each"
+}
+
+pub fn the_kept_level_table_holds_each_character_and_start_once_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // A kept line begins with the character, its CharacterCreation row, the start and the
+  // zone of the stretch.
+  let assert Ok(text) = simplifile.read("test/fixture/level_table/kept.tsv")
+    as "the kept level table is readable"
+  let held =
+    string.split(text, "\n")
+    |> list.filter(fn(line) { line != "" })
+    |> list.map(fn(line) { list.take(string.split(line, "\t"), 4) })
+  let wanted =
+    bot_measure.rows(creation_table.all(fixture_tables.shared()))
+    |> list.flat_map(fn(row) {
+      let stretches =
+        route_bot.legs(side: route_bot.side_of(faction_id: row.faction_id))
+        |> list.map(fn(leg) {
+          [int.to_string(leg.level), int.to_string(leg.zone)]
+        })
+      list.map([["new", "-"], ..stretches], fn(start) {
+        [row.key, int.to_string(row.creation_id), ..start]
+      })
+    })
+  assert list.length(wanted) == 96 as "12 characters, 8 starts each"
+  let sorted = fn(lines: List(List(String))) {
+    list.sort(lines, fn(left, right) {
+      string.compare(string.join(left, "\t"), string.join(right, "\t"))
+    })
+  }
+  assert sorted(held) == sorted(wanted)
 }
