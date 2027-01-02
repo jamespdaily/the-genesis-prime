@@ -7,6 +7,7 @@
 //// ```
 //// loadout (bag index ─▶ Spell4Base) + plans + areas + aggro range ─▶ plan ─▶ Plan(killer, interrupter)
 //// bag + the class's loadout + open slots ─▶ bar ─▶ the abilities a route saves
+//// bar + level ─▶ tiers_of_bar, amps_of_level ─▶ the tiers and AMPs saved with it
 //// bar + health, resources, ready times, distance ─▶ turn ─▶ the ability to press, or a wait
 //// a slay's creatures + their rows ─▶ weakest_first ─▶ the groups looked for in order
 //// a group found empty ─▶ emptied ─▶ standing_groups ─▶ the groups still looked for
@@ -56,12 +57,17 @@ import bots/game_client
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/table/creature2
 import genesis_prime/data/table/creature2_difficulty
-import genesis_prime/data/table/id.{type ClassId, Creature2Id, Spell4BaseId}
+import genesis_prime/data/table/eldan_augmentation
+import genesis_prime/data/table/id.{
+  type ClassId, type EldanAugmentationId, type Spell4BaseId, Creature2Id,
+  EldanAugmentationId, Spell4BaseId,
+}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/combatant
 import genesis_prime/shared/combat/area
 import genesis_prime/shared/creature/creature_route
 import genesis_prime/shared/item/loadout.{type Loadout}
+import genesis_prime/shared/spell/amp_spec
 import genesis_prime/shared/spell/class_resource
 import genesis_prime/shared/spell/crowd_control
 import genesis_prime/shared/spell/lasts
@@ -1310,30 +1316,145 @@ pub type Kit {
   Kit(tiers: List(#(Int, Int)), amps: List(Int))
 }
 
+/// The tiers a bar's abilities are raised to at the level: the strikes first in bar order,
+/// then the others, each to the highest tier that the level opens and the points left pay for
+/// (`spell_tier`). An ability that stays at tier 1 is not listed. The order of the picks is the
+/// bot's own guess.
 pub fn tiers_of_bar(
-  bar _bar: List(Slotted),
-  tiers _tiers: spell_tier.SpellTiers,
-  points _points: Int,
-  level _level: Int,
+  bar bar: List(Slotted),
+  tiers tiers: spell_tier.SpellTiers,
+  points points: Int,
+  level level: Int,
 ) -> List(#(Int, Int)) {
-  []
+  let #(strikes, others) =
+    list.partition(bar, fn(held) { option.is_some(held.reach_metres) })
+  list.append(strikes, others)
+  |> list.fold(#(points, []), fn(spent, held) {
+    let #(left, raised) = spent
+    let base = Spell4BaseId(held.spell4_base_id)
+    case highest_bought(tiers:, base:, points: left, level:) {
+      Ok(#(tier, cost)) -> #(left - cost, [
+        #(held.spell4_base_id, tier),
+        ..raised
+      ])
+      Error(Nil) -> spent
+    }
+  })
+  |> pair.second
+  |> list.reverse
 }
 
+/// The highest tier above 1 of the base that the level opens and the points pay for, with its
+/// cost from tier 1.
+fn highest_bought(
+  tiers tiers: spell_tier.SpellTiers,
+  base base: Spell4BaseId,
+  points points: Int,
+  level level: Int,
+) -> Result(#(Int, Int), Nil) {
+  spell_tier.tiers_above_1(tiers:, base:)
+  |> list.filter_map(fn(row) {
+    let tier = row.0
+    use needed <- result.try(spell_tier.level_needed(tiers:, tier:))
+    use cost <- result.try(spell_tier.change_cost(
+      tiers:,
+      base:,
+      from: 1,
+      to: tier,
+    ))
+    case needed <= level && cost <= points {
+      True -> Ok(#(tier, cost))
+      False -> Error(Nil)
+    }
+  })
+  |> list.last
+}
+
+/// The tier edits that turn the held tiers into the wanted ones, as the builder sends only
+/// what differs (`opcode.0xb1`): each wanted tier not held, and tier 1 for each held ability
+/// that wants none, since the server keeps and counts an unnamed ability's tier. A held
+/// alternate is left out: its tier is its ability's, and the server refuses an edit of it (18).
 pub fn tier_changes(
-  wanted _wanted: List(#(Int, Int)),
-  held _held: List(#(Int, Int)),
-  tiers _tiers: spell_tier.SpellTiers,
+  wanted wanted: List(#(Int, Int)),
+  held held: List(#(Int, Int)),
+  tiers tiers: spell_tier.SpellTiers,
 ) -> List(#(Int, Int)) {
-  []
+  let alternates =
+    list.filter_map(held, fn(pick) {
+      spell_tier.alternate_of(tiers:, base: Spell4BaseId(pick.0))
+    })
+  let given_back =
+    list.filter_map(held, fn(pick) {
+      let base = pick.0
+      case
+        list.contains(alternates, Spell4BaseId(base))
+        || result.is_ok(list.key_find(wanted, base))
+      {
+        True -> Error(Nil)
+        False -> Ok(#(base, 1))
+      }
+    })
+  list.filter(wanted, fn(pick) { !list.contains(held, pick) })
+  |> list.append(given_back)
 }
 
+/// The AMPs a set holds after a save at the level: the held ones, which the server does not
+/// let a save leave out (43), then by category and tier each of the class's AMPs that the
+/// client's check lets the list take (`amp_spec.check`, `0x1403d02a0`), until none fits. The
+/// order of the picks is the bot's own guess: it weighs no AMP's effect.
 pub fn amps_of_level(
-  tables _tables: table_store.Tables,
-  class_id _class_id: ClassId,
-  level _level: Int,
+  tables tables: table_store.Tables,
+  class_id class_id: ClassId,
+  level level: Int,
   held held: List(Int),
 ) -> List(Int) {
-  held
+  let rows =
+    eldan_augmentation.all(tables)
+    |> list.filter(fn(row) { row.class_id == class_id.value })
+    |> list.sort(fn(left, right) {
+      int.compare(
+        left.eldan_augmentation_category_id,
+        right.eldan_augmentation_category_id,
+      )
+      |> order.break_tie(int.compare(left.category_tier, right.category_tier))
+      |> order.break_tie(int.compare(left.id, right.id))
+    })
+    |> list.map(fn(row) { EldanAugmentationId(row.id) })
+  let fits = amp_spec.check(
+    specs: amp_spec.specs(tables:),
+    class_id:,
+    level:,
+    held: list.map(held, EldanAugmentationId),
+    picks: _,
+  )
+  widened(rows:, held: list.map(held, EldanAugmentationId), picks: [], fits:)
+  |> list.map(fn(id) { id.value })
+}
+
+/// The held AMPs and the picks, with each further row that still `fits`, one pass after
+/// another until a pass adds none: a row may fit only once a later one is in.
+fn widened(
+  rows rows: List(EldanAugmentationId),
+  held held: List(EldanAugmentationId),
+  picks picks: List(EldanAugmentationId),
+  fits fits: fn(List(EldanAugmentationId)) -> Result(Nil, amp_spec.Refusal),
+) -> List(EldanAugmentationId) {
+  let wider =
+    list.fold(rows, picks, fn(picks, id) {
+      use <- bool.guard(
+        when: list.contains(held, id) || list.contains(picks, id),
+        return: picks,
+      )
+      let more = list.append(picks, [id])
+      case fits(more) {
+        Ok(Nil) -> more
+        Error(_) -> picks
+      }
+    })
+  case wider == picks {
+    True -> list.append(held, picks)
+    False -> widened(rows:, held:, picks: wider, fits:)
+  }
 }
 
 /// The creatures known to stand nowhere, each until the time its respawn is due, with those

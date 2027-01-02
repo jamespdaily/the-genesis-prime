@@ -9,6 +9,8 @@ import bots/route_bot/stops.{type Killer, Killer}
 import bots/route_bot/wearing
 import bots/soldier_hold
 import bots/telegraph_step
+import genesis_prime/data/message/ability_tiers
+import genesis_prime/data/message/action_set_amps
 import genesis_prime/data/message/client_control_granted
 import genesis_prime/data/message/enter_world
 import genesis_prime/data/message/float32
@@ -157,6 +159,7 @@ pub fn took(
     ),
     credits: bot_frames.credits_in(frames:, or: bot.credits),
     pools: pools_after(bot.pools, frames:, own: bot.own),
+    held_kit: held_kit(bot.held_kit, frames:),
     holdouts: soldier_hold.heard(told: bot.holdouts, frames:),
     log: quest_plan.with_achievements(
       log: bot.log,
@@ -170,6 +173,44 @@ pub fn took(
       Ok(_) -> None
       Error(Nil) -> bot.offer
     },
+  )
+}
+
+/// What the server told action set 0 holds after the frames: the tiers above 1 of the last
+/// 0x01A0 that names the set, and the AMPs of the set's last 0x01A3; the frames without one
+/// leave what was held. The server sends both at a world entry and after each save, refused or
+/// not, so a refused save is never taken as held.
+fn held_kit(
+  held: fight_plan.Kit,
+  frames frames: List(Frame),
+) -> fight_plan.Kit {
+  let tiers =
+    bot_frames.decoded(frames, ability_tiers.message_id, ability_tiers.decode)
+    |> list.map(fn(told) {
+      list.filter(told.tiers, fn(tier) { tier.action_set_index == 0 })
+    })
+    |> list.filter(fn(tiers) { tiers != [] })
+    |> list.last
+    |> result.map(
+      list.filter_map(_, fn(tier) {
+        case tier.tier > 1 {
+          True -> Ok(#(tier.spell4_base_id, tier.tier))
+          False -> Error(Nil)
+        }
+      }),
+    )
+  let amps =
+    bot_frames.decoded(
+      frames,
+      action_set_amps.message_id,
+      action_set_amps.decode,
+    )
+    |> list.filter(fn(told) { told.action_set_index == 0 })
+    |> list.last
+    |> result.map(fn(told) { told.amp_ids })
+  fight_plan.Kit(
+    tiers: result.unwrap(tiers, held.tiers),
+    amps: result.unwrap(amps, held.amps),
   )
 }
 

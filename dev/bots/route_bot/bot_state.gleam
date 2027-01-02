@@ -334,6 +334,8 @@ pub type Bot {
     pools: Dict(Int, Float),
     /// The bar the server last accepted on a route, none before one.
     bar: Option(Barred),
+    /// The tiers and AMPs the server last told action set 0 holds (`hearing.held_kit`).
+    held_kit: fight_plan.Kit,
     /// When each Spell4Base the bot pressed, in a route's fight or to interrupt, is ready
     /// again, by `Env.now`.
     ready_ms: Dict(Int, Int),

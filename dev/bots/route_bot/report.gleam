@@ -163,6 +163,8 @@ pub opaque type Gathered {
     fought: Fight,
     /// The items put on and those the server refused, with the code.
     equipped: List(#(Int, Option(Int))),
+    /// The accepted saves of the bar, each with its level.
+    kits: List(#(Int, fight_plan.Kit)),
     start_zones: List(#(Int, ZoneLeft)),
     legs: List(Leg),
     peak_bytes: Int,
@@ -222,6 +224,7 @@ pub fn new() -> Gathered {
     telegraphs: dict.new(),
     fought: Fight(ms: 0, dealt: 0, taken: 0),
     equipped: [],
+    kits: [],
     start_zones: [],
     legs: [],
     peak_bytes: 0,
@@ -265,7 +268,8 @@ pub fn noted(gathered gathered: Gathered, note note: Note) -> Gathered {
     }
     Equipped(item2_id:, refused:) ->
       Gathered(..gathered, equipped: [#(item2_id, refused), ..gathered.equipped])
-    KitSaved(..) -> gathered
+    KitSaved(level:, kit:) ->
+      Gathered(..gathered, kits: [#(level, kit), ..gathered.kits])
     StartZone(zone:, left:) ->
       Gathered(..gathered, start_zones: [#(zone, left), ..gathered.start_zones])
     LegEnded(zone:, moved_on:, refusals:, aside:) -> {
@@ -881,6 +885,7 @@ pub fn render(
     section("Prey passed over as too dear", passed_over_lines(gathered)),
     section("Telegraphs by spell", telegraph_lines(gathered)),
     section("Fights", fought_lines(gathered.fought)),
+    section("Tiers and AMPs saved", kit_lines(gathered)),
     gear_section(gathered),
     section("Experience by level and source", experience_lines(gathered)),
     section("Quests set aside", aside_lines(tables, gathered)),
@@ -942,6 +947,25 @@ fn passed_over_lines(gathered: Gathered) -> List(String) {
     <> int.to_string(passed.0)
     <> " at level "
     <> int.to_string(passed.1)
+  })
+}
+
+/// One line for each accepted save of the bar: its level, each ability's tier above 1 by
+/// Spell4Base id, and the AMPs by EldanAugmentation id.
+fn kit_lines(gathered: Gathered) -> List(String) {
+  list.map(list.reverse(gathered.kits), fn(saved) {
+    let #(level, kit) = saved
+    let tiers =
+      list.map(kit.tiers, fn(pick) {
+        int.to_string(pick.0) <> " at " <> int.to_string(pick.1)
+      })
+    let amps = list.map(kit.amps, int.to_string)
+    "level "
+    <> int.to_string(level)
+    <> ": tiers "
+    <> string.join(tiers, ", ")
+    <> "; AMPs "
+    <> string.join(amps, ", ")
   })
 }
 

@@ -36,11 +36,17 @@ const medic = 4
 /// Creature2 73464, the battle beast the route hunts.
 const beast = 73_464
 
-/// The class's last tier 0 AMP by category and id, which no fill at these levels reaches.
+/// The class's last tier 0 AMP that requires none, by category and id: a legal list of its
+/// own, which no fill from nothing reaches at these levels.
 fn last_amp() -> Int {
   let assert Ok(row) =
     eldan_augmentation.all(fixture_tables.shared())
-    |> list.filter(fn(row) { row.class_id == medic && row.category_tier == 0 })
+    |> list.filter(fn(row) {
+      row.class_id == medic
+      && row.category_tier == 0
+      && eldan_augmentation.eldan_augmentation_id_required(row)
+      == EldanAugmentationId(0)
+    })
     |> list.sort(fn(left, right) {
       int.compare(
         left.eldan_augmentation_category_id,
@@ -228,6 +234,14 @@ fn hunted(
 pub fn a_route_saves_its_tiers_and_amps_with_its_bar_test() -> Nil {
   use <- owned_test.run(60_000)
   let x = last_amp()
+  let fresh =
+    fight_plan.amps_of_level(
+      tables: fixture_tables.shared(),
+      class_id: ClassId(medic),
+      level: 42,
+      held: [],
+    )
+  assert !list.contains(fresh, x) as "only the held list gives it"
   let at_41 = [#(38_201, 8), #(16_322, 8), #(26_543, 7)]
   // The next level's save sends only the tier that rose, and keeps every AMP.
   let assert #([first, second], told) = hunted(results: [1, 1], rises: True)
