@@ -188,6 +188,10 @@ pub fn gaps() -> List(gap.Entry) {
       area: "Route bot",
       missing: "a world behind a door is crossed in one move, so a pad is reached without the pads and walls before it",
     ),
+    gap.Entry(
+      area: "Route bot",
+      missing: "a creature group that names no creature is filled from the units of the leg's world, also for a goal done behind a door",
+    ),
   ]
 }
 
