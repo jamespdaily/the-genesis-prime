@@ -55,7 +55,7 @@
 import genesis_prime/data/message/crowd_control_state.{type CrowdControlState}
 import genesis_prime/data/message/unit_property.{type UnitProperty}
 import genesis_prime/data/table/creature2
-import genesis_prime/data/table/id.{type Creature2Id}
+import genesis_prime/data/table/id.{type Creature2Id, Creature2Id}
 import genesis_prime/data/table/loader/store as table_store
 import genesis_prime/data/world/spawn_id.{type SpawnId}
 import genesis_prime/data/world/start_place.{type Place}
@@ -558,11 +558,19 @@ pub fn place_of(
 /// The places at monotonic time `now_ms` of the shown creatures and objects made from this
 /// Creature2 row, dead ones too: the client holds a corpse until the server removes the unit.
 pub fn places_of(
-  picture _picture: Picture,
-  creature_id _creature_id: Int,
-  now_ms _now_ms: Int,
+  picture picture: Picture,
+  creature_id creature_id: Int,
+  now_ms now_ms: Int,
 ) -> List(Place) {
-  []
+  dict.fold(picture, [], fn(places, unit_id, one) {
+    case
+      creature_of(shown: one) == Ok(Creature2Id(creature_id)),
+      place_of(picture:, unit_id:, now_ms:)
+    {
+      True, Ok(place) -> [place, ..places]
+      _, _ -> places
+    }
+  })
 }
 
 /// What the creature's rotation is held to by its owner's `CreatureFaces` news, or none for a

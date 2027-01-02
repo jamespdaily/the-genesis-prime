@@ -612,7 +612,11 @@ pub fn bar_shortcut_message(
       cast: entered.cast,
       press:,
       spell:,
-      caster: caster_of(tables: unit_settings.tables, entered:),
+      caster: seeing(
+        caster: caster_of(tables: unit_settings.tables, entered:),
+        entered:,
+        now:,
+      ),
       now:,
     )
   {
@@ -621,6 +625,27 @@ pub fn bar_shortcut_message(
       out.End(text: cast_frame.describe(refusal), notice: None),
     ])
   }
+}
+
+/// The caster of a press with where it stands and the units its client holds at the time:
+/// what a prerequisite of type 31 reads (`0x14049ed50`).
+fn seeing(
+  caster caster: cast_state.Caster,
+  entered entered: unit_state.State,
+  now now: Now,
+) -> cast_state.Caster {
+  cast_state.Caster(
+    ..caster,
+    surroundings: Some(
+      prerequisite.Surroundings(player: caster.place, held: fn(creature_id) {
+        shown.places_of(
+          picture: entered.shown,
+          creature_id:,
+          now_ms: now.monotonic_ms,
+        )
+      }),
+    ),
+  )
 }
 
 /// What a message that casts at a unit needs of the player's world: the caster, the
@@ -639,7 +664,7 @@ fn world_cast(
   now now: Now,
 ) -> WorldCast {
   let tables = unit_settings.tables
-  let caster = caster_of(tables:, entered:)
+  let caster = seeing(caster: caster_of(tables:, entered:), entered:, now:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
   // crashes.
   let assert Ok(caster_radius) =
@@ -692,7 +717,7 @@ pub fn activate_unit_message(
   ) -> Bool,
 ) -> #(unit_state.State, List(Out)) {
   let tables = unit_settings.tables
-  let caster = caster_of(tables:, entered:)
+  let caster = seeing(caster: caster_of(tables:, entered:), entered:, now:)
   // The player's Race row is in the tables (the load fails otherwise), so a missing one
   // crashes.
   let assert Ok(caster_radius) =
@@ -1459,6 +1484,7 @@ pub fn caster_of(
     checker: prerequisite_player.checker_of(entered:),
     bind_held: entered.bind_held,
     goals: entered.goals,
+    surroundings: None,
     state_flags: movement.state_flags(state: entered.movement),
     charges_of: fn(base) {
       let tier =
