@@ -1192,6 +1192,9 @@ pub type Foes {
     threats: Set(Int),
     /// The units the walker gave up: it could not reach or kill them.
     given_up: Set(Int),
+    /// The units a fight was given up on since the last hunt began: those of `given_up`, kept
+    /// when their own fight ends, and the unit a slay stopped at because it would not die.
+    gave_up_on: Set(Int),
     /// The units that did damage on the walker since it was last alone and rested.
     strikers: Set(Int),
     /// The crowd-control states that stand on the walker, by instance (0x87f, 0x880).
@@ -1213,6 +1216,7 @@ pub fn no_foes() -> Foes {
     struck: dict.new(),
     threats: set.new(),
     given_up: set.new(),
+    gave_up_on: set.new(),
     strikers: set.new(),
     held: dict.new(),
     barred: set.new(),

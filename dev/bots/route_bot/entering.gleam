@@ -50,6 +50,7 @@ pub fn arrived(
         level_kills: #(0, 0),
         hunt_over: None,
         failed_hunts: 0,
+        left_out_of_hunts: set.new(),
         exit_tried: False,
       )
     })

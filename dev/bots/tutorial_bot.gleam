@@ -343,6 +343,7 @@ pub fn play_route(
           level_kills: #(0, 0),
           hunt_over: None,
           failed_hunts: 0,
+          left_out_of_hunts: set.new(),
           exit_tried: False,
           completed_before: completed(log: bot.log),
           abandoned: set.new(),
@@ -630,13 +631,31 @@ fn moved(
 /// gives up hunting at the level: a guess.
 const failed_hunts_limit = 3
 
+/// The words a hunt ends with when every creature of its prey is left out.
+const all_left_out = "the bot gave up a fight on every creature of the hunt"
+
 /// One kill of a creature of these, its loot taken and the items of it deleted
 /// (`delete_added`), so that only the money stays. With no unit at any of their places
 /// the bot waits one respawn and looks once more; a wait its first look made for a unit it
-/// had used up is that one.
+/// had used up is that one. A creature this zone's hunts leave out is not picked.
 fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
   let bot =
-    Bot(..bot, working: None, units: Units(..bot.units, spent: set.new()))
+    Bot(
+      ..bot,
+      working: None,
+      units: Units(..bot.units, spent: set.new()),
+      foes: fight_plan.Foes(..bot.foes, gave_up_on: set.new()),
+    )
+  let left_out = case bot.going {
+    Some(going) -> going.left_out_of_hunts
+    None -> set.new()
+  }
+  let creatures =
+    list.filter(creatures, fn(one) { !set.contains(left_out, one) })
+  use <- bool.guard(
+    when: list.is_empty(creatures),
+    return: Ok(hunt_ended(bot, CouldNotFight(words: all_left_out))),
+  )
   let before = bot.units.deaths
   let level = quest_plan.level(log: bot.log)
   let began = list.length(bot.chunks)
@@ -649,6 +668,8 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
       waits: fn(empty) { empty.waited == bot.waited },
       again: fn(empty) { slain(hearing.settle(empty)) },
     )
+    |> result.map(leaving_out)
+    |> result.map_error(bot_state.in_halt(halt: _, change: leaving_out))
   case hunted {
     Ok(bot) -> {
       game_client.loot_vacuum(game: bot.game)
@@ -687,6 +708,25 @@ fn hunt(bot: Bot, creatures creatures: List(Int)) -> Result(Bot, Halt) {
       }
     }
   }
+}
+
+/// The route with the creatures of the units this hunt gave up a fight on left out of the
+/// zone's hunts, each told once.
+fn leaving_out(bot: Bot) -> Bot {
+  use going <- entering.going_on(bot)
+  let gave_up_on =
+    set.to_list(bot.foes.gave_up_on)
+    |> list.filter_map(dict.get(bot.units.creatures, _))
+    |> set.from_list
+  set.difference(from: gave_up_on, minus: going.left_out_of_hunts)
+  |> set.to_list
+  |> list.sort(int.compare)
+  |> list.each(fn(creature_id) {
+    let why = fight_plan.FightGivenUp
+    bot.env.told(bot_state.LeftAlone(creature_id:, why:))
+  })
+  let left_out_of_hunts = set.union(going.left_out_of_hunts, gave_up_on)
+  Going(..going, left_out_of_hunts:)
 }
 
 /// The route's counts after a hunt that killed this many at the level.
