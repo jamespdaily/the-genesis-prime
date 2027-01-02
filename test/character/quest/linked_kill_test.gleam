@@ -103,7 +103,7 @@ pub fn a_linked_goal_a_spell_effect_advances_takes_no_kill_test() -> Nil {
   use tables <- fixture_tables.added(
     "Spell4Effects",
     copy_of: 578,
-    id: 999_999_578,
+    id: 999_003,
     with: [
       #("effectType", Integer(42)),
       #("dataBits00", Integer(quest)),

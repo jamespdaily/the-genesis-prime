@@ -6,7 +6,8 @@
 ////   respawn's wait it completed the quest.
 //// - A respawn's wait is 60 s of the server's time, as a hunt's.
 //// - Quest2 7388: QuestObjective 13607 (slot 0) is linked by the Scorchblooms 36061, 36067
-////   and 37277 (activate spell 448, 2000 ms) and by the Fangstems 35987, 62094 and 62111.
+////   and 37277 (activate spell 448, cast in the creature's own 1000 ms) and by the Fangstems
+////   35987, 62094 and 62111.
 
 import bots/aside_kind
 import bots/quest_plan.{PressElseSlay, Way}
@@ -119,7 +120,7 @@ pub fn a_goal_with_pressed_and_fought_links_slays_when_no_bloom_is_left_test() -
   use <- owned_test.run(60_000)
   let blooms =
     list.map([36_061, 36_067, 37_277], fn(creature) {
-      Way(creature:, cast_ms: 2000)
+      Way(creature:, cast_ms: 1000)
     })
   assert quest_plan_support.plan_at(
       sources: sources(),

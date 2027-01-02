@@ -44,7 +44,7 @@ const secret_rock = 35_186
 
 const merciless_mek = 34_862
 
-/// Twenty-seven Scorchblooms within 3 m of the player, who stands in the middle of them.
+/// Twenty-eight Scorchblooms within 3 m of the player, who stands in the middle of them.
 const bloom_places = [
   #(2903.0, -820.0, 3300.0),
   #(2902.92, -820.0, 3300.69),
@@ -73,13 +73,14 @@ const bloom_places = [
   #(2902.3, -820.0, 3298.07),
   #(2902.68, -820.0, 3298.65),
   #(2902.92, -820.0, 3299.31),
+  #(2900.0, -820.0, 3297.0),
 ]
 
-/// One Fangstem of each kind, far from the blooms and from each other.
+/// Two Fangstems, far from the blooms and from each other. Each strikes back, and a third
+/// kill in a row is more than the character's health lasts.
 const fangstems = [
   #(35_987, #(2900.0, -820.0, 3360.0)),
   #(62_094, #(2960.0, -820.0, 3360.0)),
-  #(62_111, #(2840.0, -820.0, 3360.0)),
 ]
 
 // Whole server: the press and the kill cross the unit, the map, the character's count, the store and the wire
@@ -109,7 +110,7 @@ pub fn quest_7388_is_finished_by_blooms_and_fangstems_test() -> Nil {
     played_wire_support.statics(play.seen, bloom)
     |> list.map(fn(unit) { unit.unit_id })
     |> list.unique
-  assert list.length(units) == 27 as "twenty-seven blooms stand"
+  assert list.length(units) == 28 as "twenty-eight blooms stand"
 
   let #(play, frames) =
     list.index_fold(units, #(play, []), fn(done, unit_id, index) {
@@ -118,7 +119,7 @@ pub fn quest_7388_is_finished_by_blooms_and_fangstems_test() -> Nil {
       #(play, list.append(frames, pressed))
     })
   assert played_wire_support.progress_in(frames, blooms_quest)
-    == counts(from: 1, to: 27)
+    == counts(from: 1, to: 28)
     as "each press counts one"
 
   let #(play, fought) =
@@ -133,10 +134,10 @@ pub fn quest_7388_is_finished_by_blooms_and_fangstems_test() -> Nil {
       #(play, list.append(frames, struck))
     })
   assert played_wire_support.progress_in(fought, blooms_quest)
-    == counts(from: 28, to: 30)
+    == counts(from: 29, to: 30)
     as "each Fangstem's death counts one"
   assert played_wire_support.told_state(fought, blooms_quest, 2)
-    as "the third Fangstem makes the quest Achieved"
+    as "the second Fangstem makes the quest Achieved"
   game_client.close(play.game)
   login_support.stop(started)
 }
