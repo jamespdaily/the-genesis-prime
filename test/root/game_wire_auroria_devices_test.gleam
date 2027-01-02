@@ -193,14 +193,11 @@ fn pressed(
 /// server holds a used object away (`used_object_release_ms`).
 fn at_its_return(play: Play, creature_id: Int) -> Play {
   driven_time.advance(time: play.time, ms: 30_000)
-  let #(frames, have) =
-    game_wire_support.read_settled(
-      time: play.time,
-      game: play.game,
-      have: play.have,
-    )
-  assert created(frames, creature_id) != [] as "the device is shown again"
-  played_wire_support.Play(..play, have:, seen: list.append(play.seen, frames))
+  let back = played_wire_support.read_on(play)
+  assert list.length(created(back.seen, creature_id))
+    > list.length(created(play.seen, creature_id))
+    as "the device is shown again"
+  back
 }
 
 /// The unit ids of the creatures of this Creature2 row the frames create.
