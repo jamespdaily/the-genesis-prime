@@ -130,18 +130,13 @@ fn accepted(bot: Bot, quest_id quest_id: Int) -> Result(Bot, Halt) {
   }
 }
 
-/// Talks to a unit of one of the creatures the objective counts, and uses it up. The talk must
-/// progress the objective in slot `objective_index` of the quest (Quest2.objective0 to
-/// objective05). A talk that counts for another objective leaves this one short: under
-/// `Final` the step is blocked from the frames at hand, and under an open silence the bot
-/// waits for a progress that counts and ends with the tool's timeout when none comes.
-pub fn talk_for_objective(
+/// Walks to a unit of one of the creatures, talks to it and uses it up: the bot, the unit
+/// and the progress the answer to the talk holds.
+pub fn talked_to(
   bot bot: Bot,
   creatures creatures: List(Int),
-  quest_id quest_id: Int,
-  objective_index objective_index: Int,
-) -> Result(Bot, Halt) {
-  use #(bot, unit_id) <- result.try(finding.approach_one_of(
+) -> Result(#(Bot, Int, List(QuestObjectiveProgress)), Halt) {
+  use #(bot, unit_id) <- result.map(finding.approach_one_of(
     bot,
     creatures,
     present: False,
@@ -154,7 +149,21 @@ pub fn talk_for_objective(
       unit_id:,
     )
   let bot = hearing.took(bot:, frames: talked.frames, have:)
-  let bot = hearing.spend(bot, unit_id)
+  #(hearing.spend(bot, unit_id), unit_id, talked.progress)
+}
+
+/// Talks to a unit of one of the creatures the objective counts (`talked_to`). The talk must
+/// progress the objective in slot `objective_index` of the quest (Quest2.objective0 to
+/// objective05). A talk that counts for another objective leaves this one short: under
+/// `Final` the step is blocked from the frames at hand, and under an open silence the bot
+/// waits for a progress that counts and ends with the tool's timeout when none comes.
+pub fn talk_for_objective(
+  bot bot: Bot,
+  creatures creatures: List(Int),
+  quest_id quest_id: Int,
+  objective_index objective_index: Int,
+) -> Result(Bot, Halt) {
+  use #(bot, unit_id, progress) <- result.try(talked_to(bot:, creatures:))
   let counts = fn(progress: List(QuestObjectiveProgress)) {
     list.any(progress, fn(progress) {
       progress.quest_id == quest_id
@@ -166,7 +175,7 @@ pub fn talk_for_objective(
     <> int.to_string(unit_id)
     <> " of Creature2 "
     <> stops.creatures_named(creatures)
-  case counts(talked.progress) {
+  case counts(progress) {
     True -> Ok(bot)
     // Under an open silence a progress that does not count for this objective is pending
     // until the wait ends, so a later read may hold the one that does, and a wait that runs

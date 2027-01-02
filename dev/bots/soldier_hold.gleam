@@ -3,11 +3,13 @@
 //// server's `soldier_event` rows, since no client table names them.
 ////
 //// ```
-//// at the starter ─▶ running? ─ no ─▶ use it ─▶ 0x67b in 10 s? ─ no ─▶ once more ─▶ reported
+//// at the starter ─▶ running? ─ no ─▶ start ─▶ 0x67b in 10 s? ─ no ─▶ once more ─▶ reported
 ////                     └ yes ─▶ strike its attackers, within 40 m of the starter ◀┘
-//// 0x67c 9 ─▶ done; any other result, or a death ─▶ one loss ─▶ use it again; 3 ─▶ reported
+//// 0x67c 9 ─▶ done; any other result, or a death ─▶ one loss ─▶ start it again; 3 ─▶ reported
 //// ```
 ////
+//// - A start is the use of the starter's activate spell, or a talk with a starter that has
+////   none (`quest_plan.Start`).
 //// - An event runs from its 0x67b or 0x679 to its 0x67c (`opcode.0x67b.fields`,
 ////   `opcode.0x67c`). A move to another world ends what the bot knows of it.
 //// - No message names an event's units, so an attacker is a unit of a creature the event's
@@ -32,13 +34,13 @@ import gleam/float
 import gleam/list
 import gleam/result
 
-/// How often the bot uses a starter that answers nothing.
+/// How often the bot asks a starter that answers nothing.
 pub const most_uses = 2
 
 /// How often the bot loses an event before it reports it.
 pub const most_losses = 3
 
-/// How long a use of a starter has to bring its 0x67b.
+/// How long a start has to bring its 0x67b.
 pub const answer_wait_ms = 10_000
 
 /// How far from the starter the bot stays, well inside the 80 m the server drops a player at.
@@ -58,9 +60,9 @@ pub type Told {
 pub type Next {
   /// The event is won.
   Done
-  /// The bot's unit is dead: it comes back, and this use of the starter is lost.
+  /// The bot's unit is dead: it comes back, and this start is lost.
   Revive(result: SoldierEventResult)
-  /// This use of the starter is lost.
+  /// This start is lost.
   Retry(result: SoldierEventResult)
   /// Strike the unit, which is at `unit`, from `from`.
   Strike(unit_id: Int, unit: Point, from: Point)

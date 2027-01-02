@@ -11,6 +11,7 @@ import bots/route_bot/finding.{StoredSpawn}
 import bots/route_bot/hearing
 import bots/route_bot/moving
 import bots/route_bot/presses
+import bots/route_bot/quests
 import bots/route_bot/stops.{EventLost, EventNotStarted}
 import bots/route_bot/waiting
 import bots/soldier_hold
@@ -23,9 +24,9 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 import gleam/set
 
-/// Holds the event until it is won (`soldier_hold`), one use of its starter at a time, and
+/// Holds the event until it is won (`soldier_hold`), one start at its starter at a time, and
 /// stops once `soldier_hold.most_losses` are lost. `lost` is the results of the losses so far,
-/// the latest first. Before a use the bot is out of its fight and rested.
+/// the latest first. Before a start the bot is out of its fight and rested.
 pub fn hold(
   bot: Bot,
   quest_id quest_id: Int,
@@ -65,8 +66,8 @@ pub fn hold(
 }
 
 /// The bot with the event running, and where its starter stands. An event that does not run,
-/// one whose use by a goal of its own did not already start it, is started by a use of the
-/// starter, and `uses` counts those.
+/// one whose use by a goal of its own did not already start it, is started at the starter
+/// (`start`), and `uses` counts those.
 fn started(
   bot: Bot,
   event event: soldier_event.Event,
@@ -103,7 +104,9 @@ fn used_starter(
   start start: quest_plan.Start,
 ) -> Result(Bot, Halt) {
   case start {
-    quest_plan.ByTalk -> Ok(bot)
+    quest_plan.ByTalk ->
+      quests.talked_to(bot:, creatures: [starter])
+      |> result.map(fn(talked) { talked.0 })
     quest_plan.ByPress(cast_ms:) -> pressed_starter(bot, starter:, cast_ms:)
   }
 }

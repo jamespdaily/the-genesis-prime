@@ -12,7 +12,8 @@
 import bots/aside_kind
 import bots/quest_plan.{ByTalk, Hold, Stop, UnhandledObjective}
 import bots/tutorial_bot_test.{
-  asides_of, holdout, holdout_kill, holdout_run, holdout_wave, pressed_units,
+  asides_of, go_of, holdout, holdout_kill, holdout_run, holdout_wave,
+  pressed_units,
 }
 import genesis_prime/data/message/soldier_event_result
 import genesis_prime/data/world/soldier_event
@@ -148,6 +149,7 @@ pub fn a_talk_that_starts_nothing_is_reported_test() -> Nil {
 pub fn a_lost_event_is_talked_to_again_test() -> Nil {
   use <- owned_test.run(60_000)
   let lost = [
+    go_of(cast_id: 90, units: [0x2401]),
     holdout_ended(event: 99, result: soldier_event_result.FailTimeOut),
     tutorial_bot_support.destroyed(unit_id: 0x2401),
   ]

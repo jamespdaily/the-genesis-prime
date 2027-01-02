@@ -63,7 +63,7 @@ pub type Kind {
   BagsFull
   /// The bot lost a Soldier holdout as often as it tries one.
   EventLost
-  /// A press of a Soldier holdout's starter started nothing: no 0x67b came.
+  /// A use of or talk with a Soldier holdout's starter started nothing: no 0x67b came.
   EventNotStarted
   /// A Soldier holdout was won (0x67c, result 9) and its goal did not count.
   EventWonUncounted

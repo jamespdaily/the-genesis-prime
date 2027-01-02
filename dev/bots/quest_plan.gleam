@@ -520,19 +520,23 @@ fn slot_without_way(
 }
 
 /// Whether the creature is a portal: its row names no activate spell, so the client uses it
-/// (0xB3) and casts nothing. The server's own test (`zone_exit.offers_press`) reads the
+/// (0xB3) and casts nothing; one that gives or receives a quest is talked to instead. The server's own test (`zone_exit.offers_press`) reads the
 /// loaded exits too, which the bot's tables do not hold; a door is an exit already.
 pub fn portal(
   tables tables: table_store.Tables,
   creature creature: Int,
 ) -> Bool {
   case creature2.get(tables:, id: Creature2Id(creature)) {
-    Ok(row) ->
-      list.all(activate.creature_of(row:).columns, fn(column) {
-        column.spell4_id == 0
-      })
+    Ok(row) -> names_no_activate_spell(row:)
     Error(Nil) -> False
   }
+}
+
+/// Whether no activate column of the creature's row holds a spell.
+fn names_no_activate_spell(row row: creature2.Creature2) -> Bool {
+  list.all(activate.creature_of(row:).columns, fn(column) {
+    column.spell4_id == 0
+  })
 }
 
 /// Whether the quest is taken by its call where the bot stands: past the landing, a quest
@@ -2826,8 +2830,7 @@ pub fn slot_action(
 }
 
 /// The hold of a Soldier holdout the server runs; `unhandled` for an event its load holds no
-/// rows of, and for one whose starter has no activate spell, which the server starts for
-/// nobody.
+/// rows of, and for one whose starter the bot has no way to ask (`start_of`).
 fn holdout(
   sources sources: Sources,
   quest_id quest_id: Int,
@@ -2839,14 +2842,37 @@ fn holdout(
     use event <- result.try(
       list.find(sources.holdouts, fn(event) { event.id == event_id }),
     )
-    use cast_ms <- result.map(activation_cast_ms(
+    use start <- result.map(start_of(
       tables: sources.tables,
       creature: event.starter.value,
-      subject: prerequisite.bare_subject(),
     ))
-    Hold(quest_id:, slot:, event:, start: ByPress(cast_ms:))
+    Hold(quest_id:, slot:, event:, start:)
   }
   |> result.unwrap(or: unhandled)
+}
+
+/// How the bot asks a starter to start its holdout: by its activate spell, else by a talk
+/// when its row names none and gives or receives a quest, the creature the client talks to.
+/// It sends any other with no spell 0xB3, which starts no holdout.
+fn start_of(
+  tables tables: table_store.Tables,
+  creature creature: Int,
+) -> Result(Start, Nil) {
+  case
+    activation_cast_ms(tables:, creature:, subject: prerequisite.bare_subject())
+  {
+    Ok(cast_ms) -> Ok(ByPress(cast_ms:))
+    Error(Nil) -> {
+      use row <- result.try(creature2.get(tables:, id: Creature2Id(creature)))
+      case
+        names_no_activate_spell(row:)
+        && creature_quest.gives_or_receives_quest(row)
+      {
+        True -> Ok(ByTalk)
+        False -> Error(Nil)
+      }
+    }
+  }
 }
 
 /// The action of a type 32 slot: the move through its creature for a touch goal

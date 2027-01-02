@@ -147,6 +147,10 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
+      missing: "in a Soldier holdout with defended units the bot strikes the attacker nearest to it, not the one that strikes a defended unit, so the event may be lost",
+    ),
+    gap.Entry(
+      area: "Route bot",
       missing: "an ability of the cast method ChargeRelease or PressHold is never pressed on a route, since each needs a second press the bot does not send",
     ),
     gap.Entry(
