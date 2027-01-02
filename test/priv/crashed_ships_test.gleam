@@ -148,11 +148,15 @@ fn close(one: Float, other: Float) -> Bool {
 }
 
 /// Whether each stand of the Fist has a twin in the Widowmaker.
-fn twinned(fist: List(Row), widowmaker: List(Row)) -> Bool {
+fn twinned(
+  fist fist: List(Row),
+  widowmaker widowmaker: List(Row),
+  height height: Float,
+) -> Bool {
   list.all(fist, fn(row) {
     list.any(widowmaker, fn(twin) {
       close(twin.x, row.x +. apart)
-      && close(twin.y, row.y)
+      && float.loosely_equals(twin.y, with: row.y, tolerating: height)
       && close(twin.z, row.z)
     })
   })
@@ -337,7 +341,7 @@ pub fn each_ship_has_the_same_seventeen_pads_test() -> Nil {
   let fist_pads = crew_of_the_fist(pads)
   let widowmaker_pads = crew_of_the_widowmaker(pads)
   assert #(list.length(fist_pads), list.length(widowmaker_pads)) == #(17, 17)
-  assert twinned(fist_pads, widowmaker_pads)
+  assert twinned(fist: fist_pads, widowmaker: widowmaker_pads, height: 0.01)
   let assert Ok(creature) =
     creature2.get(tables: fixture_tables.shared(), id: Creature2Id(jump_pad))
   assert list.all(pads, fn(pad) {
@@ -531,7 +535,12 @@ pub fn each_ship_has_the_same_24_anchors_on_a_floor_test() -> Nil {
   let widowmaker_anchors = crew_of_the_widowmaker(anchors)
   assert #(list.length(fist_anchors), list.length(widowmaker_anchors))
     == #(24, 24)
-  assert twinned(fist_anchors, widowmaker_anchors)
+  // Each stands on its own ship's floor, and the two ships' floors differ by centimetres.
+  assert twinned(
+    fist: fist_anchors,
+    widowmaker: widowmaker_anchors,
+    height: 0.1,
+  )
   assert list.all(fist_anchors, fn(row) { row.area_id == fist })
   assert list.all(widowmaker_anchors, fn(row) { row.area_id == widowmaker })
   assert list.all(anchors, fn(row) { row.world_id == 1061 })

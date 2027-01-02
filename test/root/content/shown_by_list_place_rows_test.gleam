@@ -49,6 +49,7 @@ import support/collect_placement_support as collect
 import support/content_support
 import support/database_support
 import support/quest_support
+import support/settle_support
 import tools/owned_test
 
 const marker = 39_841
@@ -343,8 +344,8 @@ pub fn six_refrigerators_and_six_tubes_finish_the_quest_test() -> Nil {
           touches: [],
         ),
       )
-    // A use of the unit as the server takes one: its link is open and its use offered, and
-    // neither is once it is counted.
+    // A use of the unit as the server takes one, with the settle after it: its link is open
+    // and its use offered, and neither is once it is counted.
     let used = fn(log: quest_log.QuestLog, unit: StaticObject) {
       let creature = unit.creature_id
       let assert Ok(row) = creature2.get(tables:, id: creature)
@@ -388,8 +389,21 @@ pub fn six_refrigerators_and_six_tubes_finish_the_quest_test() -> Nil {
           scripts:,
           now_ms: 0,
         )
-      assert offer(advanced.log) == #(activate.ClosedLink, False)
-      advanced
+      let settled =
+        settle_support.settled(
+          log: advanced.log,
+          tables:,
+          items: [],
+          place: unit.place,
+          arrivals: set.new(),
+          rows: scripts,
+          held: set.new(),
+        )
+      assert offer(settled.log) == #(activate.ClosedLink, False)
+      objective.Advanced(
+        log: settled.log,
+        effects: list.append(advanced.effects, settled.effects),
+      )
     }
     let achieved = objective.SendState(quest_id: side.quest_id, state: 2)
     let #(log, states) =
