@@ -33,13 +33,15 @@
 -- ground, or the lowest floor above the caves), the area that of the nearest stand of this file
 -- above the caves. Each of those places holds its plant at once, a guess: retail had only part
 -- of them standing at a time.
--- The Focus, Power and Life Crystals are two creatures each, both at the marker of the crystal's
--- goal (WorldLocation2 30485 to 30490, position and facing). A player breaks the plant no
--- tradeskill gathers (38425, 38445 and 38446, entity type 5), whose display 21526 is an
--- invisible model, and sees the visual creature (38448 to 38450, entity type 10, display 26848),
--- whose look the client changes itself (Prerequisites 14832 to 14834). That the two share the
--- marker is a guess. The plants' health comes from the client's formula, as the other plants'
--- does.
+-- The Focus, Power and Life Crystals are two creatures each, two of each. The goals' markers
+-- (WorldLocation2 30485 to 30490) say which is where. What a player sees is the visual creature
+-- (38448 to 38450, entity type 10, display 26848), which stands on the crystal the client's map
+-- holds, a prop of the 'PROp' records of World 1421's area files, with the prop's place, rotation
+-- and id (`client`); the client changes its look itself (Prerequisites 14832 to 14834). What a
+-- player breaks is the plant no tradeskill gathers (38425, 38445 and 38446, entity type 5), whose
+-- display 21526 is an invisible model. It stands where bezgelor 3211739ae stands it (`bezgelor`:
+-- x and z as the retail record, height from retail sightings), up to 4.4 above the floor, and a
+-- facing of 0. Its health comes from the client's formula, as the other plants' does.
 --
 -- Gap: the use steps of Farside's quests 9144 and 9145, at a display in Illium and one in Thayd, cannot be done, as no unit stands for either display
 -- Gap: five steps of Farside's quests (objectives 9907, 9987, 14140, 14486 and 15690) are done on units the server stands at their circle, not on creatures where retail had them
@@ -49,7 +51,6 @@
 -- Gap: objective 10075 of Farside's quest 6502 also counts a kill made without the battle suit its text asks for
 -- Gap: Farside has no harvest nodes a tradeskill gathers, and none of its objects that are not creatures
 -- Gap: the Prickly Cactus and the Valo Alera of Farside have no recorded health, and stand at the health the client's formula gives
--- Gap: the crystal a player sees in Farside's quests 7728 and 7729 stands at its goal's marker, a guess, and is not bound to the crystal the client's map holds near it, up to 4.4 below
 
 insert into content.spawn (source, entity_type, creature_id, world_id, area_id, x, y, z, rotation_x, rotation_y, rotation_z, display_info_id, outfit_info_id, faction_id, base_faction_id, active_prop_id, world_socket_id, page_url, captured, facing_guess)
 values
@@ -7005,18 +7006,18 @@ values
   ('retail_record', 5, 38682, 1421, 2029, 4257.0, -889.03, -1511.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
   ('retail_record', 5, 38682, 1421, 2030, 4267.0, -928.78, -1290.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
   ('retail_record', 5, 38682, 1421, 2029, 4290.0, -894.96, -1454.0, 0.0, 0, 0, 21968, 0, 988, 988, 0, 0, 'http://www.jabbithole.com/npcs/valo-alera-75', '20170913130621', true),
-  ('client', 5, 38425, 1421, 2037, 1194.5771484375, -960.1156616210938, -1397.607177734375, 0.0, 0.0, 0.0, 21526, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 5, 38425, 1421, 2037, 1202.0328369140625, -965.513427734375, -1672.5159912109375, 0.0, 0.0, 0.0, 21526, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 5, 38445, 1421, 2037, 1095.6961669921875, -959.048095703125, -1585.2684326171875, 0.0409, 0.0359, 0.1631, 21526, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 5, 38445, 1421, 2037, 1096.1978759765625, -957.2646484375, -1505.4970703125, 0.0, 0.0, 0.0, 21526, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 5, 38446, 1421, 2037, 1013.9290161132812, -947.7648315429688, -1469.726318359375, 0.0, 0.0, 0.0, 21526, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 5, 38446, 1421, 2037, 1025.5631103515625, -948.659423828125, -1623.088623046875, -0.139, 0.0801, 0.031, 21526, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 10, 38448, 1421, 2037, 1194.5771484375, -960.1156616210938, -1397.607177734375, 0.0, 0.0, 0.0, 26848, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 10, 38448, 1421, 2037, 1202.0328369140625, -965.513427734375, -1672.5159912109375, 0.0, 0.0, 0.0, 26848, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 10, 38449, 1421, 2037, 1095.6961669921875, -959.048095703125, -1585.2684326171875, 0.0409, 0.0359, 0.1631, 26848, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 10, 38449, 1421, 2037, 1096.1978759765625, -957.2646484375, -1505.4970703125, 0.0, 0.0, 0.0, 26848, 0, 988, 988, 0, 0, null, null, false),
-  ('client', 10, 38450, 1421, 2037, 1013.9290161132812, -947.7648315429688, -1469.726318359375, 0.0, 0.0, 0.0, 26848, 0, 219, 219, 0, 0, null, null, false),
-  ('client', 10, 38450, 1421, 2037, 1025.5631103515625, -948.659423828125, -1623.088623046875, -0.139, 0.0801, 0.031, 26848, 0, 219, 219, 0, 0, null, null, false);
+  ('bezgelor', 5, 38425, 1421, 2037, 1194.0, -960.5, -1397.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, null, null, false),
+  ('bezgelor', 5, 38425, 1421, 2037, 1202.0, -964.5, -1672.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, null, null, false),
+  ('bezgelor', 5, 38445, 1421, 2037, 1095.0, -958.5, -1585.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, null, null, false),
+  ('bezgelor', 5, 38445, 1421, 2037, 1096.0, -957.5, -1505.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, null, null, false),
+  ('bezgelor', 5, 38446, 1421, 2037, 1013.0, -947.5, -1469.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, null, null, false),
+  ('bezgelor', 5, 38446, 1421, 2037, 1025.0, -948.5, -1623.0, 0.0, 0, 0, 21526, 0, 988, 988, 0, 0, null, null, false),
+  ('client', 10, 38448, 1421, 2037, 1194.4122314453125, -964.4720458984375, -1397.6949462890625, 0.0, 0.0, -0.1009, 26848, 0, 988, 988, 2326637, 0, null, null, false),
+  ('client', 10, 38448, 1421, 2037, 1201.8980712890625, -966.025390625, -1672.7757568359375, 0.0, 0.0, 0.0, 26848, 0, 988, 988, 2326636, 0, null, null, false),
+  ('client', 10, 38449, 1421, 2037, 1095.4547119140625, -959.5199584960938, -1585.313232421875, 0.158, 0.0, 0.0, 26848, 0, 988, 988, 2326633, 0, null, null, false),
+  ('client', 10, 38449, 1421, 2037, 1096.704833984375, -960.62353515625, -1506.068359375, 0.0, 0.0, 0.0, 26848, 0, 988, 988, 2326638, 0, null, null, false),
+  ('client', 10, 38450, 1421, 2037, 1014.1610717773438, -951.381591796875, -1470.0194091796875, -0.0635, 0.0, 0.0, 26848, 0, 219, 219, 2326639, 0, null, null, false),
+  ('client', 10, 38450, 1421, 2037, 1025.49462890625, -949.3966064453125, -1623.16552734375, 0.0, 0.0, -0.027, 26848, 0, 219, 219, 2326634, 0, null, null, false);
 
 insert into content.spawn_stat (spawn_id, stat, value)
 select stand.id, 10, its.level
