@@ -101,6 +101,7 @@ import genesis_prime/data/table/quest2
 import genesis_prime/data/table/quest_objective
 import genesis_prime/data/table/spell4
 import genesis_prime/data/table/tradeskill_schematic2
+import genesis_prime/data/world/combatant
 import genesis_prime/data/world/game_number.{type GameNumbers}
 import genesis_prime/data/world/soldier_event
 import genesis_prime/data/world/spawn_id.{type SpawnId}
@@ -126,6 +127,7 @@ import genesis_prime/shared/quest/quest_row
 import genesis_prime/shared/quest/quest_view.{type QuestView}
 import genesis_prime/shared/quest/tool_link
 import genesis_prime/shared/quest/unit_standing
+import genesis_prime/shared/spell/activate
 import genesis_prime/shared/unit/unit_facts
 import gleam/bool
 import gleam/dict.{type Dict}
@@ -722,15 +724,35 @@ pub fn counts(
 }
 
 /// Whether a kill of the creature counts one for the virtual-item objective at `index` of
-/// the quest by the creature's own link to it.
+/// the quest by the creature's own link to it (`objective_link.links`): where no press can
+/// count the creature, as it has no activate spell (`activate.offers_its_spell`), where no
+/// spell effect advances the objective, whose cast would count it twice
+/// (`objective_action.by_effect`), and where a player can target the creature
+/// (`Creature2.flags.bit0`). The client counts no virtual item, so the kill as the event is
+/// the server's choice, and one item for each death is a guess: no client row gives a
+/// number.
 pub fn linked_kill_counts(
-  tables _tables: table_store.Tables,
-  quest_id _quest_id: Int,
-  index _index: Int,
-  objective _objective: quest_row.Objective,
-  creature_id _creature_id: Creature2Id,
+  tables tables: table_store.Tables,
+  quest_id quest_id: Int,
+  index index: Int,
+  objective objective: quest_row.Objective,
+  creature_id creature_id: Creature2Id,
 ) -> Bool {
-  False
+  use <- bool.guard(
+    when: !objective_kind.is_virtual_item(objective.kind)
+      || objective_action.by_effect(tables:, quest_id:, index:),
+    return: False,
+  )
+  case creature2.get(tables, creature_id) {
+    Ok(row) ->
+      !activate.offers_its_spell(row:)
+      && !combatant.untargetable(creature: row)
+      && list.contains(objective_link.links(tables:, creature_id:), #(
+        quest_id,
+        index,
+      ))
+    Error(Nil) -> False
+  }
 }
 
 /// Whether a kill of the unit counts for the objective by its reward pane
