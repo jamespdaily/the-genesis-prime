@@ -93,7 +93,7 @@ import genesis_prime/data/message/spell_effect_result
 import genesis_prime/data/message/spell_go.{SpellGo}
 import genesis_prime/data/message/spell_initial_position.{SpellInitialPosition}
 import genesis_prime/data/message/spell_position.{SpellPosition}
-import genesis_prime/data/message/spell_started.{type SpellStarted, SpellStarted}
+import genesis_prime/data/message/spell_started.{SpellStarted}
 import genesis_prime/data/message/spell_target_info.{SpellTargetInfo}
 import genesis_prime/data/message/spell_targets_removed.{SpellTargetsRemoved}
 import genesis_prime/data/message/static_unit_type
@@ -103,7 +103,6 @@ import genesis_prime/data/message/unit_cc_state_ended.{UnitCcStateEnded}
 import genesis_prime/data/message/unit_combat_state.{UnitCombatState}
 import genesis_prime/data/message/unit_create_player
 import genesis_prime/data/message/unit_create_plug
-import genesis_prime/data/message/unit_death_state.{UnitDeathState}
 import genesis_prime/data/message/unit_destroyed.{UnitDestroyed}
 import genesis_prime/data/message/unit_float_stat_changed.{UnitFloatStatChanged}
 import genesis_prime/data/message/unit_health.{UnitHealth}
@@ -150,18 +149,6 @@ const battle_beast = 73_464
 
 const beast_at = #(-131.5, -875.25, 333.5)
 
-fn death(unit_id unit_id: Int, dead dead: Int) -> Frame {
-  let assert Ok(body) =
-    unit_death_state.encode(UnitDeathState(
-      unit_id:,
-      dead:,
-      unread_3: 0,
-      health: 0,
-    ))
-    as "0x88c encodes"
-  Frame(message_id: 0x088C, body:)
-}
-
 fn heard(frames: List(Frame)) -> bot_state.Units {
   hearing.hear(
     units: Units(
@@ -172,6 +159,7 @@ fn heard(frames: List(Frame)) -> bot_state.Units {
       deaths: dict.new(),
       fighting: set.new(),
       factions: dict.new(),
+      holding_tool: set.new(),
       done: [],
     ),
     frames:,
@@ -190,7 +178,10 @@ pub fn a_creature_whose_death_news_came_in_an_earlier_read_is_not_chosen_test() 
     as "both stand at the vector's place, so the lower id is the nearest"
   // The collateral kill of an earlier press: its 0x88c is read after that fight closed,
   // among the frames of some other wait.
-  let units = hearing.hear(units:, frames: [death(unit_id: 0x1001, dead: 1)])
+  let units =
+    hearing.hear(units:, frames: [
+      tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
+    ])
   assert finding.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1002, beast_at))
     as "a dead unit is skipped for the next"
@@ -222,7 +213,7 @@ pub fn a_unit_marked_alive_is_not_a_death_test() -> Nil {
   let units =
     heard([
       tutorial_bot_support.created_beast(unit_id: 0x1001),
-      death(unit_id: 0x1001, dead: 0),
+      tutorial_bot_support.death(unit_id: 0x1001, dead: 0),
     ])
   assert finding.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
@@ -254,14 +245,17 @@ pub fn a_creature_created_with_health_0_is_a_corpse_and_no_kill_test() -> Nil {
   // The bot's own kill, whose corpse goes out of sight and is created again.
   let units =
     hearing.hear(units:, frames: [
-      death(unit_id: 0x1002, dead: 1),
+      tutorial_bot_support.death(unit_id: 0x1002, dead: 1),
       tutorial_bot_support.created_corpse(
         unit_id: 0x1002,
         creature_id: battle_beast,
       ),
     ])
   assert kills(units) == 1 as "a kill seen again as a corpse is still the kill"
-  let units = hearing.hear(units:, frames: [death(unit_id: 0x1001, dead: 0)])
+  let units =
+    hearing.hear(units:, frames: [
+      tutorial_bot_support.death(unit_id: 0x1001, dead: 0),
+    ])
   assert finding.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
     as "a 0x88c with the dead bit clear marks the corpse alive"
@@ -293,7 +287,7 @@ pub fn a_corpse_that_respawns_is_wanted_again_and_its_death_is_a_kill_test() -> 
   assert finding.nearest(units:, from: beast_at, creatures: [battle_beast])
     == Ok(#(0x1001, beast_at))
     as "the next life is alive"
-  let killed = [death(unit_id: 0x1001, dead: 1)]
+  let killed = [tutorial_bot_support.death(unit_id: 0x1001, dead: 1)]
   let kills = fn(units) {
     hearing.kills_since(units:, creatures: [battle_beast], before:)
   }
@@ -339,14 +333,20 @@ pub fn a_wanted_death_heard_outside_the_slays_own_reads_counts_toward_its_kills_
       tutorial_bot_support.created_beast(unit_id: 0x1003),
     ])
   let before = units.deaths
-  let units = hearing.hear(units:, frames: [death(unit_id: 0x1001, dead: 1)])
+  let units =
+    hearing.hear(units:, frames: [
+      tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
+    ])
   assert hearing.kills_since(units:, creatures: [battle_beast], before:) == 1
     as "a collateral kill heard between two presses is a kill"
   assert hearing.kills_since(units:, creatures: [battle_beast + 1], before:)
     == 0
     as "a death of another creature is none"
   let before = units.deaths
-  let units = hearing.hear(units:, frames: [death(unit_id: 0x1002, dead: 1)])
+  let units =
+    hearing.hear(units:, frames: [
+      tutorial_bot_support.death(unit_id: 0x1002, dead: 1),
+    ])
   assert hearing.kills_since(units:, creatures: [battle_beast], before:) == 1
     as "a death from before the slay began is not counted again"
 }
@@ -589,7 +589,7 @@ pub fn a_stuck_run_is_described_by_its_step_and_reason_and_never_its_frames_test
       reason: "the unit 4097 did not die",
       frames: [
         tutorial_bot_support.created_beast(unit_id: 0x1001),
-        death(unit_id: 0x1001, dead: 1),
+        tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
       ],
     )
   assert tutorial_bot.describe_stuck(stuck:)
@@ -603,29 +603,6 @@ const player = 0x1
 
 /// The Spell4 of the interrupting press's cast, whose root its Proxy child names.
 const interrupter_spell4 = 58_591
-
-fn started(
-  cast_id cast_id: Int,
-  spell4_id spell4_id: Int,
-  root root: Int,
-  caster caster: Int,
-) -> SpellStarted {
-  SpellStarted(
-    cast_id:,
-    spell4_id:,
-    root_spell4_id: root,
-    parent_spell4_id: 0,
-    caster_unit_id: caster,
-    caster_item_level: 0,
-    primary_target_unit_id: 0,
-    position: SpellPosition(x: 0, y: 0, z: 0),
-    yaw: 0,
-    initial_positions: [],
-    telegraph_positions: [],
-    own_cast: 1,
-    creature_activate: 0,
-  )
-}
 
 fn go_of(cast_id cast_id: Int, units units: List(Int)) -> Frame {
   cast_frame.went_frame(go: SpellGo(
@@ -667,7 +644,7 @@ fn press_cast_as(
   cast_id cast_id: Int,
 ) -> List(Frame) {
   let own =
-    started(
+    tutorial_bot_support.started(
       cast_id:,
       spell4_id: interrupter_spell4,
       root: interrupter_spell4,
@@ -676,7 +653,7 @@ fn press_cast_as(
   [
     cast_frame.confirmed_frame(client_cast_id:, start: own),
     cast_frame.started_frame(start: own),
-    cast_frame.started_frame(start: started(
+    cast_frame.started_frame(start: tutorial_bot_support.started(
       cast_id: cast_id + 1,
       spell4_id: 140_382,
       root: interrupter_spell4,
@@ -694,7 +671,7 @@ fn the_break() -> List(Frame) {
 fn break_of(charge charge: Int, guard guard: Int) -> List(Frame) {
   [
     cast_frame.finished_frame(cast_id: charge),
-    cast_frame.started_frame(start: started(
+    cast_frame.started_frame(start: tutorial_bot_support.started(
       cast_id: 80,
       spell4_id: 85_472,
       root: 85_472,
@@ -993,7 +970,7 @@ fn run_playing_over_peer(
         None -> silence.Final
         Some(wait_ms) ->
           silence.Open(wait_ms:, now: fn() {
-            count(of: reads) * watching.step_ms
+            tutorial_bot_support.count(of: reads) * watching.step_ms
           })
       },
       places: watching.places,
@@ -1311,7 +1288,7 @@ fn answering_the_accept_of_3480(
   fn(_peer, sent: List(Frame)) {
     let accepts =
       list.any(sent, fn(frame) { frame.message_id == quest_accept.message_id })
-    case accepts, count(of: accepted), credit_on_read {
+    case accepts, tutorial_bot_support.count(of: accepted), credit_on_read {
       True, _, _ -> {
         process.send(accepted, Nil)
         [quest_plan_support.told(quest: 3480, state: 1)]
@@ -1319,7 +1296,7 @@ fn answering_the_accept_of_3480(
       False, 0, _ | False, _, None -> []
       False, _, Some(nth) -> {
         process.send(waited, Nil)
-        case count(of: waited) == nth {
+        case tutorial_bot_support.count(of: waited) == nth {
           True -> [
             quest_plan_support.credited(
               quest: 3480,
@@ -1465,7 +1442,12 @@ fn dying_in_the_wait_for_3480() -> fn(tutorial_bot_support.Peer, List(Frame)) ->
       list.any(sent, fn(frame) {
         frame.message_id == choose_resurrection.message_id
       })
-    case accepts, chose, count(of: accepted), count(of: died) {
+    case
+      accepts,
+      chose,
+      tutorial_bot_support.count(of: accepted),
+      tutorial_bot_support.count(of: died)
+    {
       True, _, _, _ -> {
         process.send(accepted, Nil)
         [quest_plan_support.told(quest: 3480, state: 1)]
@@ -1528,7 +1510,7 @@ fn projector_run(sources sources: quest_plan.Sources) -> PeerRun {
         [
           cast_frame.confirmed_frame(
             client_cast_id: 1,
-            start: started(
+            start: tutorial_bot_support.started(
               cast_id: 70,
               spell4_id: 86_744,
               root: 86_744,
@@ -1777,7 +1759,7 @@ fn departure_run_answering(
       True, _ -> [
         cast_frame.confirmed_frame(
           client_cast_id: 1,
-          start: started(
+          start: tutorial_bot_support.started(
             cast_id: 70,
             spell4_id:,
             root: spell4_id,
@@ -2290,13 +2272,13 @@ fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
         creature_id: 73_494,
       ),
       [
-        cast_frame.started_frame(start: started(
+        cast_frame.started_frame(start: tutorial_bot_support.started(
           cast_id: 60,
           spell4_id: 85_474,
           root: 85_474,
           caster: turret,
         )),
-        cast_frame.started_frame(start: started(
+        cast_frame.started_frame(start: tutorial_bot_support.started(
           cast_id: 50,
           spell4_id: 85_469,
           root: 85_469,
@@ -2306,7 +2288,7 @@ fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
     ])
   let answered = process.new_subject()
   let own =
-    started(
+    tutorial_bot_support.started(
       cast_id: 70,
       spell4_id: interrupter_spell4,
       root: interrupter_spell4,
@@ -2315,7 +2297,7 @@ fn opening_waits_over(tables tables: store.Tables) -> List(Int) {
   let broken = [
     cast_frame.confirmed_frame(client_cast_id: 1, start: own),
     cast_frame.started_frame(start: own),
-    cast_frame.started_frame(start: started(
+    cast_frame.started_frame(start: tutorial_bot_support.started(
       cast_id: 71,
       spell4_id: 140_382,
       root: interrupter_spell4,
@@ -2475,7 +2457,7 @@ fn recharge_run(
     unit_target_frame(unit_id: turret, target_unit_id: 1),
   ])
   let cast = fn(cast_id, spell4_id) {
-    cast_frame.started_frame(start: started(
+    cast_frame.started_frame(start: tutorial_bot_support.started(
       cast_id:,
       spell4_id:,
       root: spell4_id,
@@ -2515,7 +2497,7 @@ fn recharge_run(
     case presses {
       [] -> Nil
       _ ->
-        case hunting && count(of: hunted) == 0 {
+        case hunting && tutorial_bot_support.count(of: hunted) == 0 {
           True -> Nil
           False ->
             tutorial_bot_support.write_frames(peer:, frames: [
@@ -2532,17 +2514,17 @@ fn recharge_run(
         let now = state()
         // The hunt's press is the first of the run, and kills the beast.
         use <- bool.lazy_guard(
-          when: hunting && count(of: hunted) == 0,
+          when: hunting && tutorial_bot_support.count(of: hunted) == 0,
           return: fn() {
             process.send(hunted, Nil)
             process.send(hunt_clocks, now.clock)
             [
-              confirmed_press(
+              tutorial_bot_support.confirmed_press(
                 client_cast_id: press.client_cast_id,
                 spell4_id: 42_352,
               ),
               go_of(cast_id: 90, units: [0x2001]),
-              death(unit_id: 0x2001, dead: 1),
+              tutorial_bot_support.death(unit_id: 0x2001, dead: 1),
             ]
           },
         )
@@ -2613,7 +2595,7 @@ fn recharge_run(
   let route =
     bot_state.Route(
       turn: fn(standing) {
-        case hunting && count(of: turned) == 0 {
+        case hunting && tutorial_bot_support.count(of: turned) == 0 {
           True -> {
             process.send(turned, Nil)
             bot_state.HuntOne([battle_beast])
@@ -3285,7 +3267,7 @@ pub fn a_press_refused_after_the_bots_death_names_its_killer_test() -> Nil {
             list.flatten([
               the_killing_blow(own:),
               [
-                death(unit_id: own, dead: 1),
+                tutorial_bot_support.death(unit_id: own, dead: 1),
                 offer(dead: 1, cooldown_ms: 0),
                 refused_as_dead(client_cast_id:),
               ],
@@ -3382,7 +3364,7 @@ fn control(unit_id unit_id: Int, echo_value echo_value: Int) -> Frame {
 /// 0x88c of the unit, the offer with the cooldown, and the ghost's 0x636.
 fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
   [
-    death(unit_id: own, dead: 1),
+    tutorial_bot_support.death(unit_id: own, dead: 1),
     offer(dead: 1, cooldown_ms:),
     control(unit_id: ghost_unit, echo_value: ghost_echo),
   ]
@@ -3392,7 +3374,7 @@ fn dying(own own: Int, cooldown_ms cooldown_ms: Int) -> List(Frame) {
 /// the 0x88c of the unit alive, the offer closed and the body's 0x636.
 fn coming_back(own own: Int) -> List(Frame) {
   [
-    death(unit_id: own, dead: 0),
+    tutorial_bot_support.death(unit_id: own, dead: 0),
     offer(dead: 0, cooldown_ms: 0),
     control(unit_id: own, echo_value: body_echo),
   ]
@@ -3414,7 +3396,7 @@ fn the_killing_blow(own own: Int) -> List(Frame) {
 /// bot's own unit.
 fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
   [
-    cast_frame.started_frame(start: started(
+    cast_frame.started_frame(start: tutorial_bot_support.started(
       cast_id: 90,
       spell4_id: 1000,
       root: 1000,
@@ -3468,22 +3450,10 @@ fn blow_from(caster caster: Int, own own: Int) -> List(Frame) {
 
 /// The 0x7fc that refuses a press with result 57, as a dead unit's press is refused.
 fn refused_as_dead(client_cast_id client_cast_id: Int) -> Frame {
-  refused_with(client_cast_id:, spell4_id: 1817, result: 57)
-}
-
-/// The 0x7fc that refuses a press of the spell with this result.
-fn refused_with(
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-  result result: Int,
-) -> Frame {
-  message_support.encoded_frame(
-    0x07FC,
-    spell_cast_refused.encode(SpellCastRefused(
-      client_cast_id:,
-      spell4_id:,
-      result: cast_result.from_value(result),
-    )),
+  tutorial_bot_support.refused_with(
+    client_cast_id:,
+    spell4_id: 1817,
+    result: 57,
   )
 }
 
@@ -3510,23 +3480,6 @@ fn deadly(
   Deadly(unit:, kills:, visits: process.new_subject(), through:)
 }
 
-/// What the scripted peer has recorded in the subject, in order, in the run's process; the
-/// record is kept for the next call.
-fn recorded(in subject: process.Subject(a)) -> List(a) {
-  let kept =
-    already_there.drained(
-      from: subject,
-      because: "the peer recorded it itself, in this process",
-    )
-  list.each(kept, process.send(subject, _))
-  kept
-}
-
-/// How many times the scripted peer has bumped the counter, in the run's process.
-fn count(of counter: process.Subject(Nil)) -> Int {
-  list.length(recorded(in: counter))
-}
-
 /// `answer` that crashes the run once it is asked more than `ceiling` times, so a wait that
 /// never ends fails the test in a moment (a test's time limit only warns).
 fn read_at_most(
@@ -3536,7 +3489,7 @@ fn read_at_most(
   let asked = process.new_subject()
   fn(peer, sent) {
     process.send(asked, Nil)
-    assert count(of: asked) <= ceiling
+    assert tutorial_bot_support.count(of: asked) <= ceiling
       as { "the run read more than " <> int.to_string(ceiling) <> " times" }
     answer(peer, sent)
   }
@@ -3553,7 +3506,12 @@ fn the_press_of_3480_kills(kills kills: Int) -> Deadly {
     [
       cast_frame.confirmed_frame(
         client_cast_id:,
-        start: started(cast_id: 70, spell4_id: 1817, root: 1817, caster: 0x2001),
+        start: tutorial_bot_support.started(
+          cast_id: 70,
+          spell4_id: 1817,
+          root: 1817,
+          caster: 0x2001,
+        ),
       ),
     ]
   })
@@ -3675,7 +3633,7 @@ fn at_a_visit(
   tally tally: Tally,
   peer peer: tutorial_bot_support.Peer,
 ) -> List(Frame) {
-  let before = count(of: spot.visits)
+  let before = tutorial_bot_support.count(of: spot.visits)
   process.send(spot.visits, Nil)
   case before < spot.kills {
     True -> {
@@ -3699,7 +3657,7 @@ fn to_a_choice(
   aftermath aftermath: Aftermath,
   tally tally: Tally,
 ) -> List(Frame) {
-  let before = count(of: tally.choices)
+  let before = tutorial_bot_support.count(of: tally.choices)
   process.send(tally.choices, Nil)
   case aftermath {
     Refuses -> []
@@ -3729,8 +3687,10 @@ fn to_a_wait(
   tally tally: Tally,
 ) -> List(Frame) {
   let standing =
-    count(of: tally.deaths) > count(of: tally.choices) + count(of: tally.closes)
-  let closed = count(of: tally.closes) > 0
+    tutorial_bot_support.count(of: tally.deaths)
+    > tutorial_bot_support.count(of: tally.choices)
+    + tutorial_bot_support.count(of: tally.closes)
+  let closed = tutorial_bot_support.count(of: tally.closes) > 0
   case standing, aftermath {
     _, AnswersAfter(reads:, dying_again:) ->
       to_a_late_answer(own:, reads:, dying_again:, tally:)
@@ -3753,7 +3713,7 @@ fn to_a_wait(
     }
     True, WaitedOut(..) -> {
       process.send(tally.waits, Nil)
-      case count(of: tally.waits) > 3 {
+      case tutorial_bot_support.count(of: tally.waits) > 3 {
         True ->
           panic as "the bot waited out the same offer's countdown again and again"
         False -> []
@@ -3771,9 +3731,12 @@ fn to_a_late_answer(
   dying_again dying_again: Bool,
   tally tally: Tally,
 ) -> List(Frame) {
-  use <- bool.guard(when: count(of: tally.choices) == 0, return: [])
+  use <- bool.guard(
+    when: tutorial_bot_support.count(of: tally.choices) == 0,
+    return: [],
+  )
   process.send(tally.silent, Nil)
-  case count(of: tally.silent) == reads + 1, dying_again {
+  case tutorial_bot_support.count(of: tally.silent) == reads + 1, dying_again {
     True, False -> coming_back(own:)
     True, True -> list.append(coming_back(own:), dying(own:, cooldown_ms: 0))
     False, _ -> []
@@ -3788,7 +3751,7 @@ fn after_quiet_reads(
   then then: List(Frame),
 ) -> List(Frame) {
   process.send(tally.silent, Nil)
-  let quiet = count(of: tally.silent)
+  let quiet = tutorial_bot_support.count(of: tally.silent)
   case reads {
     Some(reads) if quiet == reads -> then
     Some(_) | None -> []
@@ -4162,7 +4125,7 @@ pub fn a_bot_that_dies_away_from_a_press_past_the_landing_ends_the_run_test() ->
   // no offer for is the end of the run whatever it names: an unanswered visit, talk or accept,
   // or a receiver with no spawn, each of which sets its quest aside while the bot lives. The
   // death comes in the landing's frames, before the step, with no 0x1b3 after it.
-  let dead = death(unit_id: exile_unit(), dead: 1)
+  let dead = tutorial_bot_support.death(unit_id: exile_unit(), dead: 1)
   let no_change = "brought no relevant change"
   // Each row: what the landing holds besides the death (a quest the server told, a creature
   // beside the player), the creatures the bot knows a spawn of, and the stop the halt is.
@@ -4356,7 +4319,7 @@ fn turret_run_before_the_landing(
         creature_id: 73_494,
       ),
       [
-        cast_frame.started_frame(start: started(
+        cast_frame.started_frame(start: tutorial_bot_support.started(
           cast_id: 60,
           spell4_id: 85_474,
           root: 85_474,
@@ -4406,13 +4369,13 @@ fn turret_run_past_the_landing(
         creature_id: 73_494,
       ),
       [
-        cast_frame.started_frame(start: started(
+        cast_frame.started_frame(start: tutorial_bot_support.started(
           cast_id: 60,
           spell4_id: 85_474,
           root: 85_474,
           caster: turret_unit,
         )),
-        cast_frame.started_frame(start: started(
+        cast_frame.started_frame(start: tutorial_bot_support.started(
           cast_id: 50,
           spell4_id: 85_469,
           root: 85_469,
@@ -4528,7 +4491,7 @@ pub fn pressed_units(sent sent: List(Frame)) -> List(Int) {
 
 /// The units the scripted server counted so far, in the run's process.
 fn counted_so_far(counted counted: process.Subject(Int)) -> List(Int) {
-  recorded(in: counted)
+  tutorial_bot_support.recorded(in: counted)
 }
 
 /// The mask of a checklist: the bit of each of `units`, at its position, that is in `counted`.
@@ -4571,7 +4534,7 @@ fn counting_presses(
         list.map(presses, fn(press) {
           cast_frame.confirmed_frame(
             client_cast_id: press.client_cast_id,
-            start: started(
+            start: tutorial_bot_support.started(
               cast_id: 70,
               spell4_id: 1817,
               root: 1817,
@@ -5213,7 +5176,10 @@ pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_w
     let turned_in = process.new_subject()
     let waited = process.new_subject()
     fn(_peer, sent: List(Frame)) {
-      case talked_to(sent:, unit: 0x2200), count(of: turned_in) {
+      case
+        talked_to(sent:, unit: 0x2200),
+        tutorial_bot_support.count(of: turned_in)
+      {
         True, _ -> {
           process.send(turned_in, Nil)
           []
@@ -5221,7 +5187,7 @@ pub fn under_open_silence_a_grant_that_comes_late_is_awaited_and_none_ends_the_w
         False, 0 -> []
         False, _ -> {
           process.send(waited, Nil)
-          case count(of: waited) == nth {
+          case tutorial_bot_support.count(of: waited) == nth {
             True -> [quest_plan_support.told(quest: 3480, state: 1)]
             False -> []
           }
@@ -5271,10 +5237,10 @@ fn answering_late(
   let acted = process.new_subject()
   let waited = process.new_subject()
   fn(peer, sent) {
-    case recorded(in: acted), is_the_action(sent) {
+    case tutorial_bot_support.recorded(in: acted), is_the_action(sent) {
       [action, ..], _ -> {
         process.send(waited, Nil)
-        case Some(count(of: waited)) == nth {
+        case Some(tutorial_bot_support.count(of: waited)) == nth {
           True -> answer(peer, action)
           False -> []
         }
@@ -5547,18 +5513,9 @@ fn creature_press_run(
 
 /// The client cast ids of the tool presses (0x9D) among these messages, in order.
 fn tool_presses_in(sent sent: List(Frame)) -> List(Int) {
-  list.map(tool_messages(sent:), fn(press) { press.client_cast_id })
-}
-
-/// The tool presses (0x9d) among the messages.
-fn tool_messages(
-  sent sent: List(Frame),
-) -> List(cast_objective_ability.CastObjectiveAbility) {
-  bot_frames.decoded(
-    sent,
-    cast_objective_ability.message_id,
-    cast_objective_ability.decode,
-  )
+  list.map(tutorial_bot_support.tool_messages(sent:), fn(press) {
+    press.client_cast_id
+  })
 }
 
 /// The run before the landing of quest 5041, whose slot 0 is the press of a tool (Spell4 28447)
@@ -5635,7 +5592,7 @@ fn confirming_the_tool_press(
   [
     cast_frame.confirmed_frame(
       client_cast_id:,
-      start: started(
+      start: tutorial_bot_support.started(
         cast_id: 70,
         spell4_id: 28_447,
         root: 28_447,
@@ -5817,7 +5774,7 @@ const place_x = 3000.0
 
 /// The x of each position the message moves to, none for a message that is no 0x637.
 fn moved_xs(frame: Frame) -> List(Float) {
-  list.map(moved_places(frame), fn(at) { at.0 })
+  list.map(tutorial_bot_support.moved_places(frame), fn(at) { at.0 })
 }
 
 /// Whether the messages include a move (0x637) to a position at `x`.
@@ -6149,7 +6106,7 @@ pub fn went_with_a_read_holding_the_players_own_death_and_no_progress_frame_retu
           [
             cast_frame.confirmed_frame(
               client_cast_id:,
-              start: started(
+              start: tutorial_bot_support.started(
                 cast_id: 70,
                 spell4_id: 1817,
                 root: 1817,
@@ -6186,7 +6143,7 @@ pub fn went_and_use_tool_stop_under_final_when_no_progress_frame_can_arrive_test
     )
     as "an empty Final read is nothing more, not a wait on the socket"
   // Another unit's death is no end of the bot's own cast: it is not the death halt.
-  let other_dies = [death(unit_id: 0x2400, dead: 1)]
+  let other_dies = [tutorial_bot_support.death(unit_id: 0x2400, dead: 1)]
   let assert Error(quest_bot.NothingMore(frames:, have: _)) =
     quest_bot.went(
       game:,
@@ -6207,7 +6164,7 @@ pub fn went_and_use_tool_stop_under_final_when_no_progress_frame_can_arrive_test
         [
           cast_frame.confirmed_frame(
             client_cast_id:,
-            start: started(
+            start: tutorial_bot_support.started(
               cast_id: 70,
               spell4_id: 28_447,
               root: 28_447,
@@ -6266,7 +6223,7 @@ fn walked_kill(bag bag: List(#(Int, Int))) -> PeerRun {
         True, _ -> [quest_plan_support.told(quest: 5866, state: 1)]
         False, True -> [
           go_of(cast_id: 90, units: [0x2002]),
-          death(unit_id: 0x2002, dead: 1),
+          tutorial_bot_support.death(unit_id: 0x2002, dead: 1),
           quest_plan_support.credited(quest: 5866, slot: 0, progress: 1),
           quest_plan_support.told(quest: 5866, state: 2),
         ]
@@ -6367,7 +6324,12 @@ fn walked_press(
         True, _ -> [
           cast_frame.confirmed_frame(
             client_cast_id: 1,
-            start: started(cast_id: 70, spell4_id:, root: spell4_id, caster: 1),
+            start: tutorial_bot_support.started(
+              cast_id: 70,
+              spell4_id:,
+              root: spell4_id,
+              caster: 1,
+            ),
           ),
         ]
         False, True -> succeeded
@@ -6431,7 +6393,7 @@ pub fn an_interaction_press_ends_by_what_the_server_wrote_to_its_last_answer_tes
     walked_press(creature: 73_605, spell4_id: 34_681, succeeded:).ended
   }
   let credit = quest_plan_support.credited(quest: 10_527, slot: 0, progress: 1)
-  let own_death = death(unit_id: exile_unit(), dead: 1)
+  let own_death = tutorial_bot_support.death(unit_id: exile_unit(), dead: 1)
   let played = [
     #("the credit", [credit]),
     #("the credit, then the bot's death", [credit, own_death]),
@@ -6497,7 +6459,10 @@ pub fn a_slay_after_a_death_waits_for_the_creature_to_walk_home_and_kills_it_tes
         quest_id: 10_513,
         bag: tutorial_bot_support.medic_bag,
       ),
-      [death(unit_id: player, dead: 1), death(unit_id: player, dead: 0)],
+      [
+        tutorial_bot_support.death(unit_id: player, dead: 1),
+        tutorial_bot_support.death(unit_id: player, dead: 0),
+      ],
     )
   let began = entry_map_time(entry:)
   // The creature the bot's death sent home runs 30.65 metres at 2 metres a second: 15.3 s
@@ -6537,7 +6502,7 @@ pub fn a_slay_after_a_death_waits_for_the_creature_to_walk_home_and_kills_it_tes
             process.send(pressed_at, now() - started_ms)
             [
               go_of(cast_id: 90, units: [0x1001]),
-              death(unit_id: 0x1001, dead: 1),
+              tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
             ]
           }
           False -> []
@@ -6616,7 +6581,10 @@ fn entry_after_a_death() -> List(Frame) {
       quest_id: 10_513,
       bag: tutorial_bot_support.medic_bag,
     ),
-    [death(unit_id: player, dead: 1), death(unit_id: player, dead: 0)],
+    [
+      tutorial_bot_support.death(unit_id: player, dead: 1),
+      tutorial_bot_support.death(unit_id: player, dead: 0),
+    ],
   )
 }
 
@@ -6680,7 +6648,7 @@ pub fn a_slay_takes_a_solo_creature_though_a_group_one_stands_nearer_test() -> N
         case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
           True -> [
             go_of(cast_id: 90, units: [0x1001]),
-            death(unit_id: 0x1001, dead: 1),
+            tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
           ]
           False -> []
         }
@@ -6716,7 +6684,7 @@ pub fn a_slay_leaves_a_corpse_in_sight_and_kills_the_living_creature_test() -> N
         case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
           True -> [
             go_of(cast_id: 90, units: [0x1002]),
-            death(unit_id: 0x1002, dead: 1),
+            tutorial_bot_support.death(unit_id: 0x1002, dead: 1),
           ]
           False -> []
         }
@@ -6763,7 +6731,10 @@ pub fn a_fight_faces_a_unit_by_the_map_time_its_creation_shows_test() -> Nil {
             ),
           ]
           [_] -> [went]
-          [_, _, ..] -> [went, death(unit_id: 0x1001, dead: 1)]
+          [_, _, ..] -> [
+            went,
+            tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
+          ]
         }
       },
     )
@@ -6818,7 +6789,7 @@ pub fn a_slay_whose_unit_leaves_before_the_press_goes_on_with_another_test() -> 
             process.send(presses, at_ms)
             [
               go_of(cast_id: 90, units: [0x1002]),
-              death(unit_id: 0x1002, dead: 1),
+              tutorial_bot_support.death(unit_id: 0x1002, dead: 1),
             ]
           }
           False if at_ms >= 5000 -> [gone]
@@ -6857,7 +6828,7 @@ pub fn a_slay_on_a_map_older_than_its_player_strikes_the_unit_where_it_has_walke
             process.send(presses, at_ms)
             [
               go_of(cast_id: 90, units: [0x1001]),
-              death(unit_id: 0x1001, dead: 1),
+              tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
             ]
           }
           False -> []
@@ -6952,14 +6923,14 @@ pub fn a_second_slay_begins_at_full_health_test() -> Nil {
               [] -> {
                 process.send(hurt_at, now())
                 [
-                  own_health(10),
+                  tutorial_bot_support.own_health(10),
                   go_of(cast_id: 90, units: [0x1001]),
-                  death(unit_id: 0x1001, dead: 1),
+                  tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
                 ]
               }
               [_, ..] -> [
                 go_of(cast_id: 91, units: [0x1002]),
-                death(unit_id: 0x1002, dead: 1),
+                tutorial_bot_support.death(unit_id: 0x1002, dead: 1),
               ]
             }
           }
@@ -7007,14 +6978,14 @@ pub fn a_slay_of_a_hurt_bot_begins_at_full_health_test() -> Nil {
     slay_of_a_runner(
       metres: 1.0,
       map_ahead_ms: 0,
-      more: [own_health(10)],
+      more: [tutorial_bot_support.own_health(10)],
       answer: fn(at_ms, sent) {
         case list.any(sent, fn(frame) { frame.message_id == 0x009A }) {
           True -> {
             process.send(presses, at_ms)
             [
               go_of(cast_id: 90, units: [0x1001]),
-              death(unit_id: 0x1001, dead: 1),
+              tutorial_bot_support.death(unit_id: 0x1001, dead: 1),
             ]
           }
           False -> [health_after(most:, since_ms: at_ms)]
@@ -7047,14 +7018,7 @@ fn most_health(entry entry: List(Frame)) -> Int {
 /// The health of a player who was at 10 `since_ms` ago and is full after `heals_in_ms`.
 fn health_after(most most: Int, since_ms since_ms: Int) -> Frame {
   let healed = int.min(since_ms, heals_in_ms)
-  own_health(10 + { most - 10 } * healed / heals_in_ms)
-}
-
-fn own_health(health health: Int) -> Frame {
-  message_support.encoded_frame(
-    0x092F,
-    player_health.encode(PlayerHealth(unit_id: player, health:, reason_mask: 0)),
-  )
+  tutorial_bot_support.own_health(10 + { most - 10 } * healed / heals_in_ms)
 }
 
 /// The entry of a Medic who holds the quest in `state` beside unit 0x2001 of the creature,
@@ -7077,17 +7041,6 @@ fn entry_beside(
       creature_id: creature,
     ),
   ])
-}
-
-/// The 0x7FD that confirms the press with this client cast id as the server's cast 70.
-pub fn confirmed_press(
-  client_cast_id client_cast_id: Int,
-  spell4_id spell4_id: Int,
-) -> Frame {
-  cast_frame.confirmed_frame(
-    client_cast_id:,
-    start: started(cast_id: 70, spell4_id:, root: spell4_id, caster: 1),
-  )
 }
 
 /// The run that presses, once, a unit of the creature for the slot of the accepted quest:
@@ -7123,7 +7076,10 @@ fn one_press_run(
       case pressed, done {
         True, _ -> {
           tutorial_bot_support.write_frames(peer:, frames: later)
-          [confirmed_press(client_cast_id: 1, spell4_id:), ..with_it]
+          [
+            tutorial_bot_support.confirmed_press(client_cast_id: 1, spell4_id:),
+            ..with_it
+          ]
         }
         False, True -> succeeded
         False, False -> []
@@ -7513,7 +7469,12 @@ pub fn a_tool_goes_to_where_its_unit_stands_after_the_cooldown_test() -> Nil {
             tutorial_bot_support.write_frames(peer:, frames: [
               quest_plan_support.credited(quest: 6616, slot: 0, progress: 1),
             ])
-            [confirmed_press(client_cast_id: 1, spell4_id: 34_275)]
+            [
+              tutorial_bot_support.confirmed_press(
+                client_cast_id: 1,
+                spell4_id: 34_275,
+              ),
+            ]
           }
           False -> []
         }
@@ -7612,7 +7573,10 @@ pub fn a_move_to_another_world_drops_its_units_and_turns_in_by_the_communicator_
       False, True, _ -> {
         process.send(used, Nil)
         [
-          confirmed_press(client_cast_id: 1, spell4_id: 116),
+          tutorial_bot_support.confirmed_press(
+            client_cast_id: 1,
+            spell4_id: 116,
+          ),
           quest_plan_support.credited(quest: 9159, slot: 3, progress: 1),
           quest_plan_support.told(quest: 9159, state: 2),
           ..case talks {
@@ -7626,7 +7590,7 @@ pub fn a_move_to_another_world_drops_its_units_and_turns_in_by_the_communicator_
         quest_plan_support.credited(quest: 9159, slot: 2, progress: 15),
       ]
       False, False, False ->
-        case talked && talks == 2 && count(of: used) > 0 {
+        case talked && talks == 2 && tutorial_bot_support.count(of: used) > 0 {
           True -> moved_home()
           False -> []
         }
@@ -7725,7 +7689,10 @@ pub fn the_bot_faces_where_a_unit_that_runs_has_got_to_test() -> Nil {
       answer: fn(sent) {
         case list.any(sent, fn(frame) { frame.message_id == 0x0097 }) {
           True -> [
-            confirmed_press(client_cast_id: 1, spell4_id: 40_541),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id: 1,
+              spell4_id: 40_541,
+            ),
             quest_plan_support.credited(quest: 7425, slot: 0, progress: 1),
           ]
           False -> []
@@ -7893,7 +7860,12 @@ pub fn at_illiums_doors(
           unit if unit == chamber_exit -> 71_938
           _ -> 71_936
         }
-        [confirmed_press(client_cast_id: press.client_cast_id, spell4_id:)]
+        [
+          tutorial_bot_support.confirmed_press(
+            client_cast_id: press.client_cast_id,
+            spell4_id:,
+          ),
+        ]
       }
       [], 0 ->
         case turned_in {
@@ -7901,7 +7873,7 @@ pub fn at_illiums_doors(
           False -> []
         }
       [], _ -> {
-        let units = recorded(in: pressed)
+        let units = tutorial_bot_support.recorded(in: pressed)
         let assert Ok(unit) = list.last(units) as "a yes follows a press"
         tutorial_bot_support.write_frames(
           peer:,
@@ -7958,7 +7930,7 @@ pub fn a_quest_given_by_a_call_is_accepted_where_the_bot_stands_test() -> Nil {
       entry: ready_entry([quest_plan_support.told(quest: 8870, state: 3)]),
       sources:,
       turn: fn(standing) {
-        case count(of: accepted) {
+        case tutorial_bot_support.count(of: accepted) {
           0 -> quests_only(standing)
           _ -> bot_state.EndRoute
         }
@@ -8034,7 +8006,11 @@ pub fn a_death_in_a_room_keeps_the_room_test() -> Nil {
           list.any(sent, fn(frame) {
             frame.message_id == choose_resurrection.message_id
           })
-        case chose, activations_in(sent:), count(of: died) {
+        case
+          chose,
+          activations_in(sent:),
+          tutorial_bot_support.count(of: died)
+        {
           True, _, _ -> coming_back(own:)
           False, [press, ..], 0 -> {
             process.send(died, Nil)
@@ -8067,7 +8043,7 @@ pub fn ready_entry(more: List(Frame)) -> List(Frame) {
 
 /// A run that reads nothing from the socket after a move of the clock: the pongs a slay
 /// waits for stay for the fight to read.
-fn raw_socket() -> Watching {
+pub fn raw_socket() -> Watching {
   Watching(..unwatched(), socket_in_settled: False)
 }
 
@@ -8213,16 +8189,6 @@ fn pongs(peer peer: tutorial_bot_support.Peer, presses presses: Int) -> Nil {
   )
 }
 
-/// The client cast ids of the presses of an ability (0x9a) among the messages.
-fn killer_cast_ids(sent: List(Frame)) -> List(Int) {
-  list.filter_map(sent, fn(frame) {
-    case cast_ability.decode(frame.body) {
-      Ok(press) if frame.message_id == 0x009A -> Ok(press.client_cast_id)
-      _ -> Error(Nil)
-    }
-  })
-}
-
 fn pressed_killer(sent: List(Frame)) -> Bool {
   list.any(sent, fn(frame) { frame.message_id == 0x009A })
 }
@@ -8244,7 +8210,11 @@ pub fn at_a_finished_plan_a_route_goes_on_with_the_callers_next_sources_test() -
       )),
       sources: wilds_sources([]),
       turn: fn(standing) {
-        case standing.leg, standing.has_quest, count(of: played) {
+        case
+          standing.leg,
+          standing.has_quest,
+          tutorial_bot_support.count(of: played)
+        {
           0, False, _ -> bot_state.WalkTo(place: left, onward:)
           1, True, 0 -> {
             process.send(played, Nil)
@@ -8337,7 +8307,7 @@ pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again
       [
         cast_frame.confirmed_frame(
           client_cast_id:,
-          start: started(
+          start: tutorial_bot_support.started(
             cast_id: 70,
             spell4_id: 1817,
             root: 1817,
@@ -8385,7 +8355,7 @@ pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again
       watching: unwatched(),
       answer: fn(sent) {
         list.each(presses_at(sent:, unit: 0x2400), fn(_) {
-          process.send(presses, count(of: abandons))
+          process.send(presses, tutorial_bot_support.count(of: abandons))
         })
         case
           list.any(sent, fn(frame) {
@@ -8400,7 +8370,7 @@ pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again
             ]
           }
           False ->
-            case count(of: abandons) {
+            case tutorial_bot_support.count(of: abandons) {
               0 -> before(peer, sent)
               _ -> after(peer, sent)
             }
@@ -8412,7 +8382,7 @@ pub fn a_route_takes_a_lost_quest_again_after_a_level_and_uses_its_objects_again
   assert abandoned(run:) == [3480]
   assert list.length(sent_of(run:, id: quest_accept.message_id)) == 2
     as "the quest is accepted, and taken again at level 4"
-  assert recorded(in: presses) == [0, 1]
+  assert tutorial_bot_support.recorded(in: presses) == [0, 1]
     as "unit 0x2400 is pressed once before the abandon and once after it"
   // Level 4 also offers quest 3667, whose giver these sources do not spawn.
   assert list.filter(played.aside, fn(aside) { aside.quest_id == 3480 }) == []
@@ -8449,15 +8419,15 @@ pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
         case chose, pressed_killer(sent) {
           True, _ -> coming_back(own:)
           False, True -> {
-            let before = count(of: presses)
+            let before = tutorial_bot_support.count(of: presses)
             process.send(presses, Nil)
             case before {
               2 ->
                 list.flatten([
                   [
                     go_of(cast_id: 90, units: [0x2400, 0x2401]),
-                    death(unit_id: 0x2400, dead: 1),
-                    death(unit_id: 0x2401, dead: 1),
+                    tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
+                    tutorial_bot_support.death(unit_id: 0x2401, dead: 1),
                     quest_plan_support.level_told(unit: own, level: 4),
                   ],
                   beast(0x2402, 4600.65),
@@ -8467,7 +8437,10 @@ pub fn hunt_deaths_are_counted_for_each_level_test() -> Nil {
                 list.flatten([
                   the_killing_blow(own:),
                   dying(own:, cooldown_ms: 0),
-                  list.map(killer_cast_ids(sent), refused_as_dead),
+                  list.map(
+                    tutorial_bot_support.killer_cast_ids(sent),
+                    refused_as_dead,
+                  ),
                 ])
             }
           }
@@ -8520,7 +8493,11 @@ pub fn a_moved_on_routes_hunt_begins_with_no_kill_and_no_death_of_the_leg_before
       )),
       sources: wilds_sources([]),
       turn: fn(standing) {
-        case standing.leg, standing.kills_in_leg, count(of: presses) {
+        case
+          standing.leg,
+          standing.kills_in_leg,
+          tutorial_bot_support.count(of: presses)
+        {
           0, 0, _ | 1, _, 3 -> bot_state.HuntOne([11_070])
           0, _, _ -> bot_state.WalkTo(place: left, onward:)
           _, _, _ -> bot_state.EndRoute
@@ -8535,15 +8512,15 @@ pub fn a_moved_on_routes_hunt_begins_with_no_kill_and_no_death_of_the_leg_before
         case chose, pressed_killer(sent) {
           True, _ -> coming_back(own:)
           False, True -> {
-            let before = count(of: presses)
+            let before = tutorial_bot_support.count(of: presses)
             process.send(presses, Nil)
             case before {
               2 ->
                 list.append(
                   [
                     go_of(cast_id: 90, units: [0x2400, 0x2401]),
-                    death(unit_id: 0x2400, dead: 1),
-                    death(unit_id: 0x2401, dead: 1),
+                    tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
+                    tutorial_bot_support.death(unit_id: 0x2401, dead: 1),
                   ],
                   beast(0x2402, 4600.65),
                 )
@@ -8552,7 +8529,10 @@ pub fn a_moved_on_routes_hunt_begins_with_no_kill_and_no_death_of_the_leg_before
                 list.flatten([
                   the_killing_blow(own:),
                   dying(own:, cooldown_ms: 0),
-                  list.map(killer_cast_ids(sent), refused_as_dead),
+                  list.map(
+                    tutorial_bot_support.killer_cast_ids(sent),
+                    refused_as_dead,
+                  ),
                 ])
             }
           }
@@ -8642,7 +8622,7 @@ pub fn a_route_stands_where_a_moving_unit_is_still_in_reach_when_the_press_lands
         case pressed_killer(sent) {
           True -> [
             go_of(cast_id: 90, units: [0x2400]),
-            death(unit_id: 0x2400, dead: 1),
+            tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
           ]
           False -> []
         }
@@ -8689,7 +8669,7 @@ pub fn a_press_the_server_never_answers_still_stops_the_fight_test() -> Nil {
   let assert Some(bot_state.CouldNotFight(words:)) = ended.hunt_over
     as "the hunt ended"
   assert string.ends_with(words, "had no answer") as words
-  let presses = list.length(killer_cast_ids(run.sent))
+  let presses = list.length(tutorial_bot_support.killer_cast_ids(run.sent))
   assert presses == 3 as "one press in each hunt"
   assert list.count(run.advances, fn(ms) { ms == 500 }) == presses
     as { "each press waited out the window: " <> string.inspect(run.advances) }
@@ -8755,7 +8735,7 @@ fn slow_hunt_run(
         use frame <- list.flat_map(sent)
         list.each(moved_xs(frame), process.send(stands, _))
         use <- bool.guard(when: frame.message_id != 0x009A, return: [])
-        let unit = case list.last(recorded(in: stands)) {
+        let unit = case list.last(tutorial_bot_support.recorded(in: stands)) {
           Ok(x) if x <. 4550.0 -> far_unit
           _ -> near_unit
         }
@@ -8763,16 +8743,24 @@ fn slow_hunt_run(
         case unit == near_unit && !dies() {
           True -> [
             go_of(cast_id: 90, units: [unit]),
-            health(unit, 60_000 - list.length(recorded(in: pressed))),
+            health(
+              unit,
+              60_000 - list.length(tutorial_bot_support.recorded(in: pressed)),
+            ),
           ]
           False -> [
             go_of(cast_id: 90, units: [unit]),
-            death(unit_id: unit, dead: 1),
+            tutorial_bot_support.death(unit_id: unit, dead: 1),
           ]
         }
       },
     )
-  #(run, recorded(in: pressed), stood, recorded(in: told))
+  #(
+    run,
+    tutorial_bot_support.recorded(in: pressed),
+    stood,
+    tutorial_bot_support.recorded(in: told),
+  )
 }
 
 pub fn a_hunt_leaves_a_creature_that_would_not_die_for_the_next_test() -> Nil {
@@ -8860,7 +8848,7 @@ pub fn a_creature_left_out_of_a_hunt_is_hunted_again_in_the_next_zone_test() -> 
           _, _, _ -> bot_state.EndRoute
         }
       },
-      dies: fn() { count(of: moved) > 0 },
+      dies: fn() { tutorial_bot_support.count(of: moved) > 0 },
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
   assert played.stopped == None
@@ -8932,25 +8920,29 @@ fn deadly_hunt_run(
         case frame.message_id {
           id if id == choose_resurrection.message_id -> coming_back(own:)
           id if id == loot_vacuum.message_id ->
-            case list.drop(ends, count(of: presses) - 1) {
+            case list.drop(ends, tutorial_bot_support.count(of: presses) - 1) {
               [SlewThenFell(to:, ..), ..] -> killed_by(to)
               _ -> []
             }
           0x009A -> {
-            let before = count(of: presses)
+            let before = tutorial_bot_support.count(of: presses)
             process.send(presses, Nil)
-            let assert Ok(x) = list.last(recorded(in: stands))
+            let assert Ok(x) =
+              list.last(tutorial_bot_support.recorded(in: stands))
               as "the bot moved before its press"
             process.send(pressed_from, x)
             case list.drop(ends, before) {
               [FellTo(unit_id:), ..] ->
                 list.append(
                   killed_by(unit_id),
-                  list.map(killer_cast_ids([frame]), refused_as_dead),
+                  list.map(
+                    tutorial_bot_support.killer_cast_ids([frame]),
+                    refused_as_dead,
+                  ),
                 )
               [Slew(unit_id:), ..] | [SlewThenFell(slain: unit_id, ..), ..] -> [
                 go_of(cast_id: 90, units: [unit_id]),
-                death(unit_id:, dead: 1),
+                tutorial_bot_support.death(unit_id:, dead: 1),
               ]
               [] -> []
             }
@@ -8959,7 +8951,12 @@ fn deadly_hunt_run(
         }
       },
     )
-  #(run, recorded(in: pressed_from), stood, recorded(in: told))
+  #(
+    run,
+    tutorial_bot_support.recorded(in: pressed_from),
+    stood,
+    tutorial_bot_support.recorded(in: told),
+  )
 }
 
 /// Creature2 33951 and 32689, which killed the bot of two hunts in a run of a new Mordesh
@@ -9083,12 +9080,12 @@ pub fn a_hunt_vacuums_the_money_after_each_kill_test() -> Nil {
       answer: fn(sent) {
         case pressed_killer(sent) {
           True -> {
-            let unit = 0x2400 + count(of: presses)
+            let unit = 0x2400 + tutorial_bot_support.count(of: presses)
             process.send(presses, Nil)
             list.append(
               [
                 go_of(cast_id: 90, units: [unit]),
-                death(unit_id: unit, dead: 1),
+                tutorial_bot_support.death(unit_id: unit, dead: 1),
               ],
               beast(unit + 1),
             )
@@ -9146,7 +9143,7 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
       entry:,
       sources: wilds_sources([]),
       turn: fn(_) {
-        let taken = count(of: turns)
+        let taken = tutorial_bot_support.count(of: turns)
         process.send(turns, Nil)
         case taken < 2 {
           True -> bot_state.HuntOne([11_070])
@@ -9160,13 +9157,13 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
         }
       }),
       answer: fn(sent) {
-        case pressed_killer(sent), count(of: presses) {
+        case pressed_killer(sent), tutorial_bot_support.count(of: presses) {
           True, 0 -> {
             process.send(presses, Nil)
             list.append(
               [
                 go_of(cast_id: 90, units: [0x2400]),
-                death(unit_id: 0x2400, dead: 1),
+                tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
                 health(1),
                 quest_plan_support.level_told(unit: own, level: 4),
               ],
@@ -9178,7 +9175,7 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
             list.flatten([
               [
                 go_of(cast_id: 91, units: [0x2401]),
-                death(unit_id: 0x2401, dead: 1),
+                tutorial_bot_support.death(unit_id: 0x2401, dead: 1),
                 quest_plan_support.entered_world(),
                 player,
                 control(unit_id: own, echo_value: 9),
@@ -9187,7 +9184,10 @@ pub fn after_old_frames_are_dropped_the_bot_knows_its_unit_loadout_health_and_ne
             ])
           }
           False, 1 ->
-            case count(of: waited), count(of: healed) {
+            case
+              tutorial_bot_support.count(of: waited),
+              tutorial_bot_support.count(of: healed)
+            {
               0, _ -> []
               _, 0 -> {
                 process.send(healed, Nil)
@@ -9325,7 +9325,7 @@ pub fn full_health_follows_the_servers_property_update_test() -> Nil {
       entry:,
       sources: wilds_sources([]),
       turn: fn(_) {
-        let taken = count(of: turns)
+        let taken = tutorial_bot_support.count(of: turns)
         process.send(turns, Nil)
         case taken < 1 {
           True -> bot_state.HuntOne([11_070])
@@ -9339,12 +9339,16 @@ pub fn full_health_follows_the_servers_property_update_test() -> Nil {
         }
       }),
       answer: fn(sent) {
-        case pressed_killer(sent), count(of: waited), count(of: healed) {
+        case
+          pressed_killer(sent),
+          tutorial_bot_support.count(of: waited),
+          tutorial_bot_support.count(of: healed)
+        {
           True, rests, _ -> {
             process.send(rests_before, rests)
             [
               go_of(cast_id: 90, units: [0x2400]),
-              death(unit_id: 0x2400, dead: 1),
+              tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
             ]
           }
           False, rests, 0 if rests > 0 -> {
@@ -9359,7 +9363,7 @@ pub fn full_health_follows_the_servers_property_update_test() -> Nil {
   assert played.stopped == None
   assert list.contains(run.advances, 1000)
     as "the bot rests: one wait of 1000 ms beside the press's own wait"
-  let assert [first, ..] = recorded(in: rests_before)
+  let assert [first, ..] = tutorial_bot_support.recorded(in: rests_before)
     as "the creature was pressed"
   assert first >= 1 as "the rest came before the press"
 }
@@ -9547,7 +9551,12 @@ pub fn an_interrupted_ride_cast_is_tried_once_more_test() -> Nil {
   let confirmed = fn(client_cast_id, cast_id) {
     cast_frame.confirmed_frame(
       client_cast_id:,
-      start: started(cast_id:, spell4_id: 82_922, root: 82_922, caster: own),
+      start: tutorial_bot_support.started(
+        cast_id:,
+        spell4_id: 82_922,
+        root: 82_922,
+        caster: own,
+      ),
     )
   }
   let #(run, stood) =
@@ -9560,7 +9569,7 @@ pub fn an_interrupted_ride_cast_is_tried_once_more_test() -> Nil {
       answer: fn(sent) {
         case rides(sent) {
           [client_cast_id, ..] -> {
-            let before = count(of: asked)
+            let before = tutorial_bot_support.count(of: asked)
             process.send(asked, Nil)
             case before {
               0 -> [
@@ -9651,7 +9660,10 @@ pub fn a_unit_talked_to_for_one_goal_is_still_used_for_the_next_goal_test() -> N
           })
         case presses_at(sent:, unit: 0x2500), talked {
           [client_cast_id, ..], _ -> [
-            confirmed_press(client_cast_id:, spell4_id: 1817),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id:,
+              spell4_id: 1817,
+            ),
             quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
             quest_plan_support.told(quest: 4784, state: 3),
           ]
@@ -9682,10 +9694,13 @@ fn one_unit_of_8986(reused reused: List(Int)) -> PeerRun {
       case presses_at(sent:, unit: 0x2700) {
         [client_cast_id, ..] -> {
           process.send(pressed, Nil)
-          let presses = count(of: pressed)
+          let presses = tutorial_bot_support.count(of: pressed)
           list.append(
             [
-              confirmed_press(client_cast_id:, spell4_id: 42_386),
+              tutorial_bot_support.confirmed_press(
+                client_cast_id:,
+                spell4_id: 42_386,
+              ),
               quest_plan_support.credited(
                 quest: 8986,
                 slot: 0,
@@ -9786,12 +9801,15 @@ pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
             process.send(gone, Nil)
             [
               quest_plan_support.credited(quest: 4784, slot: 1, progress: 1),
-              destroyed(unit_id: 0x2500),
+              tutorial_bot_support.destroyed(unit_id: 0x2500),
             ]
           }
           False -> []
         }
-        let returned = case count(of: waited) > 0 && count(of: back) == 0 {
+        let returned = case
+          tutorial_bot_support.count(of: waited) > 0
+          && tutorial_bot_support.count(of: back) == 0
+        {
           True -> {
             process.send(back, Nil)
             unit
@@ -9800,7 +9818,10 @@ pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
         }
         let used = case presses_at(sent:, unit: 0x2500) {
           [client_cast_id, ..] -> [
-            confirmed_press(client_cast_id:, spell4_id: 1817),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id:,
+              spell4_id: 1817,
+            ),
             quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
             quest_plan_support.told(quest: 4784, state: 3),
           ]
@@ -9811,7 +9832,8 @@ pub fn a_unit_the_bot_used_up_is_waited_for_one_respawn_test() -> Nil {
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
   assert played.aside == [] as string.inspect(played.aside)
-  assert count(of: gone) == 1 as "the unit was talked to and removed"
+  assert tutorial_bot_support.count(of: gone) == 1
+    as "the unit was talked to and removed"
   assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
     as "one respawn's wait"
   assert list.length(presses_at(sent: run.sent, unit: 0x2500)) == 1
@@ -9855,10 +9877,13 @@ pub fn a_hunt_of_a_creature_the_bot_used_waits_one_respawn_test() -> Nil {
         }
         let used = case presses_at(sent:, unit: 0x2500) {
           [client_cast_id, ..] -> [
-            confirmed_press(client_cast_id:, spell4_id: 1817),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id:,
+              spell4_id: 1817,
+            ),
             quest_plan_support.credited(quest: 4784, slot: 2, progress: 1),
             quest_plan_support.told(quest: 4784, state: 3),
-            destroyed(unit_id: 0x2500),
+            tutorial_bot_support.destroyed(unit_id: 0x2500),
           ]
           [] -> []
         }
@@ -9908,7 +9933,10 @@ pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> 
         let pressed = list.any(sent, fn(frame) { frame.message_id == 0x0097 })
         case pressed, yeses_in(sent) {
           True, _ -> [
-            confirmed_press(client_cast_id: 1, spell4_id: wilds_exit_spell4),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id: 1,
+              spell4_id: wilds_exit_spell4,
+            ),
           ]
           False, 1 -> {
             tutorial_bot_support.write_frames(
@@ -9917,7 +9945,7 @@ pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> 
                 moved_home(),
                 tutorial_bot_support.standing_beside_the_player(0x2400, 17_215),
                 [
-                  destroyed(unit_id: 0x2400),
+                  tutorial_bot_support.destroyed(unit_id: 0x2400),
                   quest_plan_support.told(quest: 4784, state: 1),
                   quest_plan_support.credited(quest: 4784, slot: 0, progress: 1),
                 ],
@@ -9938,14 +9966,6 @@ pub fn a_unit_used_in_the_world_left_is_not_waited_for_in_the_new_one_test() -> 
     as string.inspect(played.aside)
   assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == []
     as "no respawn is waited for a unit the bot did not use here"
-}
-
-/// The 0x355 that removes a unit.
-fn destroyed(unit_id unit_id: Int) -> Frame {
-  message_support.encoded_frame(
-    0x0355,
-    unit_destroyed.encode(UnitDestroyed(unit_id:, chest_world_object_delay: 0)),
-  )
 }
 
 /// The units of the client's uses (0xB3) among these messages, in order.
@@ -10018,7 +10038,12 @@ pub fn a_press_with_no_target_sends_target_0_and_the_bots_place_test() -> Nil {
             tutorial_bot_support.write_frames(peer:, frames: [
               quest_plan_support.credited(quest: 6805, slot: 0, progress: 1),
             ])
-            [confirmed_press(client_cast_id:, spell4_id: 35_424)]
+            [
+              tutorial_bot_support.confirmed_press(
+                client_cast_id:,
+                spell4_id: 35_424,
+              ),
+            ]
           }
           [] -> []
         }
@@ -10137,7 +10162,10 @@ pub fn after_a_zone_visit_the_next_move_reports_the_legs_zone_again_test() -> Ni
             quest_plan_support.told(quest: 5312, state: 3),
           ]
           False, [client_cast_id, ..] -> [
-            confirmed_press(client_cast_id:, spell4_id: 42_386),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id:,
+              spell4_id: 42_386,
+            ),
             quest_plan_support.told(quest: 8986, state: 3),
           ]
           False, [] -> []
@@ -10226,7 +10254,10 @@ pub fn the_bot_is_heard_after_a_teleporter_moved_it_test() -> Nil {
                 quest_plan_support.told(quest: 8804, state: 3),
               ]
               False, [client_cast_id, ..] -> [
-                confirmed_press(client_cast_id:, spell4_id: 42_386),
+                tutorial_bot_support.confirmed_press(
+                  client_cast_id:,
+                  spell4_id: 42_386,
+                ),
                 quest_plan_support.told(quest: 8986, state: 3),
               ]
               False, [] -> []
@@ -10298,7 +10329,10 @@ pub fn the_bot_answers_the_teleporter_it_walks_onto_in_any_step_test() -> Nil {
             },
             case presses_at(sent:, unit: 0x2700) {
               [client_cast_id, ..] -> [
-                confirmed_press(client_cast_id:, spell4_id: 42_386),
+                tutorial_bot_support.confirmed_press(
+                  client_cast_id:,
+                  spell4_id: 42_386,
+                ),
                 quest_plan_support.told(quest: 8986, state: 3),
               ]
               [] -> []
@@ -10336,7 +10370,11 @@ pub fn a_refused_press_on_a_creature_sets_its_quest_aside_on_a_route_test() -> N
       answer: fn(sent) {
         case presses_at(sent:, unit: 0x2700) {
           [client_cast_id, ..] -> [
-            refused_with(client_cast_id:, spell4_id: 42_386, result: 91),
+            tutorial_bot_support.refused_with(
+              client_cast_id:,
+              spell4_id: 42_386,
+              result: 91,
+            ),
           ]
           [] -> []
         }
@@ -10363,12 +10401,18 @@ pub fn a_routes_press_refused_with_result_100_is_pressed_again_test() -> Nil {
       answer: fn(sent) {
         case presses_at(sent:, unit: 0x2700) {
           [client_cast_id, ..] -> {
-            let result = case count(of: refused) {
+            let result = case tutorial_bot_support.count(of: refused) {
               0 -> 100
               _ -> 91
             }
             process.send(refused, Nil)
-            [refused_with(client_cast_id:, spell4_id: 42_386, result:)]
+            [
+              tutorial_bot_support.refused_with(
+                client_cast_id:,
+                spell4_id: 42_386,
+                result:,
+              ),
+            ]
           }
           [] -> []
         }
@@ -10376,7 +10420,8 @@ pub fn a_routes_press_refused_with_result_100_is_pressed_again_test() -> Nil {
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
   assert played.stopped == None as string.inspect(played.stopped)
-  assert count(of: refused) == 2 as "the press refused with 100 is made again"
+  assert tutorial_bot_support.count(of: refused) == 2
+    as "the press refused with 100 is made again"
   assert list.map(played.aside, fn(aside) { #(aside.quest_id, aside.slot) })
     == [#(8986, Some(0))]
     as string.inspect(played.aside)
@@ -10394,7 +10439,11 @@ pub fn a_refused_button_press_ends_a_play_that_is_no_route_test() -> Nil {
       first: fn(_, sent) {
         case tool_presses_in(sent:) {
           [client_cast_id, ..] -> [
-            refused_with(client_cast_id:, spell4_id: 35_424, result: 91),
+            tutorial_bot_support.refused_with(
+              client_cast_id:,
+              spell4_id: 35_424,
+              result: 91,
+            ),
           ]
           [] -> []
         }
@@ -10415,7 +10464,11 @@ pub fn a_refused_press_with_no_target_sets_its_quest_aside_test() -> Nil {
     goal_route(quest: 6805, held: [], units: [], reused: [], answer: fn(sent) {
       case tool_presses_in(sent:) {
         [client_cast_id, ..] -> [
-          refused_with(client_cast_id:, spell4_id: 35_424, result: 91),
+          tutorial_bot_support.refused_with(
+            client_cast_id:,
+            spell4_id: 35_424,
+            result: 91,
+          ),
         ]
         [] -> []
       }
@@ -10443,7 +10496,12 @@ pub fn a_ride_cast_a_fight_interrupts_is_tried_again_once_the_fight_ends_test() 
   let confirmed = fn(client_cast_id, cast_id) {
     cast_frame.confirmed_frame(
       client_cast_id:,
-      start: started(cast_id:, spell4_id: 82_922, root: 82_922, caster: own),
+      start: tutorial_bot_support.started(
+        cast_id:,
+        spell4_id: 82_922,
+        root: 82_922,
+        caster: own,
+      ),
     )
   }
   let #(run, stood) =
@@ -10453,13 +10511,13 @@ pub fn a_ride_cast_a_fight_interrupts_is_tried_again_once_the_fight_ends_test() 
       sources: wilds_sources([]),
       turn: riding,
       watching: Watching(..raw_socket(), passing: fn(ms) {
-        case ms, count(of: asked) {
+        case ms, tutorial_bot_support.count(of: asked) {
           1000, 1 -> process.send(rested, Nil)
           _, _ -> Nil
         }
       }),
       answer: fn(sent) {
-        case rides(sent), count(of: asked) {
+        case rides(sent), tutorial_bot_support.count(of: asked) {
           [client_cast_id, ..], 0 -> {
             process.send(asked, Nil)
             [
@@ -10487,7 +10545,7 @@ pub fn a_ride_cast_a_fight_interrupts_is_tried_again_once_the_fight_ends_test() 
             [confirmed(client_cast_id, 71)]
           }
           [], _ ->
-            case count(of: rested) {
+            case tutorial_bot_support.count(of: rested) {
               0 -> []
               _ -> [combat(unit_id: own, in_combat: 0)]
             }
@@ -10579,7 +10637,10 @@ pub fn a_quest_press_at_an_exit_brings_the_route_to_the_landing_leg_test() -> Ni
         let pressed = list.any(sent, fn(frame) { frame.message_id == 0x0097 })
         case pressed, yeses_in(sent) {
           True, _ -> [
-            confirmed_press(client_cast_id: 1, spell4_id: wilds_exit_spell4),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id: 1,
+              spell4_id: wilds_exit_spell4,
+            ),
           ]
           False, 1 -> {
             tutorial_bot_support.write_frames(peer:, frames: moved_home())
@@ -10615,7 +10676,7 @@ fn achievement_entry(id: Int, completed: Int) -> AchievementEntry {
 fn leaving_until_tried() -> fn(bot_state.Standing) -> bot_state.Turn {
   let pressed = process.new_subject()
   fn(standing: bot_state.Standing) {
-    case standing.exit_tried, count(of: pressed) {
+    case standing.exit_tried, tutorial_bot_support.count(of: pressed) {
       False, turns if turns < 3 -> {
         process.send(pressed, Nil)
         bot_state.LeaveBy(creature: wilds_exit)
@@ -10631,7 +10692,10 @@ pub fn an_exits_yes_that_moves_nobody_is_tried_once_test() -> Nil {
   // a press it refuses with a 0x7fc: the bot presses once and the fare's rows apply again. So
   // does an exit that does not stand, and a press the server never answers.
   let confirmed = [
-    confirmed_press(client_cast_id: 1, spell4_id: wilds_exit_spell4),
+    tutorial_bot_support.confirmed_press(
+      client_cast_id: 1,
+      spell4_id: wilds_exit_spell4,
+    ),
   ]
   let refused = [
     message_support.encoded_frame(
@@ -10732,7 +10796,10 @@ pub fn an_exit_a_quest_pressed_is_pressed_again_to_leave_test() -> Nil {
       answer: fn(sent) {
         case presses_at(sent:, unit: 0x2400) {
           [client_cast_id, ..] -> [
-            confirmed_press(client_cast_id:, spell4_id: wilds_exit_spell4),
+            tutorial_bot_support.confirmed_press(
+              client_cast_id:,
+              spell4_id: wilds_exit_spell4,
+            ),
           ]
           [] -> []
         }
@@ -10915,7 +10982,7 @@ fn hunting_run_watching(
     entry:,
     sources: wilds_sources([battle_beast]),
     turn: fn(_) {
-      case count(of: turned) < hunts {
+      case tutorial_bot_support.count(of: turned) < hunts {
         True -> {
           process.send(turned, Nil)
           bot_state.HuntOne([battle_beast])
@@ -10948,7 +11015,9 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
   use <- owned_test.run(60_000)
   // One hunt of one Battle Beast (unit 0x2001). Its kill leaves the player in a fight (0x89a).
   let killed = fn(frame, unit) {
-    list.append(killed_by(press: frame, unit:), [own_health(health: 1)])
+    list.append(killed_by(press: frame, unit:), [
+      tutorial_bot_support.own_health(health: 1),
+    ])
   }
 
   // A second unit of it strikes: it is struck too, and the health rests to full, which the
@@ -10976,7 +11045,7 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
           list.flat_map(sent, fn(frame) {
             case frame.message_id {
               0x009A -> {
-                let nth = count(of: pressed)
+                let nth = tutorial_bot_support.count(of: pressed)
                 process.send(pressed, Nil)
                 case nth {
                   0 ->
@@ -11002,15 +11071,21 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
               _ -> []
             }
           })
-        case count(of: pressed) >= 2 && count(of: waited) >= 1 {
-          True -> list.append(answers, [own_health(health: 1_000_000)])
+        case
+          tutorial_bot_support.count(of: pressed) >= 2
+          && tutorial_bot_support.count(of: waited) >= 1
+        {
+          True ->
+            list.append(answers, [
+              tutorial_bot_support.own_health(health: 1_000_000),
+            ])
           False -> answers
         }
       },
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
   assert played.stopped == None as "a second attacker: the route goes on"
-  assert list.length(killer_cast_ids(run.sent)) == 2
+  assert list.length(tutorial_bot_support.killer_cast_ids(run.sent)) == 2
     as "a second attacker: it is struck too"
   assert list.contains(run.advances, 1000)
     as "a second attacker: the bot rests after the fights"
@@ -11045,11 +11120,11 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
             })
           case ends_after {
             Some(after) ->
-              case count(of: waited) >= after {
+              case tutorial_bot_support.count(of: waited) >= after {
                 True ->
                   list.append(answers, [
                     combat(unit_id: player, in_combat: 0),
-                    own_health(health: 1_000_000),
+                    tutorial_bot_support.own_health(health: 1_000_000),
                   ])
                 False -> answers
               }
@@ -11062,15 +11137,18 @@ pub fn the_bot_ends_every_fight_and_rests_before_the_next_test() -> Nil {
     assert walked_off(run.sent) as name
     let assert Ok(last) = list.last(stood) as name
     assert last.kills_in_leg == kills as name
-    assert count(of: waited) <= 30 as name
+    assert tutorial_bot_support.count(of: waited) <= 30 as name
   })
 }
 
 fn killed_by(press press: Frame, unit unit: Int) -> List(Frame) {
   [
-    confirmed_press(client_cast_id: cast_id_of(press), spell4_id: 58_832),
+    tutorial_bot_support.confirmed_press(
+      client_cast_id: cast_id_of(press),
+      spell4_id: 58_832,
+    ),
     go_of(cast_id: 90, units: [unit]),
-    death(unit_id: unit, dead: 1),
+    tutorial_bot_support.death(unit_id: unit, dead: 1),
   ]
 }
 
@@ -11103,14 +11181,14 @@ pub fn a_route_saves_its_bar_before_it_presses_an_ability_of_a_new_level_test() 
       case frame.message_id {
         0x00B1 -> {
           let assert Ok(result) =
-            list.drop(results, count(of: saved))
+            list.drop(results, tutorial_bot_support.count(of: saved))
             |> list.first
             as { name <> ": a result for each save" }
           process.send(saved, Nil)
           [saved_with(result:)]
         }
         0x009A -> {
-          let nth = count(of: killed)
+          let nth = tutorial_bot_support.count(of: killed)
           process.send(killed, Nil)
           let grown = case nth {
             0 -> [
@@ -11187,7 +11265,7 @@ pub fn a_refused_press_does_not_end_the_route_test() -> Nil {
           4 -> {
             process.send(healed, Nil)
             [
-              refused_with(
+              tutorial_bot_support.refused_with(
                 client_cast_id: cast_id_of(frame),
                 spell4_id: 1,
                 result: 14,
@@ -11233,14 +11311,14 @@ pub fn a_refused_press_does_not_end_the_route_test() -> Nil {
       0x009A ->
         case bag_index_of(frame) {
           0 -> [
-            refused_with(
+            tutorial_bot_support.refused_with(
               client_cast_id: cast_id_of(frame),
               spell4_id: 1,
               result: 14,
             ),
           ]
           _ -> [
-            confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: cast_id_of(frame),
               spell4_id: 42_352,
             ),
@@ -11407,7 +11485,10 @@ pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() ->
         },
       ),
       answer: fn(sent) {
-        let ended = case count(of: waited) > 0 && count(of: over) == 0 {
+        let ended = case
+          tutorial_bot_support.count(of: waited) > 0
+          && tutorial_bot_support.count(of: over) == 0
+        {
           True -> {
             process.send(over, Nil)
             [combat(unit_id: 0x2001, in_combat: 0)]
@@ -11419,7 +11500,12 @@ pub fn a_unit_in_a_fight_is_waited_for_and_pressed_once_the_fight_ends_test() ->
             tutorial_bot_support.write_frames(peer:, frames: [
               quest_plan_support.credited(quest: 5881, slot: 2, progress: 1),
             ])
-            [confirmed_press(client_cast_id:, spell4_id: 31_721)]
+            [
+              tutorial_bot_support.confirmed_press(
+                client_cast_id:,
+                spell4_id: 31_721,
+              ),
+            ]
           }
           [] -> []
         }
@@ -11457,7 +11543,7 @@ fn pressing_run(
     ),
     sources: quest_plan_support.zone_sources_over(tables:, spawned: set.new()),
     turn: fn(_) {
-      let turns = count(of: asked)
+      let turns = tutorial_bot_support.count(of: asked)
       process.send(asked, Nil)
       case turns {
         0 -> bot_state.PlayQuest
@@ -11469,7 +11555,7 @@ fn pressing_run(
       case pressed_killer(sent), activations_in(sent:) {
         True, _ -> struck
         False, [press, ..] -> [
-          confirmed_press(
+          tutorial_bot_support.confirmed_press(
             client_cast_id: press.client_cast_id,
             spell4_id: 85_452,
           ),
@@ -11504,7 +11590,7 @@ pub fn the_bot_ends_the_fight_beside_a_unit_before_it_presses_test() -> Nil {
     ])
   let killed = [
     go_of(cast_id: 90, units: [0x2400]),
-    death(unit_id: 0x2400, dead: 1),
+    tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
     combat(unit_id: 0x2400, in_combat: 0),
     combat(unit_id: own, in_combat: 0),
   ]
@@ -11570,7 +11656,7 @@ pub fn a_press_that_destroys_its_unit_is_waited_to_its_death_test() -> Nil {
       ),
       sources:,
       turn: fn(_) {
-        let turns = count(of: asked)
+        let turns = tutorial_bot_support.count(of: asked)
         process.send(asked, Nil)
         case turns {
           0 -> bot_state.PlayQuest
@@ -11583,7 +11669,7 @@ pub fn a_press_that_destroys_its_unit_is_waited_to_its_death_test() -> Nil {
         passing: fn(ms) { process.send(passed, ms) },
       ),
       answer: fn(sent) {
-        case activations_in(sent:), count(of: pressed) {
+        case activations_in(sent:), tutorial_bot_support.count(of: pressed) {
           [press, ..], _ -> {
             let _before =
               already_there.drained(
@@ -11592,7 +11678,7 @@ pub fn a_press_that_destroys_its_unit_is_waited_to_its_death_test() -> Nil {
               )
             process.send(pressed, Nil)
             [
-              confirmed_press(
+              tutorial_bot_support.confirmed_press(
                 client_cast_id: press.client_cast_id,
                 spell4_id: 35_719,
               ),
@@ -11600,7 +11686,7 @@ pub fn a_press_that_destroys_its_unit_is_waited_to_its_death_test() -> Nil {
           }
           [], 0 -> []
           [], _ ->
-            case int.sum(recorded(in: passed)) >= 4000 {
+            case int.sum(tutorial_bot_support.recorded(in: passed)) >= 4000 {
               True -> [
                 quest_plan_support.credited(quest: 5583, slot: 0, progress: 1),
               ]
@@ -11666,7 +11752,12 @@ pub fn a_tool_that_needs_a_calm_target_is_not_used_on_a_fighting_unit_test() -> 
             tutorial_bot_support.write_frames(peer:, frames: [
               quest_plan_support.credited(quest: 5881, slot: 2, progress: 1),
             ])
-            [confirmed_press(client_cast_id:, spell4_id: 31_721)]
+            [
+              tutorial_bot_support.confirmed_press(
+                client_cast_id:,
+                spell4_id: 31_721,
+              ),
+            ]
           }
           [] -> []
         }
@@ -11762,7 +11853,7 @@ fn hunt_then_vacuum(
       )),
       sources: wilds_sources([]),
       turn: fn(_) {
-        case count(of: hunts) {
+        case tutorial_bot_support.count(of: hunts) {
           0 -> {
             process.send(hunts, Nil)
             bot_state.HuntOne([11_070])
@@ -11783,7 +11874,7 @@ fn hunt_then_vacuum(
           False, True, _ -> vacuumed
           False, False, True -> [
             go_of(cast_id: 90, units: [0x2400]),
-            death(unit_id: 0x2400, dead: 1),
+            tutorial_bot_support.death(unit_id: 0x2400, dead: 1),
             ..killed
           ]
           False, False, False -> []
@@ -11958,7 +12049,7 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
       told: [bot_state.Equipped(item2_id: 30_459, refused: Some(42))],
     ),
     Equip(..none, label: "a dead bot", with_the_hand_in: [
-      death(unit_id: exile_unit(), dead: 1),
+      tutorial_bot_support.death(unit_id: exile_unit(), dead: 1),
     ]),
     Equip(..none, label: "a fighting bot", with_the_hand_in: [
       combat(unit_id: exile_unit(), in_combat: 1),
@@ -11985,7 +12076,7 @@ pub fn the_bot_puts_a_better_reward_on_before_its_next_step_test() -> Nil {
         ),
         sources: wilds_sources([11_061, 11_063]),
         turn: fn(standing) {
-          let turn = count(of: taken)
+          let turn = tutorial_bot_support.count(of: taken)
           process.send(taken, Nil)
           case turn < row.turns {
             True -> quests_only(standing)
@@ -12174,7 +12265,7 @@ pub fn full_bags_are_cleared_once_and_the_hand_in_is_sent_again_test() -> Nil {
             })
           {
             True -> {
-              let before = count(of: turned_in)
+              let before = tutorial_bot_support.count(of: turned_in)
               process.send(turned_in, Nil)
               case before < refusals {
                 True -> [
@@ -12451,7 +12542,7 @@ fn holdout_run(
       )),
       sources:,
       turn: fn(_) {
-        let turn = count(of: asked)
+        let turn = tutorial_bot_support.count(of: asked)
         process.send(asked, Nil)
         case turn < turns {
           True -> bot_state.PlayQuest
@@ -12464,11 +12555,11 @@ fn holdout_run(
           [press, ..] -> {
             process.send(uses, Nil)
             [
-              confirmed_press(
+              tutorial_bot_support.confirmed_press(
                 client_cast_id: press.client_cast_id,
                 spell4_id: 85_452,
               ),
-              ..pressed(count(of: uses))
+              ..pressed(tutorial_bot_support.count(of: uses))
             ]
           }
           [] -> []
@@ -12484,11 +12575,13 @@ fn holdout_run(
           })
         let after_the_strike = case pressed_killer(sent) {
           True -> {
-            let use_number = count(of: uses)
+            let use_number = tutorial_bot_support.count(of: uses)
             process.send(strikes, use_number)
             struck(
               use_number,
-              list.count(recorded(in: strikes), fn(at) { at == use_number }),
+              list.count(tutorial_bot_support.recorded(in: strikes), fn(at) {
+                at == use_number
+              }),
             )
           }
           False -> []
@@ -12516,7 +12609,10 @@ fn holdout_run(
 
 /// The kill of the unit that a strike of the bot makes.
 fn holdout_kill(unit_id unit_id: Int) -> List(Frame) {
-  [go_of(cast_id: 90, units: [unit_id]), death(unit_id:, dead: 1)]
+  [
+    go_of(cast_id: 90, units: [unit_id]),
+    tutorial_bot_support.death(unit_id:, dead: 1),
+  ]
 }
 
 /// The wave of one attacker of event 99 (Creature2 20971) as unit `unit_id`, `metres` from
@@ -12657,7 +12753,7 @@ pub fn a_failed_event_is_pressed_again_test() -> Nil {
       [
         go_of(cast_id: 90, units: [0x2401]),
         holdout_ended(event: 99, result: soldier_event_result.FailTimeOut),
-        destroyed(unit_id: 0x2401),
+        tutorial_bot_support.destroyed(unit_id: 0x2401),
       ],
       0,
     ),
@@ -12668,7 +12764,7 @@ pub fn a_failed_event_is_pressed_again_test() -> Nil {
         dying(own:, cooldown_ms: 0),
         [
           holdout_ended(event: 99, result: soldier_event_result.FailDeath),
-          destroyed(unit_id: 0x2401),
+          tutorial_bot_support.destroyed(unit_id: 0x2401),
         ],
       ]),
       1,
@@ -12731,7 +12827,7 @@ pub fn a_bot_that_loses_three_times_reports_the_event_test() -> Nil {
       [
         go_of(cast_id: 90, units: [0x2400 + press]),
         holdout_ended(event: 99, result:),
-        destroyed(unit_id: 0x2400 + press),
+        tutorial_bot_support.destroyed(unit_id: 0x2400 + press),
       ]
     })
   assert list.length(pressed_units(sent: lost.sent)) == 3
@@ -12794,24 +12890,6 @@ type Warned {
   )
 }
 
-/// The (x, z) of each position the message moves to.
-fn moved_places(frame: Frame) -> List(#(Float, Float)) {
-  case player_movement.decode(frame.body) {
-    Ok(report) if frame.message_id == 0x0637 ->
-      list.filter_map(report.commands, fn(command) {
-        case command {
-          movement_command.Position(UnitPositionCommand(x:, z:, ..)) -> {
-            use x <- result.try(float32.bits(x) |> result.try(float32.value))
-            use z <- result.map(float32.bits(z) |> result.try(float32.value))
-            #(x, z)
-          }
-          _ -> Error(Nil)
-        }
-      })
-    _ -> []
-  }
-}
-
 /// A 0x7ff of the Battle Beast's Extermination on the player at `at`.
 fn warning_of(at at: #(Float, Float)) -> Frame {
   let place =
@@ -12824,7 +12902,7 @@ fn warning_of(at at: #(Float, Float)) -> Frame {
     spell_started.message_id,
     spell_started.encode(
       SpellStarted(
-        ..started(
+        ..tutorial_bot_support.started(
           cast_id: 91,
           spell4_id: extermination,
           root: extermination,
@@ -12878,22 +12956,22 @@ fn warned_fight(on_route on_route: Bool, warned warned: Bool) -> Warned {
   }
   let answer = fn(sent: List(Frame)) {
     list.flat_map(sent, fn(frame) {
-      list.each(moved_places(frame), fn(at) {
+      list.each(tutorial_bot_support.moved_places(frame), fn(at) {
         process.send(moves, #(now(), at))
       })
       case frame.message_id {
         0x009A -> {
-          let nth = count(of: pressed)
+          let nth = tutorial_bot_support.count(of: pressed)
           process.send(pressed, Nil)
           let answered = [
-            confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: cast_id_of(frame),
               spell4_id: 58_832,
             ),
             go_of(cast_id: 90, units: [0x2001]),
           ]
           let dead = case now() >= 3500 {
-            True -> [death(unit_id: 0x2001, dead: 1)]
+            True -> [tutorial_bot_support.death(unit_id: 0x2001, dead: 1)]
             False -> []
           }
           let warning = case nth, warned {
@@ -13020,66 +13098,16 @@ pub fn a_bot_off_a_route_sends_what_it_sent_before_test() -> Nil {
 
 // A tool whose target must be wounded, and the stands a press counted at.
 
-/// A unit of Creature2 41884, the Defiled Protector of quest 8604, at this health of 1000,
-/// standing at `x`.
-fn protector(
-  unit_id unit_id: Int,
-  health health: Int,
-  x x: Float,
-) -> List(Frame) {
-  [
-    tutorial_bot_support.created_with_health(
-      unit_id:,
-      creature_id: 41_884,
-      health:,
-      base_health: 1000.0,
-    ),
-    tutorial_bot_support.moved_to(unit_id:, x:),
-  ]
-}
-
-fn health_told(unit_id unit_id: Int, health health: Int) -> Frame {
-  message_support.encoded_frame(
-    unit_health.message_id,
-    unit_health.encode(
-      UnitHealth(unit_id:, health:, dead: case health {
-        0 -> 1
-        _ -> 0
-      }),
-    ),
-  )
-}
-
-/// What the scripted server writes to a strike (0x9a) that leaves the unit at this health,
-/// which kills it at 0.
-fn strike_leaving(
-  frame frame: Frame,
-  unit_id unit_id: Int,
-  health health: Int,
-) -> List(Frame) {
-  list.flat_map(killer_cast_ids([frame]), fn(client_cast_id) {
-    list.append(
-      [
-        confirmed_press(client_cast_id:, spell4_id: 1),
-        health_told(unit_id:, health:),
-      ],
-      case health {
-        0 -> [death(unit_id:, dead: 1)]
-        _ -> []
-      },
-    )
-  })
-}
-
 /// A route over quest 8604, whose tool (Spell4 43164) takes a target at half health or less
 /// (Prerequisite 17071), with a clock the watching reads.
-fn protectors_run(
+pub fn protectors_run(
+  presses presses: Int,
   units units: List(Frame),
   watching watching: Watching,
   answer answer: fn(List(Frame)) -> List(Frame),
 ) -> PeerRun {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
-  pongs(peer:, presses: 60)
+  pongs(peer:, presses:)
   let #(run, _) =
     route_run(
       peer:,
@@ -13117,13 +13145,18 @@ pub fn the_bot_wounds_a_unit_before_its_tool_test() -> Nil {
   let struck = process.new_subject()
   let run =
     protectors_run(
-      units: protector(unit_id: 0x2500, health: 1000, x: 4600.65),
+      presses: 60,
+      units: tutorial_bot_support.protector(
+        unit_id: 0x2500,
+        health: 1000,
+        x: 4600.65,
+      ),
       watching: raw_socket(),
       answer: fn(sent) {
         list.flat_map(sent, fn(frame) {
           case frame.message_id {
             0x009A -> {
-              let nth = count(of: struck)
+              let nth = tutorial_bot_support.count(of: struck)
               process.send(struck, Nil)
               let health = case nth {
                 0 -> 750
@@ -13131,11 +13164,19 @@ pub fn the_bot_wounds_a_unit_before_its_tool_test() -> Nil {
                 2 -> 500
                 _ -> 0
               }
-              strike_leaving(frame:, unit_id: 0x2500, health:)
+              tutorial_bot_support.strike_leaving(
+                frame:,
+                unit_id: 0x2500,
+                health:,
+              )
             }
             0x009D ->
               list.flat_map(tool_presses_in([frame]), fn(client_cast_id) {
-                counted_tool(client_cast_id:, progress: 1, of: 1)
+                tutorial_bot_support.counted_tool(
+                  client_cast_id:,
+                  progress: 1,
+                  of: 1,
+                )
               })
             _ -> []
           }
@@ -13158,9 +13199,14 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
   let back = process.new_subject()
   let run =
     protectors_run(
+      presses: 60,
       units: list.append(
-        protector(unit_id: 0x2500, health: 1000, x: 4600.65),
-        protector(unit_id: 0x2501, health: 1000, x: 4590.0),
+        tutorial_bot_support.protector(
+          unit_id: 0x2500,
+          health: 1000,
+          x: 4600.65,
+        ),
+        tutorial_bot_support.protector(unit_id: 0x2501, health: 1000, x: 4590.0),
       ),
       watching: Watching(..raw_socket(), passing: fn(ms) {
         case ms == 60_000 {
@@ -13169,12 +13215,19 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
         }
       }),
       answer: fn(sent) {
-        let returned = case count(of: waited) > 0 && count(of: back) == 0 {
+        let returned = case
+          tutorial_bot_support.count(of: waited) > 0
+          && tutorial_bot_support.count(of: back) == 0
+        {
           True -> {
             process.send(back, Nil)
             [
-              destroyed(unit_id: 0x2500),
-              ..protector(unit_id: 0x2500, health: 1000, x: 4600.65)
+              tutorial_bot_support.destroyed(unit_id: 0x2500),
+              ..tutorial_bot_support.protector(
+                unit_id: 0x2500,
+                health: 1000,
+                x: 4600.65,
+              )
             ]
           }
           False -> []
@@ -13183,12 +13236,12 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
           list.flat_map(sent, fn(frame) {
             case frame.message_id {
               0x009A -> {
-                let unit_id = case count(of: struck) {
+                let unit_id = case tutorial_bot_support.count(of: struck) {
                   1 -> 0x2501
                   _ -> 0x2500
                 }
                 process.send(struck, Nil)
-                strike_leaving(frame:, unit_id:, health: 0)
+                tutorial_bot_support.strike_leaving(frame:, unit_id:, health: 0)
               }
               _ -> []
             }
@@ -13204,21 +13257,6 @@ pub fn a_unit_that_dies_before_its_tool_is_replaced_and_then_set_aside_test() ->
   assert strikes_and_tools(sent: run.sent) == ["strike", "strike", "strike"]
   assert list.filter(run.advances, fn(ms) { ms == 60_000 }) == [60_000]
     as "one respawn's wait"
-}
-
-/// The unit of `units` that stands nearest the last place the bot moved to.
-fn beside(units units: List(#(Int, Float)), moves moves: List(Float)) -> Int {
-  let assert Ok(at) = list.last(moves)
-    as "the bot moves beside a unit before it strikes"
-  let assert [#(unit_id, _), ..] =
-    list.sort(units, fn(left, right) {
-      float.compare(
-        float.absolute_value(left.1 -. at),
-        float.absolute_value(right.1 -. at),
-      )
-    })
-    as "a unit stands"
-  unit_id
 }
 
 /// A run over the Defiled Protectors `units`, each a unit id and its place along x. Its
@@ -13238,9 +13276,10 @@ fn protectors_scripted(
   let back = process.new_subject()
   let told =
     list.flat_map(units, fn(unit) {
-      protector(unit_id: unit.0, health: 1000, x: unit.1)
+      tutorial_bot_support.protector(unit_id: unit.0, health: 1000, x: unit.1)
     })
   protectors_run(
+    presses: 60,
     units: told,
     watching: Watching(..raw_socket(), passing: fn(ms) {
       case ms == 60_000 {
@@ -13249,14 +13288,24 @@ fn protectors_scripted(
       }
     }),
     answer: fn(sent) {
-      let returned = case respawns && count(of: waited) > count(of: back) {
+      let returned = case
+        respawns
+        && tutorial_bot_support.count(of: waited)
+        > tutorial_bot_support.count(of: back)
+      {
         True -> {
           list.each(
-            list.repeat(Nil, count(of: waited) - count(of: back)),
+            list.repeat(
+              Nil,
+              tutorial_bot_support.count(of: waited)
+                - tutorial_bot_support.count(of: back),
+            ),
             process.send(back, _),
           )
           list.append(
-            list.map(units, fn(unit) { destroyed(unit_id: unit.0) }),
+            list.map(units, fn(unit) {
+              tutorial_bot_support.destroyed(unit_id: unit.0)
+            }),
             told,
           )
         }
@@ -13266,20 +13315,26 @@ fn protectors_scripted(
         list.flat_map(sent, fn(frame) {
           case frame.message_id {
             0x009A -> {
-              let nth = count(of: strikes)
+              let nth = tutorial_bot_support.count(of: strikes)
               process.send(strikes, Nil)
-              strike_leaving(
+              tutorial_bot_support.strike_leaving(
                 frame:,
-                unit_id: beside(units:, moves: recorded(in: moves)),
+                unit_id: tutorial_bot_support.beside(
+                  units:,
+                  moves: tutorial_bot_support.recorded(in: moves),
+                ),
                 health: struck(nth),
               )
             }
             0x009D ->
-              list.flat_map(tool_messages(sent: [frame]), fn(press) {
-                let nth = count(of: tools)
-                process.send(tools, Nil)
-                tool(nth, press.client_cast_id, press.target_unit_id)
-              })
+              list.flat_map(
+                tutorial_bot_support.tool_messages(sent: [frame]),
+                fn(press) {
+                  let nth = tutorial_bot_support.count(of: tools)
+                  process.send(tools, Nil)
+                  tool(nth, press.client_cast_id, press.target_unit_id)
+                },
+              )
             _ -> {
               list.each(moved_xs(frame), process.send(moves, _))
               []
@@ -13291,27 +13346,11 @@ fn protectors_scripted(
   )
 }
 
-/// What the scripted server writes to a tool press that counts: the `progress`th of `of`.
-fn counted_tool(
-  client_cast_id client_cast_id: Int,
-  progress progress: Int,
-  of of: Int,
-) -> List(Frame) {
-  list.append(
-    [
-      confirmed_press(client_cast_id:, spell4_id: 43_164),
-      quest_plan_support.credited(quest: 8604, slot: 0, progress:),
-    ],
-    case progress == of {
-      True -> [quest_plan_support.told(quest: 8604, state: 3)]
-      False -> []
-    },
-  )
-}
-
 /// The units the tool presses (0x9d) were at, in order.
 fn tool_targets(sent sent: List(Frame)) -> List(Int) {
-  list.map(tool_messages(sent:), fn(press) { press.target_unit_id })
+  list.map(tutorial_bot_support.tool_messages(sent:), fn(press) {
+    press.target_unit_id
+  })
 }
 
 fn respawn_waits(run run: PeerRun) -> Int {
@@ -13333,7 +13372,11 @@ pub fn a_count_clears_the_units_lost_before_it_test() -> Nil {
         }
       },
       tool: fn(nth, client_cast_id, _) {
-        counted_tool(client_cast_id:, progress: nth + 1, of: 8)
+        tutorial_bot_support.counted_tool(
+          client_cast_id:,
+          progress: nth + 1,
+          of: 8,
+        )
       },
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
@@ -13356,7 +13399,11 @@ pub fn eight_counts_from_two_stands_are_waited_for_test() -> Nil {
         }
       },
       tool: fn(nth, client_cast_id, _) {
-        counted_tool(client_cast_id:, progress: nth + 1, of: 8)
+        tutorial_bot_support.counted_tool(
+          client_cast_id:,
+          progress: nth + 1,
+          of: 8,
+        )
       },
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
@@ -13378,7 +13425,7 @@ pub fn one_respawn_wait_that_brings_no_unit_sets_the_quest_aside_test() -> Nil {
         }
       },
       tool: fn(_, client_cast_id, _) {
-        counted_tool(client_cast_id:, progress: 1, of: 8)
+        tutorial_bot_support.counted_tool(client_cast_id:, progress: 1, of: 8)
       },
     )
   let assert Played(played) = run.ended as string.inspect(run.ended)
@@ -13393,9 +13440,9 @@ pub fn a_unit_that_dies_in_the_tools_cast_costs_one_try_test() -> Nil {
   // The press is confirmed, the unit dies in the 2 s cast and the go counts nothing.
   let dies = fn(client_cast_id, unit_id) {
     [
-      confirmed_press(client_cast_id:, spell4_id: 43_164),
-      health_told(unit_id:, health: 0),
-      death(unit_id:, dead: 1),
+      tutorial_bot_support.confirmed_press(client_cast_id:, spell4_id: 43_164),
+      tutorial_bot_support.health_told(unit_id:, health: 0),
+      tutorial_bot_support.death(unit_id:, dead: 1),
     ]
   }
   let one =
@@ -13411,7 +13458,12 @@ pub fn a_unit_that_dies_in_the_tools_cast_costs_one_try_test() -> Nil {
       tool: fn(nth, client_cast_id, unit_id) {
         case nth {
           0 -> dies(client_cast_id, unit_id)
-          _ -> counted_tool(client_cast_id:, progress: 1, of: 1)
+          _ ->
+            tutorial_bot_support.counted_tool(
+              client_cast_id:,
+              progress: 1,
+              of: 1,
+            )
         }
       },
     )
@@ -13452,13 +13504,18 @@ pub fn a_tool_refused_as_too_healthy_is_pressed_again_lower_test() -> Nil {
       tool: fn(nth, client_cast_id, _) {
         case nth {
           0 -> [
-            refused_with(
+            tutorial_bot_support.refused_with(
               client_cast_id:,
               spell4_id: 43_164,
               result: cast_result.to_value(cast_result.PrereqTargetCast),
             ),
           ]
-          _ -> counted_tool(client_cast_id:, progress: 1, of: 1)
+          _ ->
+            tutorial_bot_support.counted_tool(
+              client_cast_id:,
+              progress: 1,
+              of: 1,
+            )
         }
       },
     )
@@ -13476,7 +13533,7 @@ fn counted_press(
 ) -> List(Frame) {
   list.append(
     [
-      confirmed_press(client_cast_id:, spell4_id: 41_294),
+      tutorial_bot_support.confirmed_press(client_cast_id:, spell4_id: 41_294),
       quest_plan_support.credited(quest: 8050, slot: 0, progress:),
     ],
     case progress {
@@ -13528,7 +13585,7 @@ pub fn a_stand_that_counted_is_not_pressed_again_after_its_respawn_test() -> Nil
             [client_cast_id, ..], _ ->
               list.flatten([
                 counted_press(client_cast_id:, progress: 1),
-                [destroyed(unit_id: 0x2600)],
+                [tutorial_bot_support.destroyed(unit_id: 0x2600)],
                 tutorial_bot_support.standing_at(
                   unit_id: 0x2602,
                   creature_id: 40_114,
@@ -13580,13 +13637,16 @@ pub fn a_press_that_did_not_count_leaves_its_stand_open_test() -> Nil {
             )
           {
             [client_cast_id, ..], _, _ -> [
-              confirmed_press(client_cast_id:, spell4_id: 41_294),
+              tutorial_bot_support.confirmed_press(
+                client_cast_id:,
+                spell4_id: 41_294,
+              ),
               ..dying(own:, cooldown_ms: 0)
             ]
             [], [client_cast_id, ..], _ ->
               list.flatten([
                 counted_press(client_cast_id:, progress: 1),
-                [destroyed(unit_id: 0x2602)],
+                [tutorial_bot_support.destroyed(unit_id: 0x2602)],
                 tutorial_bot_support.standing_at(
                   unit_id: 0x2603,
                   creature_id: 40_114,
@@ -13605,7 +13665,7 @@ pub fn a_press_that_did_not_count_leaves_its_stand_open_test() -> Nil {
                 True ->
                   list.flatten([
                     coming_back(own:),
-                    [destroyed(unit_id: 0x2600)],
+                    [tutorial_bot_support.destroyed(unit_id: 0x2600)],
                     tutorial_bot_support.standing_at(
                       unit_id: 0x2602,
                       creature_id: 40_114,
@@ -13646,7 +13706,7 @@ fn the_same_leg(
 
 /// The accepted presses of the Unstable Ground (Spell4 64956) the peer confirms.
 fn door_confirmed(nth: Int) -> List(Frame) {
-  [confirmed_press(client_cast_id: nth, spell4_id: 64_956)]
+  [tutorial_bot_support.confirmed_press(client_cast_id: nth, spell4_id: 64_956)]
 }
 
 /// Whether a movement command among these messages names the WorldLocation2 row's place on
@@ -13693,7 +13753,7 @@ pub fn a_door_that_moves_nobody_sets_one_quest_aside_by_name_test() -> Nil {
           })
         case list.any(sent, fn(frame) { frame.message_id == 0x0097 }) {
           True -> {
-            let nth = count(of: pressed) + 1
+            let nth = tutorial_bot_support.count(of: pressed) + 1
             process.send(pressed, Nil)
             case nth {
               1 -> door_confirmed(1)
@@ -13753,9 +13813,9 @@ pub fn away_from_the_leg_a_quest_is_called_in_or_carried_back_test() -> Nil {
             fn(turn) { quest_plan_support.told(quest: turn.quest_id, state: 3) },
           )
         case
-          count(of: reads),
+          tutorial_bot_support.count(of: reads),
           stepped_onto(sent:, location: 29_589),
-          count(of: back)
+          tutorial_bot_support.count(of: back)
         {
           1, _, _ -> moved_to(world_id: 1833)
           _, True, 0 -> {
@@ -13808,9 +13868,9 @@ fn asked_away(
     answer: fn(sent) {
       process.send(reads, Nil)
       case
-        count(of: reads),
+        tutorial_bot_support.count(of: reads),
         moves && stepped_onto(sent:, location: 29_589),
-        count(of: back)
+        tutorial_bot_support.count(of: back)
       {
         1, _, _ -> moved_to(world_id: 1833)
         _, True, 0 -> {
@@ -13895,11 +13955,15 @@ pub fn a_third_death_on_the_way_back_stops_the_run_test() -> Nil {
           list.any(sent, fn(frame) {
             frame.message_id == choose_resurrection.message_id
           })
-        case count(of: reads), chose, stepped_onto(sent:, location: 29_589) {
+        case
+          tutorial_bot_support.count(of: reads),
+          chose,
+          stepped_onto(sent:, location: 29_589)
+        {
           1, _, _ -> moved_to(world_id: 1833)
           _, True, _ -> coming_back(own:)
           _, _, True ->
-            case count(of: killed) < 3 {
+            case tutorial_bot_support.count(of: killed) < 3 {
               True -> {
                 process.send(killed, Nil)
                 dying(own:, cooldown_ms: 0)
@@ -13971,7 +14035,12 @@ pub fn a_death_behind_a_door_keeps_the_place_test() -> Nil {
             list.any(sent, fn(frame) {
               frame.message_id == choose_resurrection.message_id
             })
-          case count(of: reads), talked, chose, count(of: talks) {
+          case
+            tutorial_bot_support.count(of: reads),
+            talked,
+            chose,
+            tutorial_bot_support.count(of: talks)
+          {
             1, _, _, _ ->
               list.append(
                 moved_to(world_id: 1833),
@@ -14104,7 +14173,7 @@ fn moved_once(moving moving: Moving, holding holding: Holding) -> Moved {
   let peer = tutorial_bot_support.scripted_peer(limit: socket_read.Open)
   let passed = process.new_subject()
   let moved = process.new_subject()
-  let waited = fn() { int.sum(recorded(in: passed)) }
+  let waited = fn() { int.sum(tutorial_bot_support.recorded(in: passed)) }
   let answer = fn(sent) {
     list.each(sent, fn(frame: Frame) {
       case frame.message_id {
@@ -14176,7 +14245,7 @@ fn moved_once(moving moving: Moving, holding holding: Holding) -> Moved {
         },
       )
   }
-  Moved(run:, at_ms: recorded(in: moved))
+  Moved(run:, at_ms: tutorial_bot_support.recorded(in: moved))
 }
 
 pub fn a_move_waits_until_the_server_ends_the_knockdown_test() -> Nil {
@@ -14239,7 +14308,7 @@ pub fn a_dead_bot_does_not_wait_for_a_hold_test() -> Nil {
     moved_once(
       moving: Visiting,
       holding: Holding(
-        entry: [death(unit_id: 1, dead: 1)],
+        entry: [tutorial_bot_support.death(unit_id: 1, dead: 1)],
         ends: None,
         ends_after_ms: 0,
         after_entry: [put_on_the_player(state: crowd_control_state.Root)],

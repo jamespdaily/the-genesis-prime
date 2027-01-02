@@ -190,7 +190,7 @@ pub fn a_door_that_asks_is_answered_with_yes_test() -> Nil {
           }
           0, _ -> []
           _, _ -> [
-            tutorial_bot_test.confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: 1,
               spell4_id: 51_364,
             ),
@@ -234,7 +234,7 @@ fn moved_after_the_cast(
       case presses(sent:) {
         0 -> []
         new -> [
-          tutorial_bot_test.confirmed_press(
+          tutorial_bot_support.confirmed_press(
             client_cast_id: pressed(new),
             spell4_id: 64_956,
           ),
@@ -622,7 +622,7 @@ pub fn a_fight_is_waited_out_and_a_broken_cast_tried_once_more_test() -> Nil {
             let client_cast_id = pressed(new)
             let _count = confirm(sent)
             [
-              tutorial_bot_test.confirmed_press(
+              tutorial_bot_support.confirmed_press(
                 client_cast_id:,
                 spell4_id: 64_956,
               ),
@@ -698,7 +698,7 @@ pub fn behind_a_door_the_landings_zone_is_reported_and_the_leg_stays_test() -> N
           }
           0, False, False -> []
           new, _, _ -> [
-            tutorial_bot_test.confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: pressed(new),
               spell4_id: 64_956,
             ),
@@ -757,7 +757,7 @@ pub fn a_move_after_the_wait_ran_out_is_still_followed_test() -> Nil {
           }
           0, _ -> []
           new, _ -> [
-            tutorial_bot_test.confirmed_press(
+            tutorial_bot_support.confirmed_press(
               client_cast_id: pressed(new),
               spell4_id: 64_956,
             ),

@@ -387,17 +387,22 @@ pub fn ahead(of now: Int, held held: Int, frames frames: List(Frame)) -> Int {
 
 /// What the units hold after the frames the bot read: each creature created, each unit's
 /// faction, where each unit stands, and every unit that is dead, whichever read told it
-/// (`learn_life`).
+/// (`learn_life`). A unit the client holds no more holds no tool: a respawn removes it and
+/// creates it again, so each frame is looked at in turn.
 pub fn hear(units units: Units, frames frames: List(Frame)) -> Units {
   let #(dead, deaths) =
     list.fold(frames, #(units.dead, units.deaths), learn_life)
+  let #(others, holding_tool) =
+    list.fold(frames, #(units.others, units.holding_tool), fn(held, frame) {
+      let others = game_client.observe(others: held.0, frame:)
+      #(others, set.filter(held.1, fn(pair) { dict.has_key(others, pair.0) }))
+    })
   Units(
     ..units,
     creatures: list.fold(frames, units.creatures, learn),
     factions: list.fold(frames, units.factions, learn_faction),
-    others: list.fold(frames, units.others, fn(others, frame) {
-      game_client.observe(others:, frame:)
-    }),
+    others:,
+    holding_tool:,
     dead:,
     deaths:,
     fighting: list.fold(
