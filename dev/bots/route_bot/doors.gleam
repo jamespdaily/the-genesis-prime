@@ -62,6 +62,9 @@ const room_landings = [
   #(46_297, OpsCenter),
 ]
 
+/// A place this near a room's landing is in the room: a marked guess.
+const room_metres = 150.0
+
 /// How one way through is taken.
 pub type Way {
   Pressed(creature: Int)
@@ -110,8 +113,16 @@ pub type Legs {
 
 /// The rooms, each landing read from the tables; a missing row fails.
 pub fn rooms(tables tables: table_store.Tables) -> Rooms {
-  let _ = tables
-  Rooms(landings: [])
+  Rooms(
+    landings: list.map(room_landings, fn(landing) {
+      let assert Ok(row) =
+        world_location2.get(tables:, id: WorldLocation2Id(landing.0))
+        as "the tables hold each room's landing"
+      let assert Ok(place) = start_place.of_row(row:)
+        as "a room's landing is a place"
+      #(landing.1, place)
+    }),
+  )
 }
 
 /// No room, so that every place is open ground.
@@ -126,8 +137,27 @@ pub fn ground(world world: Int) -> Area {
 
 /// The area of a position in a world.
 pub fn area_of(rooms rooms: Rooms, world world: Int, at at: Point) -> Area {
-  let _ = #(rooms, at)
-  ground(world)
+  let near =
+    list.filter_map(rooms.landings, fn(landing) {
+      let #(room, place) = landing
+      let apart = fn(a: Float, b: Float) { { a -. b } *. { a -. b } }
+      let squared =
+        apart(start_place.x(place), at.0)
+        +. apart(start_place.y(place), at.1)
+        +. apart(start_place.z(place), at.2)
+      case
+        start_place.world_id(place) == world
+        && squared <=. room_metres *. room_metres
+      {
+        True -> Ok(#(room, squared))
+        False -> Error(Nil)
+      }
+    })
+    |> list.sort(fn(a, b) { float.compare(a.1, b.1) })
+  case near {
+    [#(room, _), ..] -> Area(world:, room: Some(room))
+    [] -> ground(world)
+  }
 }
 
 /// The area of a place.
@@ -145,8 +175,13 @@ pub fn split(
   world world: Int,
   places places: Dict(Int, List(Point)),
 ) -> Dict(Area, Dict(Int, List(Point))) {
-  let _ = rooms
-  dict.from_list([#(ground(world), places)])
+  use held, creature, points <- dict.fold(places, dict.new())
+  use held, at <- list.fold(points, held)
+  use areas <- dict.upsert(held, area_of(rooms:, world:, at:))
+  let creatures = option.unwrap(areas, dict.new())
+  dict.upsert(creatures, creature, fn(near) {
+    list.append(option.unwrap(near, []), [at])
+  })
 }
 
 /// The creatures that stand in each area, from the spawn places of each world.
@@ -154,14 +189,19 @@ pub fn stands(
   rooms rooms: Rooms,
   places places: Dict(Int, Dict(Int, List(Point))),
 ) -> Dict(Area, Set(Int)) {
-  let _ = #(rooms, places)
-  dict.new()
+  use held, world, places <- dict.fold(places, dict.new())
+  use held, area, creatures <- dict.fold(split(rooms:, world:, places:), held)
+  dict.insert(held, area, set.from_list(dict.keys(creatures)))
 }
 
 /// What the bot says of a way it does not take.
 pub fn why_unused(why why: Unused) -> String {
-  let _ = why
-  ""
+  "not used yet: "
+  <> case why {
+    BetweenLegsGrounds ->
+      "it moves between two legs' grounds, which the route does by its own travel"
+    NoWayBack -> "no stored pad leads out of the world it lands in"
+  }
 }
 
 /// What a stored exit (its creature and where it lands) is, for a creature in `from`.
@@ -173,8 +213,11 @@ pub fn class_of_exit(
   rooms rooms: Rooms,
   legs legs: Legs,
 ) -> Class {
-  let _ = #(creature, landing, from, pads, rooms, legs)
-  Inside
+  use <- bool.guard(
+    when: set.contains(legs.start_exits, creature),
+    return: StartZonesExit,
+  )
+  class_of_way(from:, to: area_at(rooms:, place: landing), pads:, legs:)
 }
 
 /// What a stored pad is.
@@ -184,8 +227,38 @@ pub fn class_of_pad(
   rooms rooms: Rooms,
   legs legs: Legs,
 ) -> Class {
-  let _ = #(pad, pads, rooms, legs)
-  Inside
+  class_of_way(
+    from: area_at(rooms:, place: pad.pad),
+    to: area_at(rooms:, place: pad.landing),
+    pads:,
+    legs:,
+  )
+}
+
+/// What a way from one area to another is.
+fn class_of_way(
+  from from: Area,
+  to to: Area,
+  pads pads: List(cave_pads.PlacePad),
+  legs legs: Legs,
+) -> Class {
+  use <- bool.guard(when: from == to, return: Inside)
+  let legs_ground = fn(area: Area) {
+    area.room == None && set.contains(legs.worlds, area.world)
+  }
+  use <- bool.guard(
+    when: legs_ground(from) && legs_ground(to),
+    return: NotUsed(BetweenLegsGrounds),
+  )
+  let leads_out =
+    list.any(pads, fn(pad) {
+      start_place.world_id(pad.pad) == to.world
+      && start_place.world_id(pad.landing) != to.world
+    })
+  case set.contains(legs.worlds, to.world) || leads_out {
+    True -> Usable
+    False -> NotUsed(NoWayBack)
+  }
 }
 
 /// No door.
@@ -203,14 +276,50 @@ pub fn of(
   rooms rooms: Rooms,
   legs legs: Legs,
 ) -> Doors {
-  let _ = #(side, exits, pads)
-  Doors(doors: [], stands:, rooms:, grounds: legs.worlds)
+  let pads =
+    list.filter(pads, fn(pad) {
+      pad.side == None || pad.side == Some(Faction2Id(side))
+    })
+  let pressed =
+    list.flat_map(exits, fn(exit) {
+      let #(creature, landing) = exit
+      use #(from, stand) <- list.filter_map(dict.to_list(stands))
+      case
+        set.contains(stand, creature),
+        class_of_exit(creature:, landing:, from:, pads:, rooms:, legs:)
+      {
+        True, Usable -> Ok(Door(from:, way: Pressed(creature:), landing:))
+        _, _ -> Error(Nil)
+      }
+    })
+  let stepped =
+    list.filter_map(pads, fn(pad) {
+      case class_of_pad(pad:, pads:, rooms:, legs:) {
+        Usable ->
+          Ok(Door(
+            from: area_at(rooms:, place: pad.pad),
+            way: Stepped(pad: pad.pad),
+            landing: pad.landing,
+          ))
+        _ -> Error(Nil)
+      }
+    })
+  Doors(
+    doors: list.append(pressed, stepped),
+    stands:,
+    rooms:,
+    grounds: legs.worlds,
+  )
 }
 
 /// The doors a chain from the world's open ground leads to.
 pub fn standing_in(doors doors: Doors, world world: Int) -> Doors {
-  let _ = world
-  doors
+  let reached = chains(doors:, from: ground(world))
+  let kept =
+    list.filter(doors.doors, fn(door) {
+      door.from == ground(world) || dict.has_key(reached, door.from)
+    })
+  Doors(..doors, doors: kept)
 }
 
 /// The first door of the shortest chain from one area to another, none where they are the
@@ -221,8 +330,50 @@ pub fn next_door(
   from from: Area,
   to to: Area,
 ) -> Option(Door) {
-  let _ = #(doors, from, to)
-  None
+  use <- bool.guard(when: from == to, return: None)
+  let back =
+    is_ground(doors:, area: to)
+    || list.any(dict.keys(chains(doors:, from: to)), is_ground(doors, _))
+  case dict.get(chains(doors:, from:), to), back {
+    Ok(door), True -> Some(door)
+    _, _ -> None
+  }
+}
+
+/// The areas a chain of doors leads to from the area, each with the first door of a shortest
+/// chain there.
+fn chains(doors doors: Doors, from from: Area) -> Dict(Area, Door) {
+  spread(doors:, edge: [#(from, None)], seen: set.from_list([from]), found: [])
+  |> dict.from_list
+}
+
+/// One length of chain after another, from the areas `edge` reached last, each with the
+/// first door of its chain.
+fn spread(
+  doors doors: Doors,
+  edge edge: List(#(Area, Option(Door))),
+  seen seen: Set(Area),
+  found found: List(#(Area, Door)),
+) -> List(#(Area, Door)) {
+  use <- bool.guard(when: list.is_empty(edge), return: found)
+  let #(next, seen, found) =
+    list.fold(edge, #([], seen, found), fn(held, reached) {
+      let #(area, first) = reached
+      use held, door <- list.fold(doors.doors, held)
+      let to = area_at(doors.rooms, door.landing)
+      let #(next, seen, found) = held
+      case door.from == area && !set.contains(seen, to) {
+        False -> held
+        True -> {
+          let first = option.unwrap(first, door)
+          #([#(to, Some(first)), ..next], set.insert(seen, to), [
+            #(to, first),
+            ..found
+          ])
+        }
+      }
+    })
+  spread(doors:, edge: list.reverse(next), seen:, found:)
 }
 
 /// The rooms the doors were made with.

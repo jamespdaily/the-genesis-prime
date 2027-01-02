@@ -270,6 +270,9 @@ pub type Bot {
     visiting_from: Option(Int),
     /// The World of the last 0xAD read, none when none was.
     now_world: Option(Int),
+    /// The position of the last 0xAD read, none when none was: it tells a capital's rooms
+    /// from its open ground, which are one World.
+    now_at: Option(#(Float, Float, Float)),
     /// The last 0x636 read.
     control: Option(client_control_granted.ClientControlGranted),
     /// The health in the last 0x92f of the bot's own unit, none before one.

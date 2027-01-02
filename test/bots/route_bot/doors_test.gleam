@@ -386,10 +386,12 @@ pub fn a_place_with_no_way_back_is_no_door_test() -> Nil {
 pub fn a_row_that_lands_in_a_legs_world_is_no_door_test() -> Nil {
   // deadline: 20 s measured: the stored exits and pads over the fixture tables
   use <- owned_test.run(60_000)
-  // The ship of Creature2 51204 and the console 38482: each goes from one leg's ground to
-  // another's. A room's door lands in a leg's world too, and is a door.
-  assert list.map([51_204, 38_482], exit_class(_, malgrave))
+  // The ships of Creature2 51204 (Malgrave to Illium) and 47605 (Illium to Thayd) each go
+  // from one leg's ground to another's. The console 38482 lands in the World it stands in.
+  // A room's door lands in a leg's world too, and is a door.
+  assert [exit_class(51_204, malgrave), exit_class(47_605, illium)]
     == list.repeat(doors.NotUsed(doors.BetweenLegsGrounds), 2)
+  assert exit_class(38_482, malgrave) == doors.Inside
   assert exit_class(62_188, illium) == doors.Usable
   assert exit_class(62_189, reception) == doors.Usable
 }
@@ -435,7 +437,8 @@ pub fn each_stored_door_has_a_class_test() -> Nil {
       62_188,
       62_189,
     ]),
-    #(doors.NotUsed(doors.BetweenLegsGrounds), [
+    // The consoles of Malgrave and the ships that go from one place of a World to another.
+    #(doors.Inside, [
       38_466,
       38_467,
       38_481,
@@ -444,17 +447,20 @@ pub fn each_stored_door_has_a_class_test() -> Nil {
       46_792,
       46_796,
       46_797,
-      47_459,
       47_505,
-      47_605,
       47_606,
+      67_490,
+    ]),
+    // The ships from one World to another.
+    #(doors.NotUsed(doors.BetweenLegsGrounds), [
+      47_459,
+      47_605,
       51_202,
       51_204,
       51_207,
       51_208,
       67_487,
       67_488,
-      67_490,
       67_492,
       67_493,
       67_494,
@@ -464,14 +470,26 @@ pub fn each_stored_door_has_a_class_test() -> Nil {
   let named = list.flat_map(by_class, fn(row) { row.1 })
   assert list.sort(named, int.compare)
     == list.sort(list.map(exits, fn(exit) { exit.0 }), int.compare)
+  // Where each stands: the room doors in their rooms, the others on the open ground of the
+  // World their place file or the world database has them in. Northern Wilds (World 426) is
+  // one no stored exit lands in.
   let stands_in = fn(creature) {
     case creature {
       62_186 | 62_189 -> reception
       62_187 -> chamber
       62_159 -> ops_center
-      62_142 -> thayd
-      // Every other one stands on the open ground of a leg's world; Northern Wilds (World
-      // 426) is one no stored exit lands in.
+      62_142 | 47_459 | 51_207 | 67_487 | 67_488 | 67_490 -> thayd
+      47_505 | 47_605 | 47_606 | 51_202 | 67_492 | 67_493 | 67_494 -> illium
+      38_466
+      | 38_467
+      | 38_481
+      | 38_482
+      | 46_791
+      | 46_792
+      | 46_796
+      | 46_797
+      | 51_204
+      | 51_208 -> malgrave
       _ -> doors.Area(world: 426, room: None)
     }
   }

@@ -22,7 +22,7 @@
 -- Gap: the pods as the way out of Drusera's story worlds, the return to the capital's portal marker and the exit teleporters in Worlds 2352 and 2967 are guesses
 -- Gap: the way each portal and exit teleporter of Drusera's quests faces is a guess
 -- Gap: the last goal of Drusera's quests counts when the client says its world is loaded, not at the placement itself
--- Gap: the route bot can plan a way through Drusera's portals, but no leg of its route plays in a capital, so no run has gone through one
+-- Gap: the route bot goes through Drusera's portals only on a leg in that capital's own World, since it takes no ship there
 
 insert into content.spawn (
   source, entity_type, creature_id, world_id, area_id, x, y, z,

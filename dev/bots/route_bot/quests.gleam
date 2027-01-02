@@ -81,6 +81,19 @@ pub fn accept_from(
     True -> mentioned(bot, quest_id:)
     False -> bot
   }
+  accepted(bot, quest_id:)
+}
+
+/// Mentions the quest and accepts it where the bot stands, as a call gives it.
+pub fn accept_by_call(
+  bot bot: Bot,
+  quest_id quest_id: Int,
+) -> Result(Bot, Halt) {
+  accepted(mentioned(bot, quest_id:), quest_id:)
+}
+
+/// The accept of the quest, up to the state the server answers it with.
+fn accepted(bot: Bot, quest_id quest_id: Int) -> Result(Bot, Halt) {
   let bot = asking(bot)
   let #(accepted, have) =
     quest_bot.accept(

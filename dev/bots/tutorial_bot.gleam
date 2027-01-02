@@ -191,7 +191,7 @@ pub fn gaps() -> List(gap.Entry) {
     ),
     gap.Entry(
       area: "Route bot",
-      missing: "no quest is accepted by call, so the bot goes out of a world behind a door to take one that a player can take inside",
+      missing: "a quest whose call has rung is accepted where the bot stands only when none of its givers stands for it: else the bot goes to a giver, out of a world behind a door too",
     ),
     gap.Entry(
       area: "Route bot",
@@ -438,11 +438,7 @@ fn roam(bot: Bot) -> Result(Played, Stuck) {
 
 /// The turn the route gives for the plan's next action, carried out.
 fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
-  let sources =
-    quest_plan.Sources(
-      ..bot.env.sources,
-      here: option.map(bot.now_world, doors.ground),
-    )
+  let sources = quest_plan.Sources(..bot.env.sources, here: area_stood_in(bot))
   case quest_plan.next(sources:, log: bot.log) {
     quest_plan.Pass(..) as pass ->
       roam(Bot(..bot, log: quest_plan.sent(log: bot.log, action: pass)))
@@ -452,19 +448,25 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         _ -> True
       }
       let turn = going.route.turn(standing(bot:, going:, has_quest:))
-      // A hunt, a ride, a walk and an exit are in the leg's world, and so is the way to any
-      // door: away from it, what needs another world takes the way back.
-      let way_back: Option(doors.Door) = None
+      // A hunt, a ride, a walk and an exit are on the leg's ground, and so is the way to any
+      // door: away from it, what needs the ground takes the way back. A route that ends in a
+      // room leaves it too.
+      let way_back = way_back(sources:, log: bot.log)
+      let in_a_room = case sources.here {
+        Some(doors.Area(room: Some(_), ..)) -> True
+        Some(_) | None -> False
+      }
       case turn, way_back {
         HuntOne(..), Some(door)
         | RideTo(..), Some(door)
         | WalkTo(..), Some(door)
         | LeaveBy(..), Some(door)
-        -> step(bot, "the way back", door_step.back(_, door:), roam)
+        -> taken(bot, sources:, door:, action: quest_plan.Finished)
+        EndRoute, Some(door) if in_a_room ->
+          taken(bot, sources:, door:, action: quest_plan.Finished)
         PlayQuest, _ if has_quest ->
           case quest_plan.passage(sources:, log: bot.log, action:) {
-            quest_plan.By(door:) ->
-              step(bot, "the door", door_step.through(_, door:, action:), roam)
+            quest_plan.By(door:) -> taken(bot, sources:, door:, action:)
             quest_plan.Here | quest_plan.NoWay(..) ->
               step(
                 bot,
@@ -492,6 +494,51 @@ fn turned(bot: Bot, going: Going) -> Result(Played, Stuck) {
         }
       }
     }
+  }
+}
+
+/// The area of the last 0xAD the bot read, none before one.
+fn area_stood_in(bot: Bot) -> Option(doors.Area) {
+  use world <- option.then(bot.now_world)
+  use at <- option.map(bot.now_at)
+  doors.area_of(rooms: doors.rooms_of(bot.env.sources.doors), world:, at:)
+}
+
+/// The first door from where the bot stands to the leg's ground, none where it stands there
+/// and where no door it may press leads there.
+fn way_back(
+  sources sources: quest_plan.Sources,
+  log log: quest_plan.Log,
+) -> Option(doors.Door) {
+  use family <- option.then(sources.zone_family)
+  use here <- option.then(sources.here)
+  let ground = doors.ground(family.world_id)
+  use <- bool.guard(when: here == ground, return: None)
+  doors.next_door(
+    doors: quest_plan.opened(sources:, log:).doors,
+    from: here,
+    to: ground,
+  )
+}
+
+/// Goes through the door, and on with the route. A door that lands on the leg's ground is the
+/// way back there, which everything done there needs, so a run that cannot take it stops. A
+/// door onward or further in that moves nobody sets the action's quest aside.
+fn taken(
+  bot: Bot,
+  sources sources: quest_plan.Sources,
+  door door: doors.Door,
+  action action: quest_plan.Action,
+) -> Result(Played, Stuck) {
+  let onto_the_ground = case sources.zone_family {
+    Some(family) ->
+      doors.landing_area(doors: sources.doors, door:)
+      == doors.ground(family.world_id)
+    None -> False
+  }
+  case onto_the_ground {
+    True -> step(bot, "the way back", door_step.back(_, door:), roam)
+    False -> step(bot, "the door", door_step.through(_, door:, action:), roam)
   }
 }
 
@@ -1221,7 +1268,7 @@ fn carry_out(
   let before = bot.log
   let began = list.length(bot.chunks)
   let carried = case action {
-    quest_plan.AcceptByCall(..) -> Ok(bot)
+    quest_plan.AcceptByCall(quest_id:) -> quests.accept_by_call(bot:, quest_id:)
     quest_plan.Accept(quest_id:, givers:, mention:) ->
       quests.accept_from(bot:, givers:, quest_id:, mention:)
     quest_plan.Visit(place:, ..) ->
@@ -1303,8 +1350,10 @@ fn working_on(bot: Bot, action action: quest_plan.Action) -> Bot {
   use <- bool.guard(when: option.is_none(bot.going), return: bot)
   let working = quest_plan.named(action:)
   let spent = case action {
-    quest_plan.Accept(..) | quest_plan.TurnIn(..) | quest_plan.Hold(..) ->
-      set.new()
+    quest_plan.Accept(..)
+    | quest_plan.AcceptByCall(..)
+    | quest_plan.TurnIn(..)
+    | quest_plan.Hold(..) -> set.new()
     _ ->
       working
       |> option.then(fn(at) {
@@ -1392,6 +1441,7 @@ fn at_the_entry(
       asked: None,
       visiting_from: None,
       now_world: None,
+      now_at: None,
       control: None,
       health: None,
       credits: 0,

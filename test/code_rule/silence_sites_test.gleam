@@ -170,7 +170,8 @@ fn entering_rows() -> List(Row) {
 fn quests_rows() -> List(Row) {
   [
     Row("mentioned", ClassA, [0, 0, 0, 1, 0, 0]),
-    Row("accept_from", ClassB(["waiting.waited_for"]), [0, 0, 0, 2, 0, 0]),
+    Row("accept_from", ClassA, [0, 0, 0, 1, 0, 0]),
+    Row("accepted", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),
     Row("talk_for_objective", ClassB(["waiting.waited_for"]), [0, 0, 0, 1, 0, 0]),
     Row("turn_in", ClassA, [0, 0, 0, 1, 0, 0]),
     Row("handed_in", ClassA, [0, 0, 0, 1, 0, 0]),

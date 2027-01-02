@@ -64,7 +64,10 @@ fn planted(
       exits:,
       pads: list.append(pads, quest_plan_support.stored_pads()),
       stands: dict.from_list([
-        #(doors.ground(1061), set.from_list(quest_plan_support.ground_stands)),
+        #(
+          doors.ground(1061),
+          set.from_list([46_791, ..quest_plan_support.ground_stands]),
+        ),
         #(doors.ground(lab), set.from_list(quest_plan_support.lab_stands)),
       ]),
       rooms: quest_plan_support.rooms(),

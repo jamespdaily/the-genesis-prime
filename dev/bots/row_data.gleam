@@ -18,6 +18,7 @@
 import bots/bot_measure.{type Row}
 import bots/fight_plan
 import bots/quest_plan
+import bots/route_bot
 import bots/route_bot/doors
 import genesis_prime/character/quest/quest_log
 import genesis_prime/data/table/character_creation as creation_table
@@ -343,6 +344,11 @@ pub fn setup(
     sources: quest_plan.Sources(
       ..sources(tables:, settings:, veteran_landing: landing),
       zone_family: Some(family),
+      story: set.from_list(
+        route_bot.story_quests(side: route_bot.side_of(
+          faction_id: row.faction_id,
+        )),
+      ),
     ),
     spawns: set.union(
       creatures_in(settings:, world_id: start_place.training_world),

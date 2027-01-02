@@ -3,6 +3,7 @@
 ////
 //// ```
 //// wait out the fight ─▶ a creature: press ─▶ a question? yes (0x805) : its cast time passes
+////                    ├▶ a portal: use (0xB3)
 ////                    └▶ a pad: within 2 m? step off ─▶ step on
 ////                   ─▶ the timers of 0 ms ─▶ wait for a 0xAD
 //// ```
@@ -13,7 +14,7 @@
 //// | What goes wrong | What happens |
 //// |---|---|
 //// | A fight does not end, no unit stands, a refused press, a broken cast, nobody is moved | A door is tried twice, then its quest is set aside by the door's name. A start exit is tried once and marked tried. |
-//// | The way back fails | The run stops and says so. |
+//// | The last door back to the leg's ground fails | The run stops and says so. |
 //// | The bot dies at the door | The death is answered, and the three-deaths rule stays. |
 //// | The bot dies on the way back | The death is answered, and the third stops the run. |
 //// | A move is read in the rest steps or in the step off a pad | Nothing more is pressed or stepped on. |
@@ -32,6 +33,7 @@ import bots/route_bot/fights
 import bots/route_bot/hearing
 import bots/route_bot/moving
 import bots/route_bot/presses
+import bots/route_bot/quests
 import bots/route_bot/stops.{StuckAfterTheLanding}
 import bots/route_bot/waiting
 import bots/silence
@@ -191,7 +193,14 @@ fn once(bot: Bot, way: fn(Bot) -> Result(Bot, Halt)) -> Result(Bot, Halt) {
 
 fn by(bot: Bot, door door: Door) -> Result(Bot, Halt) {
   case door {
-    Door(way: Pressed(creature:), ..) -> press_through(bot, creature:)
+    Door(way: Pressed(creature:), ..) ->
+      case quest_plan.portal(tables: bot.env.sources.tables, creature:) {
+        // A portal has no spell to cast: the client uses it.
+        True ->
+          quests.use_creature(bot:, creature:)
+          |> result.map(moved_after_the_timers)
+        False -> press_through(bot, creature:)
+      }
     Door(way: Stepped(pad:), ..) -> Ok(step_onto(bot, pad:))
   }
 }
