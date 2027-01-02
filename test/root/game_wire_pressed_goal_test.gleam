@@ -213,9 +213,12 @@ fn assert_only_seen(
     bag_index: fight_bot.paralytic_surge.bag_index,
     target: unit.unit_id,
   )
+  let #(taken, have) =
+    game_client.read_until_pong(game: play.game, have:, number: 1)
   driven_time.advance(time: play.time, ms: 2000)
-  let #(struck, have) =
+  let #(after, have) =
     game_wire_support.read_settled(time: play.time, game: play.game, have:)
+  let struck = list.append(taken, after)
   assert !fight_bot.struck_or_missed(struck, unit.unit_id)
     as "no strike takes it"
   assert !list.any(list.append(pressed.frames, struck), destroys(
