@@ -25,7 +25,6 @@
 -- Gap: without the world database the door into the reception (62188) does not stand, so the Dominion's receiver cannot be reached
 -- Gap: the last goal of quests 10096 and 10097, the way through the Alpha Sanctum, counts a second press of the portal about 30 seconds after the first, as the Alpha Sanctum is not played
 -- Gap: the teleporters in the receivers' rooms for quests 9501 and 9502 lead nowhere
--- Gap: the route bot presses no door of the receivers' rooms, so its survey stops at their hand-ins
 
 insert into content.spawn (
   source, entity_type, creature_id, world_id, area_id, x, y, z,

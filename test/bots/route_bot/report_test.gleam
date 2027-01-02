@@ -8,6 +8,7 @@ import bots/fight_plan
 import bots/quest_plan.{Aside, Declined, GiverHidden, GiverNotSpawned, Refusals}
 import bots/route_bot
 import bots/route_bot/bot_state
+import bots/route_bot/doors
 import bots/route_bot/report.{
   Bot, Heard, MarkedDone, NeverOffered, NotSettled, Server, SetAside, Stood,
   TypedLevel, Walked,
@@ -672,4 +673,29 @@ pub fn a_result_line_of_a_new_character_keeps_its_level_with_no_stand_in_test() 
   let assert [unaided, reached, ..] =
     result_fields(walked, report.RuleStopped(route_bot.Reached))
   assert [unaided, reached] == ["6.10", "8.00"]
+}
+
+pub fn a_quest_no_door_leads_to_is_never_offered_by_its_place_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let refusals =
+    Refusals(..quest_plan.no_refusals, refused: [
+      quest_plan.NoDoor(8870, doors.Area(22, Some(doors.Chamber))),
+    ])
+  let listed = [
+    NeverOffered(
+      reason: "no door leads to the Enigma Chamber under World 22",
+      quests: [8870],
+      experience: total([8870]),
+    ),
+  ]
+  list.each([False, True], fn(moved_on) {
+    assert report.never_offered(
+        tables: fixture_tables.shared(),
+        refusals:,
+        aside: [],
+        moved_on:,
+      )
+      == listed
+      as "listed by its place, and never as not needed"
+  })
 }
