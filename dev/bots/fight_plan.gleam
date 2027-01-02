@@ -1110,7 +1110,7 @@ pub fn left_words(why why: LeftOut) -> String {
     LyingBody -> "no player can strike"
     OutOfReach -> "the bot cannot kill"
     FightGivenUp -> "the bot gave up a fight on"
-    KilledTheBot -> ""
+    KilledTheBot -> "the bot was killed by"
   }
 }
 
