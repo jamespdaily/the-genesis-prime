@@ -848,6 +848,70 @@ pub fn a_cast_that_holds_both_a_broken_and_a_kept_source_loses_both_with_its_nod
     as "the node leaves the caster and takes the cast's two sources with it"
 }
 
+// ---- a stealth with a time ----
+
+/// The spell of base 3 holding the Stealth row the load plans for Spell4Effects 182477's
+/// values: 3000 ms, kept on damage.
+fn timed() -> Spell {
+  let assert Ok(spell) =
+    spell_tables.planned_strike_on(
+      base: spell_tables.strike_tables(),
+      effect: spell_tables.timed_stealth_row(),
+    )
+    as "a Stealth row with a time is planned"
+  support.stealthing(
+    spell4_id: 34_970,
+    base: 3,
+    rows: spell_plan.payloads(spell:, as_kind: spell_plan.as_stealth),
+  )
+}
+
+/// The state after a press of the timed stealth at 1000 ms, with the press's effects.
+fn timed_pressed() -> #(State, List(Effect)) {
+  support.press_by(
+    caster: caster(),
+    plans: plans_of([timed()]),
+    state: cast_state.new(),
+    bag: bag_of_base_3,
+    at: 1000,
+  )
+}
+
+/// The state and effects of the end of the node 3000 ms after the go at 1000 ms.
+fn timed_ended(
+  state state: State,
+  pressed pressed: List(Effect),
+) -> #(State, List(Effect)) {
+  let assert Ok(#(ending, _)) =
+    list.find(support.started_timers(effects: pressed), fn(started) {
+      started.1 == 3000
+    })
+    as "the node asks to end after its 3000 ms"
+  support.fired(state:, timer: ending, at: 4000)
+}
+
+pub fn a_timed_stealth_tells_the_client_its_start_and_its_end_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, pressed) = timed_pressed()
+  assert changes(effects: pressed) == [True]
+    as "the go enters stealth (Spell4Effects.effectType.83, 0x8f5)"
+  assert cast_state.stealthed(cast: state)
+  let #(state, effects) = timed_ended(state:, pressed:)
+  assert changes(effects:) == [False] as "the end of its time leaves stealth"
+  assert !cast_state.stealthed(cast: state)
+}
+
+pub fn damage_does_not_end_a_timed_stealth_that_is_kept_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let #(state, pressed) = timed_pressed()
+  let #(state, effects) = damaged(state:, at: 2000)
+  assert effects == [] as "dataBits02 1: damage does not end it"
+  assert cast_state.stealthed(cast: state)
+  let #(state, effects) = timed_ended(state:, pressed:)
+  assert changes(effects:) == [False] as "it still ends at its time"
+  assert !cast_state.stealthed(cast: state)
+}
+
 // ---- RemoveStealth ----
 
 pub fn a_remove_stealth_row_on_the_caster_ends_a_broken_source_and_a_kept_one_with_one_change_test() -> Nil {

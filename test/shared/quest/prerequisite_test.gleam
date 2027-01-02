@@ -679,15 +679,15 @@ pub fn the_types_the_server_decides_are_those_is_read_names_test() -> Nil {
     })
     == [
       0, 1, 2, 3, 4, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17, 19, 21, 22, 23, 26,
-      27, 28, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 47, 50, 52, 56,
-      57, 58, 59, 60, 64, 68, 69, 71, 72, 73, 74, 75, 76, 77, 83, 86, 87, 94,
+      27, 28, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 47, 50, 52,
+      56, 57, 58, 59, 60, 64, 68, 69, 71, 72, 73, 74, 75, 76, 77, 83, 86, 87, 94,
       102, 108, 109, 116, 117, 118, 119, 123, 125, 129, 130, 132, 142, 143, 144,
       156, 157, 158, 161, 165, 167, 170, 177, 179, 181, 190, 193, 194, 195, 201,
       202, 203, 204, 214, 221, 227, 231, 232, 239, 243, 245, 246, 247, 249, 250,
       257, 258, 269, 273, 274, 275, 282, 284, 288, 290, 295, 296, 297, 298, 299,
       300,
     ]
-    as "the types the server reads (1 to 4, 6, 7, 10, 11, 12, 13, 14, 15, 16, 19, 22, 23, 26 to 28, 30, 33 to 40, 43, 44, 47, 50, 52, 56, 59, 60, 64, 68, 69, 71, 73, 74, 76, 77, 83, 86, 87, 94, 102, 108, 109, 116, 117, 118, 119, 123, 125, 129, 130, 142, 143, 167, 170, 177, 179, 190, 193, 194, 195, 201, 203, 204, 214, 221, 227, 231, 232, 239, 243, 245, 246, 250, 269, 273, 275, 288, 290, 295; Prerequisite.prerequisiteTypeId.1, .2, .3, .4, .6, .7, .10, .11, .12, .13, .14, .16, .19, .22, .26, .27, .30, .38, .39, .40, .43, .44, .47, .52, .56, .60, .64, .68, .69, .74, .76, .77, .83, .86, .87, .94, .102, .108, .109, .116, .117, .118, .119, .123, .129, .130, .142, .143, .167, .170, .177, .190, .193, .194, .195, .201, .203, .204, .214, .221, .227, .231, .232, .239, .243, .245, .246, .250, .269, .273, .275.account_items, .288, .290, .295) and the types the client's check has no case for, which it fails as the client does (0x1404a2100: 0, those 24 and those above 295)"
+    as "the types the server reads (1 to 4, 6, 7, 10, 11, 12, 13, 14, 15, 16, 19, 22, 23, 26 to 28, 30, 31, 33 to 40, 43, 44, 47, 50, 52, 56, 59, 60, 64, 68, 69, 71, 73, 74, 76, 77, 83, 86, 87, 94, 102, 108, 109, 116, 117, 118, 119, 123, 125, 129, 130, 142, 143, 167, 170, 177, 179, 190, 193, 194, 195, 201, 203, 204, 214, 221, 227, 231, 232, 239, 243, 245, 246, 250, 269, 273, 275, 288, 290, 295; Prerequisite.prerequisiteTypeId.1, .2, .3, .4, .6, .7, .10, .11, .12, .13, .14, .16, .19, .22, .26, .27, .30, .31, .38, .39, .40, .43, .44, .47, .52, .56, .60, .64, .68, .69, .74, .76, .77, .83, .86, .87, .94, .102, .108, .109, .116, .117, .118, .119, .123, .129, .130, .142, .143, .167, .170, .177, .190, .193, .194, .195, .201, .203, .204, .214, .221, .227, .231, .232, .239, .243, .245, .246, .250, .269, .273, .275.account_items, .288, .290, .295) and the types the client's check has no case for, which it fails as the client does (0x1404a2100: 0, those 24 and those above 295)"
 }
 
 pub fn is_read_is_true_for_a_type_exactly_when_condition_of_decodes_it_or_it_needs_a_named_row_test() -> Nil {
@@ -707,9 +707,10 @@ pub fn is_read_is_true_for_a_type_exactly_when_condition_of_decodes_it_or_it_nee
     as "a check of the character leaves type 170 unread"
   list.each(types_up_to_300(), fn(type_id) {
     let needs_a_row = list.contains(prerequisite.row_named_types, type_id)
-    // Type 170 is decided only by a press of a unit, which holds the client's active
-    // interaction, so a check of the character leaves it unread.
-    let only_a_press = type_id == 170
+    // Types 170 and 31 are decided only by a player's press, which holds the client's
+    // active interaction and the units the player is shown, so a check of the character
+    // leaves them unread.
+    let only_a_press = type_id == 170 || type_id == 31
     assert prerequisite.is_read(type_id:)
       == { needs_a_row || only_a_press || !unread_when_loaded(type_id) }
       as "a type that needs a named row is read, as its decode reads the row; any other type is read exactly when the row of one such condition has no unread type: `is_read` and the load say the same"
