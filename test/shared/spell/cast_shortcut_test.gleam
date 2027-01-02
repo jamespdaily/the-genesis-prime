@@ -25,6 +25,7 @@ import genesis_prime/data/message/cast_result
 import genesis_prime/data/world/start_place
 import genesis_prime/shared/creature/creature_combat.{Attackable, Hostile}
 import genesis_prime/shared/item/item_property
+import genesis_prime/shared/quest/prerequisite as prerequisite_rule
 import genesis_prime/shared/spell/activate.{type Target, Body, Usable}
 import genesis_prime/shared/spell/spell_plan
 import genesis_prime/shared/spell/target_mechanic
@@ -56,8 +57,10 @@ import genesis_prime/data/table/spell4
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/shared/creature/creature_path
 import gleam/dict
+import gleam/float
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
+import gleam/result
 import gleam/set.{type Set}
 import gleam/string
 import support/place_support
@@ -121,6 +124,9 @@ type Unit {
     held: List(CrowdControlState),
     /// A harvest node the caster may not gather.
     barred: Bool,
+    /// The health and maximum health the caster's picture holds of it, none when no news
+    /// told its maximum.
+    health: Option(prerequisite_rule.Vital),
   )
 }
 
@@ -143,6 +149,7 @@ fn unit(id unit_id: Int, of creature_id: Int, at gap: Float) -> Unit {
     in_combat: False,
     held: [],
     barred: False,
+    health: None,
   )
 }
 
@@ -220,6 +227,25 @@ fn target_of(scene scene: Scene) -> fn(Int) -> Target {
   }
 }
 
+/// The standing caster with the health its picture holds of the scene's creatures.
+fn caster_seeing(scene scene: Scene) -> cast_state.Caster {
+  cast_state.Caster(
+    ..support.caster(),
+    creatures_health: list.filter_map(scene.units, fn(unit) {
+        option.to_result(unit.health, Nil)
+        |> result.map(fn(vital) {
+          let health =
+            shown.CreatureHealth(
+              health: float.truncate(vital.current),
+              maximum: Some(float.truncate(vital.maximum)),
+            )
+          #(unit.unit_id, health)
+        })
+      })
+      |> dict.from_list,
+  )
+}
+
 /// The press of the spell by the standing caster, who holds these buttons and sees this
 /// scene.
 fn press_in(
@@ -240,7 +266,7 @@ fn press_in(
       spell4_id:,
       target:,
     )),
-    caster: support.caster(),
+    caster: caster_seeing(scene:),
     shortcuts:,
     held:,
     activations: activate.activations(tables: fixture_tables.shared()),
@@ -1280,12 +1306,54 @@ pub fn a_target_check_on_a_faction_judges_the_pressed_creatures_own_test() -> Ni
     as "the condition is read, so no warning about an unread condition is written"
 }
 
+pub fn a_shortcut_cast_reads_the_health_of_its_target_test() -> Nil {
+  use <- owned_test.run(10_000)
+  // Spell4 43164's TargetCast is Prerequisite 17071: a Defiled Protector (Creature2 41884)
+  // at 50 % health or less.
+  let at_health = fn(current) {
+    let protector =
+      Unit(
+        ..unit(id: 911, of: 41_884, at: 5.0),
+        health: Some(prerequisite_rule.Vital(current:, maximum: 100_000.0)),
+      )
+    press_at(
+      scene: Scene(..nothing_shown(), units: [protector]),
+      state: cast_state.new(),
+      spell4_id: 43_164,
+      target: 911,
+      at: 1000,
+    ).1
+  }
+  let above = at_health(51_000.0)
+  assert support.refusal_results(effects: above)
+    == [code(cast_result.PrereqTargetCast)]
+    as "51 % is refused 281"
+  assert support.warning_lines(effects: above) == []
+    as "the condition is read, so no warning about an unread condition is written"
+  let at_the_limit = at_health(50_000.0)
+  assert support.refusal_results(effects: at_the_limit) == []
+    as "50 % is accepted"
+  assert support.ids(frames: support.writes(effects: at_the_limit)) == [0x07FD]
+    as "the caster is told its cast started"
+}
+
 pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -> Nil {
   use <- owned_test.run(10_000)
+  // The server reads the health condition of Spell4 43164's TargetCast, so its first
+  // condition, Prerequisite 17071's type 71, is replaced by one of type 188, which the
+  // server does not read.
+  use tables <- fixture_tables.changed(table: "Prerequisite", id: 17_071, with: [
+    #("prerequisiteTypeId0", Integer(188)),
+    #("prerequisiteComparisonId0", Integer(1)),
+    #("value0", Integer(0)),
+    #("objectId0", Integer(0)),
+  ])
+  let shortcuts = shortcut_spell.shortcuts(tables:)
   let scene =
     Scene(..nothing_shown(), units: [unit(id: 911, of: 41_884, at: 5.0)])
   let #(state, first) =
-    press_at(
+    press_at_with(
+      shortcuts:,
       scene:,
       state: cast_state.new(),
       spell4_id: 43_164,
@@ -1294,9 +1362,9 @@ pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -
     )
   assert support.refusal_results(effects: first)
     == [code(cast_result.PrereqTargetCast)]
-    as "Spell4 43164's TargetCast is Prerequisite 17071, whose first condition is type 71, which the server does not read: refused as the cast cannot be judged"
+    as "a condition of a type the server does not read: refused as the cast cannot be judged"
   let assert [line] = support.warning_lines(effects: first)
-  assert string.contains(line, "43164") && string.contains(line, "71")
+  assert string.contains(line, "43164") && string.contains(line, "188")
     as "the log names the spell and the type"
   assert string.ends_with(
       line,
@@ -1305,7 +1373,14 @@ pub fn a_target_condition_the_server_does_not_hold_refuses_as_not_built_test() -
     && !string.contains(line, "#")
     as "the log says what is missing, a prerequisite type the server does not read, and names no issue"
   let #(_, second) =
-    press_at(scene:, state:, spell4_id: 43_164, target: 911, at: 2000)
+    press_at_with(
+      shortcuts:,
+      scene:,
+      state:,
+      spell4_id: 43_164,
+      target: 911,
+      at: 2000,
+    )
   assert support.refusal_results(effects: second)
     == [code(cast_result.PrereqTargetCast)]
     && support.warning_lines(effects: second) == []

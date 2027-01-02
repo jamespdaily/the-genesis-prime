@@ -52,6 +52,7 @@ import genesis_prime/data/message/quest_accept.{QuestAccept}
 import genesis_prime/data/message/spell_cast_confirmed
 import genesis_prime/data/message/spell_cast_refused
 import genesis_prime/data/message/unit_position_command.{UnitPositionCommand}
+import genesis_prime/data/message/unit_property.{UnitProperty}
 import genesis_prime/data/table/loader/store as store_tables
 import genesis_prime/map/message.{ObjectsUnseen}
 import genesis_prime/platform/socket/frame.{type Frame}
@@ -932,10 +933,11 @@ const tool_objective = 7367
 
 const tool_spell = 28_447
 
-/// The press of the tool at this unit, run to the end of its cast: the frames about the quest,
-/// the button and the refusals.
+/// The press of the tool `spell4_id` at this unit, run to the end of its cast: the frames
+/// about the quest, the button and the refusals.
 fn pressed_tool(
   state state: game_connection.State,
+  spell4_id spell4_id: Int,
   ms ms: Int,
   unit_id unit_id: Int,
   client_cast_id client_cast_id: Int,
@@ -943,7 +945,7 @@ fn pressed_tool(
   pressed_and_kept(
     state:,
     ms:,
-    press: press_at(spell4_id: tool_spell, unit_id:, client_cast_id:),
+    press: press_at(spell4_id:, unit_id:, client_cast_id:),
     until_ms: ms + 4999,
     keeping: [0x07FC, 0x0361, 0x035C, 0x0176],
   )
@@ -1030,7 +1032,13 @@ pub fn a_type_5_tool_row_gives_its_button_counts_each_press_and_sends_the_progre
       ),
     ])
   let #(state, outside) =
-    pressed_tool(state:, ms: 0, unit_id: 45, client_cast_id: 6)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 0,
+      unit_id: 45,
+      client_cast_id: 6,
+    )
   let assert [#(0x07FC, refusal)] = outside
     as "opcode.0x7fc alone: a press at a unit outside the cast group is refused and counts nothing"
   let assert Ok(refused) = spell_cast_refused.decode(refusal)
@@ -1039,27 +1047,63 @@ pub fn a_type_5_tool_row_gives_its_button_counts_each_press_and_sends_the_progre
     && cast_result.to_value(refused.result) == 89
     as "opcode.0x7fc {6, 28447, 89}: Creature2 41604 is not in the cast group 2049 (cast result 89, 0x1403b44b0)"
   let #(state, first) =
-    pressed_tool(state:, ms: 5000, unit_id: 40, client_cast_id: 7)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 5000,
+      unit_id: 40,
+      client_cast_id: 7,
+    )
   assert first == [progress_of(quest: tool_quest, progress: 1)]
     as "opcode.0x361 {5041, 0, 1}: the first unit of the pane counts one of the 5"
   let #(state, again) =
-    pressed_tool(state:, ms: 10_000, unit_id: 40, client_cast_id: 8)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 10_000,
+      unit_id: 40,
+      client_cast_id: 8,
+    )
   assert again == []
     as "the same unit counts once: its second press writes no frame about the quest"
   let #(state, second) =
-    pressed_tool(state:, ms: 15_000, unit_id: 41, client_cast_id: 9)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 15_000,
+      unit_id: 41,
+      client_cast_id: 9,
+    )
   assert second == [progress_of(quest: tool_quest, progress: 2)]
     as "opcode.0x361 {5041, 0, 2}: a second unit counts again"
   let #(state, third) =
-    pressed_tool(state:, ms: 20_000, unit_id: 42, client_cast_id: 10)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 20_000,
+      unit_id: 42,
+      client_cast_id: 10,
+    )
   assert third == [progress_of(quest: tool_quest, progress: 3)]
     as "opcode.0x361 {5041, 0, 3}"
   let #(state, fourth) =
-    pressed_tool(state:, ms: 25_000, unit_id: 43, client_cast_id: 11)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 25_000,
+      unit_id: 43,
+      client_cast_id: 11,
+    )
   assert fourth == [progress_of(quest: tool_quest, progress: 4)]
     as "opcode.0x361 {5041, 0, 4}"
   let #(_, last) =
-    pressed_tool(state:, ms: 30_000, unit_id: 44, client_cast_id: 12)
+    pressed_tool(
+      state:,
+      spell4_id: tool_spell,
+      ms: 30_000,
+      unit_id: 44,
+      client_cast_id: 12,
+    )
   assert last
     == [
       progress_of(quest: tool_quest, progress: 5),
@@ -1636,4 +1680,103 @@ pub fn a_login_with_two_summons_keeps_the_count_and_the_button_test() -> Nil {
   let #(_, third) = summoned(state:, ms: 0, client_cast_id: 1)
   assert third == [progress_of(quest: robot_quest, progress: 3)]
     as "the count of 2 is kept: the next summon is the third"
+}
+
+/// Quest2 8604's objective 15363 (type 11, count 8), its tool Spell4 43164 (castTime 2000,
+/// range 15.0, TargetCast Prerequisite 17071: health at 50 % or less and not under 43164),
+/// and its creature.
+const plan_quest = 8604
+
+const plan_goal = 15_363
+
+const reboot_spell = 43_164
+
+/// A Defiled Protector (Creature2 41884: display 28909) as unit 40, told a maximum health of
+/// 100 (property 7) and a health of 50.
+fn wounded_protector(
+  state state: game_connection.State,
+) -> game_connection.State {
+  let bits = float32.to_bits(100.0)
+  shown(state:, events: [
+    appears_at_ten(
+      unit_id: 40,
+      creature_id: 41_884,
+      display_info_id: 28_909,
+      outfit_info_id: 0,
+      hit_radius: 1.0,
+    ),
+    connection_support.news_sent_by_a_peer(
+      unit_id: 40,
+      news: unit_news.PropertiesChanged(properties: [
+        UnitProperty(property_id: 7, base: bits, value: bits),
+      ]),
+    ),
+    connection_support.news_sent_by_a_peer(
+      unit_id: 40,
+      news: unit_news.Health(health: 50, dead: False),
+    ),
+  ])
+}
+
+pub fn a_wounded_unit_takes_its_tool_once_until_it_is_removed_test() -> Nil {
+  use <- owned_test.run(20_000)
+  // The server counts a stand of objective 15363 again: 2 stands for a count of 8.
+  let settings =
+    connection_state.Settings(
+      ..connection_support.settings(),
+      reused_unit_objectives: set.from_list([plan_goal]),
+    )
+  let #(state, _) =
+    connection_support.entered_as_with_quests_in(
+      settings:,
+      character: Character(
+        ..connection_support.world_character(),
+        level: 49,
+        faction_id: 167,
+      ),
+      quests: [quest_support.accepted(quest_id: plan_quest, progress: [0])],
+    )
+  let #(state, first) =
+    pressed_tool(
+      state: wounded_protector(state:),
+      spell4_id: reboot_spell,
+      ms: 0,
+      unit_id: 40,
+      client_cast_id: 7,
+    )
+  assert first == [progress_of(quest: plan_quest, progress: 1)]
+    as "opcode.0x361 {8604, 0, 1}: 50 % is accepted and the go counts"
+  let #(state, again) =
+    pressed_tool(
+      state:,
+      spell4_id: reboot_spell,
+      ms: 5000,
+      unit_id: 40,
+      client_cast_id: 8,
+    )
+  let assert [#(0x07FC, refusal)] = again
+    as "opcode.0x7fc alone: the unit is already under Spell4 43164, so it counts nothing"
+  let assert Ok(refused) = spell_cast_refused.decode(refusal)
+  assert refused.client_cast_id == 8
+    && cast_result.to_value(refused.result) == 281
+    as "opcode.0x7fc {8, 43164, 281}: Prerequisite 17071's second condition"
+  // The unit dies, its body is removed, and it respawns under the same unit id.
+  let state =
+    shown(state:, events: [
+      connection_support.news_sent_by_a_peer(unit_id: 40, news: unit_news.Died),
+      connection_support.news_sent_by_a_peer(
+        unit_id: 40,
+        news: unit_news.Removed,
+      ),
+    ])
+  let #(_, respawned) =
+    pressed_tool(
+      state: wounded_protector(state:),
+      spell4_id: reboot_spell,
+      ms: 10_000,
+      unit_id: 40,
+      client_cast_id: 9,
+    )
+  assert respawned == [progress_of(quest: plan_quest, progress: 2)]
+    as "opcode.0x361 {8604, 0, 2}: the body that respawns holds no Spell4 43164"
 }
