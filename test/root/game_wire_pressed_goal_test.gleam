@@ -12,22 +12,17 @@
 //// - Quest state 2 is Achieved.
 //// Every wait is for bytes the server writes, with a deadline a passing test never reaches.
 
-import bots/bot_frames
 import bots/game_client
-import bots/quest_bot
-import genesis_prime/data/message/quest_objective_progress
 import genesis_prime/data/message/unit_create_harvest
-import genesis_prime/data/message/unit_create_static
 import genesis_prime/platform/socket/frame.{type Frame}
 import gleam/float
 import gleam/int
 import gleam/list
 import gleam/result
 import support/character_tables
-import support/driven_time
-import support/game_wire_support.{read_settled}
+import support/game_wire_support
 import support/login_support
-import support/played_wire_support.{type Play, moved, struck_dead, told_state}
+import support/played_wire_support.{moved, struck_dead, told_state}
 import tools/owned_test
 import unitest
 
@@ -85,20 +80,17 @@ pub fn quest_6155_is_finished_by_pressing_twelve_supplies_test() -> Nil {
       ),
     )
   let units =
-    list.map(supply_places, fn(at) {
-      let assert Ok(unit_id) = supply_at(play.seen, at)
-        as "the supply is in sight"
-      unit_id
-    })
+    played_wire_support.statics(play.seen, supplies)
+    |> list.map(fn(unit) { unit.unit_id })
   assert list.length(list.unique(units)) == 12 as "twelve supplies stand"
 
   let #(play, frames) =
     list.index_fold(units, #(play, []), fn(done, unit_id, index) {
       let #(play, frames) = done
-      let #(pressed, play) = used(play, unit_id, index + 1)
+      let #(pressed, play) = played_wire_support.used(play, unit_id, index + 1)
       #(play, list.append(frames, pressed))
     })
-  assert progress(frames, supplies_quest)
+  assert played_wire_support.progress_in(frames, supplies_quest)
     == list.map([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], fn(count) {
       #(0, count)
     })
@@ -143,27 +135,13 @@ pub fn quest_7728_is_finished_by_breaking_three_crystals_test() -> Nil {
       let #(play, fought) = struck_dead(play, unit_id, at, clock + 500)
       #(play, list.append(frames, fought))
     })
-  assert progress(frames, crystals_quest) == [#(0, 10), #(1, 10), #(2, 10)]
+  assert played_wire_support.progress_in(frames, crystals_quest)
+    == [#(0, 10), #(1, 10), #(2, 10)]
     as "each crystal gives the ten fragments of its own goal"
   assert told_state(frames, crystals_quest, 2)
     as "the third crystal makes the quest Achieved"
   game_client.close(play.game)
   login_support.stop(started)
-}
-
-/// The unit of the supplies created within 0.5 m of the place.
-fn supply_at(
-  frames: List(Frame),
-  at: #(Float, Float, Float),
-) -> Result(Int, Nil) {
-  game_wire_support.creates(frames:, decode: unit_create_static.decode)
-  |> list.find(fn(unit) {
-    let stood = game_client.placed_by_tail(tail: unit.tail)
-    unit.creature_id == supplies
-    && float.absolute_value(stood.0 -. at.0) <. 0.5
-    && float.absolute_value(stood.2 -. at.2) <. 0.5
-  })
-  |> result.map(fn(unit) { unit.unit_id })
 }
 
 /// The unit of the crystal of the creature.
@@ -203,31 +181,4 @@ fn stand(
   <> ", "
   <> int.to_string(faction)
   <> ", 0, 0, false)"
-}
-
-/// What the server wrote for a use of the unit and for the 2 s of its cast.
-fn used(play: Play, unit_id: Int, client_cast_id: Int) -> #(List(Frame), Play) {
-  let #(pressed, have) =
-    quest_bot.activate(
-      game: play.game,
-      have: play.have,
-      read: played_wire_support.reading(play.time),
-      client_cast_id:,
-      unit_id:,
-    )
-  let assert [_] = pressed.confirmed as "the server takes the press"
-  driven_time.advance(time: play.time, ms: 2000)
-  let #(cast, have) = read_settled(time: play.time, game: play.game, have:)
-  #(list.append(pressed.frames, cast), played_wire_support.Play(..play, have:))
-}
-
-/// The objective index and the progress of each 0x361 of the quest.
-fn progress(frames: List(Frame), quest_id: Int) -> List(#(Int, Int)) {
-  bot_frames.decoded(
-    frames,
-    quest_objective_progress.message_id,
-    quest_objective_progress.decode,
-  )
-  |> list.filter(fn(told) { told.quest_id == quest_id })
-  |> list.map(fn(told) { #(told.objective_index, told.progress) })
 }
