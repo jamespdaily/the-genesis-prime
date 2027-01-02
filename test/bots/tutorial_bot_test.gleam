@@ -8127,16 +8127,12 @@ pub fn route_run_at(
   )
 }
 
-/// The sources of the Exile in the Northern Wilds with a spawn of these creatures. The call
-/// of quest 4526 (CommunicatorMessages 2082, which rings anywhere in World 426) delivers
-/// nothing here: its giver is in no spawn of these runs, so a route would take it by its call
-/// ahead of the quest each run is about.
+/// The Northern Wilds with a spawn of these creatures and no call of quest 4526.
 fn wilds_sources(spawned spawned: List(Int)) -> quest_plan.Sources {
-  quest_plan_support.zone_sources_over(
-    tables: fixture_tables.stored_changes(name: "wilds_uncalled", edits: [
-      #("CommunicatorMessages", 2082, [#("questIdDelivered", Integer(0))]),
-    ]),
-    spawned: set.from_list(spawned),
+  tutorial_bot_support.wilds_sources(
+    name: "wilds_uncalled",
+    edits: [],
+    spawned:,
   )
 }
 

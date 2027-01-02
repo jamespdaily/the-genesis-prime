@@ -6,8 +6,9 @@
 ////   (WorldLocation2 16876, 23356 and 25102).
 //// - The world database's spawns: where the other starters stand.
 //// - A decision of 2026-12-30: one player of the quest's level can win a guessed wave alone.
-//// - Events 92, 97, 98, 148, 156, 285, 289, 334, 365, 366 and 451 come from recordings of
-////   retail or its beta, so players won them; the waves of the others are guesses.
+//// - Events 92, 97, 98, 148, 156, 224, 234, 285, 289, 334, 348, 365, 366 and 451 come from
+////   recordings of retail or its beta, so players won them; the waves of the others are
+////   guesses.
 //// - `Creature2.uiFlags` 0x4000: the client refuses a player's target at such a creature.
 //// - Creature2 40945, the Locked Cryo Pod: CreationTypeEnum 20, so it stands as unit type
 ////   32, and its activate spell is Spell4 1817. Quest 8127's goals are the use of it (12) and
@@ -35,6 +36,18 @@
 ////   the Hybridization Console (Creature2 39072). Creature2 58986, the Luminai Prototype, has
 ////   difficulty 4; its two kinds of failed prototype, 58984 and 58985, difficulty 2. The
 ////   room's floor is at -995.5 to -995.6 in the client's files.
+//// - The goals 9933 and 9972 (events 507 and 508) name Corporal Harlock (Creature2 27395)
+////   and Private Paxton (29321). TargetGroup 6779 holds the creatures of Wilderrun's event
+////   419, and TargetGroup 8926 the boss of Malgrave's event 348 (Creature2 34802).
+//// - Creature2 38659 and 40061 are both named Flamewalker Console: 38659's description says
+////   it starts quest 7940's holdout, and 40061 is the object of goals 15688 and 15689.
+////   WorldLocation2 30753 marks goal 14246, quest 7940's holdout.
+//// - The Mysterious Stone Heads 27364 and 40734 have no activate spell and give quests 6441
+////   and 8029, whose goals are events 449 and 448.
+//// - Quest 7145's goals: 13188, a use of the Thumper (Creature2 34831), then 13187, event
+////   348.
+//// - The Leaking Soulrot Canister (58904) and two units beside it stand at -572.07 to
+////   -572.23 in the world database.
 
 import character/world_entry_support
 import genesis_prime
@@ -51,6 +64,7 @@ import genesis_prime/data/world/combatant
 import genesis_prime/data/world/soldier_event.{type Event}
 import genesis_prime/data/world/spawn_id.{SpawnId}
 import genesis_prime/data/world/start_place
+import genesis_prime/data/world/target_group
 import genesis_prime/map/map
 import genesis_prime/map/message.{SoldierEnded} as map_message
 import genesis_prime/map/soldier_event as rule
@@ -164,6 +178,17 @@ const events = [
   #(563, 48, 59_238, Exile),
   #(564, 48, 59_240, Exile),
   #(589, 40, 39_072, Both),
+  #(411, 31, 38_659, Exile),
+  #(438, 31, 40_031, Dominion),
+  #(507, 33, 43_720, Exile),
+  #(508, 33, 43_729, Dominion),
+  #(224, 35, 47_594, Exile),
+  #(234, 36, 47_595, Dominion),
+  #(449, 35, 27_364, Exile),
+  #(448, 35, 40_734, Dominion),
+  #(419, 39, 39_208, Both),
+  #(588, 38, 58_904, Both),
+  #(348, 42, 34_831, Both),
 ]
 
 /// The Defend events: they are won by keeping a unit alive, not only by killing.
@@ -349,15 +374,19 @@ pub fn the_hybrid_holdouts_attackers_stand_on_the_rooms_floor_test() -> Nil {
     == []
 }
 
-/// A map at its first wave of the event's starter, spawn 1, with an Exile by it.
-fn hybrid_map(key: table_store.Key, tables: table_store.Tables) -> map.State {
+/// A map with the starter's creature as spawn 1 and an Exile by it.
+fn starter_map(
+  key key: table_store.Key,
+  tables tables: table_store.Tables,
+  starter starter: Int,
+) -> map.State {
   let state =
     map_support.on_tables_with_summons(
       tables:,
       spawns: [
         Spawn(
           ..spawn_support.battle_beast(number: 1, x: 0.0),
-          creature_id: Creature2Id(39_072),
+          creature_id: Creature2Id(starter),
         ),
       ],
       kinds: spawns.default_kinds(),
@@ -458,7 +487,7 @@ pub fn the_win_of_the_hybrid_holdout_counts_its_goal_test() -> Nil {
     #(False, FailTimeOut, False),
   ])
   assert used(open)
-  let first = due(pressed(hybrid_map(key, tables), 10_000))
+  let first = due(pressed(starter_map(key:, tables:, starter: 39_072), 10_000))
   let last = case killed {
     True -> killed_to_the_end(first)
     False -> left_to_the_end(first)
@@ -837,7 +866,9 @@ fn blow_of(
 }
 
 /// The holdouts whose waves come from recordings.
-const recorded_holdouts = [92, 97, 98, 148, 156, 285, 289, 334, 365, 366, 451]
+const recorded_holdouts = [
+  92, 97, 98, 148, 156, 224, 234, 285, 289, 334, 348, 365, 366, 451,
+]
 
 /// The fights of one player of each event's quest level, through each of these events.
 fn fights_of(
@@ -1040,23 +1071,6 @@ pub fn the_core_terminals_attackers_stand_on_its_platform_test() -> Nil {
   })
 }
 
-/// The map of event 185's press with an Exile in it: the starter's spawn is spawn 1.
-fn at_the_terminal(
-  key key: table_store.Key,
-  tables tables: table_store.Tables,
-) -> map.State {
-  let state =
-    map_support.on_tables_with_summons(
-      tables:,
-      spawns: [spawn_support.battle_beast(number: 1, x: 0.0)],
-      kinds: spawns.default_kinds(),
-      summons: content_spawn.summon_checks(key),
-    )
-  let state =
-    spawns.feed(state:, at_ms: spawns.started_at_ms, event: OwnEvent(Started)).0
-  support.entered(state:, connection: 1, x: 0.0, faction_id: 167)
-}
-
 /// The news of the event's end among what the step told connection 1.
 fn end_told(
   taken: QuietServiceStep(map_message.Outgoing),
@@ -1122,7 +1136,7 @@ pub fn the_press_counts_first_and_the_win_second_test() -> Nil {
   // The map takes the press at 10 s, and the first wave comes 3 s later.
   let #(state, started) =
     support.press_starter(
-      state: at_the_terminal(key:, tables:),
+      state: starter_map(key:, tables:, starter: 26_268),
       at_ms: 10_000,
       connection: 1,
       event_id: 185,
@@ -1267,6 +1281,8 @@ pub fn the_stored_starters_stand_at_their_goals_markers_test() -> Nil {
     #(32_551, 25_102),
     #(28_632, 22_094),
     #(38_707, 30_783),
+    #(43_720, 22_646),
+    #(43_729, 35_768),
   ])
   let stands = list.filter(rows, fn(row) { row.creature_id == creature })
   let assert [stand] = stands
@@ -1367,12 +1383,22 @@ pub fn no_event_attacker_stands_in_farside_outside_its_event_test() -> Nil {
   let count = fn(creature_id) {
     list.count(stands, fn(row) { row.creature_id == creature_id })
   }
-  assert list.map([38_713, 38_714], count) == [0, 0]
+  assert list.map([38_713, 38_714, 38_658, 44_516, 38_675], count)
+    == [0, 0, 0, 0, 0]
   // 38712 counts for the kill goals of quests 7746 and 7747, so its two stands stay.
   assert count(38_712) == 2
-  // It alone may fight the player who walks up to a starter: every other creature within the
-  // range a creature attacks from is of faction 219, Friendly to both sides.
-  use starter <- list.each([38_707, 38_710])
+  // Who may fight the player who walks up to a starter: every other creature within the
+  // range a creature attacks from is of faction 219, Friendly to both sides. By a Pioneer
+  // and a Settler it is the Snapperling, and by the Summoning Pit (40031) the Flamewalker
+  // Ritualist (53886).
+  use #(starter, fighters) <- list.each([
+    #(38_707, [38_712]),
+    #(38_710, [38_712]),
+    #(38_659, []),
+    #(40_031, [53_886]),
+    #(43_720, []),
+    #(43_729, []),
+  ])
   let assert [at] = list.filter(stands, fn(row) { row.creature_id == starter })
     as "one stand of the starter"
   let near =
@@ -1382,7 +1408,7 @@ pub fn no_event_attacker_stands_in_farside_outside_its_event_test() -> Nil {
       && float.absolute_value(row.z -. at.z) <=. 10.0
     })
   assert #(starter, list.map(near, fn(row) { row.creature_id }))
-    == #(starter, [38_712])
+    == #(starter, fighters)
 }
 
 pub fn the_siphons_and_their_attackers_stand_on_the_caves_floor_test() -> Nil {
@@ -1411,4 +1437,146 @@ pub fn the_siphons_and_their_attackers_stand_on_the_caves_floor_test() -> Nil {
   assert float.loosely_equals(y, cave, tolerating: 1.0)
   assert list.all(above, fn(floor) { floor -. y >. 1.0 })
     as "under the ground over the cave"
+}
+
+/// The creatures of every wave of the event, each once, in the order of their ids.
+fn brought_kinds(tables: table_store.Tables, event_id: Int) -> List(Int) {
+  list.flatten(attackers_by_wave(held(tables, event_id)))
+  |> list.map(fn(one) { one.creature_id.value })
+  |> list.unique
+  |> list.sort(int.compare)
+}
+
+/// The creatures of the TargetGroup, a list of creatures, in the order of their ids.
+fn group_creatures(tables: table_store.Tables, group_id: Int) -> List(Int) {
+  target_group.creatures_of(tables:, group: group_id)
+  |> list.map(fn(creature) { creature.value })
+  |> list.sort(int.compare)
+}
+
+pub fn the_attackers_are_the_creatures_the_goals_name_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let bosses = fn(event_id) {
+    list.flatten(attackers_by_wave(held(tables, event_id)))
+    |> list.filter(fn(one) { one.boss })
+    |> list.map(fn(one) { one.creature_id.value })
+  }
+  assert brought_kinds(tables, 507) == [27_395] as "Corporal Harlock"
+  assert brought_kinds(tables, 508) == [29_321] as "Private Paxton"
+  assert brought_kinds(tables, 419) == group_creatures(tables, 6779)
+  assert bosses(348) == group_creatures(tables, 8926)
+}
+
+pub fn the_ritual_console_of_quest_7940_is_its_own_creature_test() -> Nil {
+  use <- owned_test.run(60_000)
+  let rows =
+    content_support.stored_spawns(
+      database: database_support.new_database_with_places(
+        on: database_support.shared(),
+      ),
+    )
+  let marker =
+    collect.circle_of(
+      tables: character_tables.content_tables(),
+      circle_id: 30_753,
+    )
+  let at_the_marker = fn(row: spawn.Row) {
+    let dx = row.x -. marker.position0
+    let dy = row.y -. marker.position1
+    let dz = row.z -. marker.position2
+    row.world_id == marker.world_id
+    && dx *. dx +. dy *. dy +. dz *. dz <=. 10.0 *. 10.0
+  }
+  let stands = fn(creature_id) {
+    list.filter(rows, fn(row) { row.creature_id == creature_id })
+    |> list.map(at_the_marker)
+  }
+  assert stands(38_659) == [True] as "the holdout's console"
+  assert stands(40_061) == [False] as "the other quests' console"
+}
+
+pub fn a_talk_with_each_stone_head_starts_its_own_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let started = fn(creature_id) {
+    soldier_event.started_by_talk(
+      tables:,
+      creature_id: Creature2Id(creature_id),
+    )
+  }
+  assert started(27_364) == [PathSoldierEventId(449)]
+  assert started(40_734) == [PathSoldierEventId(448)]
+}
+
+pub fn the_thumpers_press_does_its_goal_and_starts_the_event_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(key, tables) = loaded()
+  let quest = quest_view.quest_of(tables:, quest_id: 7145)
+  // Goals 13188 (the press) and 13187 (the event).
+  let goals = fn(log) {
+    let done = fn(index) {
+      quest_view.objective_done(view: quest_log.view(log:), quest:, index:)
+    }
+    #(done(0), done(1))
+  }
+  let open = quest_support.logged(tables:, quest_id: 7145, done: [])
+  let #(_, outs) =
+    scene.used_object_over(
+      unit: support.holding(quest_log.view(log: open)),
+      unit_settings: UnitSettings(
+        ..world_entry_support.unit_settings(),
+        tables:,
+      ),
+      creature_id: 34_831,
+    )
+  assert list.contains(outs, support.pressed(348, quest_log.view(log: open)))
+    as "the press starts the event"
+  let pressed = support.counted(tables:, level: 42, log: open, outs:)
+  assert goals(pressed) == #(True, False) as "the press counts"
+
+  let #(map, taken) =
+    support.press_starter(
+      state: starter_map(key:, tables:, starter: 34_831),
+      at_ms: 10_000,
+      connection: 1,
+      event_id: 348,
+    )
+  let lost = left_to_the_end(Stepped(map:, taken:, at_ms: 10_000))
+  let assert [notice] = ends(lost) as "the event ends once"
+  assert notice
+    == map_message.SoldierEvent(SoldierEnded(
+      event_id: PathSoldierEventId(348),
+      result: FailTimeOut,
+    ))
+  assert goals(support.told_to_the_log(
+      tables:,
+      level: 42,
+      log: pressed,
+      notice:,
+    ))
+    == #(True, False)
+    as "out of time, the event's goal stays open"
+}
+
+/// The height of the Leaking Soulrot Canister's floor, in the world database.
+const canister_height = -572.16
+
+pub fn the_canisters_attackers_stand_at_its_height_test() -> Nil {
+  use <- owned_test.run(60_000)
+  use <- unitest.tag("real_process")
+  let #(_, tables) = loaded()
+  let attackers = list.flatten(attackers_by_wave(held(tables, 588)))
+  assert attackers != []
+  assert list.filter(attackers, fn(one) {
+      !float.loosely_equals(
+        start_place.y(one.place),
+        canister_height,
+        tolerating: 0.5,
+      )
+    })
+    == []
 }
